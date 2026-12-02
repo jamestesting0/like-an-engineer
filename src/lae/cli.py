@@ -971,6 +971,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def p(name, handler, **kw):
+        # An agent reads `lae <command> --help` before running something new: it must say what the command does.
+        kw.setdefault("description", kw.get("help"))
         sp = sub.add_parser(name, allow_abbrev=False, **kw)
         sp.add_argument("--json", action="store_true", help="structured output")
         sp.set_defaults(handler=handler)
@@ -1195,8 +1197,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--allow-rule", action="store_true")
     s.add_argument("--dry-run", action="store_true")
     s.add_argument("--remove", action="store_true")
-    s = p("quality", cmd_quality, help="run the project's own formatter, linter, type and architecture checks")
-    s.add_argument("--strict", action="store_true", help="exit 1 when a check finds problems or can't run")
+    s = p("quality", cmd_quality, help="run the project's own formatter, linter, type and architecture checks",
+          description="Run the project's own formatter, linter, type checker, architecture contracts and dependency audit "
+                      "from its own environment, and say plainly what each found. Safe to run any time: it only checks "
+                      "(formatters run in check mode), never installs anything, and saves the result for the owner's "
+                      "Code health page. Start every check-up with it.")
+    s.add_argument("--strict", action="store_true", help="exit 1 unless a check ran and every check passed")
     s = p("update", cmd_update, help="update LAE and refresh your coding apps and this project")
     s.add_argument("--local", action="store_true", help="refresh this version without fetching a new one")
     s = p("uninstall", cmd_uninstall, help="remove LAE from your coding apps (records stay)")

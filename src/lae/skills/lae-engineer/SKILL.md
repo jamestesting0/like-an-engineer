@@ -13,7 +13,7 @@ Read `references/shared-rules.md` first. The owner can't review your code, so th
 | Add a part, change how parts depend on each other, restructure, or make a structure rule checked | `references/architecture.md` |
 | Touch data, money, accounts, outside services, files or anything that can fail | `references/reliability.md` |
 | Something is slow or costs money to run | `references/efficiency.md` |
-| Do a check-up, update dependencies, clean up, or answer "is the code healthy?" | `references/upkeep.md` |
+| Do a check-up, update dependencies, clean up, or answer "is the code healthy?" | `references/upkeep.md` (start with `lae quality`, `lae survey`, `lae coverage`) |
 
 ## Every change
 1. **Know the ground.** `lae context "<area>"` (decisions, house rules, requirements, the part's page), the playbook in `AGENTS.md`, and the code around the change. Find how the project already does this kind of thing and do it the same way: consistency beats your preference.

@@ -165,8 +165,9 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .s-stale{background:repeating-linear-gradient(135deg,var(--warn-soft) 0 3px,var(--warn-mid) 3px 4.5px)}
 .s-failing{background:repeating-linear-gradient(135deg,var(--bad-soft) 0 3px,var(--bad) 3px 4.5px)} .s-stillpassing{background:var(--ok)} .s-built,.s-recheck,.s-unsaved{background:var(--warn-mid)} .s-undone{background:var(--track)} .s-problem{background:var(--bad)} .s-building{background:var(--info-mid)}
 .s-planned,.s-notstarted{background:var(--track)}
-.feat-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center}
-.feat-row .seg,.feat-row .full{grid-column:1/-1}
+.feat-row{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.feat-row>:first-child{flex:1 1 11rem;min-width:0;overflow-wrap:anywhere}
+.feat-row .seg,.feat-row .full{flex-basis:100%}
 
 /* needs you */
 .need{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 12px}

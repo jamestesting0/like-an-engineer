@@ -49,3 +49,4 @@ Thumbs.db
 # Third-party skill installed for this project only (Apache-2.0, GoogleChrome/modern-web-guidance; updates itself through npx)
 /.agents/skills/modern-web-guidance/
 /.claude/skills/modern-web-guidance
+/.claude/worktrees/

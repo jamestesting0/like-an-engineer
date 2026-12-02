@@ -53,6 +53,7 @@ def survey(proj: Project) -> dict:
                   if re.search(rf'(^|["\'\s])@?{re.escape(fw)}(\[[^\]]*\])?\s*(["\']\s*:|[<>=~!;,"\']|$)', text, re.M)]
     tests = [f for f in files if re.search(r"(^|/)(tests?|__tests__|spec)/|(_test|\.test|\.spec|test_)\w*\.\w+$", f)]
     commits = [c for c in gitops.history(root) if not all(lae_setup_file(p) for p in c.files)]
+    code_files = {f for f in files if Path(f).suffix in LANGS}
     top = Counter(c_file.split("/")[0] for c in commits for c_file in c.files if "/" in c_file)
     found_sessions = sessions.list_project(root)
     limit = 10
@@ -69,6 +70,10 @@ def survey(proj: Project) -> dict:
                   or f.startswith(("docs/", "adr/", "doc/")))][:20],
         "commits": len(commits), "first_commit": commits[-1].time.isoformat() if commits else None,
         "last_commit": commits[0].time.isoformat() if commits else None, "busiest_folders": dict(top.most_common(6)),
+        # Hotspots for a check-up (lae-engineer upkeep.md): most often changed and largest code files still here.
+        "most_changed": dict(Counter(p for c in commits for p in c.files if p in code_files).most_common(8)),
+        "largest": dict(sorted(((f, len((root / f).read_bytes().splitlines())) for f in code_files if (root / f).is_file()),
+                               key=lambda x: -x[1])[:5]),
         "sessions": len(found_sessions), "session_bytes": session_bytes, "secret_like": secrets, "large": large,
     }
     # Rough model-token estimates (a token is about four characters). Condensed transcripts are about a sixth
@@ -97,6 +102,10 @@ def survey_text(data: dict) -> str:
     if data["commits"]:
         lines.append(f"History: {n(data['commits'], 'commit')} from {data['first_commit'][:10]} to {data['last_commit'][:10]}; "
                      "busiest: " + ", ".join(data["busiest_folders"]))
+    if data.get("most_changed"):
+        lines.append("Most changed: " + ", ".join(f"{k} ({v})" for k, v in data["most_changed"].items()))
+    if data.get("largest"):
+        lines.append("Largest: " + ", ".join(f"{k} ({n(v, 'line')})" for k, v in data["largest"].items()))
     lines.append(f"Past agent sessions for this project: {data['sessions']}")
     if data["docs"]:
         lines.append("Documents: " + ", ".join(data["docs"][:8]))

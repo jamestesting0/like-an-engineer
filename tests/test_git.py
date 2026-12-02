@@ -344,3 +344,4 @@ def test_a_new_project_never_looks_like_one_to_adopt_because_of_lae_s_own_setup(
     r.git("commit", "-qm", "first page")
     out = r.lae("survey")
     assert out.startswith("1 file ·") and "History: 1 commit from" in out
+    assert "Most changed: app.py (1)" in out and "Largest: app.py (1 line)" in out
