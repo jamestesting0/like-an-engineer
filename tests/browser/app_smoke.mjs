@@ -44,8 +44,22 @@ for (const route of routes) {
   await sleep(150);
   const r = await evaluate(`(() => { const m = document.getElementById('main'), t = m.innerText;
     return { h1: !!m.querySelector('h1'), len: t.trim().length, bad: (t.match(/\\b(undefined|NaN|null|invalid-id|\\[object Object\\])\\b/) || [])[0] || '',
-      notFound: t.includes('Page not found'), overflow: document.documentElement.scrollWidth > window.innerWidth + 1 }; })()`);
-  const ok = r && r.h1 && r.len > 20 && !r.bad && !r.notFound && !r.overflow && !errors.length;
+      notFound: t.includes('Page not found'), overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      diagram: [...m.querySelectorAll('.flowwrap svg')].flatMap(svg => {
+        // Every flow box lies inside the diagram, and no arrow runs through a box (it would seem to lead there).
+        const W = +svg.getAttribute('width'), H = +svg.getAttribute('height'), out = [];
+        const boxes = [...svg.querySelectorAll('.fstep rect')].map(b => ['x', 'y', 'width', 'height'].map(k => +b.getAttribute(k)));
+        for (const [x, y, w, h] of boxes) if (x < 0 || y < 0 || x + w > W || y + h > H) out.push('box outside the diagram at ' + x + ',' + y);
+        for (const path of svg.querySelectorAll('path.edge')) {
+          const pts = path.getAttribute('d').slice(1).split(' L').map(p => p.trim().split(/\\s+/).map(Number));
+          for (let k = 1; k < pts.length; k++) for (const [x, y, w, h] of boxes) {
+            const [[ax, ay], [bx, by]] = [pts[k - 1], pts[k]];
+            if (Math.max(ax, bx) > x + 1 && Math.min(ax, bx) < x + w - 1 && Math.max(ay, by) > y + 1 && Math.min(ay, by) < y + h - 1)
+              out.push('an arrow runs through the box at ' + x + ',' + y);
+          }
+        }
+        return out; }) }; })()`);
+  const ok = r && r.h1 && r.len > 20 && !r.bad && !r.notFound && !r.overflow && !r.diagram.length && !errors.length;
   if (!ok) fail++;
   console.log(`${ok ? 'PASS' : 'FAIL'} ${route}${ok ? '' : ' :: ' + JSON.stringify({ ...r, errors })}`);
   if (shots) {

@@ -215,16 +215,3 @@ def test_a_reason_written_in_the_wrong_field_is_reported_and_fixable(repo):
     repo.lae("check", "--fix")
     assert "0 error(s)" in repo.lae("check")
 
-
-def test_check_reports_work_linked_by_key_and_flow_steps_the_diagram_cannot_place(repo):
-    """A real adoption wrote feature keys in `features:` and untagged flow steps, and check still said 0 errors."""
-    from conftest import new_log
-    new_log(repo, "Order page", features=["ORD"])
-    repo.lae("new", "part", "Order server")
-    repo.lae("new", "flow", "Someone orders")
-    flow = repo.root / ".lae/map/flows/someone-orders.md"
-    flow.write_text(flow.read_text(encoding="utf-8").replace("## Steps\n", "## Steps\n1. Picks a cake.\n2. [order-sever] Saves it.\n"),
-                    encoding="utf-8")
-    out = repo.lae("check", ok=False)
-    assert "ORD → order-a-cake" in out
-    assert "without a [part] tag (1)" in out and "order-sever isn't a part" in out

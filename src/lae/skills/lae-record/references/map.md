@@ -16,7 +16,7 @@ When the digest says a page may be out of date:
 
 A part page: frontmatter `id`, `title`, `summary`, `parent`, `role`, `paths:` (globs), `depends_on:`; sections **What it does**, **How it works**, **Key files**, **Watch out for**.
 
-A flow page: frontmatter `id`, `title`, `type` (`system`, or `procedure` for people and their tools), `parts:`; under **Steps**, numbered lines `1. [part-id] what happens` (a procedure tags a person or tool instead), with a branch as an indented `- if <condition> → [part-id] what happens`.
+A flow page: frontmatter `id`, `title`, `type` (`system`, or `procedure` for people and their tools), `parts:`; under **Steps**, numbered lines `1. [part-id] what happens` (a procedure tags a person or tool instead), with a branch as an indented `- if <condition> → [part-id] what happens` (the diagram draws one per flow). Run `lae check` after writing one.
 
 ## Check-up ("how is the project doing?", or offered by the digest after a long gap)
 Look at, and report in plain words:

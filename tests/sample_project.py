@@ -179,6 +179,12 @@ def build(root: Path) -> Path:
     edit(flow, "## Steps\n", "## Steps\n1. [order-pages] Picks a cake and a pickup day.\n"
          "2. [order-server] Checks the shop is open that day.\n   - if the shop is closed → [order-pages] Shows \"We're closed that day\".\n"
          "3. [order-server] Saves the order.\n4. [email-sender] Emails the bakery.\n")
+    # A branch that stays in its step's part while the next step goes back up a lane: the arrow onward must not
+    # pass the branch box or cross its line.
+    lae(root, "new", "flow", "The bakery cancels an order")
+    edit(root / ".lae" / "map" / "flows" / "the-bakery-cancels-an-order.md", "## Steps\n",
+         "## Steps\n1. [order-pages] Lena opens the order.\n2. [order-server] Cancels it.\n"
+         "   - if the cake is already baked → [order-server] Refuses and says why.\n3. [order-pages] Shows the order as cancelled.\n")
     # A procedure with no branch: its steps name a person and a tool, not parts.
     lae(root, "new", "flow", "The bakery packs the morning orders", "--procedure")
     edit(root / ".lae" / "map" / "flows" / "the-bakery-packs-the-morning-orders.md", "## Steps\n",

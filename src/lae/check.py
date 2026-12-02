@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from . import gitops, ids
+from .mapping import flow_steps
 from .paths import LaeError, git
 from .records import load
 from .statements import body_hash
@@ -122,23 +123,39 @@ def run(store: Store) -> tuple[list[str], list[str]]:
     # Everything that links work to a feature matches on the folder name, so a key or a typo silently unlinks it.
     slug_of_key = {f.key: f.slug for f in store.features}
     for d in [*store.log, *store.decisions]:
-        bad = [ref for ref in d.meta.get("features") or [] if ref not in slug_of_key.values()]
+        refs = d.meta.get("features") or []
+        refs = refs if isinstance(refs, list) else [refs]
+        bad = [str(ref) for ref in refs if ref not in slug_of_key.values()]
         if bad:
             fixes = [f"{ref} → {slug_of_key[ref]}" for ref in bad if ref in slug_of_key]
-            errors.append(f"{store.p.rel(d.path)}: `features:` takes feature folder names, not {', '.join(bad)}"
-                          + (f" ({', '.join(fixes)})" if fixes else "") + ".")
+            errors.append(f"{store.p.rel(d.path)}: `features:` takes a list of feature folder names (`lae list features`), "
+                          f"not {', '.join(bad)}" + (f"; `lae check --fix` changes {', '.join(fixes)}" if fixes else "") + ".")
     part_ids = {p.meta.get("id") for p in store.parts}
     for flow in store.flows:
         where = store.p.rel(flow.path)
-        steps = [line for line in flow.section("Steps").splitlines() if re.match(r"^\d+\.\s", line)]
-        untagged = [line.split(".")[0] for line in steps if not re.match(r"^\d+\.\s+\[[^\]]+\]", line)]
+        procedure = flow.meta.get("type") == "procedure"
+        tag, example = ("person or tool", "Sam") if procedure else ("part", "part-id")
+        steps, branches = flow_steps(flow.section("Steps"))
+        if not steps:
+            warnings.append(f"{where}: has no steps yet, so its diagram is empty; write `1. [{example}] what happens`.")
+        untagged = [str(x["n"]) for x in steps if not x["c"]]
         if untagged:
-            warnings.append(f"{where}: the diagram can't place steps without a [part] tag ({', '.join(untagged)}); "
-                            "write `1. [part-id] what happens`.")
-        if flow.meta.get("type") != "procedure":  # a procedure's steps name people and tools, not parts
-            tags = {m.group(1) for line in flow.section("Steps").splitlines() if (m := re.search(r"^\s*(?:\d+\.|- if .*?→)\s*\[([^\]]+)\]", line))}
-            if tags - part_ids:
-                warnings.append(f"{where}: {', '.join(sorted(tags - part_ids))} isn't a part on the map (`lae list parts`).")
+            many = len(untagged) > 1
+            warnings.append(f"{where}: step{'s' if many else ''} {', '.join(untagged)} {'have' if many else 'has'} no [{tag}] tag, so the "
+                            f"diagram puts {'them' if many else 'it'} in a row of {'their' if many else 'its'} own; "
+                            f"write `1. [{example}] what happens`.")
+        for b in branches:
+            if not b["c"]:
+                warnings.append(f"{where}: the branch after step {steps[b['after']]['n']} has no [{tag}] tag; write "
+                                f"`- if <condition> → [{example}] what happens`.")
+        if len(branches) > 1:
+            warnings.append(f"{where}: the diagram draws one branch per flow, so the {len(branches) - 1} after the first "
+                            "show only in the flow's file; split the flow, or fold them into the steps.")
+        if not procedure:  # a procedure's steps name people and tools, not parts
+            unknown = sorted({x["c"] for x in [*steps, *branches] if x["c"]} - part_ids)
+            if unknown:
+                warnings.append(f"{where}: {', '.join(unknown)} {'are not parts' if len(unknown) > 1 else 'is not a part'} "
+                                "on the map (`lae list parts`).")
 
     # Statements are only added or marked, never deleted.
     if gitops.has_head(root):
@@ -177,13 +194,21 @@ def run(store: Store) -> tuple[list[str], list[str]]:
 
 
 def fix(store: Store) -> list[str]:
-    """Mechanical repairs only: missing created times, and a decision's reason written where its origin belongs."""
+    """Mechanical repairs only: missing created times, feature keys where folder names belong, and a decision's
+    reason written where its origin belongs."""
     fixed = []
     for f in store.features:
         if not f.doc.meta.get("created"):
             f.doc.meta["created"] = ids.now_iso()
             f.doc.save()
             fixed.append(f"{f.key}: added the created time")
+    slug_of_key = {f.key: f.slug for f in store.features}
+    for d in [*store.log, *store.decisions]:
+        refs = d.meta.get("features")
+        if isinstance(refs, list) and any(ref in slug_of_key for ref in refs):
+            d.meta["features"] = [slug_of_key.get(ref, ref) for ref in refs]
+            d.save()
+            fixed.append(f"{d.meta['id']}: wrote feature folder names instead of keys")
     for d in store.decisions:
         reason = d.meta.get("reason") if isinstance(d.meta.get("reason"), dict) else {}
         origin = reason.get("origin")

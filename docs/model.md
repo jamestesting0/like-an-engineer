@@ -479,7 +479,8 @@ parts: [website, booking-server, database, email-sender]
 ## Notes                 (activity notes added by people, each with date and author)
 ```
 
-- **Step grammar:** numbered lines, each with a `[part]` tag, or a `[person or tool]` tag for a procedure. Branches are indented `- if … → …` lines.
+- **Step grammar:** numbered lines, each with a `[part]` tag, or a `[person or tool]` tag for a procedure. Branches are indented `- if <condition> → [part] …` lines under the step they leave from. The diagram draws one branch per flow (`lae check` warns about more).
+- **Rows:** the diagram's rows are the flow's `parts:` plus any tag it leaves out, so every step is drawn. Steps without a tag share a last row, and `lae check` reports them.
 - **Versions:** approved flows freeze to `flows/versions/<id>-vN.md`, and log entries cite `flow: <id>@v<N>`.
 - **Freshness:** a part's fingerprint is a SHA-256 over the git blob hashes of its `paths`. When it changes, the page shows **May be out of date**.
 - **Coverage:** `lae map coverage` lists files that belong to no part.
@@ -626,6 +627,7 @@ The owner and client often answer in chat rather than in the web app. These comm
 - an `in-progress` entry carrying a stamp
 - git conflict markers in any record (explained in plain words: which records two lines of work both changed)
 - a statement line (answer, confirmation, agreement) that existed in an earlier commit and is now missing; statements are only ever added to or marked, never deleted
+- a log entry's or decision's `features:` naming something other than a feature folder name (a key such as `ORD` is reported with its folder name, and `lae check --fix` rewrites it)
 
 **Warnings:**
 - requirements without check steps
@@ -637,6 +639,7 @@ The owner and client often answer in chat rather than in the web app. These comm
 - finished entries with `checked` but no stamp, or without a checkpoint
 - checkpoints found only by the fallback
 - conflicting adopted preferences
+- flows the diagram can't draw as written: no steps, a step or branch without a tag, a tag that isn't a part (system flows), more than one branch
 - an `Accounts and costs` line that looks like it contains a key, or a renewal date in the next 30 days
 - an agent-recorded statement whose quote isn't in the cited transcript
 - a receipt from an unrecognised command cited as evidence

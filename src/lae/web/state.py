@@ -263,7 +263,17 @@ def plan_state(store: Store, engine: Engine, doc: Doc, people: People) -> dict:
     return out
 
 
-def decision_state(doc: Doc, people: People, baseline: Baseline) -> dict:
+# How the agent opens the "what wasn't checked" paragraph (lae-record log.md): "Not checked: …", "Wasn't checked yet."
+NOT_CHECKED = re.compile(r"^(?:not|wasn['’]t|was not)\s+(?:yet\s+)?(?:checked|tried)\b", re.I)
+
+
+def known_feature(meta: dict, slugs: set[str]) -> str | None:
+    """The first of a record's `features:` that is a real feature folder name; `lae check` reports the others."""
+    refs = meta.get("features") or []
+    return next((ref for ref in (refs if isinstance(refs, list) else [refs]) if ref in slugs), None)
+
+
+def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str]) -> dict:
     m = doc.meta
     reason = m.get("reason") if isinstance(m.get("reason"), dict) else {"origin": "given", "text": str(m.get("reason") or "")}
     origin = reason.get("origin", "unknown")
@@ -278,7 +288,7 @@ def decision_state(doc: Doc, people: People, baseline: Baseline) -> dict:
         by = "found"
     return {"id": m["id"], "iso": (local(when) or "")[:10], "date": short(when) + (", before LAE" if learned and "history" in str(learned) else ""),
             "learned": learned, "title": m.get("title"), "by": by if by in ("agent", "found") else people.who(by),
-            "reason": origin, "feature": (m.get("features") or [None])[0], "comp": (m.get("parts") or [None])[0],
+            "reason": origin, "feature": known_feature(m, slugs), "comp": (m.get("parts") or [None])[0],
             "status": m.get("status") or "accepted", "summary": m.get("summary") or "", "forYou": m.get("for_you") or "",
             "options": bullets(doc.section("Options we considered")), "why": first(doc.section("Why")) or stated or reason.get("text") or None,
             "revisit": first(doc.section("Revisit if")) or None, "must": bool(m.get("must")),
@@ -286,7 +296,7 @@ def decision_state(doc: Doc, people: People, baseline: Baseline) -> dict:
             "study": learned.split(" ", 1)[1] if learned and str(learned).startswith("study ") else None}
 
 
-def log_state(store: Store, engine: Engine, doc: Doc) -> dict:
+def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str]) -> dict:
     m = doc.meta
     commit = engine.log_commit(doc) if m.get("outcome") != "in-progress" else None
     evidence, recheck = [], None
@@ -303,7 +313,7 @@ def log_state(store: Store, engine: Engine, doc: Doc) -> dict:
         else:
             evidence.append(shaped)
     paragraphs = [p.strip() for p in doc.section("How it was checked").split("\n\n") if p.strip()]
-    not_checked = next((p for p in paragraphs if p.lower().startswith(("not checked", "wasn't checked", "not tried"))), None)
+    not_checked = next((p for p in paragraphs if NOT_CHECKED.match(p)), None)
     # Automated results come from the receipts; "how" is what the agent checked by hand.
     how = "\n\n".join(p for p in paragraphs if p != not_checked and "automated test" not in p.lower())
     date = local(m.get("started"))
@@ -314,7 +324,7 @@ def log_state(store: Store, engine: Engine, doc: Doc) -> dict:
         date = local(when) if when else date
     out = {"id": m["id"], "date": date, "title": m.get("title"),
            "type": ", ".join(TYPE_LABELS.get(t, t.removeprefix("x-").replace("-", " ").capitalize()) for t in (m.get("type") or ["feature"])),
-           "status": m.get("outcome"), "feature": (m.get("features") or [None])[0] if len(m.get("features") or []) < 2 else None,
+           "status": m.get("outcome"), "feature": known_feature(m, slugs) if len(m.get("features") or []) < 2 else None,
            "delivers": m.get("delivers") or [],
            "checked": m.get("checked") or [], "steps": m.get("steps") or [], "evidence": evidence,
            "summary": m.get("summary") or first(doc.section("What changed")),
@@ -431,26 +441,35 @@ def map_state(store: Store, engine: Engine) -> tuple[dict, dict]:
 
 
 def box_label(step: str) -> str:
-    """A flow step's first sentence for its diagram box, which has room for two lines; the whole step shows on hover
-    and in the Steps view. A bare "." would split at a file name (`hosting.py`), backticks are code formatting, and
-    asides in brackets (usually file paths) don't fit."""
-    text = re.sub(r"\s*\([^)]*\)", "", step.replace("`", ""))
-    return re.split(r"\.(?:\s|$)", text, maxsplit=1)[0]
+    """A flow step's text for its diagram box, which shows two lines and ends with "…" if there's more; the whole
+    step shows on hover and in the Steps view. Backticks are code formatting, and asides in brackets (usually file
+    paths) wouldn't fit. The text isn't cut at the first sentence: "e.g." or "Dr." would end it early."""
+    text = step.replace("`", "")
+    while (shorter := re.sub(r"\s*\([^()]*\)", "", text)) != text:  # innermost brackets first, so nested ones go too
+        text = shorter
+    return re.sub(r"(?<!\.)\.$", "", " ".join(text.split()))
+
+
+def flow_drawing(doc: Doc) -> dict:
+    """What the diagram needs from a flow page or one of its approved versions: steps, the branch, and the lanes.
+    The lanes are the flow's `parts:` plus any tag it leaves out, so no step is drawn outside the diagram. The
+    diagram draws one branch; `lae check` warns about more."""
+    from ..mapping import flow_steps
+    steps, branches = flow_steps(doc.section("Steps"))
+    steps = [{"c": x["c"], "s": box_label(x["t"]), "t": x["t"]} for x in steps]
+    branch = {**branches[0], "s": box_label(branches[0]["t"])} if branches else None
+    tags = [x["c"] for x in steps]
+    if branch:
+        tags.insert(branch["after"] + 1, branch["c"])
+    lanes = list(dict.fromkeys([str(p) for p in doc.meta.get("parts") or []] + tags))
+    if "" in lanes:  # steps without a tag share one row, at the bottom
+        lanes = [c for c in lanes if c] + [""]
+    return {"steps": steps, "branch": branch, "lanes": lanes}
 
 
 def flow_state(store: Store, doc: Doc, baseline: Baseline) -> dict:
     from ..statements import versions
     m = doc.meta
-    steps, branch = [], None
-    for line in doc.section("Steps").splitlines():
-        top = re.match(r"^\d+\.\s+\[([^\]]+)\]\s+(.*)$", line)
-        sub = re.match(r"^\s+-\s+if (.*?)→\s*\[([^\]]+)\]\s+(.*)$", line)
-        if top:
-            text = top.group(2).strip()
-            steps.append({"c": top.group(1), "s": box_label(text), "t": text})
-        elif sub and steps and not branch:
-            branch = {"after": len(steps) - 1, "c": sub.group(2), "s": box_label(sub.group(3)), "t": sub.group(3),
-                      "label": sub.group(1).strip()}
     vs = [v for v in versions(store, m["id"], "flow") if not v.meta.get("withdrawn")]
     current = vs[-1] if vs else None
     draft = None
@@ -458,11 +477,19 @@ def flow_state(store: Store, doc: Doc, baseline: Baseline) -> dict:
     if not learned and (not current or current.lines != doc.lines):
         draft = {"v": (current.meta["version"] + 1) if current else 1, "written": short(m.get("updated") or m.get("created")),
                  "writtenAt": local(m.get("updated") or m.get("created")), "note": m.get("summary") or ""}
+    now = flow_drawing(doc)
+    # "New in this version": steps the shown version (the draft, else the latest) adds to the version before it.
+    before = current if draft else (vs[-2] if len(vs) > 1 else None)
+    if before:
+        known = {x["t"] for x in flow_drawing(before)["steps"]}
+        for step in now["steps"]:
+            if step["t"] not in known:
+                step["added"] = draft["v"] if draft else current.meta["version"]
     used = [d.meta["id"] for d in store.log if str(d.meta.get("flow") or "").startswith(m["id"] + "@")]
-    lanes = m.get("parts") or list(dict.fromkeys(s["c"] for s in steps))
     return {"id": m["id"], "title": m.get("title"), "rev": rev(doc.path), "kind": "Work procedure" if m.get("type") == "procedure" else "System flow",
-            "versions": [{"v": v.meta["version"], "approved": f"{short(v.meta.get('frozen_at'))} by {'you' if v.meta.get('frozen_by') == 'owner' else v.meta.get('frozen_by')}"}
-                         for v in reversed(vs)], "usedBy": used, "lanes": lanes, "steps": steps, "branch": branch, "draft": draft,
+            "versions": [{"v": v.meta["version"], **flow_drawing(v),
+                          "approved": f"{short(v.meta.get('frozen_at'))} by {'you' if v.meta.get('frozen_by') == 'owner' else v.meta.get('frozen_by')}"}
+                         for v in reversed(vs)], "usedBy": used, **now, "draft": draft,
             "learned": (baseline.when or "now") if learned else None}
 
 
@@ -472,11 +499,13 @@ def study_state(store: Store, doc: Doc, flows: dict) -> dict:
     for b in doc.blocks("Walkthrough"):
         text_lines = [line for line in b.notes if line.strip()]
         body = "\n".join(b.notes).strip().split("\n\n", 1)
-        steps.append({"title": b.title, "text": body[0].strip() if text_lines else "", "tech": body[1].strip() if len(body) > 1 else None,
-                      "picture": b.get("picture")})
         pic = str(b.get("picture") or "")
         if pic.startswith("flow ") and not flow:
             flow = flows.get(pic.split(" ")[1])
+        # `picture: flow <id> step <n>` points at box n of the walkthrough's flow; any other picture highlights none.
+        at = re.match(r"^flow (\S+) step (\d+)$", pic)
+        steps.append({"title": b.title, "text": body[0].strip() if text_lines else "", "tech": body[1].strip() if len(body) > 1 else None,
+                      "picture": b.get("picture"), "flowStep": int(at.group(2)) - 1 if at and flow and at.group(1) == flow["id"] else None})
     options = []
     for b in doc.blocks("Options"):
         options.append({"name": b.title, "forYou": b.get("for_you") or "", "cost": b.get("cost") or "", "effort": b.get("effort") or "",
@@ -602,8 +631,9 @@ def build(store: Store) -> dict:
     settings = store.settings
     baseline = Baseline(store)
     features = [feature_state(store, engine, f, people, baseline) for f in store.features]
-    decisions = [decision_state(d, people, baseline) for d in store.decisions]
-    log = sorted((log_state(store, engine, d) for d in store.log), key=lambda x: x["date"] or "", reverse=True)
+    slugs = {f.slug for f in store.features}
+    decisions = [decision_state(d, people, baseline, slugs) for d in store.decisions]
+    log = sorted((log_state(store, engine, d, slugs) for d in store.log), key=lambda x: x["date"] or "", reverse=True)
     releases = [entry for entry in log if entry.get("release")]
     live = None
     if releases:

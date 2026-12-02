@@ -856,7 +856,7 @@ function agreeRow(f){
 }
 function versionsBody(f){
   const row = v => `<div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${esc(v.note)}</span></span><span class="actions">${v === f.versions[0] ? '<span class="small muted">Current</span>' : ''}<a class="btn small" href="#/features/${f.slug}/versions/${v.v}">View</a><button class="btn small quiet" type="button" data-export-version="${f.slug}:${v.v}">Export for ${esc(D.project.client)}</button>${f.justAgreed === v.v ? `<button class="btn small" type="button" data-withdraw-agree="${f.slug}">${icon('undo')}Withdraw</button>` : ''}</span></div>
-    ${v.changes ? `<div style="padding:14px 20px" class="diff"><h3 style="font-size:13.5px;color:var(--ink3);margin-bottom:8px">Changes from version ${v.v - 1}</h3>${v.changes.map(c => `<p style="margin-top:8px"><span class="id">${c.id}</span> <del>${esc(c.from)}</del> <ins>${esc(c.to)}</ins></p><p class="small soft" style="margin-top:4px">From ${c.src ? `<a href="#/notes/${c.src}">${esc(D.sources.find(s => s.id === c.src).title)}</a>` : esc(c.srcText)}</p>`).join('')}</div>` : ''}`;
+    ${v.changes && v.changes.length ? `<div style="padding:14px 20px" class="diff"><h3 style="font-size:13.5px;color:var(--ink3);margin-bottom:8px">Changes from version ${v.v - 1}</h3>${v.changes.map(c => `<p style="margin-top:8px"><span class="id">${c.id}</span> <del>${esc(c.from)}</del> <ins>${esc(c.to)}</ins></p>${c.src || c.srcText ? `<p class="small soft" style="margin-top:4px">From ${c.src ? `<a href="#/notes/${c.src}">${esc(D.sources.find(s => s.id === c.src).title)}</a>` : esc(c.srcText)}</p>` : ''}`).join('')}</div>` : ''}`;
   const older = f.versions.slice(3), key = 'ver:' + f.slug;
   const rows = f.versions.slice(0, 3).map(row).join('') + (older.length ? `<details class="group" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary class="panel-h"><span>Older versions <span class="small muted">${older.length}</span></span>${icon('chev','i chev')}</summary>${older.map(row).join('')}</details>` : '');
   return `<section class="panel">${agreeRow(f)}${rows || (agreeRow(f) ? '' : '<p class="empty">Nothing agreed yet.</p>')}</section>`;
@@ -959,7 +959,7 @@ function entry(l, solo, dated){
   if (ev) bits.push(`<span><span class="t-ok">${glyph('evidence')}</span>${esc(ev.plain)}</span>`);
   if (l.how && l.checked.length) bits.push(`<span><span class="t-ok">${glyph('reported')}</span>Reported working</span>`);
   if (l.recheck) bits.push(`<span><span class="${l.recheck.exit ? 't-bad' : 't-ok'}">${glyph(l.recheck.exit ? 'failing' : 'evidence')}</span>Earlier work re-checked</span>`);
-  if (l.notChecked) { const what = l.notChecked.replace(/^not (checked|tried)\s*[:.]?\s*/i, '').replace(/\.$/, ''); bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not checked: ${esc(what.length > 60 ? what.slice(0, 58) + '…' : what)}</span>`); }
+  if (l.notChecked) { const what = l.notChecked.replace(/^(not|wasn['’]t|was not)\s+(yet\s+)?(checked|tried)(\s+yet)?\s*[:.,—-]?\s*/i, '').replace(/\.$/, ''); bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not checked${what ? ': ' + esc(what.length > 60 ? what.slice(0, 58) + '…' : what) : ''}</span>`); }
   if (l.stamped && !l.checkpoint) bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not saved yet</span>`);
   if (l.undoRequested) bits.push('<span>Undo requested · waiting for agent</span>');
   return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${dated && l.date.slice(0, 10) !== D.now.slice(0, 10) ? fmtShort(l.date) : fmtTime(l.date)}</time><div>
@@ -1067,7 +1067,6 @@ function vReview(){
 /* ----- map ----- */
 const NW = 210, NH = 74;
 function scopeOf(id){ return id === 'root' ? D.scopes.root : D.scopes[id]; }
-const laneTitle = c => D.comps[c] ? D.comps[c].title : c;
 const partHref = id => `#/map/${D.comps[id].parent || 'root'}/${id}`;
 function children(id){ return Object.entries(D.comps).filter(([,c]) => c.parent === id).map(([k]) => k); }
 /* Connections run through the gaps between columns and rows, never across a part: out of the side facing the
@@ -1154,15 +1153,19 @@ const textW = (t, font = '500 14.5px') => { measureCtx.font = `${font} ${getComp
 function wrapText(t, maxW, font, max = 2){ const W = x => textW(x, font), lines = ['']; t.split(' ').forEach(w => {
   if (W(w) > maxW) { while (w.length > 1 && W(w + '…') > maxW) w = w.slice(0, -1); w += '…'; }  // one word wider than the box
   const cur = lines.at(-1), next = cur ? cur + ' ' + w : w; if (cur && W(next) > maxW) lines.push(w); else lines[lines.length - 1] = next; });
-  if (lines.length > max) { let l = lines[max - 1]; while (l.includes(' ') && W(l + '…') > maxW) l = l.slice(0, l.lastIndexOf(' ')); lines[max - 1] = l + '…'; }
+  if (lines.length > max) { let l = lines[max - 1].replace(/…$/, ''); while (l.includes(' ') && W(l + '…') > maxW) l = l.slice(0, l.lastIndexOf(' ')); lines[max - 1] = l + '…'; }
   return lines.slice(0, max); }
+function laneName(fl, c){
+  if (c === '') return fl.kind === 'Work procedure' ? 'No one named' : 'No part named';
+  return Object.hasOwn(D.comps, c) ? D.comps[c].title : String(c);
+}
 function flowSvg(fl, steps, b, hi){
-  steps = steps || fl.steps; b = b || fl.branch;
+  b = b || null;
   const cols = steps.length + (b ? 1 : 0), room = (document.getElementById('main')?.clientWidth || 1100) - 110, LW = 150, LH = 108, BH = 80;
   const CW = Math.max(164, Math.min(206, Math.floor((room - LW - 20) / Math.max(cols, 1)))), BW = CW - 18;
-  const link = (c, label, inner) => D.comps[c] ? `<a href="${partHref(c)}" aria-label="${esc(label)}">${inner}</a>` : inner;
-  const lanes = fl.lanes.map((c, i) => { const ls = wrapText(D.comps[c] ? D.comps[c].title : c, LW - 30);
-    return `<g class="lane"><rect x="0" y="${i*LH}" width="100%" height="${LH}"/>${link(c, `Open ${D.comps[c]?.title}`, `<text x="14" y="${i*LH + LH/2 + 4 - (ls.length - 1)*8}">${ls.map((ln, j) => `<tspan x="14" dy="${j ? 16 : 0}">${esc(ln)}</tspan>`).join('')}</text>`)}</g>`; }).join('');
+  const link = (c, label, inner) => Object.hasOwn(D.comps, c) ? `<a href="${partHref(c)}" aria-label="${esc(label)}">${inner}</a>` : inner;
+  const lanes = fl.lanes.map((c, i) => { const ls = wrapText(laneName(fl, c), LW - 30);
+    return `<g class="lane"><rect x="0" y="${i*LH}" width="100%" height="${LH}"/>${link(c, `Open ${laneName(fl, c)}`, `<text x="14" y="${i*LH + LH/2 + 4 - (ls.length - 1)*8}">${ls.map((ln, j) => `<tspan x="14" dy="${j ? 16 : 0}">${esc(ln)}</tspan>`).join('')}</text>`)}</g>`; }).join('');
   const laneOf = c => fl.lanes.indexOf(c), bl = b ? laneOf(b.c) : -1;
   const at = (c, col) => [LW + col*CW + 10, laneOf(c)*LH + (LH-BH)/2];
   const colOf = i => b && i > b.after ? i + 1 : i;
@@ -1170,42 +1173,42 @@ function flowSvg(fl, steps, b, hi){
     return `<text x="${x+12}" y="${y0}">${ls.map((ln, i) => `<tspan x="${x+12}" dy="${i ? 16 : 0}">${esc(ln)}</tspan>`).join('')}</text>`; };
   const boxes = steps.map((s, i) => { const [x,y] = at(s.c, colOf(i)); return link(s.c, `Step ${i+1}: ${s.t} Open ${D.comps[s.c]?.title}`, `<g class="fstep${hi == null ? '' : i === hi ? ' hi' : i > hi ? ' later' : ''}"><title>${esc(s.t)}</title><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="9"/><text class="n" x="${x+12}" y="${y+19}">${i+1}</text>${label(x, y, s.s, true)}</g>`); }).join('');
   const edge = (pts, cls = 'edge') => `<path class="${cls}" d="M${pts.map(p => p.join(' ')).join(' L')}" marker-end="url(#arr2)"/>`;
+  // The arrow out of the step a branch leaves from crosses the branch's column. Each route below keeps it out of
+  // the branch box and away from the box's sides, so the branch never seems to lead on to the next step.
   const arrows = steps.slice(1).map((s, i) => {
     const [x1,y1] = at(steps[i].c, colOf(i)), [x2,y2] = at(s.c, colOf(i+1)), ya = y1 + BH/2, yb = y2 + BH/2, mid = (x1+BW+x2)/2;
-    // The arrow past a branch crosses the branch's column; turning in a gap keeps it out of the branch box, so the
-    // branch never looks like it leads on to the next step.
-    if (b && i === b.after) {
-      const l = laneOf(steps[i].c), t = laneOf(s.c);
-      if (bl >= Math.min(l, t) && bl <= Math.max(l, t)) {
-        if (bl !== l) return edge([[x1+BW, ya], [x2-9, ya], [x2-9, yb], [x2, yb]]);
-        if (bl !== t) return edge([[x1+BW, ya], [x1+BW+9, ya], [x1+BW+9, yb], [x2, yb]]);
-        return edge([[x1+BW, ya], [x1+BW+9, ya], [x1+BW+9, y1+BH+9], [x2-9, y1+BH+9], [x2-9, yb], [x2, yb]]);
-      }
-    }
-    return edge([[x1+BW, ya], [mid, ya], [mid, yb], [x2, yb]]);
+    const l = laneOf(steps[i].c), t = laneOf(s.c);
+    if (!b || i !== b.after || bl < Math.min(l, t) || bl > Math.max(l, t)) return edge([[x1+BW, ya], [mid, ya], [mid, yb], [x2, yb]]);
+    if (bl === t && bl !== l) return edge([[x1+BW, ya], [x2+BW/2, ya], [x2+BW/2, t > l ? y2 : y2+BH]]);  // into the top or bottom
+    if (bl !== l) return edge([[x1+BW, ya], [x2-9, ya], [x2-9, yb], [x2, yb]]);  // the branch lies between: turn late
+    if (bl !== t) return edge([[x1+BW, ya], [x1+BW+9, ya], [x1+BW+9, yb], [x2, yb]]);  // the branch shares this lane: turn early
+    return edge([[x1+BW, ya], [x1+BW+9, ya], [x1+BW+9, y1+BH+9], [x2-9, y1+BH+9], [x2-9, yb], [x2, yb]]);  // all in one lane: pass below
   }).join('');
   let branch = '';
   if (b) {
     const [bx,by] = at(b.c, b.after + 1), [sx,sy] = at(steps[b.after].c, colOf(b.after)), sl = laneOf(steps[b.after].c);
-    if (bl === sl) branch = edge([[sx+BW, sy+14], [bx, by+14]], 'edge planned') + `<text class="el" x="${bx}" y="${by-6}">${esc(b.label)}</text>`;
-    else { const y0 = bl > sl ? sy + BH : sy;
+    const cond = b.label.replaceAll('`', '');
+    if (bl === sl) {  // leave on the side away from the arrow to the next step, which turns early
+      const next = steps[b.after + 1], cy = next && laneOf(next.c) < sl ? sy + BH - 14 : sy + 14;
+      // The condition sits above the branch box, cut to the box's width; the full text is on hover and in Steps.
+      branch = edge([[sx+BW, cy], [bx, cy]], 'edge planned') + `<text class="el" x="${bx}" y="${by-4}">${esc(wrapText(cond, BW, '500 12.5px', 1)[0])}</text>`;
+    } else { const y0 = bl > sl ? sy + BH : sy;
       // The condition sits between the line and the branch box, wrapped to the room there; the full text is on hover.
-      const lx = sx + BW/2 + 8, ls = wrapText(b.label, Math.max(60, bx - lx - 10), '500 12.5px', 2), ly = (y0 + by + BH/2) / 2 - (ls.length - 1) * 7;
+      const lx = sx + BW/2 + 8, ls = wrapText(cond, Math.max(60, bx - lx - 10), '500 12.5px', 2), ly = (y0 + by + BH/2) / 2 - (ls.length - 1) * 7;
       branch = edge([[sx+BW/2, y0], [sx+BW/2, by+BH/2], [bx, by+BH/2]], 'edge planned') + `<text class="el" x="${lx}" y="${ly}">${ls.map((ln, j) => `<tspan x="${lx}" dy="${j ? 14 : 0}">${esc(ln)}</tspan>`).join('')}</text>`; }
-    branch += link(b.c, `If ${b.label}: ${b.t || b.s} Open ${D.comps[b.c]?.title}`, `<g class="fstep branch${hi == null || hi >= b.after ? '' : ' later'}"><title>If ${esc(b.label)} → ${esc(b.t || b.s)}</title><rect x="${bx}" y="${by}" width="${BW}" height="${BH}" rx="9"/>${label(bx, by, b.s, false)}</g>`);
+    branch += link(b.c, `If ${b.label}: ${b.t || b.s} Open ${laneName(fl, b.c)}`, `<g class="fstep branch${hi == null || hi >= b.after ? '' : ' later'}"><title>If ${esc(b.label)} → ${esc(b.t || b.s)}</title><rect x="${bx}" y="${by}" width="${BW}" height="${BH}" rx="9"/>${label(bx, by, b.s, false)}</g>`);
   }
-  return `<svg width="100%" height="${fl.lanes.length*LH}" style="min-width:${LW + cols*CW + 20}px" role="group" aria-label="${esc(fl.title)}: ${steps.length} steps across ${fl.lanes.length} ${fl.kind === 'Work procedure' ? 'people and tools' : 'parts'}${b ? `, with a branch (${esc(b.label)})` : ''}"><defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--ink3)"/></marker></defs>${lanes}${arrows}${branch}${boxes}</svg>`;
+  return `<svg width="100%" height="${fl.lanes.length*LH}" style="min-width:${LW + cols*CW + 20}px" role="group" aria-label="${esc(fl.title)}: ${plural(steps.length, 'step')} across ${plural(fl.lanes.length, ...(fl.kind === 'Work procedure' ? ['person or tool', 'people and tools'] : ['part', 'parts']))}${b ? `, with a branch (if ${esc(b.label)})` : ''}"><defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--ink3)"/></marker></defs>${lanes}${arrows}${branch}${boxes}</svg>`;
 }
 const flowState = x => x.draft ? `version ${x.draft.v} waiting for approval` : x.learned ? '' : `version ${x.versions[0].v} approved`;
 const mapTabs = cur => `<nav class="tabs" aria-label="How it works"><a href="#/map/root" ${cur==='parts'?'aria-current="page"':''}>Parts</a><a href="#/map/flows" ${cur==='flows'?'aria-current="page"':''}>Flows${D.flows.length ? `<span class="n">${D.flows.length}</span>` : ''}</a></nav>`;
-const stepsAt = (fl, v) => fl.steps.filter(s => !s.added || s.added <= v).map(s => s.old && s.old[v] ? {...s, s:s.old[v][0], t:s.old[v][1]} : s);
 function vFlows(id, vtag){
   const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('flows')}`;
   if (!D.flows.length) return head + `<section class="panel empty">No flows yet. Ask your agent how something works, and it can draw the steps here.</section></div>`;
   const fl = D.flows.find(x => x.id === id) || D.flows[0], want = vtag ? +String(vtag).replace(/^v/, '') : null;
   const old = want ? fl.versions.find(x => x.v === want && (fl.draft || x !== fl.versions[0])) : null;
   const shownV = old ? old.v : fl.draft ? fl.draft.v : fl.versions.length ? fl.versions[0].v : 0;
-  const steps = stepsAt(fl, shownV), b = old && fl.branch && fl.branch.old && fl.branch.old[old.v] ? {...fl.branch, t:fl.branch.old[old.v]} : fl.branch;
+  const drawn = old ? {...fl, lanes: old.lanes} : fl, steps = (old || fl).steps, b = (old || fl).branch;
   const used = (fl.usedBy || []).map(i => D.log.find(l => l.id === i)).filter(Boolean);
   const picker = D.flows.length > 6 ? flowSelect(fl) : `<nav class="flowpick" style="padding:0 0 16px" aria-label="Choose a flow">${D.flows.map(x => `<a href="#/map/flows/${x.id}" ${x.id === fl.id ? 'aria-current="page"' : ''}>${esc(x.title)}<span>${esc(x.kind)}${flowState(x) ? ' · ' + flowState(x) : ''}</span></a>`).join('')}</nav>`;
   let rows = '';
@@ -1219,7 +1222,7 @@ function vFlows(id, vtag){
   return head + picker + `<section class="panel" aria-labelledby="fl-h"><div class="panel-h"><div><h2 id="fl-h">${esc(fl.title)}</h2><p class="small soft" style="margin-top:2px">${esc(fl.kind)}${old ? ` · showing version ${shownV}` : ''}</p></div>
       <nav class="seg-switch" aria-label="Flow view"><a href="${here}" data-flowview="map" ${UI.flowView==='map'?'aria-current="page"':''}>Map</a><a href="${here}" data-flowview="steps" ${UI.flowView==='steps'?'aria-current="page"':''}>Steps</a></nav></div>
     ${rows}
-    ${UI.flowView === 'map' ? `<div class="flowwrap">${flowSvg(fl, steps, b)}</div>` : `<div style="padding:0 20px 14px"><ol class="steps">${steps.map((s, i) => `<li><span>${md(s.t.replace(/\s*\([^()]*\/[^()]*\)/g, ''))}${s.added === shownV && !old ? ' <span class="chip accent">New in this version</span>' : ''}${b && i === b.after ? `<br><span class="small t-warn">${esc(b.t)}</span>` : ''}</span>${D.comps[s.c] ? `<a class="chip" href="${partHref(s.c)}" style="text-decoration:none">${esc(D.comps[s.c].title)}</a>` : `<span class="chip">${esc(s.c)}</span>`}</li>`).join('')}</ol></div>`}
+    ${!steps.length ? '<p class="soft" style="padding:4px 20px 18px">No steps yet. Your agent writes them when it describes how this works.</p>' : UI.flowView === 'map' ? `<div class="flowwrap">${flowSvg(drawn, steps, b)}</div>` : `<div style="padding:0 20px 14px"><ol class="steps">${steps.map((s, i) => `<li><span>${md(s.t.replace(/\s*\([^()]*\/[^()]*\)/g, ''))}${s.added === shownV && !old ? ' <span class="chip accent">New in this version</span>' : ''}${b && i === b.after ? `<br><span class="small t-warn">If ${esc(b.label)} → ${esc(b.t)}</span>` : ''}</span>${Object.hasOwn(D.comps, s.c) ? `<a class="chip" href="${partHref(s.c)}" style="text-decoration:none">${esc(D.comps[s.c].title)}</a>` : `<span class="chip">${esc(laneName(drawn, s.c))}</span>`}</li>`).join('')}</ol></div>`}
   </section></div>`;
 }
 function vMap(scope, sel, extra){
@@ -1425,7 +1428,7 @@ function layoutScope(ids, edges){
   return pos;
 }
 function findPart(){ return `<label class="sr" for="findpart">Find a part</label><input class="search" id="findpart" list="partlist" placeholder="Find a part" autocomplete="off"><datalist id="partlist">${Object.entries(D.comps).map(([, c]) => `<option value="${esc(c.title)}">${c.parent ? esc(D.comps[c.parent].title) : 'Whole system'}</option>`).join('')}</datalist>`; }
-function flowSelect(fl){ return `<div class="flowsel"><label class="lbl" for="flowsel" style="margin:0">Flow</label><select id="flowsel">${[['System flow','System flows'],['Procedure','Procedures']].map(([k, l]) => { const fs = D.flows.filter(x => x.kind === k); return fs.length ? `<optgroup label="${l}">${fs.map(x => `<option value="${x.id}" ${x.id === fl.id ? 'selected' : ''}>${esc(x.title)}${x.draft ? ' · waiting for approval' : ''}</option>`).join('')}</optgroup>` : ''; }).join('')}</select><span class="small muted">${D.flows.length} flows · ${D.flows.filter(x => x.draft).length} waiting for approval</span></div>`; }
+function flowSelect(fl){ return `<div class="flowsel"><label class="lbl" for="flowsel" style="margin:0">Flow</label><select id="flowsel">${[['System flow','System flows'],['Work procedure','Procedures']].map(([k, l]) => { const fs = D.flows.filter(x => x.kind === k); return fs.length ? `<optgroup label="${l}">${fs.map(x => `<option value="${x.id}" ${x.id === fl.id ? 'selected' : ''}>${esc(x.title)}${x.draft ? ' · waiting for approval' : ''}</option>`).join('')}</optgroup>` : ''; }).join('')}</select><span class="small muted">${D.flows.length} flows · ${D.flows.filter(x => x.draft).length} waiting for approval</span></div>`; }
 const slugify = x => x.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 function searchAll(q){
   const t = q.toLowerCase(), has = (...xs) => xs.some(x => String(x || '').toLowerCase().includes(t));
@@ -1461,7 +1464,7 @@ function vStudy(slug, tab){
   let body = '';
   if (tab === 'walkthrough') { const qa = st.qa.filter(x => x.step === i + 1);
     body = `<section class="panel"><div class="stepper"><span class="n">Step ${i + 1} of ${st.steps.length}</span><button class="btn small" type="button" data-stepgo="${slug}:-1" ${i === 0 ? 'disabled' : ''}>${icon('back')}Back</button><button class="btn small" type="button" data-stepgo="${slug}:1" ${i === st.steps.length - 1 ? 'disabled' : ''}>Next${icon('chev')}</button></div>
-      ${matchMedia('(max-width: 700px)').matches ? (st.flow.steps[i] ? `<p class="small soft" style="padding:12px 20px 0">Step ${i + 1} of the flow · in ${esc(laneTitle(st.flow.steps[i].c))}</p>` : '') : `<div class="flowwrap">${flowSvg(st.flow, st.flow.steps, st.flow.branch && {...st.flow.branch, t:''}, i)}</div>`}
+      ${!st.flow ? '' : matchMedia('(max-width: 700px)').matches ? (step.flowStep != null ? `<p class="small soft" style="padding:12px 20px 0">Step ${step.flowStep + 1} of the flow · in ${esc(laneName(st.flow, st.flow.steps[step.flowStep].c))}</p>` : '') : `<div class="flowwrap">${flowSvg(st.flow, st.flow.steps, st.flow.branch && {...st.flow.branch, t:''}, step.flowStep)}</div>`}
       <div class="detail"><h2 style="margin-top:0">${esc(step.title)}</h2><p style="max-width:68ch">${esc(step.text)}</p>
         <details class="more"><summary>Technical detail</summary><p class="soft" style="margin-top:6px">${esc(step.tech)}</p></details>
         ${qa.map(x => `<div class="qa"><p class="small"><strong>You asked:</strong> ${esc(x.q)}</p><p class="small soft">${x.a ? esc(x.a) : 'Waiting for agent'}</p></div>`).join('')}
@@ -1666,7 +1669,9 @@ function setTheme(v){
 let saved = 'auto'; try { saved = localStorage.getItem('lae-theme') || 'auto'; } catch {}
 setTheme(new URLSearchParams(location.search).get('theme') || saved);
 document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.keep) UI.openGroups[d.dataset.keep] = d.open; }, true);
-window.addEventListener('hashchange', () => render(false));
+// While the records can't be read, every page shows that, never the last data that could be (it may be out of date).
+let FATAL = null;
+window.addEventListener('hashchange', () => FATAL ? fatal(FATAL) : render(false));
 function hydrate(){ NOW = Date.now(); D.errors = D.errors || {}; D.features.forEach(f => f.reqs.forEach(r => { r.feature = f; })); DC = new Map(); buildColl(); }
 function fatal(s){ document.getElementById('main').innerHTML = `<h1>LAE couldn’t read the records</h1><p>${esc(s.fatal)}</p><p class="small soft">Ask your agent: “Run lae check and fix what it reports.” This page updates by itself once it’s fixed.</p>`; }
 let version = null, firstLoad = true;
@@ -1674,7 +1679,8 @@ async function reload(){
   const res = await fetch('/api/state', {cache:'no-store'});
   if (res.status === 401) { location.reload(); return; }
   const s = await res.json();
-  if (s.fatal) { fatal(s); return; }
+  FATAL = s.fatal ? s : null;
+  if (FATAL) { fatal(FATAL); return; }
   D = s; hydrate(); render(!firstLoad); firstLoad = false;
 }
 async function poll(){
