@@ -33,7 +33,7 @@ const run = async expr => {
 };
 await send('Runtime.enable'); await send('Page.enable');
 await send('Page.navigate', { url: login });
-for (let i = 0; i < 300; i++) { await sleep(100); if (await run(`!!(window.D && document.querySelector('#main h1'))`)) break; }
+for (let i = 0; i < 300; i++) { await sleep(100); if (await run(`typeof D !== 'undefined' && D !== null && !!document.querySelector('#main h1')`)) break; }
 
 const state = () => run(`fetch('/api/state').then(r => r.json())`);
 const go = async hash => { await run(`location.hash = ${JSON.stringify(hash)}`); await sleep(200); };

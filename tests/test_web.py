@@ -138,6 +138,7 @@ def test_study_demo_is_served_sandboxed(server):
 BROWSER_TESTS = Path(__file__).parent / "browser"
 
 
+@pytest.mark.browser
 @pytest.mark.skipif(not shutil.which("node"), reason="node isn't installed")
 def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_path, monkeypatch):
     """The full sample project in headless Chrome: every route, then the owner's actions end to end."""

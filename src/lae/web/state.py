@@ -368,6 +368,14 @@ def map_state(store: Store, engine: Engine) -> tuple[dict, dict]:
     return comps, scopes
 
 
+def box_label(step: str) -> str:
+    """A flow step's first sentence for its diagram box, which has room for two lines; the whole step shows on hover
+    and in the Steps view. A bare "." would split at a file name (`hosting.py`), backticks are code formatting, and
+    asides in brackets (usually file paths) don't fit."""
+    text = re.sub(r"\s*\([^)]*\)", "", step.replace("`", ""))
+    return re.split(r"\.(?:\s|$)", text, maxsplit=1)[0]
+
+
 def flow_state(store: Store, doc: Doc) -> dict:
     from ..statements import versions
     m = doc.meta
@@ -377,9 +385,9 @@ def flow_state(store: Store, doc: Doc) -> dict:
         sub = re.match(r"^\s+-\s+if (.*?)→\s*\[([^\]]+)\]\s+(.*)$", line)
         if top:
             text = top.group(2).strip()
-            steps.append({"c": top.group(1), "s": text.split(".")[0][:40], "t": text})
+            steps.append({"c": top.group(1), "s": box_label(text), "t": text})
         elif sub and steps and not branch:
-            branch = {"after": len(steps) - 1, "c": sub.group(2), "s": sub.group(3).split(".")[0][:40], "t": sub.group(3),
+            branch = {"after": len(steps) - 1, "c": sub.group(2), "s": box_label(sub.group(3)), "t": sub.group(3),
                       "label": sub.group(1).strip()}
     vs = [v for v in versions(store, m["id"], "flow") if not v.meta.get("withdrawn")]
     current = vs[-1] if vs else None

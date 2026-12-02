@@ -11,7 +11,10 @@ dependencies = ["PyYAML>=6.0"]
 lae = "lae.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "pytest>=8",
+    "pytest-xdist>=3.8.0",
+]
 
 [build-system]
 requires = ["hatchling>=1.25"]
@@ -23,3 +26,4 @@ packages = ["src/lae"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["browser: drives the real web app in headless Chrome (slow; CI runs it as its own job)"]

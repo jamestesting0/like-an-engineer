@@ -36,7 +36,7 @@ await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-sch
 // Headless windows have a minimum width; phone widths need device emulation.
 await send('Emulation.setDeviceMetricsOverride', { width: Number(width), height: 1100, deviceScaleFactor: 1, mobile: Number(width) < 700 });
 await send('Page.navigate', { url: login });
-for (let i = 0; i < 300; i++) { await sleep(100); if (await evaluate(`!!(window.D && document.querySelector('#main h1'))`)) break; }
+for (let i = 0; i < 300; i++) { await sleep(100); if (await evaluate(`typeof D !== 'undefined' && D !== null && !!document.querySelector('#main h1')`)) break; }
 let fail = 0;
 for (const route of routes) {
   errors.length = 0;

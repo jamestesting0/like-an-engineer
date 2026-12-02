@@ -910,7 +910,7 @@ function entry(l, solo){
   if (ev) bits.push(`<span><span class="t-ok">${glyph('evidence')}</span>${esc(ev.plain)}</span>`);
   if (l.how) bits.push(`<span><span class="t-ok">${glyph('reported')}</span>Reported working</span>`);
   if (l.recheck) bits.push(`<span><span class="${l.recheck.exit ? 't-bad' : 't-ok'}">${glyph(l.recheck.exit ? 'failing' : 'evidence')}</span>Earlier work re-checked</span>`);
-  if (l.notChecked) { const what = l.notChecked.replace(/^not (checked|tried)\s*:?\s*/i, '').replace(/\.$/, ''); bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not checked: ${esc(what.length > 60 ? what.slice(0, 58) + '…' : what)}</span>`); }
+  if (l.notChecked) { const what = l.notChecked.replace(/^not (checked|tried)\s*[:.]?\s*/i, '').replace(/\.$/, ''); bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not checked: ${esc(what.length > 60 ? what.slice(0, 58) + '…' : what)}</span>`); }
   if (l.stamped && !l.checkpoint) bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not saved yet</span>`);
   if (l.undoRequested) bits.push('<span>Undo requested · waiting for agent</span>');
   return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${fmtTime(l.date)}</time><div>
@@ -1050,20 +1050,45 @@ function compDetail(id, scope){
 }
 const measureCtx = document.createElement('canvas').getContext('2d');
 const textW = t => { measureCtx.font = `500 14.5px ${getComputedStyle(document.body).fontFamily}`; return measureCtx.measureText(t).width; };
-function wrapText(t, maxW){ const lines = ['']; t.split(' ').forEach(w => { const cur = lines.at(-1), next = cur ? cur + ' ' + w : w; if (cur && textW(next) > maxW) lines.push(w); else lines[lines.length - 1] = next; }); return lines.slice(0, 2); }
+function wrapText(t, maxW){ const lines = ['']; t.split(' ').forEach(w => {
+  if (textW(w) > maxW) { while (w.length > 1 && textW(w + '…') > maxW) w = w.slice(0, -1); w += '…'; }  // one word wider than the box
+  const cur = lines.at(-1), next = cur ? cur + ' ' + w : w; if (cur && textW(next) > maxW) lines.push(w); else lines[lines.length - 1] = next; });
+  if (lines.length > 2) { let l = lines[1]; while (l.includes(' ') && textW(l + '…') > maxW) l = l.slice(0, l.lastIndexOf(' ')); lines[1] = l + '…'; }
+  return lines.slice(0, 2); }
 function flowSvg(fl, steps, b, hi){
   steps = steps || fl.steps; b = b || fl.branch;
   const LW = 150, CW = 196, LH = 96, BW = 178, BH = 58, cols = steps.length + (b ? 1 : 0);
-  const lanes = fl.lanes.map((c, i) => `<g class="lane"><rect x="0" y="${i*LH}" width="${LW + cols*CW + 20}" height="${LH}"/><text x="14" y="${i*LH + LH/2 + 4}">${esc(D.comps[c] ? D.comps[c].title : c)}</text></g>`).join('');
-  const at = (c, col) => [LW + col*CW + 10, fl.lanes.indexOf(c)*LH + (LH-BH)/2];
+  const lanes = fl.lanes.map((c, i) => { const ls = wrapText(D.comps[c] ? D.comps[c].title : c, LW - 30);
+    return `<g class="lane"><rect x="0" y="${i*LH}" width="${LW + cols*CW + 20}" height="${LH}"/><text x="14" y="${i*LH + LH/2 + 4 - (ls.length - 1)*8}">${ls.map((ln, j) => `<tspan x="14" dy="${j ? 16 : 0}">${esc(ln)}</tspan>`).join('')}</text></g>`; }).join('');
+  const laneOf = c => fl.lanes.indexOf(c), bl = b ? laneOf(b.c) : -1;
+  const at = (c, col) => [LW + col*CW + 10, laneOf(c)*LH + (LH-BH)/2];
   const colOf = i => b && i > b.after ? i + 1 : i;
   const label = (x, y, text, numbered) => { const ls = wrapText(text, BW - 24), y0 = numbered ? (ls.length > 1 ? y + 37 : y + 41) : (ls.length > 1 ? y + 26 : y + 34);
     return `<text x="${x+12}" y="${y0}">${ls.map((ln, i) => `<tspan x="${x+12}" dy="${i ? 16 : 0}">${esc(ln)}</tspan>`).join('')}</text>`; };
-  const boxes = steps.map((s, i) => { const [x,y] = at(s.c, colOf(i)); return `<g class="fstep${hi == null ? '' : i === hi ? ' hi' : i > hi ? ' later' : ''}"><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="9"/><text class="n" x="${x+12}" y="${y+19}">${i+1}</text>${label(x, y, s.s, true)}</g>`; }).join('');
-  const arrows = steps.slice(1).map((s, i) => { const [x1,y1] = at(steps[i].c, colOf(i)), [x2,y2] = at(s.c, colOf(i+1)); return `<path class="edge" d="M${x1+BW} ${y1+BH/2} L${(x1+BW+x2)/2} ${y1+BH/2} L${(x1+BW+x2)/2} ${y2+BH/2} L${x2} ${y2+BH/2}" marker-end="url(#arr2)"/>`; }).join('');
+  const boxes = steps.map((s, i) => { const [x,y] = at(s.c, colOf(i)); return `<g class="fstep${hi == null ? '' : i === hi ? ' hi' : i > hi ? ' later' : ''}"><title>${esc(s.t)}</title><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="9"/><text class="n" x="${x+12}" y="${y+19}">${i+1}</text>${label(x, y, s.s, true)}</g>`; }).join('');
+  const edge = (pts, cls = 'edge') => `<path class="${cls}" d="M${pts.map(p => p.join(' ')).join(' L')}" marker-end="url(#arr2)"/>`;
+  const arrows = steps.slice(1).map((s, i) => {
+    const [x1,y1] = at(steps[i].c, colOf(i)), [x2,y2] = at(s.c, colOf(i+1)), ya = y1 + BH/2, yb = y2 + BH/2, mid = (x1+BW+x2)/2;
+    // The arrow past a branch crosses the branch's column; turning in a gap keeps it out of the branch box, so the
+    // branch never looks like it leads on to the next step.
+    if (b && i === b.after) {
+      const l = laneOf(steps[i].c), t = laneOf(s.c);
+      if (bl >= Math.min(l, t) && bl <= Math.max(l, t)) {
+        if (bl !== l) return edge([[x1+BW, ya], [x2-9, ya], [x2-9, yb], [x2, yb]]);
+        if (bl !== t) return edge([[x1+BW, ya], [x1+BW+9, ya], [x1+BW+9, yb], [x2, yb]]);
+        return edge([[x1+BW, ya], [x1+BW+9, ya], [x1+BW+9, y1+BH+9], [x2-9, y1+BH+9], [x2-9, yb], [x2, yb]]);
+      }
+    }
+    return edge([[x1+BW, ya], [mid, ya], [mid, yb], [x2, yb]]);
+  }).join('');
   let branch = '';
-  if (b) { const [bx,by] = at(b.c, b.after + 1), [sx,sy] = at(steps[b.after].c, colOf(b.after));
-  branch = `<path class="edge planned" d="M${sx+BW/2} ${sy} L${sx+BW/2} ${by+BH/2} L${bx} ${by+BH/2}" marker-end="url(#arr2)"/><text class="el" x="${sx+BW/2+8}" y="${(sy+by+BH/2)/2}">${esc(b.label)}</text><g class="fstep branch${hi == null || hi >= b.after ? '' : ' later'}"><rect x="${bx}" y="${by}" width="${BW}" height="${BH}" rx="9"/>${label(bx, by, b.s, false)}</g>`; }
+  if (b) {
+    const [bx,by] = at(b.c, b.after + 1), [sx,sy] = at(steps[b.after].c, colOf(b.after)), sl = laneOf(steps[b.after].c);
+    if (bl === sl) branch = edge([[sx+BW, sy+14], [bx, by+14]], 'edge planned') + `<text class="el" x="${bx}" y="${by-6}">${esc(b.label)}</text>`;
+    else { const y0 = bl > sl ? sy + BH : sy;
+      branch = edge([[sx+BW/2, y0], [sx+BW/2, by+BH/2], [bx, by+BH/2]], 'edge planned') + `<text class="el" x="${sx+BW/2+8}" y="${(y0+by+BH/2)/2}">${esc(b.label)}</text>`; }
+    branch += `<g class="fstep branch${hi == null || hi >= b.after ? '' : ' later'}"><title>If ${esc(b.label)} → ${esc(b.t || b.s)}</title><rect x="${bx}" y="${by}" width="${BW}" height="${BH}" rx="9"/>${label(bx, by, b.s, false)}</g>`;
+  }
   return `<svg width="${LW + cols*CW + 20}" height="${fl.lanes.length*LH}" viewBox="0 0 ${LW + cols*CW + 20} ${fl.lanes.length*LH}" role="img" aria-label="${esc(fl.title)}: ${steps.length} steps across ${fl.lanes.length} ${fl.kind === 'Work procedure' ? 'people and tools' : 'parts'}${b ? `, with a branch (${esc(b.label)})` : ''}"><defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--ink3)"/></marker></defs>${lanes}${arrows}${branch}${boxes}</svg>`;
 }
 const mapTabs = cur => `<nav class="tabs" aria-label="How it works"><a href="#/map/root" ${cur==='parts'?'aria-current="page"':''}>Parts</a><a href="#/map/flows" ${cur==='flows'?'aria-current="page"':''}>Flows${D.flows.length ? `<span class="n">${D.flows.length}</span>` : ''}</a></nav>`;

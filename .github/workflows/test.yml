@@ -7,17 +7,56 @@ on:
 permissions:
   contents: read
 
+# A newer push makes the older run pointless.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # The suite in parallel (pytest-xdist), split in two so no job runs long: the git-heavy files, then the rest.
   test:
+    name: ${{ matrix.os }} · py${{ matrix.python }} · ${{ matrix.part }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.11", "3.13"]
-    runs-on: ${{ matrix.os }}
+        python: ["3.13"]
+        part: [git, rest]
+        include:
+          - { os: ubuntu-latest, python: "3.11", part: git }
+          - { os: ubuntu-latest, python: "3.11", part: rest }
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Git identity for the test repositories
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.com"
+          git config --global init.defaultBranch main
+      - run: uv sync --python ${{ matrix.python }}
+      - name: Tests (${{ matrix.part }})
+        run: >-
+          uv run pytest -n auto -m "not browser"
+          ${{ matrix.part == 'git' && 'tests/test_git.py tests/test_status.py' || '--ignore=tests/test_git.py --ignore=tests/test_status.py' }}
+
+  # Every page and every owner action in headless Chrome, on the sample project.
+  browser:
+    name: ${{ matrix.os }} · browser
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -26,5 +65,5 @@ jobs:
           git config --global user.name "CI"
           git config --global user.email "ci@example.com"
           git config --global init.defaultBranch main
-      - run: uv sync --python ${{ matrix.python }}
-      - run: uv run pytest -q
+      - run: uv sync --python 3.13
+      - run: uv run pytest -m browser
