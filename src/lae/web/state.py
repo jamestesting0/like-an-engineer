@@ -187,7 +187,7 @@ def versions_of(store: Store, feature, people: People, vs: list[Doc]) -> list[di
                     "by": people.name(v.meta.get("frozen_by")).capitalize() if v.meta.get("frozen_by") != "owner" else "you",
                     "recorded": f"{v.meta.get('via')}, {short(v.meta.get('frozen_at'))}" if v.meta.get("recorded") else None,
                     "seen": f"{feature.key}:spec:{v.meta['version']}" not in people.unchecked,
-                    "note": f"{len(changes)} changed" if changes else f"{n} requirements", "changes": changes if i else None,
+                    "note": f"{len(changes)} changed" if changes else f"{n} requirement{'' if n == 1 else 's'}", "changes": changes if i else None,
                     "agreedNow": []})
     return list(reversed(out))
 

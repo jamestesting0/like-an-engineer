@@ -1,5 +1,5 @@
 // Drives the real web app in headless Chrome over the DevTools protocol: every route renders, without script
-// errors or leaked "undefined"; optional screenshots. Usage:
+// errors, leaked "undefined" or a "Take back" with nothing beside it to take back; optional screenshots. Usage:
 //   node app_smoke.mjs <login-url> <routes.json> [screenshot-dir] [width] [theme]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -45,6 +45,8 @@ for (const route of routes) {
   const r = await evaluate(`(() => { const m = document.getElementById('main'), t = m.innerText + ' ' + (document.getElementById('side')?.innerText || '');
     return { h1: !!m.querySelector('h1'), len: t.trim().length, bad: (t.match(/\\b(undefined|NaN|null|invalid-id|\\[object Object\\])\\b/) || [])[0] || '',
       notFound: t.includes('Page not found'), overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      // "Take back" takes back what someone said, so the proof beside it shows that statement.
+      takeBack: [...m.querySelectorAll('[data-takeback]')].filter(b => !/said it works|Confirmed by/.test(b.closest('dd').textContent)).map(b => b.dataset.takeback),
       diagram: [...m.querySelectorAll('.flowwrap svg')].flatMap(svg => {
         // Every flow box lies inside the diagram; no arrow runs through a box (it would seem to lead there), and no
         // two arrows cross or run along each other (which one goes where would be unclear).
@@ -78,7 +80,7 @@ for (const route of routes) {
           else if (along(a, b)) out.push('two arrows run along each other near ' + a[1] + ',' + a[2]);
         }
         return out; }) }; })()`);
-  const ok = r && r.h1 && r.len > 20 && !r.bad && !r.notFound && !r.overflow && !r.diagram.length && !errors.length;
+  const ok = r && r.h1 && r.len > 20 && !r.bad && !r.notFound && !r.overflow && !r.takeBack.length && !r.diagram.length && !errors.length;
   if (!ok) fail++;
   console.log(`${ok ? 'PASS' : 'FAIL'} ${route}${ok ? '' : ' :: ' + JSON.stringify({ ...r, errors })}`);
   if (shots) {

@@ -1,6 +1,8 @@
-// Real mouse input on the map and the flow diagrams, the way a person uses them (Chrome DevTools protocol):
-// drag to move from empty canvas and from on top of a part, click a part, zoom buttons, Fit, Ctrl + wheel, and
-// moving the map again after selecting a part on a busy map (which redraws it). Then a flow step opens its part.
+// Real mouse, touch and key input, the way a person uses the app (Chrome DevTools protocol): on the map, drag to move
+// from empty canvas and from on top of a part, click a part, zoom buttons, Fit, Ctrl + wheel, moving the map again
+// after selecting a part on a busy map, double-click and Tab on a busy map; a flow step opens its part; checking
+// what the agent recorded; a study being written. Then at phone width: the menu, a decision, a map part, a flow
+// scrolled sideways, tap target sizes.
 // Usage: node app_interact.mjs <login-url>
 import { spawn } from 'node:child_process';
 import { mkdtempSync, existsSync } from 'node:fs';
@@ -42,6 +44,21 @@ async function drag(x, y, dx, dy) {
   await mouse('mouseReleased', x + dx, y + dy); await sleep(120);
 }
 async function click(x, y) { await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); await sleep(250); }
+async function dblclick(x, y) {
+  await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y);
+  await mouse('mousePressed', x, y, { clickCount: 2 }); await mouse('mouseReleased', x, y, { clickCount: 2 }); await sleep(300);
+}
+async function tap(x, y) {
+  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(400);
+}
+async function key(k, code, vk, modifiers = 0) {
+  const base = { key: k, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers };
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base }); await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base }); await sleep(120);
+}
+const center = async sel => { await run(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`); await sleep(150); const r = await rect(sel); return r && [r[0] + r[2] / 2, r[1] + r[3] / 2]; };
+// An action is done when the page stops saving (`aria-busy`) and has re-rendered.
+const settle = async () => { await sleep(300); for (let i = 0; i < 100; i++) { if (!await run(`document.getElementById('main').hasAttribute('aria-busy')`)) break; await sleep(100); } await sleep(300); };
 const cam = () => run(`(() => { const t = document.getElementById('cam')?.getAttribute('transform') || ''; const m = t.match(/translate\\(([-\\d.]+) ([-\\d.]+)\\) scale\\(([-\\d.]+)\\)/); return m ? m.slice(1).map(Number) : null; })()`);
 const rect = sel => run(`(() => { const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height] : null; })()`);
 const go = async hash => { await run(`location.hash = ${JSON.stringify(hash)}`); await sleep(500); };
@@ -96,6 +113,24 @@ const fb = await rect('[data-fit]'); await click(fb[0] + fb[2] / 2, fb[1] + fb[3
 after = await cam();
 check('Fit resets the view', after && (after[0] !== before[0] || after[2] !== before[2]), `${before} → ${after}`);
 
+// A busy map once drew only the selected part's connections, so the rest looked like unrelated boxes; Fit measured
+// only the parts, cutting off the lines that run above the top row; and selecting a part redrew the map, so a
+// double-click's second click landed on a new copy and no double-click happened.
+const sel = await run(`document.querySelector('#canvas g.node.sel').dataset.node`);
+const lines = await run(`[...document.querySelectorAll('#canvas path.edge')].map(p => [p.dataset.a, p.dataset.b, p.classList.contains('dim')])`);
+check('a busy map draws every connection', lines.length === edges, `${lines.length} of ${edges}`);
+check('…the selected part\'s in full and the others faintly', lines.every(([a, b, dim]) => dim === (a !== sel && b !== sel)), JSON.stringify(lines));
+// Lines between columns run through the gap above the top row, so Fit must leave room above the parts for them.
+const lineTop = await run(`(() => { const k = UI.cam.root; return k.y + Math.min(...routes(D.scopes.root).flat().map(p => p[1])) * k.k; })()`);
+check('after Fit no connection is cut off at the top', lineTop >= 0, `the highest line is at ${lineTop} px`);
+await run(`document.addEventListener('dblclick', e => { window.dblOn = e.target.closest?.('g.node')?.dataset.node || null; })`);
+const twice = await run(`(() => { const c = document.getElementById('canvas').getBoundingClientRect();
+  const n = [...document.querySelectorAll('#canvas g.node:not(.sel)')].find(n => { const r = n.getBoundingClientRect(); return r.left > c.left && r.right < c.right && r.top > c.top && r.bottom < c.bottom; });
+  const r = n.querySelector('rect').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, n.dataset.node]; })()`);
+await dblclick(twice[0], twice[1]);
+check('double-click on a part of a busy map reaches that part', await run('window.dblOn') === twice[2], `${await run('window.dblOn')} ≠ ${twice[2]}`);
+check('…and selects it', await run(`document.querySelector('#canvas g.node.sel')?.dataset.node`) === twice[2]);
+
 // --- a flow ---
 const flow = await run(`D.flows.find(f => f.steps.some(s => D.comps[s.c]))?.id`);
 if (flow) {
@@ -113,6 +148,99 @@ if (flow) {
     check('…with that part selected on the map', await run(`document.querySelector('#canvas g.node.sel')?.dataset.node`) === part);
   }
 }
+
+// --- Needs you ---
+// "Check what your agent recorded" once listed every statement, each with two buttons: a wall on a busy project.
+await go('#/needs');
+const recorded = await run('D.acks.map(a => a.id)'), listed = await run(`[...document.querySelectorAll('[data-ackyes]')].map(b => b.dataset.ackyes)`);
+check('the sample has more statements to check than are shown at first', recorded.length > 3, String(recorded.length));
+check('what the agent recorded shows three at first, then "Show n more"', listed.length === 3 && await run(`document.querySelector('[data-ackmore]')?.textContent`) === `Show ${recorded.length - 3} more`, `${listed.length} shown`);
+const allRight = await center('[data-ackall]');
+if (allRight) { await click(...allRight); await settle(); }
+const still = await run('D.acks.map(a => a.id)');
+check('"All correct" confirms exactly the ones shown', !!allRight && still.length === recorded.length - 3 && !still.some(id => listed.includes(id)), `${recorded} → ${still}`);
+check('"Not now" looks like a link', await run(`getComputedStyle(document.querySelector('[data-defer]')).textDecorationLine`) === 'underline');
+
+// --- other pages ---
+await go('#/studies/should-the-bakery-take-card-payments');
+check('a study being written says so, not "Set aside"', await run(`(() => { const t = document.querySelector('#main .head').innerText; return t.includes('Being written') && !t.includes('Set aside'); })()`));
+check('…and has no tabs with nothing in them', await run(`!document.querySelector('#main .tabs a[href$="/options"], #main .tabs a[href$="/changes"], #main .tabs a[href$="/evidence"]')`));
+await go('#/features/new');
+check('with the idea form open, saving it is the one primary action', await run(`[...document.querySelectorAll('#main .btn.primary')].filter(b => b.offsetParent).length`) === 1);
+
+// --- phone ---
+await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+await go('#/home');
+const isOpen = () => run(`document.getElementById('side').classList.contains('open')`);
+const mb = await rect('#menu'), [mx, my] = [mb[0] + mb[2] / 2, mb[1] + mb[3] / 2];
+await tap(mx, my);
+check('phone: the menu opens', await isOpen());
+check('…with a scrim behind it', await run(`getComputedStyle(document.getElementById('scrim')).display`) === 'block');
+check('…without covering its own button', await run(`!!document.elementFromPoint(${mx}, ${my})?.closest('#menu')`));
+await tap(370, 600);
+check('phone: a tap beside the menu closes it', !await isOpen());
+await tap(mx, my); await tap(mx, my);
+check('phone: the menu\'s own button closes it', !await isOpen());
+
+await go('#/decisions');
+const first = await run(`document.querySelector('.ld .list a .t').textContent`), row = await center('.ld .list a');
+await tap(...row);
+check('phone: tapping a decision shows it at the top of the screen', await run(`(() => { const h = document.querySelector('#main h1'), r = h.getBoundingClientRect(); return h.textContent === ${JSON.stringify(first)} && r.top >= 0 && r.bottom <= innerHeight; })()`), await run(`location.hash + ' ' + document.querySelector('#main h1')?.textContent`));
+const back = await center('#main .crumb');
+if (back) await tap(...back);
+check('…with a way back to the list', !!back && await run(`location.hash`) === '#/decisions' && await run(`document.querySelectorAll('.ld .list a').length`) > 0);
+
+await go('#/map/root');
+await tap(...await center('[data-mapview="canvas"]'));
+await tap(...await center('[data-fit]'));
+await run(`window.scrollTo(0, 0)`); await sleep(200);   // the page as it opens, where the details start near the bottom
+const part = await run(`(() => { const c = document.getElementById('canvas').getBoundingClientRect(), mid = r => [r.left + r.width / 2, r.top + r.height / 2];
+  const n = [...document.querySelectorAll('#canvas g.node:not(.sel)')].find(n => { const [x, y] = mid(n.querySelector('rect').getBoundingClientRect()); return x > c.left + 10 && x < c.right - 10 && y > Math.max(c.top, 80) + 10 && y < Math.min(c.bottom, innerHeight) - 10; });
+  return n ? [...mid(n.querySelector('rect').getBoundingClientRect()), n.dataset.node] : null; })()`);
+check('phone: a part is on the canvas to tap', !!part);
+if (part) await tap(part[0], part[1]);
+check('phone: tapping a map part brings its details into view', await run(`(() => { const t = document.getElementById('ct'), r = t.getBoundingClientRect(); return t.textContent === D.comps[${JSON.stringify(part[2])}].title && r.top >= 64 && r.bottom <= innerHeight; })()`),
+  await run(`Math.round(document.getElementById('ct').getBoundingClientRect().top) + ' ' + document.getElementById('ct').textContent`));
+
+if (flow) {
+  await go(`#/map/flows/${flow}`);
+  await tap(...await center('[data-flowview="map"]'));
+  const fw = await rect('.flowwrap');
+  await drag(fw[0] + fw[2] - 20, fw[1] + 50, -200, 0);
+  check('phone: a flow scrolled sideways keeps its lane names in view', await run(`(() => { const w = document.querySelector('.flowwrap'), t = w.querySelector('.lanelab text').getBoundingClientRect();
+    return w.scrollLeft > 0 && t.left >= w.getBoundingClientRect().left; })()`), await run(`document.querySelector('.flowwrap').scrollLeft`));
+}
+
+await go('#/studies/how-should-the-bakery-get-new-orders/options');
+check('phone: every value in the options table says what it is', await run(`[...document.querySelectorAll('table.reqs tbody tr')].every(tr => ['Cost', 'Effort', 'Risk'].every(l => [...tr.cells].some(td => getComputedStyle(td, '::before').content.includes(l))))`));
+
+await go('#/needs');
+const small = await run(`[...document.querySelectorAll('#main .btn, #menu')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).map(b => b.textContent.trim() || b.getAttribute('aria-label'))
+  .concat([...document.querySelectorAll('#main button.linkbtn')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 24).map(b => b.textContent.trim()))`);
+check('phone: buttons are at least 44 px tall and links at least 24 px', !small.length, small.join(', '));
+
+// Last at phone width: headless Chrome stops answering touch input after a key press.
+await tap(mx, my);
+await key('Escape', 'Escape', 27);
+check('phone: Escape closes the menu and returns to its button', !await isOpen() && await run(`document.activeElement.id`) === 'menu');
+
+// --- keyboard on a busy map ---
+// A part the keyboard reaches off the visible canvas used to stay out of sight.
+await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+await go('#/map/root');
+await run(`UI.mapView = 'canvas'; render(true)`); await sleep(300);
+for (let i = 0; i < 6; i++) { const z = await rect('[data-zoom="1"]'); await click(z[0] + z[2] / 2, z[1] + z[3] / 2); }
+await run(`document.querySelector('[data-fit]').focus()`);
+const unseen = [];
+for (let i = 0; i < ids.length; i++) {
+  await key('Tab', 'Tab', 9);
+  const at = await run(`(() => { const n = document.activeElement.closest?.('g.node'); if (!n) return null; const a = n.querySelector('rect').getBoundingClientRect(), c = document.getElementById('canvas').getBoundingClientRect();
+    return [n.dataset.node, a.left >= c.left - 1 && a.right <= c.right + 1 && a.top >= c.top - 1 && a.bottom <= c.bottom + 1]; })()`);
+  if (at && !at[1]) unseen.push(at[0]);
+}
+check('Tab brings each part it reaches into view', !unseen.length, unseen.join(', '));
 check('no script errors', !errors.length, errors.join(' | '));
 ws.close(); chrome.kill();
 console.log(fail ? `DONE ${fail} failed` : 'DONE all passed');

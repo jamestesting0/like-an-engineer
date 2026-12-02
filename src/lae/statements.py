@@ -71,6 +71,30 @@ def register(store: Store, said: Said, kind: str, ref: str, summary: str, was: s
     return st_id
 
 
+def _named(text: str) -> str:
+    """A requirement, question, rule or decision as the owner reads it: in its own words, never by its ID."""
+    return f"“{text}”"
+
+
+def _plan_name(store: Store, key: str) -> str:
+    """"the Gift cards plan" for a feature's plan; a project plan by its title."""
+    plan = store.plan(key)
+    if (plan.meta.get("scope") or "feature") == "feature":
+        return f"the {store.feature(key).title} plan"
+    return f"the plan {_named(plan.meta.get('title') or key)}"
+
+
+def _flow_name(store: Store, key: str) -> str:
+    path = store.lae / "map" / "flows" / f"{key}.md"
+    return f"the flow {_named((load(path).meta.get('title') if path.is_file() else None) or key)}"
+
+
+# What a stage change means, in the words the owner would use.
+STAGE_SAID = {"idea": "put {} back as an idea", "defining": "moved {} back to agreeing what to build",
+              "agreed": "marked {} as agreed", "planned": "marked {} as planned", "building": "said to start building {}",
+              "paused": "paused {}", "dropped": "dropped {}"}
+
+
 def statement_docs(store: Store) -> list[Doc]:
     folder = store.lae / "statements"
     return [load(p) for p in sorted(folder.glob("*.md"))] if folder.is_dir() else []
@@ -235,7 +259,7 @@ def answer(store: Store, qid: str, text: str, said: Said | None, assumed: bool =
     doc.put_block(block)
     doc.save()
     if said and not (assumed or keep_open):
-        register(store, said, "answer", qid, f"answered {qid}: {text}")
+        register(store, said, "answer", qid, f"answered {_named(block.title)}: {text}")
     return doc
 
 
@@ -264,7 +288,8 @@ def confirm(store: Store, rid: str, works: bool, note: str, said: Said, on: str,
     doc.put_block(block)
     doc.save()
     register(store, said, "confirm", f"{rid}@{when}",
-             (f"said {rid} works" if works else f"reported a problem with {rid}") + (f": {note}" if note else ""))
+             (f"said {_named(block.title)} works" if works else f"reported a problem with {_named(block.title)}")
+             + (f": {note}" if note else ""))
     return doc
 
 
@@ -287,7 +312,7 @@ def retract(store: Store, rid: str, when: str, why: str, said: Said) -> Doc:
     if not why:
         raise LaeError("Say why it's taken back: --why \"<reason>\".")
     doc = _edit_confirmation(store, rid, when, lambda line: f"{line} retracted {ids.now_iso()} {quote(why)}")
-    register(store, said, "retract", f"{rid}@{when}", f"took back a confirmation of {rid}: {why}")
+    register(store, said, "retract", f"{rid}@{when}", f"took back what was said about {_named(store.find_block(rid)[1].title)}: {why}")
     return doc
 
 
@@ -303,7 +328,7 @@ def stage(store: Store, key: str, new_stage: str, said: Said) -> Doc:
     doc.meta["stage"] = new_stage
     doc.append_to_section("Change log", f"- {ids.now_iso()} stage → {new_stage} ({said.by} via {said.via})")
     doc.save()
-    register(store, said, "stage", key, f"moved {feature.title} to {new_stage}", was=was)
+    register(store, said, "stage", key, STAGE_SAID[new_stage].format(feature.title), was=was)
     return doc
 
 
@@ -323,7 +348,7 @@ def drop(store: Store, item_id: str, why: str, said: Said) -> Doc:
     _history(block, "dropped", note=why)
     doc.put_block(block)
     doc.save()
-    register(store, said, "drop", item_id, f"dropped {item_id}: {why}", was=was)
+    register(store, said, "drop", item_id, f"dropped {_named(block.title)}: {why}", was=was)
     return doc
 
 
@@ -332,7 +357,7 @@ def plan_changes(store: Store, key: str, text: str, said: Said) -> Doc:
     doc = store.plan(key)
     doc.append_to_section("Change log", f"- {ids.now_iso()} {said.by} asked for changes: {one_line(text)}")
     doc.save()
-    register(store, said, "plan-changes", key, f"asked for changes to the {key} plan: {text}")
+    register(store, said, "plan-changes", key, f"asked for changes to {_plan_name(store, key)}: {text}")
     return doc
 
 
@@ -349,7 +374,8 @@ def reason(store: Store, dec_id: str, text: str, said: Said, keep_draft: bool = 
         doc.meta["reason"] = {"origin": "added-later", "by": said.by, "at": ids.now_iso(), "reviewed_by": None}
         doc.set_section("Why", text)
     doc.save()
-    register(store, said, "reason", dec_id, f"kept the drafted reason for {dec_id}" if keep_draft else f"gave the reason for {dec_id}: {text}")
+    title = _named(doc.meta.get("title") or dec_id)
+    register(store, said, "reason", dec_id, f"kept the drafted reason for {title}" if keep_draft else f"gave the reason for {title}: {text}")
     return doc
 
 
@@ -391,7 +417,8 @@ def pref_set(store: Store, pid: str, new_status: str, said: Said) -> Doc:
     _history(block, new_status, note=f"by {said.by}")
     doc.put_block(block)
     doc.save()
-    register(store, said, "pref", pid, f"{new_status} {pid}: {block.title}", was=was)
+    register(store, said, "pref", pid, f"{new_status} the {'house rule' if pid.startswith('RULE-') else 'preference'} {_named(block.title)}",
+             was=was)
     return doc
 
 
@@ -408,7 +435,8 @@ def must(store: Store, item_id: str, said: Said) -> Doc:
         block.fields["must"] = "true"
         doc.put_block(block)
         doc.save()
-    register(store, said, "must", item_id, f"marked {item_id} as must never break", was=was)
+    title = doc.meta.get("title") if item_id.startswith("DEC-") else block.title
+    register(store, said, "must", item_id, f"said {_named(title or item_id)} must never break", was=was)
     return doc
 
 
@@ -422,7 +450,9 @@ def learned(store: Store, lid: str, state: str, note: str, said: Said) -> Doc:
     block.fields["reviewed"] = f"{ids.now_iso()} {said.by}" + (f" {quote(note)}" if note else "")
     doc.put_block(block)
     doc.save()
-    register(store, said, "learned", lid, f"reviewed {lid} ({state}): {block.title}" + (f" ({note})" if note else ""), was=was)
+    verdict = {"right": "confirmed what LAE learned", "corrected": "corrected what LAE learned", "adopted": "adopted as a house rule",
+               "rejected": "said this isn't a house rule"}[state]
+    register(store, said, "learned", lid, f"{verdict}: {block.title}" + (f" ({note})" if note else ""), was=was)
     return doc
 
 
@@ -512,9 +542,9 @@ def freeze(store: Store, key: str, kind: str, said: Said) -> Doc:
     doc = Doc(folder / f"{stem}-v{n}.md", meta, snapshot.splitlines())
     doc.meta["sha256"] = body_hash(doc)
     doc.save()
-    what = {"spec": f"agreed {store.feature(key).title if kind == 'spec' else key}", "plan": f"approved the plan for {key}",
-            "flow": f"approved the flow {key}"}[kind]
-    register(store, said, "freeze", f"{key}:{kind}:{n}", f"{what}, version {n}")
+    what = (f"agreed what {store.feature(key).title} should do (version {n})" if kind == "spec"
+            else f"approved version {n} of {_plan_name(store, key) if kind == 'plan' else _flow_name(store, key)}")
+    register(store, said, "freeze", f"{key}:{kind}:{n}", what)
     return doc
 
 
@@ -542,7 +572,9 @@ def unfreeze(store: Store, key: str, kind: str, n: int, said: Said) -> Doc:
     doc.save()
     if kind == "spec":
         _agreement_follows_versions(store, key)
-    register(store, said, "unfreeze", f"{key}:{kind}:{n}", f"withdrew {key} {kind} version {n}")
+    what = (f"withdrew agreeing to version {n} of what {store.feature(key).title} should do" if kind == "spec"
+            else f"withdrew approving version {n} of {_plan_name(store, key) if kind == 'plan' else _flow_name(store, key)}")
+    register(store, said, "unfreeze", f"{key}:{kind}:{n}", what)
     return doc
 
 

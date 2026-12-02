@@ -218,7 +218,8 @@ One system sans for everything. Mono is reserved for identifiers (`BK-4`, `DEC-â
 - **Columns:** two-column screens use about 1.5fr / 1fr. The map uses about 2.1fr / 1fr, so the canvas gets the width.
 - **Responsive:**
   - below 1080px everything collapses to one column;
-  - below 760px the sidebar becomes a slide-in menu, with a top bar showing the "n need you" count.
+  - below 760px the sidebar becomes a slide-in menu below a top bar that shows the "n need you" count; the menu's own button stays visible to close it, over a scrim;
+  - on phones, buttons are at least 44px tall and inline links at least 24px.
 - **Spacing rhythm:** 4 / 8 / 14 / 22 / 34px, with more space above a heading than below it.
 - **Actions sit beside the record they change:** approve on the version row, "It works" inside the requirement.
 
@@ -304,7 +305,7 @@ Every UI change is checked against these conventions as well as `docs/UI-CLARITY
 
 ### Do:
 - **Do** lead every screen with what needs the owner, or with the selected record.
-- **Do** keep technical detail behind named disclosures ("Technical approach", "Files", "Evidence").
+- **Do** keep technical detail behind named disclosures ("Files", "Evidence", "Exact command"), and only where there is real detail to show.
 - **Do** show every status as word + shape + tone.
 - **Do** keep selection, filters, the map camera and typed text when anything re-renders.
 

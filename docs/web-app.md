@@ -14,7 +14,7 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 ## 1. Principles
 
 1. **Lead with what needs the owner.** The first screen answers "is there anything for me to do, and what changed since I last looked?"
-2. **Plain words first; technical detail on request.** Files, commands, commit hashes and approaches sit behind named disclosures ("Technical approach", "Files", "Evidence").
+2. **Plain words first; technical detail on request.** Files, commands and commit hashes sit behind named disclosures ("Files", "Evidence", "Exact command"). A disclosure always opens onto real content from the records, never a description of what could be there.
 3. **Honest status.** Three strengths of proof stay separate: *Reported* (the agent says so), *Evidence attached* (captured output), *Confirmed* (a person tried it). "Original reason unknown" and "Agent assumption" are shown as plainly as good news.
 4. **Act where you read.** Answering, approving and confirming happen inline, next to the thing they change. No modals for routine actions.
 5. **Graphs are first-class.** The system map and flows are interactive primary views, not illustrations (§6 of the standard).
@@ -40,7 +40,7 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 **Search** sits at the top of the sidebar (press `/` to jump to it). It finds features, requirements, questions, plans, decisions, pieces of work, client notes, parts and flows, and each result opens the exact record (§12).
 
 **The sidebar footer** shows the bridge to the agent:
-- **"Waiting for agent · n"** lists the owner's unprocessed actions, with one line explaining when the agent sees them: "Your agent sees these with your next message, or when it next starts." Where the host doesn't run hooks: "…when you ask it to check LAE."
+- **"Waiting for agent · n"** shows the latest of the owner's unprocessed actions in plain words ("Agreed: Customer accounts", "Problem: Orders can't be placed for a day the shop is closed"), never a record key or a title cut mid-word, then "and n more", with one line explaining when the agent sees them: "Sent with your next message." The whole sidebar fits a 900 px tall window without scrolling.
 - **"Copy a message for your agent"** copies a ready message to paste into the chat.
 
 **Routes** (hash-based; Back restores the previous view, including map scope):
@@ -79,10 +79,11 @@ The page to read first, and the one to hand to anyone new (`adoption.md` §5). I
 - **Features at a glance**, with their status.
 - **How it got here:** a timeline of milestones from git episodes, past sessions, log entries and releases, including when LAE joined.
 - **Things to know:** key decisions, adopted preferences and house rules.
-- **Health:** each finding in plain words, with its proposed plan.
+- **Health:** each finding in plain words, with its proposed plan as a link to that plan.
+- **What LAE has covered** (`harness.md` §8): conversations, changes, unsaved work, code and work, each one plain line ("3 files aren't on the map yet"), with the files or pieces of work behind **Which**.
 - **What LAE learned** (when the project was adopted):
-  - adoption progress (which steps are done and what wasn't read yet);
-  - items to check, each with its origin label ("Read in the code", "From git history", "Said in a past session", "Agent assumption");
+  - while adoption is still running, "Still learning: 3 of 10 steps done"; what it read and what's left sit behind **How LAE learned this project**;
+  - items to check, each with its origin label ("Read in the code", "From git history", "Said in a past session", "Agent assumption") and its kind when it has one;
   - **Right** or **Not quite** (with a note); house rules get **Adopt** or **Not a rule**.
 - **Words we use:** the project glossary.
 
@@ -93,17 +94,17 @@ The count in the sidebar, the top-bar badge on phones, and the number of cards o
 
 **Grouped by kind, most urgent first within each kind.** The kinds come in the order below. Within a kind, cards are ordered by what blocks your agent or the next release, then by how long they've waited; a plan waits from when it became ready to approve, not from when its empty template was made. A card shows its wait only from three days ("waiting 2 weeks"). Home shows this page's first four cards in the same order. Cards that don't block anything can be put off with **Not now** until the next release; they leave the count until then. Cards, in this order:
 1. **Questions for the owner.** Each is a card with:
-   - who it's for and what it affects;
+   - who it's for (left out on this page, under "Questions for you" or "Questions for Dana") and what it affects;
    - options as large choices, each with its plain consequence, the recommendation labelled and pre-selected;
    - **Something else**, which reveals a text field;
    - **Keep open** (deliberately unresolved).
-2. **Questions for the client,** one card per client, right after the owner's own, because an answer from someone else takes longest: **Copy as a message to Dana**, then record her reply by saying how she answered (email, call, message, in person), or **Answer for Dana myself**, which the card then labels "You answered for Dana". A client question starts with nothing selected.
+2. **Questions for the client,** one card per client, right after the owner's own, because an answer from someone else takes longest: **Copy as a message to Dana** (and, with more than one question, **Copy all as one message** above them), then record her reply by saying how she answered (email, call, message, in person), or **Answer for Dana myself**, which the card then labels "You answered for Dana". A client question starts with nothing selected.
 3. **Approvals:** plan versions, requirement versions and studies waiting for the owner (each one card, linking to the version row where the action is). A plan still missing what it does, its steps or its cost isn't an approval yet: it shows as **Being written** and can't be approved (`model.md` §7). What an adoption learned is not an approval (`adoption.md` §3, history and present); it is one "Check what LAE learned" card.
 4. **Try again:** fixes for problems the owner reported.
-5. **Try these:** requirements that are built and checked or reported, waiting for a person. With many, the card offers **Try these 5 first**: the ones that go live next, or that only a person can judge.
+5. **Try these:** requirements that are built and checked or reported, waiting for a person, each named by the requirement alone (Home, which mixes kinds, says "Try it: …"). With many, the card offers **Try these 5 first**: the ones that go live next, or that only a person can judge.
 6. **Only you can check:** checks the agent couldn't run, with the reason and plain steps (for example "Run the evaluation on the cluster and tell your agent the score").
 7. **To review**, none of which holds up work: step-by-step diagrams waiting for approval (one card, "Check 4 step-by-step diagrams", when there are several); **What LAE learned:** one card, "12 things to check", linking to the guide.
-7a. **Check what your agent recorded for you:** one card listing statements the agent recorded from chat or messages (your "it works", Dana's agreement by email), each with the quoted words, **Right** or **That's not right** (`model.md` §16). On an agreement or approval, **That's not right** first asks "Withdraw the agreement to Order a cake, version 1?", because it withdraws that version.
+7a. **Check what your agent recorded for you:** one card listing statements the agent recorded from chat or messages (your "it works", Dana's agreement by email), each in plain words with the quoted words ("You approved version 1 of the Gift cards plan, in your words: …"), **Right** or **That's not right** (`model.md` §16). The first three show, then **Show n more**; **All correct** (or **All 3 correct** while some are hidden) confirms every statement shown. On an agreement or approval, **That's not right** first asks "Withdraw the agreement to Order a cake, version 1?", because it withdraws that version.
 7b. **Playbook changes:** one card, "Your agent suggests 3 changes to how it works on this project" (`playbook.md` §5).
 8. **Decisions without a reason:** one card with **Add reasons**.
 
@@ -124,7 +125,7 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
   - **"Why and how people will use it"** disclosure;
   - progress bar with a legend ("1 confirmed · 2 checked with evidence · 1 reported working · 1 built, not checked · 1 being built").
 - **Tabs:** What it should do · Questions · Plan · Activity · Decisions · Versions. Counts appear only when they're non-zero.
-- **Requirement row** (collapsed): ID, plain requirement, delivery status. A second line appears only when something is unusual: not agreed, changed and agreed again, or an agent assumption.
+- **Requirement row** (collapsed): ID, plain requirement, delivery status. A second line appears only when something is unusual: not agreed (beside agreed ones; a feature with nothing agreed yet says "Not agreed yet" once, in its header), changed and agreed again, or an agent assumption.
 - **Requirement row** (expanded):
   - **Agreed?** (version; link to Versions if it changed);
   - **How to check** (numbered steps);
@@ -132,7 +133,8 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
   - **Proof:** always with its age and where it was seen ("Confirmed by Dana · 3 weeks ago · on the live site"); confirmed by whom, when and how, marked **Recorded by your agent** when the agent recorded it from chat; or checked with evidence, with the check steps the tests cover and those they don't; with an **Evidence** disclosure showing the command, output, exit code and checkpoint; or reported by the agent, quoted with "No output was captured"; or "tested before the last edits"; or why it isn't checked; or the reported problem with its screenshot;
   - **Live:** "Live since v0.3" or "Not live yet";
   - **Linked:** plan step, pieces of work, parts of the system;
-  - actions when ready: **It works** (asks who tried it and where: you, or Dana by email, call, message or in person; on your computer, or the live site, which is the default once something has been released) · **Something's wrong** (inline text, an optional screenshot, where, **Report problem**) · **Take back** on a confirmation that was wrong.
+  - actions when ready: **It works** (asks who tried it and where: you, or Dana by email, call, message or in person; on your computer, or the live site, which is the default once something has been released) · **Something's wrong** (inline text, an optional screenshot, where, **Report problem**) · **Take back** on a confirmation that was wrong, always beside it (an "it works" your agent recorded from a chat and you haven't checked yet is shown in the proof, whatever the status, and the status line says "you said it works · see Needs you" instead of "nobody has tried it yet").
+- **Plan tab** of a feature built before LAE: "Built before LAE, so it has no plan."
 - **Feature menu:** **Pause** or **Drop** the feature, or delete an idea, each with a short reason (`lae stage`, `lae drop`).
 - **Versions tab:**
   - every agreed version with date, who agreed and how, **View** (the version exactly as agreed) and **Export for Dana** (`lae export`);
@@ -146,12 +148,13 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
 - **List,** grouped into Waiting for you · Being written · In progress · Done. Each row says **Feature plan** or **System plan**, the part it touches, and "n of m steps done".
 - **Plan page:**
   - **The version row sits at the top:** "Version 1 · written 1 Dec by your agent · not approved yet · Cost: about €5 a month", with **Ask for changes** and **Approve version 1** on the same row. The cost is its whole first line, and the number is the one the approval will get: a withdrawn version still counts, so after withdrawing version 1 the row offers **Approve version 2**. **Ask for changes** opens a field; once saved, the field closes and the row shows "You asked for changes: …" until the agent takes it up. A plan without what it does, its steps or its cost shows "Being written · your agent still has to add …" and no approval button; a plan approved earlier and changed since keeps "Version n · approved <date> by <person>" and says what the agent still has to add before the change can be approved. Approval is attached to the version it approves (§5.6 of the standard). Approved plans show "Version n · approved <date> by <person>", plus **Withdraw approval** until the agent has started. The row says each fact once: no separate "Approved" chip, and on the feature's own page the header leaves the plan's state to this row.
-  - The plan in plain words; What will change for people using the site; **Cost**; **Steps** with derived status and covered requirements; Goals (system plans); Decisions in this plan (plain "what it means for you"); Risks; **Technical approach** (disclosure).
+  - The plan in plain words; What will change for people using the site; **Cost**; **Steps** with derived status and covered requirements; Goals (system plans); Decisions in this plan (plain "what it means for you"); Risks.
   - With Archify installed, it links "What this plan changes", a before/after diagram.
 
 ### Studies
-- **List:** the question, its state (Ready for you · Adopted · Set aside) and the short answer, newest first.
-- **Study page:** the question as the title and the short answer under it, with **Adopt** (the one primary action) and **Set aside**. Local tabs show only the sections the study has: Walkthrough · Options · Try it · What changes · Evidence.
+- **List:** the question, its state (Ready for you · Adopted · Set aside · Being written) and the short answer, newest first.
+- **Study page:** the question as the title and the short answer under it, with **Adopt** (the one primary action) and **Set aside** while it's ready for you; otherwise its state (a study the agent is still writing says **Being written**). Local tabs show only the sections the study has: Walkthrough · Options · Try it · What changes · Evidence; with only the walkthrough, there are no tabs.
+  - **Options:** a table of each option with what it means for you, cost, effort and risk; on narrow screens each value carries its column's name ("Cost: None").
   - **Walkthrough:** one step at a time with **Back** and **Next** and "Step 2 of 5"; the picture highlights the current step; **Technical detail** is a disclosure; **Ask about this step** opens an inline field, and answers appear under the step.
   - **Try it:** the demonstration in a sandboxed frame (`studies.md` §4), with its one-line caveat.
   - **Evidence:** each claim with its kind (Checked, Measured, Agent's reasoning, Not known yet) as a word and an icon.
@@ -165,7 +168,7 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
   - title and plain summary;
   - **proof lines in plain words:** "Evidence attached: 5 automated tests passed" (command, output and code state behind **Evidence**), and separately "Reported: tried a class 11 hours ahead by hand". A by-hand report is never folded into an evidence line;
   - "Not checked" lines;
-  - for releases, **Live** with where and since when;
+  - for releases, where and since when, by the place's address: "Live at orders.cornerbakery.example since 2 Dec" (an earlier release: "Released to … on …"); the summary `lae release` writes, which repeats the title, isn't shown;
   - **Checkpoint** with **Undo this change** (only on entries with a checkpoint; never on history entries). It shows what the undo would change, including anything it can't undo (data already changed, a live site, emails sent), then **Ask your agent to undo this**, which queues the request ("Waiting for agent"). The agent runs `lae undo`, which reverts the code and keeps the records (`harness.md` §4).
 - **Outcome and proof are shown separately:** an entry can be "In progress" with evidence, or "Done" with only a report.
 - **A note above the list** shows sessions that weren't written up ("Waiting for agent").
@@ -177,8 +180,8 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
 - **Index and reading pane:**
   - ID, who decided and when, the reason label ("Reason given at the time", "Your reason · added later", "Agent draft · added later", "Original reason unknown"), Proposed if it's part of an unapproved plan, and **Learned from the code** for adopted decisions;
   - summary, **What this means for you**, Why, Other options considered, Revisit if;
-  - Related (labelled **Feature:** / **Part of the system:**);
-  - Technical details.
+  - Related (labelled **Feature:** / **Part of the system:**).
+- **In one column** (below 1080 px) the index and a decision are separate views: tapping a decision opens it on its own with **Decisions** to go back, and coming back returns to where the list was left.
 - **Add reasons (n)** is the one primary review action. It opens **one batch view** of all decisions without a reason:
   - each has its title, summary, attribution label and a reason field with an example that fits that decision;
   - one **Save / Discard** area;
@@ -198,10 +201,11 @@ The map follows `UI-CLARITY-REQUIREMENTS.md` §6.
 - **Canvas:**
   - parts as labelled boxes: what they are ("Part of your site", "Outside service · Resend", "Planned · Stripe", "… · 4 inside");
   - typed connections with labels that never overlap a box or each other; planned parts and connections dashed;
-  - an amber dot on pages that may be out of date.
+  - one line in the legend bar saying how many parts may be out of date ("3 of 13 parts may be out of date"); the parts themselves carry no marker.
 - **Interaction:**
-  - **single click or Enter** selects and updates the detail panel without moving the camera;
-  - **double-click** or **Explore n parts inside** opens exactly one level, and leaves have no Explore;
+  - **single click or Enter** selects and updates the detail panel without moving the camera (in one column, the page scrolls to the details, which start with **Back to the map**);
+  - **double-click** or **Explore n parts inside** opens exactly one level, on a map of any size, and leaves have no Explore;
+  - a part reached with **Tab** off the visible canvas is brought into view;
   - **Up** and the breadcrumb (*Whole system / Booking server*) return;
   - **drag empty space** to pan;
   - **Ctrl/⌘ + wheel** (or pinch on a trackpad) zooms at the pointer;
@@ -212,14 +216,14 @@ The map follows `UI-CLARITY-REQUIREMENTS.md` §6.
   - theme changes and selection never recentre the map.
 - **Readable first view:**
   - the canvas takes the full content width, with the detail panel narrower beside it;
-  - Fit never goes below a readable zoom (85 %);
+  - Fit takes in the connections as well as the parts, and never goes below a readable zoom (85 %);
   - if everything doesn't fit, the view starts at the content's left edge so the most parts show, and a **More parts →** button in the legend bar below the canvas (never on the canvas itself) pans to the rest;
   - inside a part, the neighbouring parts appear as "Outside this part" context boxes.
-- **Detail panel:** kind, freshness ("Up to date" or "May be out of date" with the reason), summary, **Explore** (when it has parts inside), Used by, Decisions about it, Plans that touch it, Flows through it, Files (disclosure).
+- **Detail panel:** kind, summary, "May be out of date" with the reason when it may be, **Explore** (when it has parts inside), Used by, Decisions about it, Plans that touch it, Flows through it, Files (disclosure).
 - **Flows:**
-  - a **flow selector** above the canvas lists every flow ("Someone books a class", "Someone cancels", …), each with its kind (system or procedure) and version;
-  - each flow is a **visual flow map**: lanes for parts, numbered steps, arrows, and a branch as a dashed amber box with its condition above it. A box shows its step in up to two lines, ending with “…” when there's more; hovering shows the whole step. Arrows never pass through a box. A **Steps** alternative lists them as readable text, branch included;
-  - the **version row** works like a plan's: "Version 2 · approved 28 Nov by Maya", or "Draft version 3 · not approved yet" with **Approve version 3** (withdrawn versions count, as for plans), and **Withdraw approval** on a just-approved version until the agent has used it; older versions open read-only, drawn as they were approved; steps new or reworded since the version before are marked **New or reworded in this version**; pieces of work that used a version link to it.
+  - a **flow selector** above the canvas lists every flow ("Someone books a class", "Someone cancels", …). A card names its kind only for a work procedure, and says "Waiting for approval" only while other flows aren't waiting; the selected flow's title and version row then say each fact once;
+  - each flow is a **visual flow map**: lanes for parts, numbered steps, arrows, and a branch as a dashed amber box with its condition above it. A box shows its step in up to two lines, ending with “…” when there's more; hovering shows the whole step. Arrows never pass through a box. When the map scrolls sideways, the lane names stay in view. A **Steps** alternative lists them as readable text, branch included;
+  - the **version row** works like a plan's: "Version 2 · approved 28 Nov by Maya", or "Draft version 3 · written 2 Dec by your agent" with **Approve version 3** (withdrawn versions count, as for plans), and **Withdraw approval** on a just-approved version until the agent has used it; older versions open read-only, drawn as they were approved; steps new or reworded since the version before are marked **New or reworded in this version**; pieces of work that used a version link to it.
 - **Archify:** a shareable or export view when the agent's Archify skill is installed. The workspace map above is always LAE's own.
 
 ### Client notes
@@ -364,7 +368,7 @@ All interface text lives in one `strings.en.json`.
 | Saving | The button says "Saving…" at once and takes no second click until the save is done |
 | Save conflict | The latest version is shown and the owner's text is kept below |
 | Server not running | The launcher starts it; a bookmark to a stopped server shows the browser's error, so the guide tells the owner to use the launcher |
-| Map page out of date | Amber chip and reason; "Waiting for agent to review it" |
+| Map page out of date | One line under the map counts them; the part's details say why, and "Waiting for agent to review it" |
 | Recording paused | Sidebar bridge says "Recording: paused" |
 | Another branch | A line under the title: "Showing branch `try-payments`". Saving an answer, confirmation or approval here first warns that it reaches the main project only when the branch is merged (`model.md` §18). |
 | Records from a newer LAE | "This project was updated by a newer LAE. Update LAE on this computer to make changes." Everything stays readable; saving is off. |
@@ -375,7 +379,8 @@ All interface text lives in one `strings.en.json`.
 - **≥ 1080 px:** sidebar and two columns.
 - **760–1080 px:** one content column; requirement rows and tables become stacked cards.
 - **< 760 px:**
-  - top bar with menu and the "n need you" link; slide-in sidebar;
+  - top bar with menu and the "n need you" link; the sidebar slides in below the top bar, over a scrim, and its own button (now **Close menu**), Escape, a tap beside it or any link closes it;
+  - buttons are at least 44 px tall and inline links at least 24 px (WCAG 2.2 target size);
   - the map canvas keeps its own pan/zoom inside a shorter frame;
   - flow maps scroll sideways inside their frame.
 
@@ -452,7 +457,7 @@ Projects run for years, and records pile up. Every screen must stay short, scann
 | **Sidebar** | Waiting for agent: the last 3 actions and "and n more" | — |
 | **Needs you** | Question cards: the first 3 per section in full; the rest as one-line rows that open in place. More than 2 things to try in one feature become one card ("Try 6 things in Gift cards"). The count still equals the cards shown. | Each card links to the exact place |
 | **Features** | Over 8 features: grouped into Needs attention, Being built, Agreeing and planned, then Ideas, Done, and Paused and dropped (folded, with counts). Folded groups use compact one-line rows. | Opening a group |
-| **A feature** | Over 12 requirements: filter chips with counts (All, Needs attention, Ready to try, Working, In progress, Not started) and 25 rows at a time. Activity and Decisions tabs: 20 and 30, then a link to the full list, already filtered to this feature. Versions: the latest 3, then "Older versions". | Chips, "Show 25 more", deep links |
+| **A feature** | Over 12 requirements: filter chips with counts that never overlap (All, Needs attention, Ready to try, Confirmed, Being built or planned, Not started) and 25 rows at a time. Activity and Decisions tabs: 20 and 30, then a link to the full list, already filtered to this feature. Versions: the latest 3, then "Older versions". | Chips, "Show 25 more", deep links |
 | **All requirements** | 50 rows at a time | Search, filters, "Show 50 more" |
 | **Activity** | The latest 20 pieces of work, grouped by day; older work summarised by month ("October 2026 · 96 pieces of work · 2 releases · 11 bug fixes"). Filters for type, month and feature. | A month opens as a filter; "Show 20 more" |
 | **Decisions** | 30 at a time; replaced decisions hidden behind one line; the reading pane stays in view while the list scrolls. Add reasons: 10 at a time ("Showing 10 of 60"). | Search, filters (including by feature), "Show 30 more" |

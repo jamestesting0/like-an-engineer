@@ -44,6 +44,33 @@ def test_every_statement_the_agent_records_waits_for_the_owner(repo):
     assert all(w["quote"] == "yes" and w["session"] == "claude-code:test-session" for w in waiting(repo))
 
 
+def test_what_the_agent_recorded_reads_in_plain_words_without_record_keys(repo):
+    """The owner checks these in the web app and in `lae list statements`. They used to read "approved the plan for
+    ORD", "said ORD-1 works", "moved Order a cake to building", "adopted RULE-1" and "approved the flow
+    someone-orders-a-cake", which an owner who doesn't code can't check."""
+    import re
+    from conftest import built
+    built(repo, "ORD-1")
+    repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "local", *SESSION)
+    repo.lae("stage", "ORD", "building", "--by", "owner", *SESSION)
+    repo.lae("new", "plan", "--feature", "ORD")
+    plan = repo.root / ".lae/features/order-a-cake/plan.md"
+    plan.write_text(plan.read_text(encoding="utf-8").replace("## In short\n", "## In short\nEmail each order.\n")
+                    .replace("## Cost\n", "## Cost\nNone.\n")
+                    .replace("## Steps\n", "## Steps\n### ORD-S1 · Email\n- covers: ORD-2\n- size: small\n"), encoding="utf-8")
+    repo.lae("freeze", "ORD", "plan", "--by", "owner", *SESSION)
+    repo.lae("new", "flow", "Someone orders a cake")
+    repo.lae("freeze", "someone-orders-a-cake", "flow", "--by", "owner", *SESSION)
+    repo.lae("rule", "propose", "Prices are stored in cents", "--source", "code shop/orders.py")
+    repo.lae("rule", "adopt", "RULE-1", "--by", "owner", *SESSION)
+    said = [w["text"] for w in waiting(repo)]
+    assert said[1:] == ["said “A customer can pick a cake” works", "said to start building Order a cake",
+                        "approved version 1 of the Order a cake plan", "approved version 1 of the flow “Someone orders a cake”",
+                        "adopted the house rule “Prices are stored in cents”"]
+    assert said[0].startswith("agreed what Order a cake should do")
+    assert not [t for t in said if re.search(r"\b(ORD|RULE)(-\d+)?\b|someone-orders", t)]
+
+
 def test_the_agents_session_cannot_acknowledge_its_own_recording(repo):
     from conftest import built
     built(repo, "ORD-1")
