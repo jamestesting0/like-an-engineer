@@ -1537,12 +1537,15 @@ function render(keep){
 let toastTimer;
 function toast(msg){ const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600); }
 async function act(payload, okMsg){
+  // While a change is being saved the page says so (for screen readers, and for anything waiting on the result).
+  const main = document.getElementById('main'); main.setAttribute('aria-busy', 'true');
   try {
     const res = await fetch('/api/act', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
     const out = await res.json().catch(() => ({error:'LAE sent something unexpected. Reload the page.'}));
     if (!res.ok || out.error) { if (res.status === 409) await reload(); toast(out.error || 'Couldn’t save. Try again.'); return false; }
     await reload(); toast(okMsg || out.message || 'Saved'); return true;
   } catch { toast('LAE isn’t running. Ask your agent to run “lae open”.'); return false; }
+  finally { main.removeAttribute('aria-busy'); }
 }
 function fileData(input){ const f = input?.files?.[0]; if (!f) return Promise.resolve(null); return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }); }
 const download = url => { location.href = url; };

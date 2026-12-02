@@ -37,7 +37,8 @@ for (let i = 0; i < 300; i++) { await sleep(100); if (await run(`typeof D !== 'u
 
 const state = () => run(`fetch('/api/state').then(r => r.json())`);
 const go = async hash => { await run(`location.hash = ${JSON.stringify(hash)}`); await sleep(200); };
-const settle = () => sleep(900);
+// An action is done when the page stops saving (`aria-busy`) and has re-rendered; a slow machine just takes longer.
+const settle = async () => { await sleep(300); for (let i = 0; i < 100; i++) { if (!await run(`document.getElementById('main').hasAttribute('aria-busy')`)) break; await sleep(100); } await sleep(300); };
 let fail = 0;
 async function step(name, action, check) {
   errors.length = 0;
