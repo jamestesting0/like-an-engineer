@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import re
+import time
 from collections import Counter
 from pathlib import Path
 
-from . import gitops, ids, sessions
-from .paths import LaeError, Project, read_json, write_json
+from . import coverage, gitops, ids, sessions
+from .init import BEGIN, END, GITIGNORE
+from .paths import LaeError, Project, git, read_json, write_json
 from .records import Doc, load
 
 STEPS = ["survey", "map", "history", "features", "decisions", "works", "health", "review", "playbook", "baseline"]
@@ -31,18 +33,56 @@ FRAMEWORKS = ["django", "flask", "fastapi", "react", "next", "vue", "svelte", "e
               "tensorflow", "jax", "pandas", "streamlit", "discord", "spring", "nuxt", "astro", "tailwindcss", "prisma"]
 
 
-# What `lae init` adds to a project. It isn't the project's own work, so it never makes an empty folder look like
-# a project to adopt.
-LAE_SETUP = (".lae/", "AGENTS.md", "CLAUDE.md", ".gitignore", ".gitattributes")
+# The lines `lae init` (or `lae doctor`'s advice) puts in a project's root files besides its managed block: the
+# CLAUDE.md line that imports AGENTS.md, the .gitignore template and the record merger in .gitattributes.
+LAE_LINES = {"AGENTS.md": set(), "CLAUDE.md": {"@AGENTS.md"},
+             ".gitignore": {line for lines in GITIGNORE.values() for line in lines},
+             ".gitattributes": {".lae/**/*.md merge=lae"}}
 
 
-def lae_setup_file(path: str) -> bool:
-    return path.startswith(LAE_SETUP[0]) or path in LAE_SETUP[1:]
+def lae_setup_file(root: Path, path: str) -> bool:
+    """Whether LAE wrote this file rather than the project: anything in `.lae/`, and a root AGENTS.md, CLAUDE.md,
+    .gitignore or .gitattributes holding nothing but what `lae init` puts there. A project's own instruction file
+    keeps LAE's block inside it and is still one of the project's documents."""
+    if path.startswith(".lae/"):
+        return True
+    if path not in LAE_LINES:
+        return False
+    try:
+        text = (root / path).read_text(encoding="utf-8", errors="replace")
+    except OSError:  # tracked but deleted, or unreadable: the project's file either way
+        return False
+    begin = BEGIN.search(text)
+    end = text.find(END, begin.start()) if begin else -1
+    if end >= 0:
+        text = text[:begin.start()] + text[end + len(END):]
+    return all(line.strip() in LAE_LINES[path] for line in text.splitlines() if line.strip())
+
+
+def line_count(path: Path, limit_mb: float) -> int | None:
+    """Lines in a code file, read in pieces; None for a binary file (a zero byte near the start), one over the
+    large-file limit (a data dump, not code to read), or one that can't be read."""
+    try:
+        if path.stat().st_size > limit_mb * 1024 * 1024:
+            return None
+        with path.open("rb") as f:
+            head = f.read(8192)
+            if b"\0" in head:
+                return None
+            lines, last = head.count(b"\n"), head[-1:]
+            for chunk in iter(lambda: f.read(1 << 16), b""):
+                lines, last = lines + chunk.count(b"\n"), chunk[-1:]
+    except OSError:
+        return None
+    return lines + (1 if last not in (b"", b"\n") else 0)
 
 
 def survey(proj: Project) -> dict:
     root = proj.root
-    files = [f for f in gitops.tracked_files(root) if not lae_setup_file(f)]
+    # Files not committed yet count too: a folder of code that was never in git is still a project to adopt.
+    untracked = [f for f in git(root, "ls-files", "--others", "--exclude-standard").splitlines()
+                 if f and not lae_setup_file(root, f)]
+    files = [f for f in gitops.tracked_files(root) if not lae_setup_file(root, f)] + untracked
     langs = Counter(LANGS[Path(f).suffix] for f in files if Path(f).suffix in LANGS)
     manifests = [f for f in files if Path(f).name in ("package.json", "pyproject.toml", "requirements.txt", "Gemfile",
                                                       "go.mod", "Cargo.toml", "composer.json", "pubspec.yaml")]
@@ -52,10 +92,17 @@ def survey(proj: Project) -> dict:
     frameworks = [fw for fw in FRAMEWORKS
                   if re.search(rf'(^|["\'\s])@?{re.escape(fw)}(\[[^\]]*\])?\s*(["\']\s*:|[<>=~!;,"\']|$)', text, re.M)]
     tests = [f for f in files if re.search(r"(^|/)(tests?|__tests__|spec)/|(_test|\.test|\.spec|test_)\w*\.\w+$", f)]
-    commits = [c for c in gitops.history(root) if not all(lae_setup_file(p) for p in c.files)]
+    # LAE's record commits (`lae init`'s among them) keep only its own records, so they aren't the project's history.
+    # Checkpoints save the project's work and count, as do merges and the owner's own commits, whatever they touch.
+    commits = [c for c in gitops.history(root) if not c.trailers("LAE-Record")]
     code_files = {f for f in files if Path(f).suffix in LANGS}
-    top = Counter(c_file.split("/")[0] for c in commits for c_file in c.files if "/" in c_file)
-    found_sessions = sessions.list_project(root)
+    top = Counter(p.split("/")[0] for c in commits for p in c.files if "/" in p and not p.startswith(".lae/"))
+    # Past sessions are those last written before LAE joined; `lae coverage` accounts for every later one. The setup
+    # conversation goes on after `lae init`, so it isn't history to adopt. Before LAE's first commit exists, the
+    # conversation running now (written in the last two minutes, as `current_session` judges it) is left out instead.
+    joined = coverage.joined(root)
+    cutoff = joined.time.timestamp() if joined else time.time() - 120
+    found_sessions = [s for s in sessions.list_project(root) if s["modified"] < cutoff]
     limit = 10
     secrets = [f for f in files if gitops.refused_reason(root, f, limit) and "larger" not in (gitops.refused_reason(root, f, limit) or "")]
     large = [f for f in files if (root / f).is_file() and (root / f).stat().st_size > limit * 1024 * 1024]
@@ -72,9 +119,10 @@ def survey(proj: Project) -> dict:
         "last_commit": commits[0].time.isoformat() if commits else None, "busiest_folders": dict(top.most_common(6)),
         # Hotspots for a check-up (lae-engineer upkeep.md): most often changed and largest code files still here.
         "most_changed": dict(Counter(p for c in commits for p in c.files if p in code_files).most_common(8)),
-        "largest": dict(sorted(((f, len((root / f).read_bytes().splitlines())) for f in code_files if (root / f).is_file()),
-                               key=lambda x: -x[1])[:5]),
+        "largest": dict(sorted(((f, lines) for f in code_files if (lines := line_count(root / f, limit)) is not None),
+                               key=lambda x: (-x[1], x[0]))[:5]),
         "sessions": len(found_sessions), "session_bytes": session_bytes, "secret_like": secrets, "large": large,
+        "untracked": len(untracked),
     }
     # Rough model-token estimates (a token is about four characters). Condensed transcripts are about a sixth
     # of the raw size. Quick reads the code's top levels (about half of it); Standard reads all of it plus the
@@ -86,7 +134,10 @@ def survey(proj: Project) -> dict:
         "standard": round(code / 4 + len(commits) * 40 + per_session * min(len(found_sessions), 50) / 4),
         "deep": round(code * 2 / 4 + len(commits) * 80 + per_session * len(found_sessions) / 4),
     }
-    write_json(proj.local / "survey.json", data)
+    # survey.json is what adoption read (the Project guide and `lae adopt status` show it), so once adoption is
+    # finished a later survey, such as a check-up's, only reports.
+    if not set(STEPS) <= set(progress(proj)["done"]):
+        write_json(proj.local / "survey.json", data)
     return data
 
 
@@ -98,10 +149,12 @@ def survey_text(data: dict) -> str:
     lines = [n(data["files"], "file") + " · " + ", ".join(f"{k} {v}" for k, v in data["languages"].items())]
     if data["frameworks"]:
         lines.append("Built with: " + ", ".join(data["frameworks"]))
-    lines.append(f"Tests: {data['tests']} files" + (f" · CI: {len(data['ci'])} workflows" if data["ci"] else " · no CI"))
+    lines.append(f"Tests: {n(data['tests'], 'file')}" + (f" · CI: {n(len(data['ci']), 'workflow')}" if data["ci"] else " · no CI"))
     if data["commits"]:
         lines.append(f"History: {n(data['commits'], 'commit')} from {data['first_commit'][:10]} to {data['last_commit'][:10]}; "
                      "busiest: " + ", ".join(data["busiest_folders"]))
+    if data["untracked"]:
+        lines.append(f"Not committed yet: {n(data['untracked'], 'file')}")
     if data.get("most_changed"):
         lines.append("Most changed: " + ", ".join(f"{k} ({v})" for k, v in data["most_changed"].items()))
     if data.get("largest"):

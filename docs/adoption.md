@@ -36,14 +36,14 @@ Each learned fact is also listed as a `LEARN-n` item, and each risk as a `HEALTH
 `lae adopt status` shows progress. Each step records what it finished in local state (`adoption.json`), so a stopped adoption continues where it left off, and re-running skips finished work.
 
 1. **Survey** (CLI only, no model, usually under a minute). `lae survey` collects:
-   - languages and frameworks (from manifests), entry points, size;
+   - languages and frameworks (from manifests), entry points, size, and how many files aren't committed yet;
    - tests and CI;
-   - documents;
-   - git span, number of commits and the most-changed areas;
-   - past sessions found for this project and their total size;
+   - documents, including the project's own `AGENTS.md`/`CLAUDE.md`;
+   - git span, number of commits (merges included) and the most-changed areas;
+   - past sessions for this project from before LAE joined, and their total size;
    - files that look like secrets, and very large files.
 
-   It writes `survey.json` and a plain summary. It then proposes an **adoption plan** with an estimate of how much reading it takes (condensed characters and approximate model tokens), because reading sessions uses the owner's model budget. `lae adopt status` keeps a running tally of what was actually read against the estimate:
+   Only what LAE wrote is left out: `.lae/`, its record commits (the setup commit among them), the setup conversation, and an `AGENTS.md`, `CLAUDE.md`, `.gitignore` or `.gitattributes` holding nothing but what `lae init` put there. It writes `survey.json` and a plain summary. Once adoption is finished, `survey.json` keeps what adoption read: a later `lae survey`, as a check-up runs, only prints. It then proposes an **adoption plan** with an estimate of how much reading it takes (condensed characters and approximate model tokens), because reading sessions uses the owner's model budget. `lae adopt status` keeps a running tally of what was actually read against the estimate:
 
    | Option | Reads |
    |---|---|

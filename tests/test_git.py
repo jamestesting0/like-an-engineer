@@ -325,9 +325,8 @@ def test_saving_a_client_note_and_requirement_free_work_point_to_requirements(re
     assert "delivers no requirement" in repo.lae("checkpoint", log)
 
 
-def test_a_new_project_never_looks_like_one_to_adopt_because_of_lae_s_own_setup(tmp_path, monkeypatch, capsys):
-    """The survey right after `lae init` in an empty folder counted LAE's 17 files and its first commit as the
-    project's history, and the setup skill adopts when it finds existing work."""
+def fresh_repo(tmp_path, monkeypatch, capsys):
+    """An empty git repository without LAE, and no agent sessions on this computer yet."""
     from conftest import Repo, git
     root = tmp_path / "fresh"
     root.mkdir()
@@ -336,8 +335,24 @@ def test_a_new_project_never_looks_like_one_to_adopt_because_of_lae_s_own_setup(
     git(root, "init", "-q", "-b", "main")
     git(root, "config", "user.name", "Test Owner")
     git(root, "config", "user.email", "owner@example.com")
-    r = Repo(root, capsys)
+    git(root, "config", "commit.gpgsign", "false")
+    return Repo(root, capsys)
+
+
+def lae_init(r) -> None:
     r.lae("init", "--name", "Pickup notes", "--summary", "Customers see their pickup note.", "--owner", "Sam")
+
+
+def commit_all(r, message: str) -> None:
+    r.git("add", "-A")
+    r.git("commit", "-qm", message)
+
+
+def test_a_new_project_never_looks_like_one_to_adopt_because_of_lae_s_own_setup(tmp_path, monkeypatch, capsys):
+    """The survey right after `lae init` in an empty folder counted LAE's 17 files and its first commit as the
+    project's history, and the setup skill adopts when it finds existing work."""
+    r = fresh_repo(tmp_path, monkeypatch, capsys)
+    lae_init(r)
     assert "nothing to adopt" in r.lae("survey")
     r.write("app.py", "print('hi')\n")
     r.git("add", "app.py")
@@ -345,3 +360,133 @@ def test_a_new_project_never_looks_like_one_to_adopt_because_of_lae_s_own_setup(
     out = r.lae("survey")
     assert out.startswith("1 file ·") and "History: 1 commit from" in out
     assert "Most changed: app.py (1)" in out and "Largest: app.py (1 line)" in out
+
+
+def test_the_survey_lists_the_project_s_own_instruction_file_and_the_secret_in_it(tmp_path, monkeypatch, capsys):
+    """The survey left out every root AGENTS.md and CLAUDE.md as LAE's setup, so a project's own CLAUDE.md was missing
+    from Documents and a key committed in it was never reported. Only a file holding nothing but LAE's block is LAE's."""
+    r = fresh_repo(tmp_path, monkeypatch, capsys)
+    r.write("CLAUDE.md", "# House rules\nDeploy with API_KEY=sk-live-0123456789abcdefghijklmnop\n")
+    r.write("app.py", "print('hi')\n")
+    commit_all(r, "start")
+    lae_init(r)  # writes LAE's block into CLAUDE.md, and an AGENTS.md that holds nothing else
+    out = r.lae("survey")
+    assert out.startswith("2 files ·")
+    assert "Documents: CLAUDE.md\n" in out
+    assert "Looks like secrets in the repository: CLAUDE.md" in out
+
+
+def test_the_setup_conversation_is_not_a_past_session_to_adopt(tmp_path, monkeypatch, capsys):
+    """Claude Code writes the running session's transcript as it goes, so the survey right after `lae init` in an
+    empty folder counted the setup conversation itself as a past session, and the setup skill adopted the folder."""
+    import time
+    from lae.sessions import encode
+    r = fresh_repo(tmp_path, monkeypatch, capsys)
+    folder = tmp_path / "home" / ".claude" / "projects" / encode(r.root.resolve())
+    folder.mkdir(parents=True)
+    setup = folder / "setup-conversation.jsonl"
+    setup.write_text('{"type": "user"}\n', encoding="utf-8")
+    lae_init(r)
+    with setup.open("a", encoding="utf-8") as f:  # the conversation goes on after `lae init`
+        f.write('{"type": "assistant"}\n')
+    assert "nothing to adopt" in r.lae("survey")
+    earlier = folder / "earlier-conversation.jsonl"
+    earlier.write_text('{"type": "user"}\n', encoding="utf-8")
+    yesterday = time.time() - 86400
+    os.utime(earlier, (yesterday, yesterday))
+    assert "Past agent sessions for this project: 1\n" in r.lae("survey")
+
+
+def test_a_folder_of_code_not_committed_yet_is_a_project_to_adopt(tmp_path, monkeypatch, capsys):
+    """A non-coder's folder of code that was never in git: `git init` and `lae init` commit only LAE's files, and the
+    survey, reading committed files only, said there was nothing to adopt."""
+    r = fresh_repo(tmp_path, monkeypatch, capsys)
+    r.write("src/app.py", "import flask\n")
+    r.write("requirements.txt", "flask>=3\n")
+    lae_init(r)
+    out = r.lae("survey")
+    assert "nothing to adopt" not in out
+    assert out.startswith("2 files · Python 1") and "Built with: flask" in out
+    assert "Not committed yet: 2 files" in out
+
+
+def test_the_survey_counts_merges_and_the_owner_s_own_gitignore_and_agents_md_commits(tmp_path, monkeypatch, capsys):
+    """Commits were dropped when every file they touched was one LAE also writes. A merge lists no files, so every
+    merge was dropped, and so were the owner's own .gitignore and AGENTS.md commits: history shrank and began later."""
+    r = fresh_repo(tmp_path, monkeypatch, capsys)
+    r.write(".gitignore", "node_modules/\n.cache/\n")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2024-03-01T12:00:00+00:00")
+    commit_all(r, "Initial commit")
+    monkeypatch.delenv("GIT_COMMITTER_DATE")
+    r.write("app.py", "print('hi')\n")
+    commit_all(r, "Add the app")
+    r.git("checkout", "-qb", "feature")
+    r.write("feature.py", "print('new')\n")
+    commit_all(r, "Add a feature")
+    r.git("checkout", "-q", "main")
+    r.git("merge", "-q", "--no-ff", "feature", "-m", "Merge pull request #1")
+    r.write("AGENTS.md", "# House rules\n- Keep pages short.\n")
+    commit_all(r, "House rules")
+    lae_init(r)  # LAE's own record commit isn't the project's history
+    assert "History: 5 commits from 2024-03-01" in r.lae("survey")
+
+
+def test_largest_skips_binary_and_very_large_files_and_orders_ties_by_path(tmp_path, monkeypatch, capsys):
+    """"Largest" read every code-suffixed file whole: a dump over the large-file limit went into memory and topped
+    the list, a binary video named .ts was listed as code, and equal files came in a different order each run."""
+    r = fresh_repo(tmp_path, monkeypatch, capsys)
+    r.write("big.py", "a\nb\nc\n")
+    for name in "fedcba":
+        r.write(f"{name}.py", "x\ny\n")
+    (r.root / "intro.ts").write_bytes(bytes(range(256)) * 64)  # a video named .ts: 64 newline bytes, but binary
+    (r.root / "seed.sql").write_bytes(b"insert into cakes values (1);\n" * 400_000)  # 12 MB, over the 10 MB limit
+    commit_all(r, "start")
+    out = r.lae("survey")
+    assert "Largest: big.py (3 lines), a.py (2 lines), b.py (2 lines), c.py (2 lines), d.py (2 lines)\n" in out
+    assert "Very large files: seed.sql" in out
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows files can't be made unreadable with chmod")
+def test_an_unreadable_code_file_doesn_t_stop_the_survey(tmp_path, monkeypatch, capsys):
+    """Counting lines for "Largest" raised PermissionError on a tracked file the owner can't read."""
+    r = fresh_repo(tmp_path, monkeypatch, capsys)
+    r.write("app.py", "print('hi')\n")
+    locked = r.write("locked.py", "x = 1\n")
+    commit_all(r, "start")
+    locked.chmod(0)
+    try:
+        out = r.lae("survey")
+    finally:
+        locked.chmod(0o644)
+    assert "Largest: app.py (1 line)" in out
+
+
+def test_the_busiest_folders_leave_out_lae_s_records_and_single_counts_read_singular(repo):
+    """Every checkpoint commits `.lae/` records with the code, so the busiest folders led with `.lae`; and one test
+    file or one CI workflow read "1 files", "1 workflows"."""
+    deliver(repo)
+    repo.write(".github/workflows/test.yml", "on: push\n")
+    commit_all(repo, "Run the tests on each push")
+    out = repo.lae("survey")
+    assert "Tests: 1 file · CI: 1 workflow\n" in out
+    history = next(line for line in out.splitlines() if line.startswith("History:"))
+    assert "busiest: shop," in history and ".lae" not in history
+
+
+def test_a_check_up_survey_leaves_what_adoption_read_as_it_was(repo):
+    """Every check-up starts with `lae survey`, which rewrote survey.json, so the Project guide said adoption had
+    read files and commits made long after it."""
+    from lae.web.state import build
+    write_code(repo)
+    commit_all(repo, "Order page")
+    repo.lae("survey")
+    repo.lae("adopt", "plan", "standard")
+    log = new_log(repo, "LAE learned this project")
+    set_log(repo, log, outcome="no-code-change", type=["research"])
+    repo.lae("checkpoint", log, "--adopt")
+    read = build(repo.store())["adoption"]["read"]
+    assert read.startswith("4 files, 2 commits")
+    repo.write("shop/invoices.py", "def total():\n    return 0\n")
+    commit_all(repo, "Invoices")
+    assert repo.lae("survey").startswith("5 files ·"), "the check-up still sees the project as it is today"
+    assert build(repo.store())["adoption"]["read"] == read
