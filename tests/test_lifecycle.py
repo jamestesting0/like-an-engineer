@@ -169,6 +169,26 @@ def test_a_refused_update_changes_nothing_and_says_where_to_move_the_edited_skil
     assert (machine / "Documents" / "lae-draft" / "SKILL.md").read_text(encoding="utf-8") == "my own rules\n"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the stand-in tools are shell-executable scripts")
+def test_a_refresh_refused_after_the_upgrade_says_the_program_was_updated(machine, capsys):
+    """`uv tool upgrade` had already installed the new version when the refresh stopped at an edited skill, but the
+    message said LAE changed nothing."""
+    lae(capsys, "setup", "--host", "claude-code")
+    edited = machine / ".claude" / "skills" / "lae-draft"
+    (edited / "SKILL.md").write_text("my own rules\n", encoding="utf-8")
+    stand_ins = {"uv": 'print("like-an-engineer v0.1.0\\n- lae" if sys.argv[2] == "list" else "Updated to v0.2.0")',
+                 "lae": 'if sys.argv[1:] == ["--version"]:\n    print("lae 0.2.0")\n'
+                        'else:\n    sys.exit(subprocess.run([sys.executable, "-m", "lae", *sys.argv[1:]]).returncode)'}
+    for name, code in stand_ins.items():
+        path = machine.parent / "bin" / name
+        path.write_text(f"#!{sys.executable}\nimport subprocess, sys\n{code}\n", encoding="utf-8")
+        path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    out = lae(capsys, "update", ok=False)
+    assert "LAE itself was updated to 0.2.0 (was 0.1.0), but your coding apps weren't refreshed" in out
+    assert "changed nothing" not in out and str(edited) in out and "run this again" in out
+    assert (edited / "SKILL.md").read_text(encoding="utf-8") == "my own rules\n"
+
+
 def test_an_edited_file_from_an_older_lae_counts_as_an_edit_and_an_unedited_one_goes(machine, capsys):
     """Both were called "files you added": the edited one is LAE's file someone changed, the other is LAE's to remove."""
     lae(capsys, "setup", "--host", "claude-code")
@@ -273,6 +293,52 @@ def test_a_settings_file_that_isnt_valid_json_stops_everything_before_any_change
     out = lae(capsys, "uninstall", ok=False)
     assert str(settings) in out and (machine / ".claude" / "skills" / "lae-init" / "SKILL.md").is_file()
     assert (machine / ".lae" / "receipts" / "claude-code.json").is_file()
+
+
+@pytest.mark.parametrize("content", ["null", "[]", '"dark"', '{"hooks": []}', '{"hooks": {"SessionStart": ["lae"]}}',
+                                     '{"permissions": {"allow": "Bash(ls)"}}'])
+def test_valid_json_in_a_shape_the_app_doesnt_use_is_the_same_plain_error(machine, capsys, content):
+    """null, a list, a string, or "hooks" as a list crashed setup, update, uninstall and doctor with a traceback; an
+    "allow" that was one string instead of a list came back from uninstall split into single characters."""
+    settings = machine / ".claude" / "settings.json"
+    settings.write_text(content, encoding="utf-8")
+    out = lae(capsys, "setup", "--host", "claude-code", ok=False)
+    assert f"settings file {settings} can't be read" in out and "Traceback" not in out
+    assert not (machine / ".claude" / "skills" / "lae-init").exists()
+    settings.write_text('{"theme": "dark"}', encoding="utf-8")
+    lae(capsys, "setup", "--host", "claude-code")
+    settings.write_text(content, encoding="utf-8")
+    for args in (["update", "--local"], ["doctor"], ["doctor", "--host", "claude-code"], ["uninstall"]):
+        out = lae(capsys, *args, ok=False)
+        assert f"settings file {settings} can't be read" in out and "Traceback" not in out, args
+    assert settings.read_text(encoding="utf-8") == content
+    assert (machine / ".claude" / "skills" / "lae-init" / "SKILL.md").is_file()
+
+
+def test_uninstall_says_what_it_removed_when_one_apps_settings_cant_be_read(machine, capsys):
+    """Codex's hooks.json had a trailing comma: uninstall had already removed LAE from Claude Code, but showed only
+    Codex's error, so nothing said Claude Code was done."""
+    (machine / ".cursor").mkdir()
+    lae(capsys, "setup")
+    hooks = machine / ".codex" / "hooks.json"
+    hooks.write_text('{"hooks": {},}', encoding="utf-8")
+    # Through a pipe, as an agent reads it: what was removed has to come before the error.
+    run = subprocess.run([sys.executable, "-m", "lae", "uninstall", "--program"], stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+    out = run.stdout
+    assert run.returncode == 1 and "cursor: removed LAE's skills and hooks" in out
+    assert out.index("claude-code: removed LAE's skills and hooks") < out.index(
+        f"LAE is still connected to Codex. Codex's settings file {hooks} can't be read")
+    assert "The lae program stays" in out and "uv tool install" not in out
+    receipts = machine / ".lae" / "receipts"
+    assert sorted(p.name for p in receipts.iterdir()) == ["codex.json"]
+    assert not any((machine / ".claude" / "skills").iterdir()) and not any((machine / ".cursor" / "skills").iterdir())
+    from lae.setup import SKILLS
+    assert sorted(p.name for p in (machine / ".agents" / "skills").iterdir()) == sorted(SKILLS)
+    hooks.write_text('{"hooks": {}}', encoding="utf-8")
+    out = lae(capsys, "uninstall", "--program", ok=False)  # this LAE wasn't installed with uv
+    assert "codex: removed LAE's skills and hooks" in out and "remove it the way you installed it" in out
+    assert not any((machine / ".agents" / "skills").iterdir()) and not any(receipts.iterdir())
 
 
 def test_update_refreshes_every_connected_app(machine, capsys):

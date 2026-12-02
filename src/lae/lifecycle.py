@@ -75,7 +75,12 @@ def update(local: bool) -> list[str]:
     if connected():
         refresh = subprocess.run(new + ["setup"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if refresh.returncode != 0:
-            raise LaeError("Refreshing your coding apps failed: " + (refresh.stderr or refresh.stdout).strip())
+            reason = (refresh.stderr or refresh.stdout).strip().removeprefix("lae: ")
+            if not local and version != f"lae {__version__}":
+                # uv has already installed the new program; only the coding apps are left as they were.
+                raise LaeError(f"LAE itself was updated to {version.removeprefix('lae ')} (was {__version__}), but "
+                               f"your coding apps weren't refreshed: {reason}")
+            raise LaeError("Refreshing your coding apps failed: " + reason)
         done.append(f"refreshed LAE's skills and hooks in {', '.join(NAMES[h] for h in connected())}")
         done += [line.strip().lstrip("-* ").strip() for line in refresh.stdout.splitlines() if "kept the files you added" in line]
     else:
@@ -95,24 +100,32 @@ def update(local: bool) -> list[str]:
     return done
 
 
-def uninstall(host: str | None, program: bool) -> list[str]:
+def uninstall(host: str | None, program: bool) -> tuple[list[str], list[str]]:
+    """What was removed, and why LAE is still in any app. An app whose settings file can't be read is left as it was
+    while the others are removed; the program stays until every app is done, so this can run again."""
     from .setup import remove
     hosts = [host] if host else connected()
-    done = []
+    done, failed = [], []
     for h in hosts:
-        done += [f"{h}: {line}" for line in remove(h)]
+        try:
+            done += [f"{h}: {line}" for line in remove(h)]
+        except LaeError as e:
+            failed.append(f"LAE is still connected to {NAMES[h]}. {e}")
     if not hosts:
         done.append("LAE isn't connected to any coding app")
-    if program:
-        if not installed_with_uv():
-            raise LaeError("This LAE wasn't installed with `uv tool install`; remove it the way you installed it.")
+    if program and failed:
+        failed.append("The lae program stays until LAE is removed from every app.")
+    elif program and not installed_with_uv():
+        failed.append("This LAE wasn't installed with `uv tool install`; remove it the way you installed it.")
+    elif program:
         result = subprocess.run([shutil.which("uv"), "tool", "uninstall", PACKAGE], capture_output=True, text=True,
                                 encoding="utf-8", errors="replace")
         if result.returncode != 0:
-            raise LaeError("Removing the program failed: " + (result.stderr or result.stdout).strip())
-        done.append("removed the lae program")
+            failed.append("Removing the program failed: " + (result.stderr or result.stdout).strip())
+        else:
+            done.append("removed the lae program")
     done.append("Each project's .lae/ records stay, as plain Markdown you can read without LAE.")
-    return done
+    return done, failed
 
 
 def _sha(path: Path) -> str:

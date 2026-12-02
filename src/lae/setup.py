@@ -164,17 +164,49 @@ def host_installed(host: str) -> bool:
     return (home() / folder).is_dir() or any(shutil.which(c) for c in commands)
 
 
+def is_hook(item) -> bool:
+    """An entry in the shape `is_ours` reads: an object whose command is text and whose `hooks` list holds the same."""
+    return (isinstance(item, dict) and isinstance(item.get("command", ""), str)
+            and isinstance(item.get("hooks", []), list) and all(map(is_hook, item.get("hooks", []))))
+
+
+def shape_problem(settings, host: str) -> str | None:
+    """Which part of valid JSON isn't in the shape the app uses, where LAE reads or edits it (None when all is)."""
+    if not isinstance(settings, dict):
+        return "the whole file should be one { } block"
+    key = "lae" if host == "antigravity" else "hooks"
+    events = settings.get(key, {})
+    if not isinstance(events, dict):
+        return f'"{key}" should be a {{ }} block'
+    for event, entries in events.items():
+        if isinstance(entries, list) and not all(map(is_hook, entries)):
+            return f'"{key}" → "{event}" has an entry that isn\'t a hook'
+        if not isinstance(entries, list) and event in hook_entries(host, "lae"):
+            return f'"{key}" → "{event}" should be a [ ] list'
+    perms = settings.get("permissions", {})
+    if not isinstance(perms, dict) or not all(
+            isinstance(perms.get(name, []), list) and all(isinstance(r, str) for r in perms.get(name, []))
+            for name in ("allow", "ask")):
+        return '"permissions" should be a { } block whose "allow" and "ask" are [ ] lists of rules'
+    return None
+
+
 def read_settings(host: str, path: Path) -> dict:
-    """A host's settings file ({} when there is none). One that isn't valid JSON is a plain error naming it: LAE
-    won't guess what it should say, and won't overwrite it."""
+    """A host's settings file ({} when there is none). One that isn't valid JSON, or isn't in the shape the app uses
+    where LAE adds its entries, is a plain error naming it: LAE won't guess what it should say, or overwrite it."""
     if not path.is_file():
         return {}
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        settings = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as e:  # a JSON mistake, or bytes that aren't UTF-8
         line = f" (line {e.lineno})" if isinstance(e, json.JSONDecodeError) else ""
         raise LaeError(f"{NAMES[host]}'s settings file {path} can't be read: it isn't valid JSON{line}. Correct that "
                        "(often a missing or extra comma), then run this again.") from None
+    problem = shape_problem(settings, host)
+    if problem:
+        raise LaeError(f"{NAMES[host]}'s settings file {path} can't be read: it isn't in {NAMES[host]}'s settings "
+                       f"format ({problem}). Correct that, then run this again.")
+    return settings
 
 
 def skill_changes(target: Path, src: Path, owned: dict) -> tuple[list[Path], list[Path]]:
@@ -215,10 +247,10 @@ def setup(host: str, allow_rule: bool = False, dry_run: bool = False) -> list[st
             files = ", ".join(p.relative_to(paths["skills"]).as_posix() for fs in edited.values() for p in fs[:3])
             raise LaeError(
                 f"Someone changed LAE's {' and '.join(edited)} skill{'s' if len(edited) > 1 else ''} in {app} ({files}), "
-                f"so LAE changed nothing. `lae skills diff {next(iter(edited))} --host {host}` shows the changes. To keep "
-                f"that version, move {' and '.join(str(paths['skills'] / n) for n in edited)} out of {app}'s skills "
-                f"folder (into your Documents folder, for example), then run this again. A copy left in that folder under "
-                f"another name would still be loaded beside LAE's.")
+                f"so LAE left your coding apps as they were. `lae skills diff {next(iter(edited))} --host {host}` "
+                f"shows the changes. To keep that version, move {' and '.join(str(paths['skills'] / n) for n in edited)} "
+                f"out of {app}'s skills folder (into your Documents folder, for example), then run this again. A copy "
+                f"left in that folder under another name would still be loaded beside LAE's.")
         for name in SKILLS:
             target, added = paths["skills"] / name, found[name][1]
             actions.append(f"install the {name} skill in {target}")

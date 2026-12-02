@@ -806,7 +806,12 @@ def cmd_update(args):
 
 def cmd_uninstall(args):
     from .lifecycle import uninstall
-    print("\n".join(f"- {line}" for line in uninstall(args.host, args.program)))
+    from .paths import LaeError
+    done, failed = uninstall(args.host, args.program)
+    # Flushed so that, read through a pipe, what was removed comes before why the rest wasn't.
+    print("\n".join(f"- {line}" for line in done), flush=True)
+    if failed:
+        raise LaeError("\n".join(failed))
 
 
 def cmd_skills(args):

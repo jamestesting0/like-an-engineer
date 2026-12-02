@@ -222,7 +222,7 @@ The installer follows the pattern of [tum-mcp](https://github.com/jamestesting0/
 - receipts with a SHA-256 for each owned file;
 - checks before changes: every coding app's skill folders and settings file are checked before any is changed, so a refusal changes nothing (and the dry run reports it).
 
-`--remove` deletes only unmodified owned files and LAE's own entries. Hooks are added and removed one command at a time: a hook someone put inside a group LAE created stays, and the group goes only when it's empty. In a skill folder, files someone added stay; LAE's files from an older version that it no longer ships are LAE's to remove; system files such as `.DS_Store` are no one's. A skill someone edited is never overwritten: setup and update stop and name the folder to move out of the app's skills folder (moved, not renamed: the app would load a renamed copy too). A settings file that isn't valid JSON stops setup, update and uninstall with a message naming it.
+`--remove` deletes only unmodified owned files and LAE's own entries. Hooks are added and removed one command at a time: a hook someone put inside a group LAE created stays, and the group goes only when it's empty. In a skill folder, files someone added stay; LAE's files from an older version that it no longer ships are LAE's to remove; system files such as `.DS_Store` are no one's. A skill someone edited is never overwritten: setup and update stop and name the folder to move out of the app's skills folder (moved, not renamed: the app would load a renamed copy too). A settings file that isn't valid JSON, or isn't in the app's own format where LAE adds its entries, stops setup and update with a message naming it; uninstall leaves that app as it was, still removes LAE from the other apps, and lists what it removed before the error.
 
 **Permissions.** In default modes, hosts ask before running commands, which would mean a prompt on every `lae` call. `lae setup` offers (and only with the owner's yes) a **narrow allow rule**:
 - **covered:** commands that only read, or write `.lae/` records;
@@ -242,7 +242,7 @@ Removal takes out only the rules setup inserted; a rule the person had before LA
 **`lae doctor` warns about:**
 - instruction files that hide the block: a `CLAUDE.md` or `CLAUDE.local.md` here or above (Claude Code then skips `AGENTS.md`), or `AGENTS.override.md` (Codex);
 - where Claude Code is connected, a version older than 2.1.277, which reads `AGENTS.md` only when it's imported from `CLAUDE.md`;
-- hooks that are missing, a settings file it can't read (not valid JSON), and hooks that are installed but not trusted or not firing;
+- hooks that are missing, a settings file it can't read (not valid JSON, or not in the app's format), and hooks that are installed but not trusted or not firing;
 - errors the hooks logged in `hook-errors.log`.
 
 It exits 1 only when something needs fixing (`FIX`, each line saying how). What the owner can't clear by fixing something is a warning (`warn`) that doesn't fail and says how to clear it: an old `hook-errors.log` (`doctor --host` shows whether hooks still fail; deleting the file clears it), and an old Claude Code where the project's `CLAUDE.md` already imports `AGENTS.md` (updating Claude Code clears it). The project's checks apply once it has `.lae/`, so before `lae init` a healthy install passes.

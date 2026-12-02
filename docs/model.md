@@ -556,7 +556,7 @@ Local overrides (for example `me`, the web-app port) live in local state, not he
 | `adoption.json` | Adoption progress cursors and the reading tally (`adoption.md`) |
 | `stats.jsonl` | Hook timings and counters for `lae stats` |
 | `web/` | The web app's port, token, launcher and built data |
-| `hook-errors.log` | Hook failures, rotated |
+| `hook-errors.log` | Hook failures, appended and never rotated: `lae doctor` warns while it has any, and deleting it clears the warning |
 
 ## 14. Trace and impact
 
