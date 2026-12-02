@@ -1,0 +1,58 @@
+# Requirements
+
+## 1. Capture
+- **Input from outside the chat** (a call, an email, a document): `lae new source "<what it is>" --type email|call|document|meeting --summary "<one line>"`. In the file, write a short **Summary** and the **direct quotes** under **What was said**, each with who said it. Keep private material short; never paste whole emails.
+- **Find or create the feature:** `lae list features`; or `lae new feature "<name>" --key XX --summary "<one sentence>"` (2–4 capital letters).
+- **Write each requirement** in the feature's `feature.md` under `## What it should do`, with an ID from `lae next XX`:
+
+```markdown
+### XX-3 · A customer can cancel up to 2 hours before pickup
+- agreement: draft
+- priority: must
+- source: note SRC-261128-K2QD "people should be able to cancel until two hours before" dana
+- check:
+    1. Place an order for tomorrow.
+    2. Open the confirmation email and press Cancel.
+    3. See "Your order is cancelled" and the order gone from the list.
+```
+
+  `source:` is one of: `note <SRC-ID> "<quote>" <person>` (a client note), `chat <host:session> "<quote>" <person>`, `code <path>`, `doc <path>`, or `agent` (your own inference). One behaviour each, in the source's words where possible. Check steps are things a non-coder can do and see. Anything you inferred has `source: agent` and shows as *Agent assumption*. Also fill in **Why**, **How people will use it** and **Not included** in plain sentences.
+
+## 2. Questions
+Write one only where the answer changes what gets built and nothing in the project answers it. Under `## Open questions`, with an ID from `lae next XX --question`:
+
+```markdown
+### XX-Q1 · How long before pickup can people cancel?
+- for: dana
+- status: open
+- affects: XX-3
+- options:
+    - 2 hours | Late cancellations are possible; some cakes may be wasted. | recommended
+    - 24 hours | Less waste; less flexible for customers.
+- asked: 2026-12-02T09:00+01:00 chat
+```
+
+`for:` is a person's slug from `project.md` (or `team`). Technical questions are never for the owner: decide them yourself and record a decision.
+
+## 3. Ask once
+One message: a 3–5 line summary of what you understood, the requirements as a numbered list, the questions numbered with your recommendation. For a client's questions, offer `lae questions --for <slug> --as-message` as a message the owner can forward.
+
+## 4. Answers
+- `lae answer XX-Q1 "2 hours" --by dana --via email --session <host:id> --quote "<their words>"`. A client's answer says how it was given. When the owner answers for the client: add `--for dana`. Never record your recommendation as someone's answer.
+- "Go with your recommendations": `lae answer XX-Q1 --assumed`. Deliberately unresolved: `lae answer XX-Q1 --keep-open`.
+- Then revise the affected requirements and add a line under `## Change log`.
+
+## 5. Agreement
+When the owner (or the client who decides) agrees: `lae freeze XX spec --by <slug> --via chat --session <host:id> --quote "<their words>"`. Say which version was agreed and what's still assumed or open. A copy for the client: `lae export XX --for-client`.
+
+Moving a feature along (`idea`, `defining`, `agreed`, `planned`, `building`, `paused`, `dropped`) is the owner's statement too: `lae stage XX building --by owner --via chat …`.
+
+## 6. Changing something agreed
+1. `lae impact XX-3`; tell the owner in plain words what else changes, including checks that will need re-running and confirmations that will no longer count.
+2. Edit the requirement, set `agreement: changed`, and add a change-log line with the source.
+3. Freeze a new version once it's agreed again.
+
+Withdrawn agreement before work started: `lae unfreeze XX spec v<N> --by <slug> --via …`. After work started, treat it as a change. Dropping a requirement: `lae drop XX-3 "<why>" --by <slug> --via …`.
+
+## Ideas from the web app
+They arrive as features with `stage: idea` (the digest lists them). Draft them in this mode and tell the owner the proposal is ready to look at.

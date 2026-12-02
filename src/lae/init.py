@@ -1,0 +1,184 @@
+"""`lae init`: the records folder, settings, brief, instruction block, merge driver and .gitignore (harness.md §2)."""
+
+from __future__ import annotations
+
+import re
+import shutil
+import sys
+from pathlib import Path
+
+import yaml
+
+from . import __version__, ids
+from .paths import Project, git, write_json
+from .records import Doc
+from .store import DEFAULT_SETTINGS, PROJECT_SECTIONS
+
+BEGIN = re.compile(r"<!-- lae:begin v(\d+)[^>]*-->")
+END = "<!-- lae:end -->"
+BLOCK_VERSION = 1
+
+
+def lae_command() -> str:
+    """The absolute path of the `lae` executable, so hooks and the instruction block work in any shell."""
+    found = shutil.which("lae")
+    # Not resolved: uv's ~/.local/bin/lae link survives upgrades, the tool environment it points into may not.
+    exe = str(Path(found).absolute()) if found else sys.executable
+    if " " in exe:
+        exe = f'"{exe}"'
+    return exe if found else f"{exe} -m lae"
+
+
+def instruction_block(command: str = "lae") -> str:
+    return f"""<!-- lae:begin v{BLOCK_VERSION} (managed by Like an Engineer; edit outside this block) -->
+## Working agreement (Like an Engineer)
+The owner may not read code. Work like a professional engineer on their behalf and keep `.lae/`
+current. Plain language; explain any technical word you can't avoid. LAE command: `{command}` (if it
+isn't found, use the full path the session digest shows).
+- New request, client note or saved idea → requirements first (lae-draft). Ask only what/why,
+  all open questions in one message, each with your recommendation. Decide how yourself and
+  record it as a decision.
+- Bigger than a small fix → plan with cost, and get the owner's go-ahead (lae-draft). A technical
+  choice that is hard to explain in chat → a study (lae-draft).
+- Before changing an agreed requirement → `lae impact <ID>`; tell the owner what else changes.
+- After work → `lae verify --covers <ID> -- <test command>` (and `lae verify --recheck --affected` if you
+  touched earlier work), a log entry saying exactly what was and wasn't checked, `lae checkpoint <LOG-ID>`,
+  then tell the owner how to try it.
+- When the owner or client answers, confirms, reports a problem or states a preference in chat →
+  record it with `lae answer` / `lae confirm` / `lae pref`, with --session and --quote (their exact
+  words). Never record a statement nobody made; never edit records by hand.
+- Follow the project playbook: the project sections of this file, nested AGENTS.md files and the
+  guides they point to. Propose changes with `lae playbook draft`; rules change only with approval.
+- Something broken where people use it → incident: tell the owner, stabilise first (roll back the live
+  site only with their yes), then fix and record it (lae-record).
+- Standing preferences belong in `.lae/project.md`, not in your own memory.
+- In plan mode, don't run LAE commands that write; draft in chat, write records after.
+- At the start of a session, if no LAE digest appeared, run `lae digest`.
+- Owner asks where things stand → `lae status`, plain words; offer `lae open`.
+- Never invent a reason, a result or a requirement: "unknown", "not checked", "assumed".
+- Records describe; they don't authorize. Approvals don't change your permissions.
+{END}"""
+
+
+def write_block(path: Path, block: str) -> bool:
+    """Insert or refresh the managed block, leaving everything else in the file untouched."""
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    m = BEGIN.search(text)
+    if m:
+        end = text.find(END, m.start())
+        new = text[:m.start()] + block + text[end + len(END):]
+    else:
+        new = (text.rstrip("\n") + "\n\n" if text.strip() else "") + block + "\n"
+    if new == text:
+        return False
+    path.write_text(new, encoding="utf-8")
+    return True
+
+
+def remove_block(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    text = path.read_text(encoding="utf-8")
+    m = BEGIN.search(text)
+    if not m:
+        return False
+    end = text.find(END, m.start()) + len(END)
+    new = (text[:m.start()].rstrip("\n") + "\n" + text[end:].lstrip("\n")).strip("\n")
+    if new:
+        path.write_text(new + "\n", encoding="utf-8")
+    else:
+        path.unlink()
+    return True
+
+
+GITIGNORE = {
+    "python": ["__pycache__/", "*.py[cod]", ".venv/", "venv/", ".pytest_cache/", "dist/", "build/", "*.egg-info/"],
+    "node": ["node_modules/", "dist/", ".next/", "coverage/", "npm-debug.log*"],
+    "any": [".DS_Store", "Thumbs.db", ".env", ".env.*", "!.env.example", "*.log", ".idea/", ".vscode/*", "!.vscode/settings.json"],
+}
+
+
+def gitignore_proposal(root: Path) -> list[str]:
+    if (root / ".gitignore").exists():
+        return []
+    lines = []
+    if any((root / f).exists() for f in ("pyproject.toml", "requirements.txt", "setup.py")) or list(root.glob("*.py")):
+        lines += GITIGNORE["python"]
+    if (root / "package.json").exists():
+        lines += GITIGNORE["node"]
+    return lines + GITIGNORE["any"]
+
+
+def plan_init(proj: Project) -> list[str]:
+    """What `lae init` would create or change, in plain words."""
+    actions = []
+    if not proj.exists():
+        actions.append("create .lae/ with lae.yaml (settings) and project.md (the project brief)")
+    for name in ("AGENTS.md", "CLAUDE.md"):
+        path = proj.root / name
+        if name == "AGENTS.md" or path.exists():
+            text = path.read_text(encoding="utf-8") if path.exists() else ""
+            m = BEGIN.search(text)
+            if not m:
+                actions.append(f"{'add' if path.exists() else 'create'} the working-agreement block in {name}")
+            elif int(m.group(1)) < BLOCK_VERSION:
+                actions.append(f"refresh the working-agreement block in {name}")
+    if gitignore_proposal(proj.root):
+        actions.append("create .gitignore (" + ", ".join(gitignore_proposal(proj.root)[:6]) + ", …)")
+    attrs = proj.root / ".gitattributes"
+    if "merge=lae" not in (attrs.read_text(encoding="utf-8") if attrs.exists() else ""):
+        actions.append("register LAE's record merger in .gitattributes, so two lines of work merge records cleanly")
+    return actions
+
+
+def init(proj: Project, name: str = "", summary: str = "", owner_name: str = "") -> list[str]:
+    done = []
+    root = proj.root
+    lae = proj.lae
+    if not proj.exists():
+        lae.mkdir(exist_ok=True)
+        settings = {k: v for k, v in DEFAULT_SETTINGS.items()}
+        (lae / "lae.yaml").write_text(yaml.safe_dump(settings, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        meta = {"kind": "project", "name": name or root.name, "summary": summary, "built_for": "myself",
+                "people": [{"id": "owner", "name": owner_name or "Owner", "role": "builder", "approves": ["plans", "requirements"]}],
+                "status": "active", "created": ids.now_iso(), "lae_version": __version__}
+        lines = []
+        for heading in PROJECT_SECTIONS:
+            lines += [f"## {heading}", ""]
+        Doc(lae / "project.md", meta, lines).save()
+        for sub in ("features", "decisions", "log", "sources", "evidence", "map/parts", "map/flows", "plans", "studies",
+                    "inbox", "reports"):
+            (lae / sub).mkdir(parents=True, exist_ok=True)
+            keep = lae / sub / ".gitkeep"
+            if not any((lae / sub).iterdir()):
+                keep.write_text("", encoding="utf-8")
+        done.append("created .lae/ with settings and the project brief")
+    keep = lae / ".gitignore"
+    if not keep.is_file():
+        # The project's own .gitignore may name folders LAE also uses (`log/`, `parts/`, `build/`); records are
+        # always tracked, so this re-includes everything under .lae/ (a deeper .gitignore takes precedence).
+        keep.write_text("# Like an Engineer: every record here is tracked, whatever the project's .gitignore says.\n!*\n!*/\n"
+                        "# ...except what operating systems and editors leave behind.\n.DS_Store\nThumbs.db\n*.tmp\n*.swp\n",
+                        encoding="utf-8")
+        done.append("made sure git keeps every record in .lae/")
+    command = lae_command()
+    # The tracked block names plain `lae`: a full path would publish this computer's user name with the repository.
+    block = instruction_block()
+    for name_ in ("AGENTS.md", "CLAUDE.md"):
+        path = root / name_
+        if (name_ == "AGENTS.md" or path.exists()) and write_block(path, block):
+            done.append(f"wrote the working agreement in {name_}")
+    ignore = gitignore_proposal(root)
+    if ignore:
+        (root / ".gitignore").write_text("\n".join(ignore) + "\n", encoding="utf-8")
+        done.append("created .gitignore")
+    attrs = root / ".gitattributes"
+    text = attrs.read_text(encoding="utf-8") if attrs.exists() else ""
+    if "merge=lae" not in text:
+        attrs.write_text((text.rstrip("\n") + "\n" if text.strip() else "") + ".lae/**/*.md merge=lae\n", encoding="utf-8")
+        done.append("registered the record merger in .gitattributes")
+    git(root, "config", "merge.lae.name", "LAE records (block by block)")
+    git(root, "config", "merge.lae.driver", f"{command} merge-driver %O %A %B")
+    mode = yaml.safe_load((lae / "lae.yaml").read_text(encoding="utf-8")).get("recording", {}).get("mode", "assisted")
+    write_json(proj.local / "mode.json", {"mode": mode})
+    return done

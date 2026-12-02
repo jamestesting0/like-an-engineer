@@ -1,0 +1,1549 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Like an Engineer</title>
+<style>
+:root{
+  --bg:#f3f3ee; --surface:#fbfbf8; --side:#ecede6; --raise:#ffffff; --sunk:#eff0ea;
+  --ink:#16201c; --ink2:#46524d; --ink3:#626e68; --line:#dadfd5; --line2:#e8eae3;
+  --accent:#1f2924; --accent-hover:#36423c; --on-accent:#ffffff; --accent-soft:#e7e9e3; --accent-ink:#16201c; --focus:#2f6fd6; --brand:#1a6155; --field:#8a948e;
+  --ok:#1c6a45; --ok-mid:#5fa781; --ok-low:#a9d2b9; --ok-soft:#ddefe3;
+  --warn:#8a5200; --warn-mid:#d59a3a; --warn-soft:#f6ead1;
+  --bad:#a2342a; --bad-soft:#f6e0db;
+  --info:#2b5885; --info-mid:#6f9acb; --info-soft:#e0e9f3;
+  --track:#e2e5dd; --canvas:#f6f6f2; --dot:#d9ddd3;
+  --radius:12px;
+  --font:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#101412; --surface:#161b18; --side:#121714; --raise:#1b211e; --sunk:#131815;
+  --ink:#e5ebe7; --ink2:#b4beb8; --ink3:#8e9993; --line:#2b332f; --line2:#222925;
+  --accent:#e5ebe7; --accent-hover:#ffffff; --on-accent:#101412; --accent-soft:#262d29; --accent-ink:#e5ebe7; --focus:#8ab4ff; --brand:#86cfb1; --field:#68736d;
+  --ok:#82d1a3; --ok-mid:#3f8a63; --ok-low:#2a5641; --ok-soft:#16301f;
+  --warn:#e8b65e; --warn-mid:#a8782b; --warn-soft:#30260f;
+  --bad:#f19b8d; --bad-soft:#3a1c18;
+  --info:#94b9e1; --info-mid:#4f76a3; --info-soft:#172535;
+  --track:#262e2a; --canvas:#131815; --dot:#232a26; color-scheme:dark;
+}}
+:root[data-theme=dark]{
+  --bg:#101412; --surface:#161b18; --side:#121714; --raise:#1b211e; --sunk:#131815;
+  --ink:#e5ebe7; --ink2:#b4beb8; --ink3:#8e9993; --line:#2b332f; --line2:#222925;
+  --accent:#e5ebe7; --accent-hover:#ffffff; --on-accent:#101412; --accent-soft:#262d29; --accent-ink:#e5ebe7; --focus:#8ab4ff; --brand:#86cfb1; --field:#68736d;
+  --ok:#82d1a3; --ok-mid:#3f8a63; --ok-low:#2a5641; --ok-soft:#16301f;
+  --warn:#e8b65e; --warn-mid:#a8782b; --warn-soft:#30260f;
+  --bad:#f19b8d; --bad-soft:#3a1c18;
+  --info:#94b9e1; --info-mid:#4f76a3; --info-soft:#172535;
+  --track:#262e2a; --canvas:#131815; --dot:#232a26; color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{accent-color:var(--accent);margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);font-variant-numeric:tabular-nums}
+::selection{background:var(--accent-soft);color:var(--ink)}
+a{color:var(--accent-ink);text-underline-offset:3px;text-decoration-thickness:1px}
+a:hover{color:var(--accent-hover)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
+button,input,textarea,select{font:inherit;color:inherit}
+h1,h2,h3{margin:0;line-height:1.25;text-wrap:balance}
+h1{font-size:28px;letter-spacing:-.02em;font-weight:650}
+h2{font-size:17px;font-weight:650;letter-spacing:-.01em}
+h3{font-size:15px;font-weight:600}
+p{margin:0;text-wrap:pretty}
+pre{margin:0;font:12.5px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--sunk);border:1px solid var(--line2);border-radius:8px;padding:10px 12px;color:var(--ink2)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:-999px;top:8px;background:var(--raise);padding:8px 12px;border-radius:8px;z-index:9}
+.skip:focus{left:8px}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.mono{font-family:var(--mono);font-size:12.5px}
+.muted{color:var(--ink3)} .soft{color:var(--ink2)} .small{font-size:13px}
+
+/* shell */
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+.app>div{min-width:0}
+.side{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 14px 14px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{display:flex;align-items:baseline;gap:8px;padding:2px 8px 18px;text-decoration:none;color:var(--ink)}
+.brand b{font-size:21px;letter-spacing:-.03em;font-weight:700}
+.brand b span{color:var(--brand)}
+.brand em{font-style:normal;font-size:13px;color:var(--ink2)}
+.proj{padding:6px 10px 14px;margin:0 0 10px;border-bottom:1px solid var(--line)}
+.proj strong{display:block;font-size:14.5px}
+.proj .small{color:var(--ink2)}
+.tag{display:inline-block;margin-top:6px;font-size:12.5px;color:var(--ink3)}
+nav ul{list-style:none;margin:0;padding:0}
+nav li+li{margin-top:2px}
+nav .sep{height:1px;background:var(--line);margin:10px 8px}
+.nav{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:9px;color:var(--ink2);text-decoration:none;font-size:14.5px}
+.nav:hover{background:var(--sunk);color:var(--ink)}
+.nav[aria-current=page]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.nav .count{margin-left:auto;font-size:12px;font-weight:650;min-width:22px;text-align:center;padding:1px 7px;border-radius:999px;background:var(--accent);color:var(--on-accent)}
+.side-foot{margin-top:auto;padding-top:14px}
+.bridge{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);padding:12px}
+.bridge p{font-size:13px;color:var(--ink2)}
+.bridge strong{display:block;font-size:13.5px;margin-bottom:2px;color:var(--ink)}
+.bridge ul{margin:8px 0 8px;padding-left:16px;font-size:12.5px;color:var(--ink2)}
+.top{display:none}
+.main{min-width:0;padding:34px 44px 80px;outline:none}
+.page{max-width:1160px;margin:0 auto}
+.head{display:flex;align-items:flex-start;gap:16px;justify-content:space-between;margin-bottom:24px}
+.head .lede{margin-top:8px;color:var(--ink2);max-width:68ch;font-size:16px}
+.crumb{display:inline-flex;align-items:center;gap:4px;font-size:13.5px;color:var(--ink2);text-decoration:none;margin-bottom:12px}
+.crumb:hover{color:var(--accent-ink)}
+
+/* surfaces */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.panel-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 12px;padding:16px 20px 12px}
+.panel-h a{font-size:13.5px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px;align-items:start}
+.stack{display:grid;gap:22px}
+.list{list-style:none;margin:0;padding:0}
+.list>li{border-top:1px solid var(--line2);padding:15px 20px}
+.list>li:first-child{border-top:0}
+.list.flat>li{padding-left:0;padding-right:0}
+.rowlink{display:block;color:inherit;text-decoration:none}
+.rowlink:hover .t{color:var(--accent-ink)}
+
+/* controls */
+.btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--raise);color:var(--ink);padding:7px 13px;border-radius:9px;font-size:14px;font-weight:550;cursor:pointer;text-decoration:none;line-height:1.35}
+.btn:hover{border-color:var(--ink3)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+.btn.quiet{border-color:transparent;background:none;color:var(--accent-ink);padding-left:6px;padding-right:6px}
+.btn.quiet:hover{background:var(--accent-soft)}
+.btn.small{padding:5px 10px;font-size:13px}
+.btn.icon{padding:6px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn svg.i{width:16px;height:16px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+textarea,input[type=text],input[type=search],select{width:100%;border:1px solid var(--field);background:var(--raise);border-radius:9px;padding:8px 11px;font-size:14.5px}
+select{width:auto;padding-right:28px}
+textarea{min-height:72px;resize:vertical}
+textarea:focus,input:focus,select:focus{outline:2px solid var(--focus);outline-offset:0;border-color:var(--accent)}
+label.lbl{display:block;font-size:13.5px;font-weight:600;margin-bottom:6px}
+
+/* chips and status */
+.id{font-family:var(--mono);font-size:12px;color:var(--ink2);background:var(--sunk);border:1px solid var(--line);border-radius:6px;padding:0 6px;white-space:nowrap}
+a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(--accent)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:550;border-radius:999px;padding:2px 10px;background:var(--sunk);color:var(--ink2);border:1px solid var(--line);white-space:nowrap}
+.chip svg.i{width:14px;height:14px}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap}
+.st svg{width:13px;height:13px;flex:none}
+.t-ok{color:var(--ok)} .t-warn{color:var(--warn)} .t-bad{color:var(--bad)} .t-info{color:var(--info)} .t-muted{color:var(--ink3)}
+.chip.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+.chip.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+.chip.bad{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+.chip.info{background:var(--info-soft);color:var(--info);border-color:transparent}
+.chip.accent{background:var(--accent-soft);color:var(--accent-ink);border-color:transparent}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:13px;color:var(--ink2)}
+
+/* progress */
+.seg{display:flex;gap:2px;height:8px;border-radius:99px;overflow:hidden;background:var(--track)}
+.seg span{display:block;height:100%}
+.s-confirmed{background:var(--ok)} .s-evidence{background:var(--ok-mid)} .s-reported{background:repeating-linear-gradient(135deg,var(--ok-low) 0 3px,var(--ok-mid) 3px 4.5px)}
+.s-stale{background:repeating-linear-gradient(135deg,var(--warn-soft) 0 3px,var(--warn-mid) 3px 4.5px)}
+.s-failing{background:repeating-linear-gradient(135deg,var(--bad-soft) 0 3px,var(--bad) 3px 4.5px)} .s-stillpassing{background:var(--ok)} .s-built,.s-recheck,.s-unsaved{background:var(--warn-mid)} .s-undone{background:var(--track)} .s-problem{background:var(--bad)} .s-building{background:var(--info-mid)}
+.s-planned,.s-notstarted{background:var(--track)}
+.feat-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center}
+.feat-row .seg,.feat-row .full{grid-column:1/-1}
+
+/* needs you */
+.need{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 12px}
+.need>svg.i{margin-top:2px;color:var(--ink3)}
+.need .t{font-weight:600}
+.need .why{font-size:13.5px;color:var(--ink2);margin-top:2px}
+.opts{display:grid;gap:8px;margin:12px 0 10px}
+.opt{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;align-items:start;border:1px solid var(--field);border-radius:10px;padding:10px 12px;background:var(--raise);cursor:pointer}
+.opt:hover{border-color:var(--ink3)}
+.opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.opt input{margin:3px 0 0;accent-color:var(--accent)}
+.opt b{font-weight:600}
+.opt .rec{margin-left:6px}
+.opt .c{display:block;font-size:13px;color:var(--ink2)}
+.own{display:none;margin-bottom:4px}
+.opts:has(input[value=__own]:checked)+.own{display:block}
+.qcard{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:18px 20px}
+.qcard+.qcard{margin-top:14px}
+.qhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+.done-note{display:flex;align-items:flex-start;gap:8px;font-size:14px;margin-top:8px}
+
+/* tabs */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 22px;overflow-x:auto}
+.tabs a{padding:9px 12px;color:var(--ink2);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;font-size:14.5px}
+.tabs a:hover{color:var(--ink)}
+.tabs a[aria-current=page]{color:var(--accent-ink);border-bottom-color:var(--accent);font-weight:600}
+.tabs .n{font-size:12px;color:var(--ink3);margin-left:4px}
+
+/* collections */
+.coll{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.coll .search{flex:1 1 220px;max-width:340px}
+.coll label.inl{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
+.coll .count{font-size:13px;color:var(--ink3);margin-left:auto}
+.sortgrp{display:inline-flex;align-items:center;gap:0}
+.sortgrp select{border-top-right-radius:0;border-bottom-right-radius:0}
+.sortgrp .btn{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:-1px;padding:7px 9px}
+.noresults{padding:22px 20px;color:var(--ink2);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+
+/* requirements */
+.req{border-top:1px solid var(--line2)}
+.req:first-child{border-top:0}
+.req>button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:62px minmax(0,1fr) auto 18px;gap:12px;align-items:start;width:100%;padding:14px 20px;cursor:pointer}
+.req>button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:10px}
+.req>button:hover .rt{color:var(--accent-ink)}
+.req .rt{font-weight:550}
+.req .sub{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:5px;font-size:12.5px;color:var(--ink3)}
+.req .chev{transition:transform .18s ease-out;color:var(--ink3);margin-top:2px}
+.req.open .chev{transform:rotate(90deg)}
+.req .body{display:none;padding:0 20px 18px 94px}
+.req.open .body{display:block}
+.kv{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px 18px;font-size:14px}
+.kv dt{color:var(--ink3);font-size:13px;padding-top:1px}
+.kv dd{margin:0}
+.kv ol{margin:0;padding-left:18px}
+.quote{border-left:2px solid var(--line);padding:2px 0 2px 12px;color:var(--ink2);font-style:italic}
+.trail{display:flex;flex-wrap:wrap;gap:4px 16px}
+.trail a{font-size:13.5px}
+
+.note-amber{font-size:13px;color:var(--warn);background:var(--warn-soft);border-radius:8px;padding:6px 10px;display:inline-block}
+details.more summary{cursor:pointer;color:var(--accent-ink);font-size:13.5px;margin-top:6px;width:max-content}
+details.more[open] summary{margin-bottom:8px}
+
+/* timeline */
+.day{font-size:13px;font-weight:650;color:var(--ink2);margin:24px 0 10px}
+.entry{display:grid;grid-template-columns:62px minmax(0,1fr);gap:16px;padding:16px 20px;border-top:1px solid var(--line2)}
+.entry:first-child{border-top:0}
+.entry time{font-size:13px;color:var(--ink3);padding-top:1px}
+.entry .t{font-weight:600}
+.entry .sum{color:var(--ink2);margin-top:3px}
+.proofline{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13.5px}
+.proofline svg{margin-top:3px}
+.proofline>span:first-child svg{width:14px;height:14px}
+.cp{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2)}
+
+/* list + detail */
+.ld{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);gap:22px;align-items:start}
+.ld .list>li{padding:0}
+.ld .list a{display:block;padding:14px 18px;color:inherit;text-decoration:none}
+.ld .list a:hover .t{color:var(--accent-ink)}
+.ld .list a[aria-current=true]{background:var(--accent-soft)}
+.ld .list .t{font-weight:600;display:block}
+.detail{padding:24px 26px}
+.detail h2{font-size:22px;letter-spacing:-.015em;margin:8px 0 6px}
+.detail section{margin-top:20px}
+.detail section h3{font-size:13.5px;color:var(--ink3);font-weight:600;margin-bottom:6px}
+.callout{background:var(--accent-soft);border-radius:10px;padding:12px 14px;color:var(--ink)}
+details.tech{margin-top:20px;border-top:1px solid var(--line2);padding-top:14px}
+details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
+
+/* map canvas */
+.mapgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
+.legend .more-cue{margin-left:auto}
+.canvas.active{outline:2px solid var(--focus);outline-offset:-2px}
+.hint-touch{display:none}
+@media (pointer:coarse){.hint-touch{display:inline}.hint-mouse{display:none}}
+.canvas{position:relative;height:460px;background:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);overflow:hidden;cursor:grab;touch-action:none}
+.canvas.dragging{cursor:grabbing}
+.canvas svg{width:100%;height:100%;display:block}
+.maptool{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px}
+.maptool .scope{display:flex;align-items:center;gap:6px;font-size:14px;margin-right:auto;flex-wrap:wrap}
+.maptool .scope a{text-decoration:none}
+.maptool .zoom{font-size:12.5px;color:var(--ink3);min-width:40px;text-align:center}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 14px;font-size:12.5px;color:var(--ink2)}
+.legend svg{vertical-align:-3px;margin-right:6px}
+.node rect{fill:var(--raise);stroke:var(--line);stroke-width:1.2}
+.node.sel rect{stroke:var(--accent);stroke-width:2.2;fill:var(--accent-soft)}
+.node.planned rect{stroke-dasharray:5 4;fill:var(--surface)}
+.node.ctx rect{fill:var(--sunk);stroke-dasharray:2 3}
+.node text{fill:var(--ink);font:600 16px var(--font)}
+.node text.k{fill:var(--ink3);font:500 12.5px var(--font)}
+.node{cursor:pointer;outline:none}
+.node:focus-visible rect{stroke:var(--accent);stroke-width:2.6}
+.edge{stroke:var(--ink3);stroke-width:1.3;fill:none}
+.edge.planned{stroke-dasharray:5 4}
+.el{fill:var(--ink2);font:500 12.5px var(--font);paint-order:stroke;stroke:var(--canvas);stroke-width:4px;stroke-linejoin:round}
+.dotstale{fill:var(--warn)}
+.st-col .untried{display:block;margin-top:2px;text-align:inherit}
+.flowwrap{overflow-x:auto;border-top:1px solid var(--line2);background:var(--canvas)}
+.flowwrap svg{display:block;max-width:none}
+.lane text{fill:var(--ink2);font:600 14.5px var(--font)}
+.lane rect{fill:var(--surface);stroke:var(--line2)}
+.fstep rect{fill:var(--raise);stroke:var(--line);stroke-width:1.2}
+.fstep.branch rect{stroke-dasharray:4 3;fill:var(--warn-soft);stroke:var(--warn-mid)}
+.fstep text{fill:var(--ink);font:500 14.5px var(--font)}
+.fstep text.n{fill:var(--accent-ink);font:700 13px var(--font)}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.steps li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:start;padding:11px 0;border-top:1px solid var(--line2)}
+.steps li:first-child{border-top:0}
+.steps li::before{counter-increment:s;content:counter(s);width:24px;height:24px;border-radius:50%;background:var(--sunk);border:1px solid var(--line);display:grid;place-items:center;font-size:12.5px;font-weight:650;color:var(--ink2)}
+.seg-switch{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg-switch a{padding:5px 12px;font-size:13.5px;text-decoration:none;color:var(--ink2)}
+.seg-switch a[aria-current=page]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+
+/* misc */
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;box-shadow:0 8px 24px rgb(0 0 0 / .18);transition:opacity .2s ease-out,transform .2s ease-out;max-width:min(92vw,520px)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.empty{padding:22px 20px;color:var(--ink2)}
+.verrow{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--line2)}
+.diff del{background:var(--bad-soft);color:var(--bad);text-decoration:line-through;padding:0 3px;border-radius:4px}
+.diff ins{background:var(--ok-soft);color:var(--ok);text-decoration:none;padding:0 3px;border-radius:4px}
+table.reqs{width:100%;border-collapse:collapse;font-size:14px}
+table.reqs th{text-align:left;font-size:12.5px;color:var(--ink3);font-weight:600;padding:10px 14px;border-bottom:1px solid var(--line)}
+table.reqs td{padding:11px 14px;border-top:1px solid var(--line2);vertical-align:top}
+table.reqs tr:hover td{background:var(--sunk)}
+fieldset.setting{border:0;margin:0;padding:18px 20px;border-top:1px solid var(--line2)}
+fieldset.setting:first-of-type{border-top:0}
+fieldset.setting legend{font-weight:650;font-size:15px;padding:0;margin-bottom:4px;float:left;width:100%}
+fieldset.setting .opts{clear:both}
+
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:1080px){
+  .grid2,.ld,.mapgrid{grid-template-columns:minmax(0,1fr)}
+  .main{padding:28px 28px 80px}
+  .req>button{grid-template-columns:minmax(0,1fr) 18px;grid-template-areas:"id chev" "txt txt" "st st";gap:6px 10px}
+  .req>button .id-col{grid-area:id} .req>button .txt-col{grid-area:txt} .req>button .st-col{grid-area:st} .req>button .chev{grid-area:chev}
+  .req .body{padding:0 20px 18px}
+  table.reqs thead{display:none}
+  table.reqs tr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;padding:12px 8px;border-top:1px solid var(--line2)}
+  table.reqs td{border:0;padding:0}
+  table.reqs td:nth-child(n+2){grid-column:2}
+}
+@media (max-width:760px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .side{position:fixed;inset:0 auto 0 0;width:min(86vw,300px);z-index:20;transform:translateX(-102%);transition:transform .22s ease-out;visibility:hidden}
+  .side.open{transform:none;visibility:visible;box-shadow:8px 0 32px rgb(0 0 0 / .18)}
+  .top{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px}
+  .top button{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:6px;display:flex;cursor:pointer}
+  .top strong{font-size:15px}
+  .top .count{margin-left:auto;font-size:12.5px;font-weight:650;background:var(--accent);color:var(--on-accent);border-radius:999px;padding:2px 9px;text-decoration:none}
+  .main{padding:20px 16px 72px}
+  h1{font-size:24px}
+  .head{flex-direction:column;margin-bottom:18px}
+  .list>li,.panel-h{padding-left:16px;padding-right:16px}
+  .req>button{padding:14px 16px}
+  .req .body{padding:0 16px 16px}
+  .kv{grid-template-columns:minmax(0,1fr);gap:4px 0}
+  .kv dd{margin-bottom:10px}
+  .entry{grid-template-columns:minmax(0,1fr);gap:4px;padding:14px 16px}
+  .detail{padding:20px 18px}
+  .canvas{height:380px}
+  .coll .count{margin-left:0;width:100%}
+}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.chipbtn{font:inherit;font-size:13.5px;border:1px solid var(--line);background:var(--surface);color:var(--ink2);border-radius:999px;padding:4px 12px;cursor:pointer}
+.chipbtn[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink);border-color:transparent;font-weight:600}
+.chipbtn .n{color:var(--ink3);font-weight:500;margin-left:4px}
+.chipbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.morerow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
+details.group>summary{cursor:pointer;list-style:none}
+details.group>summary::-webkit-details-marker{display:none}
+details.group>summary .chev{transition:transform .18s ease-out;color:var(--ink3);flex:none}
+details.group[open]>summary .chev{transform:rotate(90deg)}
+details.group>summary h2{margin:0}
+details.group>summary:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:10px}
+.qrow{padding:0}
+.qtoggle{all:unset;box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr) auto 18px;gap:12px;align-items:center;width:100%;padding:12px 20px;cursor:pointer}
+.qtoggle .t{font-weight:600}
+.qtoggle:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:10px}
+button.linkbtn{all:unset;cursor:pointer;color:var(--accent-ink);text-decoration:underline;text-underline-offset:2px}
+button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+.edge.dim{opacity:.28}
+.clamp1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gsearch{margin:0 0 12px}
+.gsearch input{width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}
+.flowsel{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:16px}
+.flowsel select{min-width:min(100%,360px)}
+.maptool .search{max-width:180px;min-width:120px;box-sizing:border-box;font:inherit;font-size:13.5px;padding:5px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}
+@media (min-width:1081px){.ld>.detail{position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto}}
+@media (max-width:760px){.qtoggle{grid-template-columns:auto minmax(0,1fr) 18px}.qtoggle .muted{display:none}}
+.ackrow{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line2)}
+.ackrow:first-child{border-top:0}
+.pbgroup h4{font-size:13.5px;color:var(--ink3);font-weight:600;margin:12px 0 4px}
+.pbgroup ul{margin:0;padding-left:18px}
+.pbgroup li{margin:3px 0}
+@media (max-width:760px){.tabs{mask-image:linear-gradient(to right,#000 85%,transparent);scroll-padding-inline:16px}}
+@media (forced-colors:active){textarea,input,select,.opt{border-color:CanvasText}.seg span{border:1px solid CanvasText}.node rect,.fstep rect{stroke:CanvasText}.chip,.st{border:1px solid CanvasText}}
+@media print{.side,.top,.toast,.btn,.coll{display:none!important}.app{display:block}.panel{break-inside:avoid}}
+.kind{display:inline-flex;align-items:center;gap:6px;color:var(--ink3);font-size:12.5px;white-space:nowrap}
+.kind svg.i{width:14px;height:14px}
+.entry .t a{color:inherit;text-decoration:none}
+.entry .t a:hover{text-decoration:underline}
+.proof{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:3px;font-size:13px;color:var(--ink2)}
+.proof>span{display:inline-flex;align-items:center;gap:5px}
+.proof svg{width:13px;height:13px}
+.stepper{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:14px 20px;border-bottom:1px solid var(--line2)}
+.stepper .n{color:var(--ink3);font-size:13.5px;margin-right:auto}
+.fstep.hi rect{stroke:var(--ink);stroke-width:2.4}
+.fstep.later{opacity:.4}
+.demo-frame{display:block;width:100%;height:340px;border:0;border-top:1px solid var(--line2);background:var(--surface)}
+.qa{margin-top:12px;padding-left:12px;border-left:2px solid var(--line)}
+.qa p+p{margin-top:2px}
+.refreshbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:-8px 0 18px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:14px}
+.errrow p{margin:0}
+.undo-panel{flex-basis:100%;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);font-size:14px;max-width:640px}
+.undo-panel p+p{margin-top:6px}
+.flowpick{display:flex;flex-wrap:wrap;gap:8px;padding:12px 20px 14px}
+.flowpick a{display:block;padding:8px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink)}
+.flowpick a[aria-current=page]{border-color:var(--accent);background:var(--accent-soft)}
+.flowpick a span{display:block;font-size:12.5px;color:var(--ink3);margin-top:2px}
+.since li{padding-top:8px;padding-bottom:8px}
+.report section+section{margin-top:18px}
+.report h3{font-size:13.5px;color:var(--ink3);font-weight:600;margin-bottom:6px}
+.report ul{margin:0;padding-left:18px}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 4l8.5 6.5V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-needs" viewBox="0 0 24 24"><path d="M4 13h4l1.5 3h5L16 13h4M4 13l2.2-8h11.6L20 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-feature" viewBox="0 0 24 24"><path d="M12 3 3.5 7.5v9L12 21l8.5-4.5v-9zM3.5 7.5 12 12l8.5-4.5M12 12v9"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M3.8 6l1.2 1.2L7.2 5M3.8 12l1.2 1.2L7.2 11M4 18h3"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M12 7v5l3.2 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></symbol>
+  <symbol id="i-decision" viewBox="0 0 24 24"><path d="M12 3v18M12 5h6l2.2 2.5L18 10h-6M12 13H6l-2.2 2.5L6 18h6"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M4 5h6v4H4zM14 15h6v4h-6zM14 5h6v4h-6zM10 7h4M17 9v6M7 9v8h7"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M4.5 5h15v11H10l-5.5 4zM8.5 9h7M8.5 12.5h4.5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 4.5v5M8 14.5v5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.5v.01"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9zM15 9V4H4v11h5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4M5.5 4H17l-2.2 4L17 12H5.5"/></symbol>
+  <symbol id="i-try" viewBox="0 0 24 24"><path d="M9 4h6M10 4v6l-5 9a1 1 0 0 0 .9 1.5h12.2A1 1 0 0 0 19 19l-5-9V4M7.5 15h9"/></symbol>
+  <symbol id="i-q" viewBox="0 0 24 24"><path d="M9.2 9a2.9 2.9 0 1 1 4 2.7c-.8.4-1.2 1-1.2 1.9v.6M12 17v.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></symbol>
+  <symbol id="i-bug" viewBox="0 0 24 24"><path d="M8 8.5h8v6a4 4 0 0 1-8 0zM12 8.5V19M8.5 6.5 7 5M15.5 6.5 17 5M8 11H4.5M8 15H4.5M16 11h3.5M16 15h3.5M9.5 8.5a2.5 2.5 0 0 1 5 0"/></symbol>
+  <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3zM14.5 6.5l3-3a4 4 0 0 0-5 5"/></symbol>
+  <symbol id="i-guide" viewBox="0 0 24 24"><path d="M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM17 7h2v13M8 8h6M8 11.5h6"/></symbol>
+  <symbol id="i-explore" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 13h7v7h-7zM11 7.5h4.5V13"/></symbol>
+  <symbol id="i-live" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3.5 9h17M3.5 15h17M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9M12 3C9.5 5.6 8.4 8.6 8.4 12s1.1 6.4 3.6 9"/></symbol>
+  <symbol id="i-study" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.3 15.3 20 20M7.5 10.5h6M10.5 7.5v6"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+</defs></svg>
+<div class="app">
+  <aside class="side" id="side" aria-label="Main">
+    <a class="brand" href="#/home" aria-label="Like an Engineer, home"><b>lae<span>↗</span></b><em>like an engineer.</em></a>
+    <div class="proj"><strong id="proj-name"></strong><span class="small" id="proj-for"></span></div>
+    <form class="gsearch" id="gsearch" role="search"><label class="sr" for="gq">Search everything</label><input type="search" id="gq" placeholder="Search everything" autocomplete="off"></form>
+    <nav><ul id="nav"></ul></nav>
+    <div class="side-foot"><div class="bridge" id="bridge" aria-live="polite"></div></div>
+  </aside>
+  <div>
+    <header class="top">
+      <button type="button" id="menu" aria-label="Open menu" aria-controls="side" aria-expanded="false"><svg class="i"><use href="#i-menu"/></svg></button>
+      <strong id="top-title">Home</strong>
+      <a class="count" id="top-needs" href="#/needs"></a>
+    </header>
+    <main class="main" id="main" tabindex="-1"></main>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+/* ===== State: one document from the local server (D33) ===== */
+let D = null;
+const STATE = null;
+
+/* ===== Derived status ===== */
+const ST = {
+  confirmed:{label:'Confirmed', tone:'ok'}, stillpassing:{label:'Confirmed · still passing', tone:'ok'}, failing:{label:'Check now fails', tone:'bad'}, evidence:{label:'Checked · evidence attached', tone:'ok'}, reported:{label:'Reported working', tone:'ok'},
+  stale:{label:'Worked before later changes', tone:'warn'}, unsaved:{label:'Checked · not saved yet', tone:'warn'}, built:{label:'Built, not checked', tone:'warn'}, recheck:{label:'Needs re-check', tone:'warn'},
+  problem:{label:'Problem reported', tone:'bad'}, building:{label:'Being built', tone:'info'}, undone:{label:'Undone', tone:'muted'}, planned:{label:'Planned', tone:'muted'}, notstarted:{label:'Not started', tone:'muted'}
+};
+const ORDER = ['confirmed','stillpassing','evidence','reported','stale','unsaved','built','recheck','failing','problem','building','undone','planned','notstarted'];
+const WORKING = ['confirmed','stillpassing','evidence','reported'];
+const AGREE = {agreed:['Agreed','ok'], draft:['Not agreed yet','warn'], changed:['Changed, not agreed again','warn']};
+const allReqs = () => D.features.flatMap(f => f.reqs);
+const findReq = id => allReqs().find(r => r.id === id);
+/* Mirrors the ordered rules in model.md §6.2. A check counts once its checkpoint commit exists. */
+const byDate = (a,b) => a.date < b.date ? -1 : 1;
+const checkLogs = id => D.log.filter(l => l.status === 'done' && l.checked.includes(id) && l.checkpoint).sort(byDate);
+const lastCheckLog = id => checkLogs(id).at(-1);
+const unsavedCheck = id => D.log.filter(l => l.status === 'done' && l.checked.includes(id) && l.stamped && !l.checkpoint).sort(byDate).at(-1);
+const evidenceFor = (l, id) => l && l.evidence.find(e => e.covers.includes(id));
+const laterChanges = (r, since) => D.log.filter(l => l.checkpoint && l.date > since && !l.delivers.includes(r.id) && (l.files||[]).some(f => (r.paths||[]).includes(f))).sort(byDate);
+const recheckLog = (r, since) => D.log.filter(l => l.checkpoint && l.recheck && l.recheck.exit === 0 && l.recheck.covers.includes(r.id) && l.date >= since).sort(byDate).at(-1);
+const lastRun = r => { const l = D.log.filter(x => x.checkpoint && ((x.recheck && x.recheck.covers.includes(r.id)) || x.evidence.some(e => e.covers.includes(r.id)))).sort(byDate).at(-1); return l ? {l, e:l.recheck && l.recheck.covers.includes(r.id) ? l.recheck : l.evidence.find(e => e.covers.includes(r.id))} : null; };
+function freshness(r, since){ const ch = laterChanges(r, since); if (!ch.length) return 'none'; return recheckLog(r, ch.at(-1).date) ? 'rechecked' : 'stale'; }
+let DC = new Map();
+function delivery(r){ let v = DC.get(r); if (v === undefined) { v = deliveryRaw(r); DC.set(r, v); } return v; }
+function deliveryRaw(r){ return r.status || 'notstarted'; }
+const fixedAfterProblem = r => r.confirmed?.problem && WORKING.includes(delivery(r));
+function stepStatus(s){
+  const logs = D.log.filter(l => l.steps.includes(s.id));
+  if (logs.some(l => l.status === 'in-progress')) return ['Doing','info'];
+  if (!logs.length) return ['To do','muted'];
+  return s.covers.length && s.covers.every(id => lastCheckLog(id)) ? ['Done and checked','ok'] : ['Done, not all checked','warn'];
+}
+
+/* ===== Helpers ===== */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon = (n, cls='i') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const GLYPH = {
+  confirmed:'<circle cx="7" cy="7" r="6.5" fill="currentColor"/><path d="M4 7.2 6 9.2 10 5" fill="none" stroke="var(--surface)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  evidence:'<circle cx="7" cy="7" r="5.9" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4.3 7.2 6.1 9 9.8 5.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  reported:'<circle cx="7" cy="7" r="5.9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2.4 1.8"/><path d="M4.3 7.2 6.1 9 9.8 5.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  built:'<circle cx="7" cy="7" r="5.9" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 1.1a5.9 5.9 0 0 0 0 11.8z" fill="currentColor"/>',
+  recheck:'<path d="M11.5 4.6A5.2 5.2 0 1 0 12.2 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M12.4 1.8v3.3H9.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  problem:'<path d="M7 1 13.2 12.4H.8z" fill="currentColor"/><path d="M7 5v3.4M7 10.3v.1" stroke="var(--surface)" stroke-width="1.6" stroke-linecap="round"/>',
+  building:'<circle cx="7" cy="7" r="5.9" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="7" cy="7" r="2.4" fill="currentColor"/>',
+  planned:'<circle cx="7" cy="7" r="5.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.2 2"/>',
+  notstarted:'<circle cx="7" cy="7" r="5.9" fill="none" stroke="currentColor" stroke-width="1.2"/>',
+  stale:'<circle cx="7" cy="7" r="5.9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2.4 1.8"/><path d="M7 3.9V7.2l2.3 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  undone:'<circle cx="7" cy="7" r="5.9" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.6 4.4 3.9 6.1l1.7 1.7M4.1 6.1h3.6a2 2 0 0 1 0 4H6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>'
+};
+GLYPH.stillpassing = GLYPH.confirmed; GLYPH.unsaved = GLYPH.evidence;
+GLYPH.failing = '<path d="M7 1.3 13 12.3H1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M7 5.3v3.1M7 10.3v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>';
+const glyph = k => `<svg viewBox="0 0 14 14" aria-hidden="true">${GLYPH[k]}</svg>`;
+const status = k => `<span class="st t-${ST[k].tone}">${glyph(k)}${ST[k].label}</span>`;
+// Tests or the agent's word are not a person trying it; owners read "checked" as "done" unless told.
+const untried = k => ['evidence', 'reported'].includes(k) ? '<span class="small soft untried">nobody has tried it yet</span>' : '';
+const agreeChip = r => { const [l,t] = AGREE[r.agreement]; return `<span class="chip ${t}">${l}</span>`; };
+const fmtTime = iso => new Date(iso).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+const fmtShort = iso => { const d = new Date(iso); return d.toLocaleDateString('en-GB', d.getFullYear() === new Date(NOW).getFullYear() ? {day:'numeric',month:'short'} : {day:'numeric',month:'short',year:'numeric'}); };
+let NOW = Date.now();
+function ago(iso){ const d = Math.floor((NOW - Date.parse(iso)) / 864e5); return d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 14 ? `${d} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : d < 365 ? `${Math.round(d / 30)} months ago` : d < 730 ? 'over a year ago' : `over ${Math.floor(d / 365)} years ago`; }
+const when = iso => ['today','yesterday'].includes(ago(iso)) ? ago(iso) : `${fmtShort(iso)}, ${ago(iso)}`;
+const onText = o => o === 'live' ? ' · on the live site' : o === 'local' ? ' · on your computer' : '';
+const waitText = iso => !iso || (NOW - Date.parse(iso)) < 3 * 864e5 ? '' : ` · waiting ${ago(iso).replace(' ago', '')}`;
+const ymdOf = t => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+const fmtDay = d => { const y = String(new Date(NOW).getFullYear()), day = new Date(d + 'T12:00'), short = day.toLocaleDateString('en-GB', d.startsWith(y) ? {day:'numeric',month:'long'} : {day:'numeric',month:'long',year:'numeric'});
+  return d === ymdOf(new Date(NOW)) ? `Today, ${short}` : d === ymdOf(new Date(NOW - 864e5)) ? `Yesterday, ${short}` : day.toLocaleDateString('en-GB', d.startsWith(y) ? {weekday:'long',day:'numeric',month:'long'} : {weekday:'long',day:'numeric',month:'long',year:'numeric'}); };
+const feat = slug => D.features.find(f => f.slug === slug);
+const featOfId = id => D.features.find(f => id.startsWith(f.key + '-'));
+const reqLink = id => { const f = featOfId(id); return f ? `<a href="#/features/${f.slug}/req/${id}">${id}</a>` : esc(id); };
+const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
+const sourceText = s => s.agent ? '<span class="chip warn">Agent assumption</span>' : s.chat ? esc(s.chat) : `${esc(s.who)}, <a href="#/notes/${esc(s.note)}">${esc(D.sources.find(x => x.id === s.note)?.title ?? s.note)}</a>`;
+function counts(f){ const c = Object.fromEntries(ORDER.map(k => [k,0])); f.reqs.forEach(r => c[delivery(r)]++); return c; }
+const working = c => WORKING.reduce((n,k) => n + c[k], 0);
+function seg(f){
+  const c = counts(f), n = f.reqs.length || 1;
+  const label = f.reqs.length ? `${working(c)} of ${f.reqs.length} working` : 'No requirements yet';
+  return `<div class="seg" role="img" aria-label="${esc(f.title)}: ${label}">${ORDER.map(k => c[k] ? `<span class="s-${k}" style="width:${c[k]/n*100}%"></span>` : '').join('')}</div>`;
+}
+const SHORT = {failing:'check now fails', confirmed:'confirmed', stillpassing:'confirmed · still passing', evidence:'checked with evidence', reported:'reported working', stale:'worked before later changes', unsaved:'checked · not saved yet', built:'built, not checked', recheck:'need re-check', problem:'problem reported', building:'being built', undone:'undone', planned:'planned', notstarted:'not started'};
+const legend = f => { const c = counts(f); return ORDER.filter(k => c[k]).map(k => `${c[k]} ${SHORT[k]}`).join(' · '); };
+const FSTATUS = {done:['Done','ok'], building:['Being built','info'], defining:['Agreeing what to build','warn'], agreed:['Agreed','ok'], planned:['Planned','muted'], idea:['Idea','muted'], paused:['Paused','muted'], dropped:['Dropped','muted']};
+function fchip(f){
+  if (badFeature(f)) return `<span class="chip bad">Couldn’t read</span>`;
+  if (['done','building'].includes(f.status) && f.reqs.length) { const c = counts(f), strong = c.confirmed + c.stillpassing + c.evidence;
+    if (c.problem) return `<span class="chip bad">Problem reported</span>`;
+    if (c.failing) return `<span class="chip bad">Check now fails</span>`;
+    if (strong === f.reqs.length) return c.confirmed + c.stillpassing ? `<span class="chip ok">Done</span>` : `<span class="chip warn">Built and auto-checked · nobody has tried it</span>`;
+    if (f.status === 'building' || c.building + c.planned + c.notstarted) return `<span class="chip info">Being built</span>`;
+    const weak = f.reqs.length - strong; return `<span class="chip warn">Built · ${weak} ${c.reported === weak ? 'only reported' : 'not fully checked'}</span>`; }
+  return `<span class="chip ${FSTATUS[f.status][1]}">${FSTATUS[f.status][0]}</span>`;
+}
+const badFeature = f => D.errors.unreadable && D.errors.unreadable.feature === f.slug;
+const errRow = f => { const u = D.errors.unreadable; return `<div class="errrow"><p><strong>${esc(f.title)}</strong> <span class="chip bad">Couldn’t read</span></p><p class="small soft" style="margin-top:4px">The file <span class="mono">${esc(u.file)}</span> has a problem on line ${u.line}. Ask your agent to run <span class="mono">lae check</span>. Everything else keeps working.</p></div>`; };
+const openQs = () => D.features.flatMap(f => (f.questions||[]).filter(q => q.status === 'open').map(q => ({q, f})));
+const TYPEICON = {'New feature':'feature', 'Bug fix':'bug', 'Setup & operations':'tool', 'Release':'live', 'Incident':'alert'};
+const REASON = {given:['Reason given at the time','muted'], 'added-later':['Your reason · added later','muted'], 'agent-draft':['Agent draft · added later','warn'], unknown:['Original reason unknown','warn']};
+const BY = {agent:'Agent decided', you:'You decided', get client(){ return `${D.project.client || 'Your client'} decided`; }};
+
+/* ===== Needs-you model ===== */
+/* One item per card on the Needs you page, in the order of web-app.md §3. The sidebar count is items.length. */
+const needKey = it => it.kind + ':' + (it.q?.id || it.p?.key || it.fl?.id || it.f?.slug || it.r?.id || '');
+const blocks = it => it.kind === 'question' ? it.q.affects.some(id => { const r = findReq(id); return r && ['building','planned'].includes(delivery(r)); }) || it.f.status === 'building' : ['plan','flow'].includes(it.kind);
+function needSince(it){ return it.kind === 'question' ? it.q.asked : it.kind === 'plan' ? it.p.draftedAt : it.kind === 'flow' ? it.fl.draft.writtenAt : it.kind === 'client' ? it.qs.map(x => x.q.asked).filter(Boolean).sort()[0] : ['retry','try','blocked'].includes(it.kind) ? D.log.filter(l => l.delivers.includes(it.r.id)).map(l => l.date).sort().at(-1) : it.kind === 'playbook' ? it.since : it.kind === 'study' ? it.st.written : it.kind === 'learned' ? (D.adoption && D.adoption.joinedIso) : null; }
+function needs(){
+  const items = [], q = openQs();
+  q.filter(x => x.q.for !== 'client').forEach(x => items.push({kind:'question', ...x}));
+  D.plans.filter(p => p.status === 'waiting').forEach(p => items.push({kind:'plan', p}));
+  D.flows.filter(fl => fl.draft).forEach(fl => items.push({kind:'flow', fl}));
+  (D.studies || []).filter(x => x.status === 'ready').forEach(st => items.push({kind:'study', st}));
+  D.features.filter(f => f.draftChanges && !(f.questions||[]).some(x => x.status === 'open')).forEach(f => items.push({kind:'agree', f}));
+  allReqs().filter(fixedAfterProblem).forEach(r => items.push({kind:'retry', r}));
+  const tries = allReqs().filter(r => ['evidence','reported'].includes(delivery(r)) && !fixedAfterProblem(r) && r.feature.status === 'building');
+  D.features.forEach(f => { const mine = tries.filter(r => r.feature === f); if (mine.length > 2) items.push({kind:'trygroup', f, n:mine.length}); else mine.forEach(r => items.push({kind:'try', r})); });
+  allReqs().filter(r => delivery(r) === 'built' && r.blockedBy).forEach(r => items.push({kind:'blocked', r}));
+  const cq = q.filter(x => x.q.for === 'client'); if (cq.length) items.push({kind:'client', qs:cq});
+  const open = D.adoption ? D.adoption.learned.filter(l => l.state === 'open').length : 0; if (open) items.push({kind:'learned', n:open});
+  const ack = D.acks || []; if (ack.length) items.push({kind:'ack', list:ack, since:ack[0].at});
+  const pb = D.playbook ? D.playbook.proposals.filter(p => p.state === 'open') : []; if (pb.length) items.push({kind:'playbook', n:pb.length, since:pb[0].when});
+  if (missingReasons().length) items.push({kind:'reasons', n:missingReasons().length});
+  return items.filter(it => !UI.deferred.has(needKey(it))).map((it, i) => ({it, i, b:blocks(it) ? 0 : 1, t:needSince(it) || '9999'})).sort((x, y) => x.b - y.b || (x.t < y.t ? -1 : x.t > y.t ? 1 : 0) || x.i - y.i).map(x => x.it);
+}
+const missingReasons = () => D.decisions.filter(d => d.reason === 'unknown');
+
+/* ===== UI state (preserved across navigation) ===== */
+const UI = {
+  coll:{
+    activity:{q:'', sort:'date', dir:'desc', type:'all', month:'all', feature:'all'},
+    notes:{q:'', sort:'date', dir:'desc', type:'all'},
+    decisions:{q:'', sort:'date', dir:'desc', reason:'all', by:'all', feature:'all'},
+    reqs:{q:'', sort:'id', dir:'asc', status:'all', feature:'all', agreement:'all'}
+  },
+  cam:{}, mapSel:{}, flowView:'map', mapView:'canvas', deferred:new Set(), studyStep:{}, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
+  openQ:new Set(), openGroups:{}, reqFilter:{}, reqLimit:{}, actLimit:20, allLimit:50, decLimit:30, noteLimit:30, showReplaced:false, showRetired:false, learnedAll:false
+};
+function formKey(f){ return f.dataset.q ? 'q:' + f.dataset.q : f.dataset.problem ? 'p:' + f.dataset.problem : f.dataset.changesForm ? 'c:' + f.dataset.changesForm : f.id ? 'id:' + f.id : null; }
+function saveDrafts(){ document.querySelectorAll('#main form').forEach(f => { const k = formKey(f); if (!k) return; const v = {}; f.querySelectorAll('input:not([type=file]),textarea,select').forEach((el, i) => { v[i] = el.type === 'radio' || el.type === 'checkbox' ? el.checked : el.value; }); v.hidden = f.hidden; UI.drafts[k] = v; }); }
+function restoreDrafts(){ document.querySelectorAll('#main form').forEach(f => { const v = UI.drafts[formKey(f)]; if (!v) return; f.querySelectorAll('input:not([type=file]),textarea,select').forEach((el, i) => { if (!(i in v)) return; if (el.type === 'radio' || el.type === 'checkbox') el.checked = v[i]; else el.value = v[i]; }); if (f.dataset.problem || f.dataset.changesForm) f.hidden = v.hidden; }); }
+let COLL;
+function buildColl(){ COLL = {
+  activity:{sorts:[['date','Date'],['type','Type'],['title','Title']], filters:[['type','Type',[['all','All types'],...[...new Set(D.log.map(l => l.type))].sort().map(t => [t, t])]],['month','Month',[['all','All months'],...[...new Set(D.log.map(l => l.date.slice(0, 7)))].sort().reverse().map(m => [m, monthName(m)])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'activity', noun:['piece of work','pieces of work']},
+  decisions:{sorts:[['date','Date'],['title','Title']], filters:[['reason','Reason',[['all','All reasons'],['given','Given at the time'],['added-later','Added later'],['agent-draft','Agent draft'],['unknown','Original reason unknown']]],['by','Decided by',[['all','Anyone'],['agent','Agent'],['you','You'],['client', D.project.client || 'Client']]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'decisions', noun:['decision']},
+  reqs:{sorts:[['id','ID'],['status','Status'],['feature','Feature']], filters:[['status','Status',[['all','All statuses'],...ORDER.map(k => [k, ST[k].label])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]],['agreement','Agreement',[['all','Any agreement'],['agreed','Agreed'],['draft','Not agreed yet'],['changed','Changed']]]], label:'requirements', noun:['requirement']},
+  notes:{sorts:[['date','Date'],['title','Title']], filters:[['type','Type',[['all','All types'],...[...new Set(D.sources.map(x => x.type))].map(t => [t, t])]]], label:'client notes', noun:['client note']}
+}; }
+function collApply(kind, items, fields){
+  const s = UI.coll[kind], q = s.q.trim().toLowerCase();
+  let out = items.filter(it => (!q || fields.text(it).toLowerCase().includes(q)) && COLL[kind].filters.every(([k]) => s[k] === 'all' || fields[k](it) === s[k]));
+  const key = fields.sortKey[s.sort];
+  out.sort((a,b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * (s.dir === 'asc' ? 1 : -1); });
+  return out;
+}
+function collBar(kind, shown, total){
+  const s = UI.coll[kind], spec = COLL[kind];
+  const active = s.q || spec.filters.some(([k]) => s[k] !== 'all');
+  return `<div class="coll" role="search" aria-label="Filter ${spec.label}">
+    <label class="sr" for="q-${kind}">Search ${spec.label}</label><input class="search" type="search" id="q-${kind}" data-coll="${kind}" data-key="q" value="${esc(s.q)}" placeholder="Search ${spec.label}">
+    <span class="sortgrp"><label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select><button class="btn" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>
+    ${spec.filters.filter(([k]) => !(kind === 'activity' && ['month','feature'].includes(k) && D.log.length < 30)).map(([k,l,opts]) => `<label class="sr" for="f-${kind}-${k}">${l}</label><select id="f-${kind}-${k}" data-coll="${kind}" data-key="${k}">${opts.map(([v,t]) => `<option value="${v}" ${s[k]===v?'selected':''}>${t}</option>`).join('')}</select>`).join('')}
+    <span class="count">${shown === total ? plural(total, ...spec.noun) : `${shown} of ${total}`}</span>
+    ${active ? `<button class="btn quiet small" type="button" data-coll-clear="${kind}">Clear filters</button>` : ''}
+  </div><style>[data-coll-dir="${kind}"] svg{transform:rotate(${s.dir==='asc'?0:180}deg)}</style>`;
+}
+const noResults = kind => `<div class="noresults">No ${COLL[kind].label} match these filters.</div>`;
+
+/* ===== Views ===== */
+function vHome(){
+  if (!D.features.length) return `<div class="page">
+  <div class="head"><div><h1>${esc(D.project.name)}</h1><p class="lede">Tell your agent what you want to build. For example:</p></div><a class="btn" href="#/features/new">${icon('plus')}Add an idea</a></div>
+  <section class="panel detail"><ul style="margin:0;padding-left:18px"><li>“I want a website where people can book a class and cancel if their plans change.”</li><li style="margin-top:6px">“My client sent this email about what they need. Please turn it into a plan.”</li></ul>
+    <p class="small soft" style="margin-top:14px">Your agent writes down what you want, asks a few questions, and shows the plan here before building anything.</p></section>
+  <section class="panel" style="margin-top:22px" aria-labelledby="h-needs"><div class="panel-h"><h2 id="h-needs">Needs you</h2></div><p class="empty">Nothing needs you right now.</p></section></div>`;
+  const n = needs(), since = sinceItems(), many = D.features.length > 6;
+  const rank = f => badFeature(f) || counts(f).problem ? 0 : ({building:1, defining:2, agreed:3, planned:4})[f.status] ?? 9;
+  const shown = many ? D.features.filter(f => rank(f) < 9).sort((a, b) => rank(a) - rank(b)).slice(0, 6) : D.features;
+  let rest = '';
+  if (many) { const others = D.features.filter(f => !shown.includes(f)), by = (...st) => others.filter(f => st.includes(f.status)).length, act = others.filter(f => rank(f) < 9).length;
+    rest = [act && `${act} more in progress`, by('done') && `${by('done')} done`, by('idea') && plural(by('idea'), 'idea'), by('paused','dropped') && `${by('paused','dropped')} paused or dropped`].filter(Boolean).join(' · '); }
+  return `<div class="page">
+  <div class="head"><div><h1>${esc(D.project.name)}</h1><p class="lede">${esc(D.project.summary)}</p>${liveLine()}</div>
+    <span class="actions"><a class="btn" href="#/features/new">${icon('plus')}Add an idea</a><a class="btn" href="#/problem">${icon('alert')}Report a problem</a></span></div>
+  <div class="grid2">
+    <div class="stack">
+      <section class="panel" aria-labelledby="h-needs"><div class="panel-h"><h2 id="h-needs">Needs you</h2>${n.length > 4 ? '<a href="#/needs">See all</a>' : ''}</div>
+        <ul class="list">${n.slice(0,4).map(needRow).join('') || '<li class="empty">Nothing needs you right now.</li>'}</ul></section>
+      ${since.length ? `<section class="panel" aria-labelledby="h-since"><div class="panel-h"><h2 id="h-since">Since you last looked</h2><button class="btn quiet small" type="button" data-seen="1">Mark as seen</button></div>
+        <ul class="list since">${since.slice(0, 5).map(x => `<li><a class="rowlink" style="display:inline" href="${x.href}">${esc(x.text)}</a> <span class="small muted">· ${esc(x.when)}</span></li>`).join('')}${since.length > 5 ? `<li><a class="small" href="#/activity">and ${since.length - 5} more changes in Activity</a></li>` : ''}</ul></section>` : ''}
+    </div>
+    <section class="panel" aria-labelledby="h-stand"><div class="panel-h"><h2 id="h-stand">Where things stand</h2><span style="display:flex;gap:16px;flex-wrap:wrap">${D.project.client ? `<a href="#/report">Update for ${esc(D.project.client)}</a>` : ''}<a href="#/features">Features</a></span></div>
+      <ul class="list">${shown.map(f => `<li>${badFeature(f) ? errRow(f) : `<a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${esc(f.title)}</span>${fchip(f)}${seg(f)}<span class="small soft full">${standLine(f)}</span></div></a>`}</li>`).join('')}${rest ? `<li><a class="small" href="#/features">${rest}</a></li>` : ''}</ul></section>
+  </div>
+  <section class="panel" style="margin-top:22px" aria-labelledby="h-latest"><div class="panel-h"><h2 id="h-latest">Latest work</h2><a href="#/activity">Activity</a></div>
+    <div>${D.log.slice(0,3).map(l => entry(l)).join('')}</div></section>
+</div>`;
+}
+function liveLine(){
+  const L = D.live; if (!L) return '';
+  const newer = D.log.filter(l => l.checkpoint && l.status === 'done' && l.date > L.since).length;
+  return `<p class="small soft" style="margin-top:8px">Live since ${fmtShort(L.since)}: <a href="#/activity/${L.log}">version ${esc(L.version)}</a>${L.verified ? '' : ' · reported, not checked'}${newer ? ` · ${plural(newer,'newer change')} not live yet` : ''}</p>`;
+}
+function sinceItems(){
+  if (!D.lastSeen) return [];
+  const out = [];
+  D.log.filter(l => l.date > D.lastSeen).forEach(l => {
+    const verb = l.status === 'in-progress' ? 'Started' : l.type === 'Bug fix' ? 'Fixed' : 'Built';
+    const proof = l.status === 'in-progress' ? '' : l.evidence.length ? ' and checked' : l.how ? ' (reported working)' : ' (not checked)';
+    out.push({at:l.date, text:`${verb}${proof}${l.status === 'done' && !l.checkpoint ? ', not saved yet' : ''}: ${l.title}`, href:`#/activity/${l.id}`, when:fmtShort(l.date)});
+  });
+  D.plans.filter(p => p.status === 'waiting' && p.draftedAt > D.lastSeen).forEach(p => out.push({at:p.draftedAt, text:`New plan waiting for you: ${p.title}`, href:`#/plans/${p.key}`, when:p.drafted}));
+  allReqs().filter(r => r.confirmed && r.confirmed.date > D.lastSeen).forEach(r => out.push({at:r.confirmed.date, text:`${r.confirmed.problem ? 'Problem reported' : 'Confirmed'}: ${r.id} ${r.text}`, href:`#/features/${r.feature.slug}/req/${r.id}`, when:fmtShort(r.confirmed.date)}));
+  return out.sort((a,b) => a.at < b.at ? 1 : -1);
+}
+function standLine(f){
+  if (!f.reqs.length) return 'Waiting for agent to draft requirements';
+  const c = counts(f), w = working(c), plan = D.plans.find(p => p.key === f.key), q = (f.questions||[]).filter(x => x.status === 'open').length;
+  // "Working" splits by how strong the proof is, because owners take "working" to mean someone tried it.
+  const tried = c.confirmed + c.stillpassing, proof = [tried && `${tried} tried by a person`, c.evidence && `${c.evidence} tested only`, c.reported && `${c.reported} only reported`].filter(Boolean);
+  const look = c.recheck + c.stale + c.unsaved + c.built, bits = [`${w} of ${f.reqs.length} working${w && proof.length > 1 ? ': ' + proof.join(', ') : w && !tried ? ` (${proof[0]})` : ''}`];
+  if (c.problem + c.failing) bits.push(plural(c.problem + c.failing, 'problem'));
+  if (look) bits.push(`${look} to check`);
+  if (c.building) bits.push(`${c.building} being built`);
+  if (plan && plan.status === 'waiting') bits.push('plan waiting for you');
+  if (q) bits.push(plural(q, 'question'));
+  const notYet = f.reqs.filter(r => !WORKING.includes(delivery(r)));
+  // With one or two left, naming them answers "what doesn't work yet?" without opening the feature.
+  if (notYet.length && notYet.length <= 2 && w) bits.push(`not yet: ${notYet.map(r => esc(r.text.charAt(0).toLowerCase() + r.text.slice(1))).join('; ')}`);
+  return bits.join(' · ');
+}
+function needRow(it){
+  const blk = blocks(it), defer = !blk && ['try','trygroup','learned','reasons'].includes(it.kind) ? ` <button class="linkbtn small" type="button" data-defer="${needKey(it)}">Not now</button>` : '';
+  const row = (ic, href, title, why) => `<li data-need="${it.kind}"><div class="need">${icon(ic)}<div><a class="rowlink" href="${href}"><span class="t">${title}</span></a><p class="why">${[why, waitText(needSince(it)).replace(/^ · /, '')].filter(Boolean).join(' · ')}${defer}</p></div></div></li>`;
+  if (it.kind === 'question') { const q = it.q; return row('q', `#/needs/${q.id}`, esc(q.text), esc(it.f.title)); }
+  if (it.kind === 'plan') return row('plan', `#/plans/${it.p.key}`, `Approve: ${esc(it.p.title)}`, it.p.costShort ? `Cost: ${esc(it.p.costShort)}` : esc(feat(it.p.feature)?.title || it.p.scope || ''));
+  if (it.kind === 'study') return row('study', `#/studies/${it.st.slug}`, `Review: ${esc(it.st.question)}`, 'A study to read and try');
+  if (it.kind === 'flow') return row('map', `#/map/flows/${it.fl.id}`, `Approve the steps: ${esc(it.fl.title)}`, `How it works step by step (version ${it.fl.draft.v}), separate from the plan${it.fl.draft.note ? ' · ' + esc(it.fl.draft.note) : ''}`);
+  if (it.kind === 'agree') return row('feature', `#/features/${it.f.slug}/versions`, `Agree: ${esc(it.f.title)}, draft version ${(it.f.versions[0]?.v || 0) + 1}`, esc(it.f.draftChanges));
+  if (it.kind === 'retry') return row('try', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Try again: ${esc(it.r.text)}`, 'Fixed after your report');
+  if (it.kind === 'try') return row('try', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Try it: ${esc(it.r.text)}`, `${ST[delivery(it.r)].label} · nobody has tried it yet`);
+  if (it.kind === 'trygroup') return row('try', `#/features/${it.f.slug}/reqs/try`, `Try ${it.n} things in ${esc(it.f.title)}`, 'Checked by your agent');
+  if (it.kind === 'blocked') return row('alert', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Only you can unblock: ${esc(it.r.text)}`, esc(it.r.blockedBy));
+  if (it.kind === 'client') return row('note', '#/needs/client', `${plural(it.qs.length,'question')} for ${esc(D.project.client)}`, `Copy them into a message to ${esc(D.project.client)}, then record the answers here`);
+  if (it.kind === 'ack') return `<li data-need="ack"><div class="need">${icon('check')}<div><span class="t">Check what your agent recorded for you</span>
+    ${it.list.map(x => `<div class="ackrow"><span>${esc(x.who)} ${esc(x.text)}${x.quote ? `, in ${x.who === 'You' ? 'your' : 'their'} words: “${esc(x.quote)}”` : ''} <span class="small muted">(${esc(x.how)})</span></span><span class="actions"><button class="btn small" type="button" data-ackyes="${esc(x.id)}">Right</button><button class="btn quiet small" type="button" data-ackno="${esc(x.id)}">That’s not right</button></span></div>`).join('')}</div></div></li>`;
+  if (it.kind === 'playbook') return row('guide', '#/guide/playbook', `${plural(it.n, 'suggested change')} to how your agent works`, '');
+  if (it.kind === 'learned') return row('guide', '#/guide/learned', `Check ${plural(it.n,'thing')} LAE learned about your project`, '');
+  return row('decision', '#/decisions/review', `${plural(it.n,'decision')} without a reason`, 'Optional');
+}
+function qCard({q, f}, need, compact){
+  if (compact && q.status === 'open' && !UI.openQ.has(q.id)) return `<article class="qcard qrow" id="${q.id}" ${need ? 'data-need="question"' : ''}><button type="button" class="qtoggle" data-openq="${q.id}" aria-expanded="false"><span class="id">${esc(q.id)}</span><span class="t">${esc(q.text)}</span><span class="small muted">${esc(f.title)}</span>${icon('chev','i chev')}</button></article>`;
+  const head = `<div class="qhead"><span class="id">${esc(q.id)}</span><span class="kind">${q.for==='client' ? 'For ' + esc(D.project.client) : 'For you'}</span><span class="small muted">${esc(f.title)} · affects ${q.affects.map(reqLink).join(', ')}</span></div><h3 style="font-size:16px">${esc(q.text)}</h3>`;
+  if (q.status !== 'open') {
+    const label = q.status === 'kept-open' ? 'Kept open on purpose' : q.for === 'client' ? (q.via === 'self' ? `You answered for ${esc(D.project.client)}` : `${esc(D.project.client)}’s answer (${esc(q.via)})`) : 'Your answer';
+    return `<article class="qcard" id="${q.id}">${head}<p class="done-note">${icon(q.status==='kept-open' ? 'q' : 'check')}<span><strong>${label}</strong>${q.answer ? `: ${esc(q.answer)}` : ''}<br><span class="small soft">Waiting for agent</span></span></p></article>`;
+  }
+  return `<article class="qcard" id="${q.id}" ${need ? 'data-need="question"' : ''}>${head}
+    ${q.conflictShown ? `<p class="note-amber" style="display:block;margin:10px 0" role="status">This changed since you opened it: ${esc(q.latest)}. Your answer is kept below; save again to use it.</p>` : ''}
+    <form data-q="${q.id}"><fieldset style="border:0;padding:0;margin:0"><legend class="sr">${q.for==='client' ? `${esc(D.project.client)}’s answer` : 'Your answer'}</legend>
+      <div class="opts">${q.options.map(o => `<label class="opt"><input type="radio" name="a-${q.id}" value="${esc(o.v)}" ${o.rec && q.for !== 'client' ? 'checked' : ''}><span><b>${esc(o.v)}</b>${o.rec ? '<span class="chip accent rec">Recommended</span>' : ''}<span class="c">${esc(o.c)}</span></span></label>`).join('')}
+        <label class="opt"><input type="radio" name="a-${q.id}" value="__own"><span><b>Something else</b></span></label></div>
+      <div class="own"><label class="lbl" for="own-${q.id}">Answer in your own words</label><input type="text" id="own-${q.id}" placeholder="e.g. 90 minutes, but never after 9 pm"></div></fieldset>
+      ${q.for === 'client' ? `<div class="actions" style="margin-top:4px"><label class="lbl" for="via-${q.id}" style="margin:0">How did ${esc(D.project.client)} answer?</label><select id="via-${q.id}" name="via"><option value="">Choose…</option><option value="email">Email</option><option value="call">Call</option><option value="message">Message</option><option value="in-person">In person</option><option value="self">I’m answering for ${esc(D.project.client)}</option></select></div>` : ''}
+      <div class="actions" style="margin-top:12px"><button class="btn" type="submit">${icon('check')}${q.for==='client' ? `Save ${esc(D.project.client)}’s answer` : (q.options.find(o => o.rec) ? `Save: ${esc(q.options.find(o => o.rec).v)}` : 'Save answer')}</button>
+      ${q.for==='client' ? `<button class="btn" type="button" data-copy-q="${q.id}">${icon('copy')}Copy as a message to ${esc(D.project.client)}</button>` : ''}
+      <button class="btn quiet" type="button" data-keep-open="${q.id}">Keep open</button></div>
+    </form></article>`;
+}
+function vNeeds(){
+  const n = needs(), answered = D.features.flatMap(f => (f.questions||[]).filter(q => q.status !== 'open').map(q => ({q, f})));
+  const of = (...k) => n.filter(i => k.includes(i.kind));
+  const own = of('question'), appr = of('study','plan','flow','agree'), tries = of('retry','try','trygroup','blocked'), client = of('client')[0], review = of('ack','playbook','learned','reasons');
+  const panel = (id, title, items) => items.length ? `<section class="panel" aria-labelledby="${id}"><div class="panel-h"><h2 id="${id}">${title}</h2></div><ul class="list">${items.map(needRow).join('')}</ul></section>` : '';
+  return `<div class="page"><div class="head"><h1>Needs you</h1></div>
+  ${UI.deferred.size ? `<p class="small soft" style="margin:-8px 0 16px">${plural(UI.deferred.size, 'thing')} put off until the next release · <button class="linkbtn" type="button" data-undefer="1">Show again</button></p>` : ''}<div class="stack">
+    ${own.length ? `<section aria-labelledby="h-q"><h2 id="h-q" style="margin-bottom:12px">Questions for you</h2>${own.map((x, i) => qCard(x, true, own.length > 3 && i >= 3)).join('')}</section>` : ''}
+    ${panel('h-p', 'Waiting for your go-ahead', appr)}
+    ${panel('h-t', 'Try these', tries)}
+    ${client ? `<section aria-labelledby="h-c" id="client" data-need="client"><div class="panel-h" style="padding:0 0 12px"><h2 id="h-c">Questions for ${esc(D.project.client)}</h2><span class="small soft" style="margin-right:auto">Ask them, then record their answers here</span><button class="btn small" type="button" data-copy-client="1">${icon('copy')}Copy all as one message</button></div>${client.qs.map((x, i) => qCard(x, false, client.qs.length > 3 && i >= 3)).join('')}</section>` : ''}
+    ${panel('h-r', 'To review', review)}
+    ${answered.length ? `<section aria-labelledby="h-a"><h2 id="h-a" style="margin-bottom:12px">Answered · waiting for agent</h2>${answered.map(x => qCard(x)).join('')}</section>` : ''}
+  </div></div>`;
+}
+function featRow(f, compact){
+  if (badFeature(f)) return `<li>${errRow(f)}</li>`;
+  if (compact) return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span><span class="t" style="font-weight:600">${esc(f.title)}</span> <span class="id">${f.key}</span></span>${fchip(f)}<span class="small soft full clamp1">${esc(f.summary)}</span></div></a></li>`;
+  return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row" style="gap:8px 16px"><span><span class="t" style="font-weight:650;font-size:16px">${esc(f.title)}</span> <span class="id">${f.key}</span></span>${fchip(f)}<p class="soft full">${esc(f.summary)}</p>${seg(f)}<span class="small soft full">${standLine(f)}</span></div></a></li>`;
+}
+const groupBox = (key, title, count, body, collapsed) => collapsed
+  ? `<details class="panel group" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary class="panel-h"><h2>${title}</h2><span class="small muted" style="display:flex;align-items:center;gap:8px">${count}${icon('chev','i chev')}</span></summary>${body}</details>`
+  : `<section class="panel"><div class="panel-h"><h2>${title}</h2><span class="small muted">${count}</span></div>${body}</section>`;
+function vFeatures(sub){
+  const view = sub === 'all' ? 'all' : 'list';
+  let list;
+  if (!D.features.length) list = `<section class="panel empty">No features yet. Tell your agent what you want to build, or add an idea.</section>`;
+  else if (D.features.length <= 8) list = `<section class="panel"><ul class="list">${D.features.map(f => featRow(f)).join('')}</ul></section>`;
+  else { const used = new Set();
+    list = `<div class="stack">${[['attention','Needs attention', f => badFeature(f) || counts(f).problem > 0, false, false],['building','Being built', f => f.status === 'building', false, false],['agreeing','Agreeing and planned', f => ['defining','agreed','planned'].includes(f.status), false, true],
+      ['ideas','Ideas', f => f.status === 'idea', true, true],['done','Done', f => f.status === 'done', true, true],['paused','Paused and dropped', f => ['paused','dropped'].includes(f.status), true, true]]
+      .map(([k, title, test, collapsed, compact]) => { const fs = D.features.filter(f => !used.has(f) && test(f)); fs.forEach(f => used.add(f)); return fs.length ? groupBox('feat:' + k, title, fs.length, `<ul class="list">${fs.map(f => featRow(f, compact)).join('')}</ul>`, collapsed) : ''; }).join('')}</div>`; }
+  return `<div class="page">
+  <div class="head"><h1>Features</h1><a class="btn primary" href="#/features/new">${icon('plus')}Add an idea</a></div>
+  ${sub === 'new' ? `<form class="panel" style="padding:18px 20px;margin-bottom:22px;max-width:760px" id="idea-form"><label class="lbl" for="idea">Your idea</label><textarea id="idea" rows="3" placeholder="e.g. Send people a text message an hour before class" required></textarea>
+    <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save idea</button><a class="btn quiet" href="#/features">Cancel</a><span class="small muted">Your agent drafts requirements and questions from it.</span></div></form>` : ''}
+  <nav class="tabs" aria-label="Feature views"><a href="#/features" ${view==='list'?'aria-current="page"':''}>By feature</a><a href="#/features/all" ${view==='all'?'aria-current="page"':''}>All requirements<span class="n">${allReqs().length}</span></a></nav>
+  ${view === 'all' ? reqTable() : list}
+</div>`;
+}
+function reqTable(){
+  const items = collApply('reqs', allReqs(), {text:r => r.id + ' ' + r.text, status:delivery, feature:r => r.feature.slug, agreement:r => r.agreement,
+    sortKey:{id:r => r.feature.key + String(r.id.split('-')[1]).padStart(3,'0'), status:r => ORDER.indexOf(delivery(r)), feature:r => r.feature.title + r.id}});
+  const shown = items.slice(0, UI.allLimit);
+  return `${collBar('reqs', items.length, allReqs().length)}<section class="panel" style="overflow:hidden">${items.length ? `<table class="reqs"><thead><tr><th>ID</th><th>What it should do</th><th>Feature</th><th>Status</th><th>Came from</th></tr></thead><tbody>
+  ${shown.map(r => `<tr><td><span class="id">${r.id}</span></td><td><a href="#/features/${r.feature.slug}/req/${r.id}">${esc(r.text)}</a>${r.agreement !== 'agreed' ? ' ' + agreeChip(r) : ''}</td><td>${esc(r.feature.title)}</td><td>${status(delivery(r))}</td><td class="small soft">${r.src.agent ? 'Agent assumption' : r.src.chat ? esc(r.src.chat) : esc(r.src.who)}</td></tr>`).join('')}</tbody></table>` : noResults('reqs')}</section>${moreRow('all', shown.length, items.length, 50)}`;
+}
+function moreRow(what, shown, total, step){ return total > shown ? `<div class="morerow"><button class="btn small" type="button" data-more="${what}">Show ${Math.min(step, total - shown)} more</button><span class="small muted">${shown} of ${total}</span></div>` : ''; }
+const BUCKET = {attention:k => ['failing','problem','recheck','stale','unsaved','built'].includes(k), try:k => ['evidence','reported'].includes(k), working:k => WORKING.includes(k), progress:k => ['building','planned'].includes(k), notstarted:k => ['notstarted','undone'].includes(k)};
+function reqList(f, focus, sub){
+  const sl = f.slug, big = f.reqs.length > 12;
+  if (sub && BUCKET[sub]) UI.reqFilter[sl] = sub;
+  let cur = big ? (UI.reqFilter[sl] || 'all') : 'all', rs = cur === 'all' ? f.reqs : f.reqs.filter(r => BUCKET[cur](delivery(r)));
+  if (focus && !rs.some(r => r.id === focus)) { cur = UI.reqFilter[sl] = 'all'; rs = f.reqs; }
+  const lim = Math.max(UI.reqLimit[sl] || 25, focus ? rs.findIndex(r => r.id === focus) + 1 : 0), shown = rs.slice(0, lim);
+  const chips = big ? `<div class="chips" role="group" aria-label="Show requirements">${[['all','All'],['attention','Needs attention'],['try','Ready to try'],['working','Working'],['progress','In progress'],['notstarted','Not started']]
+    .map(([k, l]) => [k, l, k === 'all' ? f.reqs.length : f.reqs.filter(r => BUCKET[k](delivery(r))).length]).filter(([k,, n]) => k === 'all' || n)
+    .map(([k, l, n]) => `<button type="button" class="chipbtn" data-reqfilter="${sl}:${k}" aria-pressed="${cur === k}">${l}<span class="n">${n}</span></button>`).join('')}</div>` : '';
+  return `${chips}<section class="panel">${shown.map(r => reqItem(r, r.id === focus)).join('') || '<p class="empty">No requirements match.</p>'}</section>${moreRow('req:' + sl, shown.length, rs.length, 25)}${f.notIncluded ? `<p class="small soft" style="margin-top:14px"><strong>Not included:</strong> ${f.notIncluded.map(esc).join(' · ')}</p>` : ''}`;
+}
+function vFeature(slug, tab, focus, vnum, sub){
+  const f = feat(slug); if (!f) return notFound();
+  if (badFeature(f)) return `<div class="page"><a class="crumb" href="#/features">${icon('back')}Features</a><div class="head"><h1>${esc(f.title)}</h1></div><section class="panel detail">${errRow(f)}</section></div>`;
+  tab = tab || 'reqs';
+  const plan = D.plans.find(p => p.key === f.key), qs = (f.questions||[]).map(q => ({q, f}));
+  const logs = D.log.filter(l => l.feature === slug), decs = D.decisions.filter(d => d.feature === slug);
+  const openN = qs.filter(x => x.q.status === 'open').length;
+  const tabs = [['reqs','What it should do', f.reqs.length || ''],['questions','Questions', openN || ''],['plan','Plan',''],['activity','Activity', logs.length || ''],['decisions','Decisions', decs.length || ''],['versions','Versions', f.versions.length || '']];
+  let body = '';
+  if (tab === 'reqs') body = f.reqs.length ? reqList(f, focus, sub) : `<section class="panel empty">Waiting for agent: requirements and questions will appear here.</section>`;
+  if (tab === 'questions') body = qs.length ? qs.map(x => qCard(x)).join('') : `<section class="panel empty">No questions for this feature.</section>`;
+  if (tab === 'plan') body = plan ? planBody(plan) : `<section class="panel empty">No plan yet. Your agent writes one once the requirements are agreed.</section>`;
+  if (tab === 'activity') body = `<section class="panel">${logs.slice(0, 20).map(l => entry(l)).join('') || '<p class="empty">Nothing built yet.</p>'}</section>${logs.length > 20 ? `<div class="morerow"><button class="btn small" type="button" data-act-feature="${slug}">See all ${logs.length} in Activity</button></div>` : ''}`;
+  if (tab === 'decisions') body = `<section class="panel"><ul class="list">${decs.slice(0, 30).map(d => `<li><a class="rowlink" href="#/decisions/${d.id}"><span class="t" style="font-weight:600">${esc(d.title)}</span><p class="small soft">${esc(d.forYou)}</p></a></li>`).join('') || '<li class="empty">No decisions yet.</li>'}</ul></section>${decs.length > 30 ? `<div class="morerow"><button class="btn small" type="button" data-dec-feature="${slug}">See all ${decs.length} in Decisions</button></div>` : ''}`;
+  if (tab === 'versions') body = vnum ? versionView(f, vnum) : versionsBody(f);
+  return `<div class="page">
+  <a class="crumb" href="#/features">${icon('back')}Features</a>
+  <div class="head"><div><h1>${esc(f.title)} <span class="id" style="font-size:14px;vertical-align:middle">${f.key}</span></h1><p class="lede">${esc(f.summary)}</p>
+    <div class="meta" style="margin-top:12px">${fchip(f)}<span>${f.versions.length ? `Agreed version ${f.versions[0].v} (${f.versions[0].date}, ${esc(f.versions[0].by)})` : 'Not agreed yet'}${f.draftChanges ? ` · <a href="#/features/${f.slug}/versions">draft waiting for agreement</a>` : ''}</span><span>${plan ? (plan.status==='approved' ? `Plan approved ${esc(plan.approved)}` : 'Plan waiting for you') : 'No plan yet'}</span></div>
+    <details class="more"><summary>Why and how people will use it</summary><p>${esc(f.why)}</p>${f.usage ? `<ul style="margin:6px 0 0;padding-left:18px">${f.usage.map(u => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}</details></div></div>
+  ${f.reqs.length ? `<div style="max-width:560px;margin:-4px 0 22px">${seg(f)}<p class="small soft" style="margin-top:6px">${legend(f)}</p></div>` : ''}
+  <nav class="tabs" aria-label="${esc(f.title)}">${tabs.map(([k,l,n]) => `<a href="#/features/${slug}/${k}" ${tab===k?'aria-current="page"':''}>${l}${n!=='' ? `<span class="n">${n}</span>` : ''}</a>`).join('')}</nav>
+  ${body}</div>`;
+}
+function agreeRow(f){
+  if (!f.draftChanges) return '';
+  const n = (f.versions[0]?.v || 0) + 1;
+  return `<div class="verrow"><span><strong>Draft version ${n}</strong> <span class="soft">· not agreed yet · ${esc(f.draftChanges)}</span></span>
+    <form class="actions" data-agree="${f.slug}"><label class="sr" for="agree-${f.slug}">Who agreed, and how</label><select id="agree-${f.slug}" name="how"><option value="">Who agreed, and how?</option>${D.project.client ? `<option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · in-person">${esc(D.project.client)}, in person</option>` : ''}<option value="you">I agreed it myself</option></select><button class="btn primary" type="submit">${icon('check')}Agree version ${n}</button></form></div>`;
+}
+function versionsBody(f){
+  const row = v => `<div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${esc(v.note)}</span></span><span class="actions">${v === f.versions[0] ? '<span class="chip">Current</span>' : ''}<a class="btn small" href="#/features/${f.slug}/versions/${v.v}">View</a><button class="btn small quiet" type="button" data-export-version="${f.slug}:${v.v}">Export for ${esc(D.project.client)}</button>${f.justAgreed === v.v ? `<button class="btn small" type="button" data-withdraw-agree="${f.slug}">${icon('undo')}Withdraw</button>` : ''}</span></div>
+    ${v.changes ? `<div style="padding:14px 20px" class="diff"><h3 style="font-size:13.5px;color:var(--ink3);margin-bottom:8px">Changes from version ${v.v - 1}</h3>${v.changes.map(c => `<p style="margin-top:8px"><span class="id">${c.id}</span> <del>${esc(c.from)}</del> <ins>${esc(c.to)}</ins></p><p class="small soft" style="margin-top:4px">From ${c.src ? `<a href="#/notes/${c.src}">${esc(D.sources.find(s => s.id === c.src).title)}</a>` : esc(c.srcText)}</p>`).join('')}</div>` : ''}`;
+  const older = f.versions.slice(3), key = 'ver:' + f.slug;
+  const rows = f.versions.slice(0, 3).map(row).join('') + (older.length ? `<details class="group" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary class="panel-h"><span>Older versions <span class="small muted">${older.length}</span></span>${icon('chev','i chev')}</summary>${older.map(row).join('')}</details>` : '');
+  return `<section class="panel">${agreeRow(f)}${rows || (agreeRow(f) ? '' : '<p class="empty">Nothing agreed yet.</p>')}</section>`;
+}
+function versionView(f, n){
+  const v = f.versions.find(x => x.v === +n); if (!v) return `<section class="panel empty">There is no version ${esc(n)}.</section>`;
+  const later = f.versions.filter(x => x.v > v.v);
+  const textAt = r => later.reduce((t, x) => { const c = (x.changes||[]).find(c => c.id === r.id); return c ? c.from : t; }, r.text);
+  return `<section class="panel"><div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${v === f.versions[0] ? 'the current version' : 'an older version, as it was agreed'}</span></span><span class="actions"><a class="btn small quiet" href="#/features/${f.slug}/versions">All versions</a><button class="btn small" type="button" data-export-version="${f.slug}:${v.v}">Export for ${esc(D.project.client)}</button></span></div>
+    <ul class="list">${f.reqs.filter(r => r.agreement !== 'draft').map(r => `<li><span class="id">${r.id}</span> ${esc(textAt(r))}</li>`).join('')}</ul></section>`;
+}
+function liveText(r){ const ls = D.log.filter(l => l.checkpoint && l.delivers.includes(r.id)).sort(byDate); if (!ls.length) return 'Not built yet'; return ls[0].date <= D.live.since ? `Live since version ${esc(D.live.version)}` : '<span class="t-warn">Not live yet</span> · in the next release'; }
+function proofText(r, k){
+  // The status and its proof come from the server's engine (model.md §6.2); this only words them.
+  const c = r.confirmed, L = lastCheckLog(r.id), P = r.proof, who = x => esc(x);
+  const evBox = e => e ? `<details class="more"><summary>Evidence</summary><pre>$ ${esc(e.command)}\n${e.out ? esc(e.out) : '(output not on this computer)'}\nexit ${e.exit} · receipt ${esc(e.id)}${L && L.checkpoint ? ` · checkpoint ${esc(L.checkpoint)}` : ''}</pre></details>` : '';
+  const changes = () => (r.later || []).map(x => `${esc(x.subject)} (${fmtShort(x.date)})`).join(', ');
+  const where = e => !e || !e.on ? '' : e.on === 'live' ? ' · on the live site' : e.on.startsWith('local:') ? ` · on ${esc(e.on.slice(6))}’s computer` : ` · on ${esc(e.on)}`;
+  const rec = c && c.recorded && !c.problem ? `<br><span class="small soft">Recorded by your agent from a conversation: “${esc(c.quote)}”${c.seen ? '' : ' · not checked by you yet'}</span>` : '';
+  const steps = e => e && e.steps && e.steps.length ? `<br><span class="small soft">The tests cover check step${e.steps.length > 1 ? 's' : ''} ${e.steps.join(', ')}${r.check.length > e.steps.length ? `; step ${r.check.map((_, i) => i + 1).filter(i => !e.steps.includes(i)).join(', ')} wasn’t checked automatically` : ''}.</span>` : '';
+  const fixed = fixedAfterProblem(r) ? ` You reported a problem on ${fmtShort(c.date)}; it was fixed.` : '';
+  if (k === 'confirmed') return `Confirmed by ${who(c.by)} · ${when(c.date)}${onText(c.on)}.${rec}`;
+  if (k === 'failing') return `The automated check failed · ${when(P.date)}: ${esc(P.plain)}. Waiting for agent to fix it.${evBox(P)}`;
+  if (k === 'stillpassing') return `Confirmed by ${who(c.by)} · ${when(c.date)}${onText(c.on)}. Later changed by ${changes()}; re-checked ${when(P.date)}: ${esc(P.plain)}.${rec}${evBox(P)}`;
+  if (k === 'evidence') {
+    if (P && P.recheck && L) return `Checked on ${fmtShort(L.date)}; re-checked after later changes ${when(P.date)}: ${esc(P.plain)}.${steps(P)}${evBox(P)}`;
+    return `${esc(P.plain)} · ${when(P.date)}${where(P)}${P.out ? '' : ' · output not on this computer'}.${steps(P)}${fixed}${evBox(P)}`; }
+  if (k === 'reported') return `Reported by the agent on ${fmtShort(L ? L.date : r.checkedAt)}${L && L.how ? `: “${esc(L.how)}”` : ''}. No test output was captured.${fixed}`;
+  if (k === 'stale') { const base = r.basis === 'person' ? `Confirmed by ${who(c.by)} on ${fmtShort(c.date)}` : P ? `${esc(P.plain)} on ${fmtShort(P.date)}` : `Reported working by the agent${L ? ` on ${fmtShort(L.date)}` : ''}`;
+    return `${base}. Later changes touched the files behind it: ${changes()}. It hasn’t been checked since. Ask your agent to re-check it.`; }
+  if (k === 'unsaved') { const U = unsavedCheck(r.id); return `Checked${U ? ` on ${fmtShort(U.date)}` : ''}, but not saved as a checkpoint yet. Your agent asks you in the chat before saving.`; }
+  if (k === 'recheck') return `The requirement changed${r.changed ? ` on ${fmtShort(r.changed)}` : ''}, after its last check${L ? ` on ${fmtShort(L.date)}` : ''}. Waiting for agent to check it again.`;
+  if (k === 'built') return `Built, not checked yet. ${esc(r.blockedBy || '')}`;
+  if (k === 'problem') return `${c.by === 'you' ? 'You' : who(c.by)} reported on ${fmtShort(c.date)}: “${esc(c.problem)}”${c.image ? `<br><a class="small" href="/api/attachment/${encodeURIComponent(c.image)}" target="_blank" rel="noopener">Screenshot</a>` : ''}<br><span class="small soft">Waiting for agent to fix it.</span>`;
+  if (k === 'undone') return 'The change that built this was undone. Its records are kept in Activity.';
+  return 'Nothing to check yet.';
+}
+function reqItem(r, open){
+  open = open || UI.openReqs.has(r.id);
+  const k = delivery(r), trail = [];
+  D.plans.forEach(p => p.steps.forEach(s => { if (s.covers.includes(r.id)) trail.push(`<a href="#/plans/${p.key}">Plan step ${s.id}</a>`); }));
+  D.log.filter(l => l.delivers.includes(r.id)).forEach(l => trail.push(`<a href="#/activity/${l.id}">${l.checked.includes(r.id) ? 'Checked' : 'Built'} ${fmtShort(l.date)}</a>`));
+  Object.entries(D.comps).filter(([id,c]) => !c.parent && c.features.includes(r.feature.slug)).slice(0,2).forEach(([id,c]) => trail.push(`<a href="#/map/root/${id}">${esc(c.title)}</a>`));
+  const sub = [r.agreement !== 'agreed' ? agreeChip(r) : '', r.changed ? `<span>Changed ${fmtShort(r.changed)}, agreed again</span>` : '', r.src.agent ? '<span>Agent assumption</span>' : ''].join('');
+  return `<div class="req ${open ? 'open' : ''}" id="req-${r.id}">
+    <button type="button" aria-expanded="${open}" aria-controls="rb-${r.id}" data-toggle-req="${r.id}">
+      <span class="id-col"><span class="id">${r.id}</span></span>
+      <span class="txt-col"><span class="rt">${esc(r.text)}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span>
+      <span class="st-col">${status(k)}${untried(k)}</span>${icon('chev','i chev')}
+    </button>
+    <div class="body" id="rb-${r.id}">
+      <dl class="kv">
+        <dt>Agreed?</dt><dd>${r.agreement === 'agreed' ? `Yes, in version ${r.feature.versions[0]?.v ?? 1}` : agreeChip(r)}${r.changed ? ` · changed ${fmtShort(r.changed)} (<a href="#/features/${r.feature.slug}/versions">see versions</a>)` : ''}</dd>
+        <dt>How to check</dt><dd><ol>${r.check.map(s => `<li>${esc(s)}</li>`).join('')}</ol></dd>
+        <dt>Came from</dt><dd>${r.src.quote ? `<p class="quote">“${esc(r.src.quote)}”</p><p class="small soft" style="margin-top:4px">${sourceText(r.src)}</p>` : sourceText(r.src)}</dd>
+        <dt>Proof</dt><dd>${proofText(r, k)}${['confirmed','stillpassing'].includes(k) ? ` <button class="linkbtn small" type="button" data-takeback="${r.id}">Take back</button>` : ''}</dd>
+        ${D.live ? `<dt>Live</dt><dd>${liveText(r)}</dd>` : ''}
+        ${trail.length ? `<dt>Linked</dt><dd><div class="trail">${trail.join('')}</div></dd>` : ''}
+      </dl>
+      ${['evidence','reported','built','recheck','stale','unsaved'].includes(k) ? `<div class="actions" style="margin-top:16px"><button class="btn primary small" type="button" data-works="${r.id}" aria-expanded="false">${icon('check')}It works</button><button class="btn small" type="button" data-wrong="${r.id}">${icon('alert')}Something’s wrong</button></div>
+      <form data-works-form="${r.id}" hidden style="margin-top:12px;max-width:640px"><div class="actions"><label class="lbl" for="ww-${r.id}" style="margin:0">Who tried it?</label><select id="ww-${r.id}" name="who"><option value="you">I did</option>${D.project.client ? `<option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · message">${esc(D.project.client)}, by message</option><option value="client · in-person">${esc(D.project.client)}, in person</option>` : ''}</select>
+        <label class="lbl" for="wo-${r.id}" style="margin:0">Where?</label><select id="wo-${r.id}" name="on"><option value="live">On the live site</option><option value="local">On my computer</option></select><button class="btn primary small" type="submit">Save</button></div></form>
+      <form data-problem="${r.id}" hidden style="margin-top:12px;max-width:640px"><label class="lbl" for="p-${r.id}">What happened?</label><textarea id="p-${r.id}" rows="3" placeholder="e.g. I pressed Cancel but the booking is still there" required></textarea><label class="lbl" for="pi-${r.id}" style="margin-top:10px">Screenshot (optional)</label><input type="file" id="pi-${r.id}" accept="image/png,image/jpeg"><div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Report problem</button></div></form>` : ''}
+    </div></div>`;
+}
+function planBody(p, top){
+  const decs = (p.decisions||[]).map(id => D.decisions.find(d => d.id === id));
+  const ver = p.status === 'waiting'
+    ? `<div class="verrow"><span><strong>Version 1</strong> <span class="soft">· written ${esc(p.drafted)} by your agent · not approved yet${p.costShort ? ` · Cost: ${esc(p.costShort)}` : ''}</span></span><span class="actions"><button class="btn" type="button" data-changes="${p.key}">Ask for changes</button><button class="btn primary" type="button" data-approve="${p.key}">${icon('check')}Approve version 1</button></span>
+       <form data-changes-form="${p.key}" hidden style="flex-basis:100%;max-width:640px"><label class="lbl" for="c-${p.key}">What should change?</label><textarea id="c-${p.key}" rows="3" required></textarea><div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Save request</button></div></form></div>`
+    : `<div class="verrow"><span><strong>Version ${p.version}</strong> <span class="soft">· approved ${esc(p.approved)}</span></span><span class="actions"><span class="chip">Approved</span>${p.justApproved ? `<button class="btn small" type="button" data-withdraw-plan="${p.key}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`;
+  return `<section class="panel">${ver}<div class="detail">
+      <div class="meta">${p.system ? `<span class="chip">System plan · <a href="#/map/root/${p.comp}">${esc(p.scope)}</a></span>` : `<span class="chip accent">Feature plan · ${esc(feat(p.feature).title)}</span>`}</div>
+      ${top ? '' : `<h2>${esc(p.title)}</h2>`}
+      <section style="margin-top:8px"><p style="max-width:70ch">${esc(p.inShort || p.summary)}</p></section>
+      ${p.users ? `<section><h3>What will change for people using the site</h3><ul style="margin:0;padding-left:18px">${p.users.map(u => `<li>${esc(u)}</li>`).join('')}</ul></section>` : ''}
+      ${p.cost ? `<section><h3>Cost</h3><p>${esc(p.cost)}</p></section>` : ''}
+      <section><h3>Steps</h3><ol class="steps">${p.steps.map(s => { const [l,t] = stepStatus(s); return `<li><span><strong style="font-weight:600">${esc(s.title)}</strong><br><span class="small soft">${s.covers.length ? 'Covers ' + s.covers.map(reqLink).join(', ') : 'Preparation'}</span></span><span class="chip ${t}">${l}</span></li>`; }).join('')}</ol></section>
+      ${decs.length ? `<section><h3>Decisions in this plan</h3><ul class="list flat">${decs.map(d => `<li><a class="rowlink" href="#/decisions/${d.id}"><span class="t" style="font-weight:600">${esc(d.title)}</span>${d.status==='proposed' ? ' <span class="chip warn">Proposed</span>' : ''}<p class="small soft">${esc(d.forYou)}</p></a></li>`).join('')}</ul></section>` : ''}
+      ${p.risks ? `<section><h3>Risks and how they’re handled</h3><ul style="margin:0;padding-left:18px">${p.risks.map(r => `<li>${esc(r)}</li>`).join('')}</ul></section>` : ''}
+      <details class="tech"><summary>Technical approach</summary><p class="soft" style="margin-top:8px">The plan’s “Approach” section: files, data changes and libraries.</p></details>
+    </div></section>`;
+}
+function vPlans(){
+  if (!D.plans.length) return `<div class="page"><div class="head"><h1>Plans</h1></div><section class="panel empty">No plans yet. Your agent writes one, and asks for your go-ahead, before building anything bigger than a small fix.</section></div>`;
+  const row = p => { const done = p.steps.filter(s => stepStatus(s)[0].startsWith('Done')).length; return `<li><a class="rowlink" href="#/plans/${p.key}"><div class="feat-row"><span><span class="t" style="font-weight:600">${esc(p.title)}</span> <span class="id">${p.key}</span></span><span class="kind">${p.system ? 'System plan · ' + esc(p.scope) : esc(feat(p.feature).title)}</span><p class="small soft full">${esc(p.summary)} · ${done} of ${plural(p.steps.length,'step')} done</p></div></a></li>`; };
+  const groups = [['waiting','Waiting for you', p => p.status === 'waiting'],['progress','In progress', p => p.status === 'approved' && p.steps.some(s => stepStatus(s)[0] !== 'Done and checked')],['done','Done', p => p.status === 'approved' && p.steps.every(s => stepStatus(s)[0] === 'Done and checked')]];
+  return `<div class="page"><div class="head"><h1>Plans</h1></div><div class="stack">${groups.map(([k, title, test]) => { const ps = D.plans.filter(test); if (!ps.length) return '';
+    if (k === 'done' && ps.length > 5) return groupBox('plans:done', 'Done', ps.length, `<ul class="list">${ps.map(row).join('')}</ul>`, true);
+    const mk = 'plans:' + k + ':more', more = ps.length > 10 ? `<details class="group" data-keep="${mk}" ${UI.openGroups[mk] ? 'open' : ''}><summary class="panel-h"><span class="small">Show ${ps.length - 10} more</span>${icon('chev','i chev')}</summary><ul class="list">${ps.slice(10).map(row).join('')}</ul></details>` : '';
+    return groupBox('plans:' + k, title, ps.length, `<ul class="list">${ps.slice(0, 10).map(row).join('')}</ul>${more}`, false); }).join('')}</div></div>`;
+}
+function vPlan(key){ const p = D.plans.find(x => x.key === key); if (!p) return notFound(); return `<div class="page"><a class="crumb" href="#/plans">${icon('back')}Plans</a><div class="head"><h1>${esc(p.title)}</h1></div>${planBody(p, true)}</div>`; }
+function entry(l, solo){
+  if (solo) return entryFull(l);
+  const f = l.feature ? feat(l.feature) : null, ev = l.evidence[0], bits = [];
+  if (l.status === 'in-progress') bits.push('<span class="chip info">In progress</span>');
+  if (l.origin) bits.push('<span>From project history · not checked at the time</span>');
+  if (l.release) bits.push(`<span class="t-ok">${icon('live')}</span><span>Live at ${esc(l.release.where)}</span>`);
+  if (ev) bits.push(`<span><span class="t-ok">${glyph('evidence')}</span>${esc(ev.plain)}</span>`);
+  if (l.how) bits.push(`<span><span class="t-ok">${glyph('reported')}</span>Reported working</span>`);
+  if (l.recheck) bits.push(`<span><span class="${l.recheck.exit ? 't-bad' : 't-ok'}">${glyph(l.recheck.exit ? 'failing' : 'evidence')}</span>Earlier work re-checked</span>`);
+  if (l.notChecked) { const what = l.notChecked.replace(/^not (checked|tried)\s*:?\s*/i, '').replace(/\.$/, ''); bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not checked: ${esc(what.length > 60 ? what.slice(0, 58) + '…' : what)}</span>`); }
+  if (l.stamped && !l.checkpoint) bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not saved yet</span>`);
+  if (l.undoRequested) bits.push('<span>Undo requested · waiting for agent</span>');
+  return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${fmtTime(l.date)}</time><div>
+    <p class="t"><a href="#/activity/${l.id}">${esc(l.title)}</a></p>
+    <div class="proof"><span class="kind">${icon(TYPEICON[l.type] || 'activity')}${esc(l.type)}${f ? ` · ${esc(f.title)}` : ''}</span>${bits.join('')}</div>
+  </div></article>`;
+}
+function entryFull(l){
+  const solo = true;   // the entry page shows the title as its h1
+  const f = l.feature ? feat(l.feature) : null, ev = l.evidence[0], rc = l.recheck, hist = !!l.origin;
+  const evLine = (e, label) => `<div class="proofline"><span class="t-ok">${glyph('evidence')}</span><span><strong>${label}</strong> ${esc(e.plain)}${e.out ? '' : ' · output not on this computer'}<details class="more"><summary>Evidence</summary><pre>$ ${esc(e.command)}\n${e.out ? esc(e.out) : '(output not on this computer)'}\nexit ${e.exit} · receipt ${esc(e.id)}${l.checkpoint ? ` · checkpoint ${esc(l.checkpoint)}` : ''}</pre></details></span></div>`;
+  let undo = '';
+  if (UI.undoOpen === l.id) {
+    const later = D.log.filter(x => x.checkpoint && x.date > l.date && (x.files||[]).some(p => (l.files||[]).includes(p)));
+    const live = D.live && l.date <= D.live.since, fs = l.files || [];
+    const cant = [fs.some(p => /email/.test(p)) ? 'emails already sent can’t be unsent' : '', fs.some(p => /bookings|db/.test(p)) ? 'bookings already saved stay in the database' : ''].filter(Boolean);
+    undo = `<div class="undo-panel" id="undo-${l.id}" role="region" aria-label="Undo this change">
+      <p><strong>Undoing puts the code back as it was before “${esc(l.title)}”.</strong> The records stay, and what it built shows as undone.</p>
+      ${later.length ? `<p class="small">Later work changed the same files (${later.map(x => `“${esc(x.title)}”`).join(', ')}). Your agent may need to undo that too, and will ask you first.</p>` : ''}
+      ${live ? `<p class="small">This change is live at ${esc(D.live.where)}. Undoing it here doesn’t change the live site until the next release.</p>` : ''}
+      ${cant.length ? `<p class="small">Not undone by this: ${cant.join('; ')}.</p>` : ''}
+      <details class="more"><summary>Files</summary><p class="mono" style="margin-top:6px">${fs.map(esc).join(', ')}</p></details>
+      <div class="actions" style="margin-top:10px"><button class="btn primary small" type="button" data-undo-ask="${l.id}">Ask your agent to undo this</button><button class="btn quiet small" type="button" data-undo-cancel="1">Cancel</button></div></div>`;
+  }
+  return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${fmtTime(l.date)}</time><div>
+    <div class="meta" style="margin-bottom:4px"><span class="kind">${icon(TYPEICON[l.type] || 'activity')}${esc(l.type)}</span>${hist ? '<span class="chip accent">From project history</span>' : ''}${l.status==='in-progress' ? '<span class="chip info">In progress</span>' : ''}${l.undoRequested ? '<span class="chip">Undo requested · waiting for agent</span>' : ''}${f ? `<a href="#/features/${f.slug}">${esc(f.title)}</a>` : ''}</div>
+    ${solo ? '' : `<p class="t">${esc(l.title)}</p>`}<p class="sum">${esc(l.summary)}</p>
+    ${l.release ? `<p class="proofline"><span class="t-ok">${icon('live')}</span><span><strong>Live</strong> at ${esc(l.release.where)} since ${fmtShort(l.date)} · version ${esc(l.release.tag.replace(/^v/, ''))}</span></p>` : ''}
+    ${ev ? evLine(ev, 'Evidence attached:') : ''}
+    ${l.how ? `<p class="proofline"><span class="t-ok">${glyph('reported')}</span><span><strong>Reported:</strong> ${esc(l.how)}</span></p>` : ''}
+    ${rc ? evLine(rc, `Earlier work re-checked (${rc.covers.join(', ')}):`) : ''}
+    ${hist ? `<p class="small soft" style="margin-top:6px">${esc(l.origin)}. Nothing was checked at the time.</p>` : ''}
+    ${l.notChecked ? `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span>${esc(l.notChecked)}</span></p>` : ''}
+    ${l.stamped && !l.checkpoint ? `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span>Not saved as a checkpoint yet. Your agent asks you in the chat before saving (Settings: Ask me first).</span></p>` : ''}
+    ${l.checkpoint && !hist ? `<div class="actions" style="margin-top:10px"><span class="cp">${icon('flag')}Checkpoint saved</span>${l.undoRequested ? '' : `<button class="btn quiet small" type="button" data-undo="${l.id}" aria-expanded="${UI.undoOpen === l.id}">${icon('undo')}Undo this change</button>`}${undo}</div>` : ''}
+  </div></article>`;
+}
+function vActivity(focus){
+  if (!D.log.length) return `<div class="page"><div class="head"><h1>Activity</h1></div><section class="panel empty">Nothing recorded yet. Your agent adds a piece of work here each time it finishes something.</section></div>`;
+  if (focus) { const l = D.log.find(x => x.id === focus); if (l) return `<div class="page"><a class="crumb" href="#/activity">${icon('back')}Activity</a><div class="head"><h1>${esc(l.title)}</h1></div><section class="panel">${entryFull(l)}</section></div>`; }
+  const items = collApply('activity', D.log, {text:l => l.title + ' ' + l.summary, type:l => l.type, month:l => l.date.slice(0, 7), feature:l => l.feature || '', sortKey:{date:l => l.date, type:l => l.type + l.date, title:l => l.title}});
+  const s = UI.coll.activity, byDay = s.sort === 'date', shown = items.slice(0, UI.actLimit), filtered = s.q || COLL.activity.filters.some(([k]) => s[k] !== 'all');
+  let list;
+  if (!items.length) list = `<section class="panel">${noResults('activity')}</section>`;
+  else if (byDay) { const days = []; shown.forEach(l => { const d = l.date.slice(0,10); if (!days.length || days.at(-1)[0] !== d) days.push([d, []]); days.at(-1)[1].push(l); }); list = days.map(([d, ls]) => `<h2 class="day">${fmtDay(d)}</h2><section class="panel">${ls.map(l => entry(l)).join('')}</section>`).join(''); }
+  else list = `<section class="panel">${shown.map(l => entry(l)).join('')}</section>`;
+  let months = '';
+  if (byDay && !filtered && items.length > shown.length) { const ks = [...new Set(items.slice(shown.length).map(l => l.date.slice(0, 7)))];
+    months = `<section class="panel" style="margin-top:22px" aria-labelledby="h-earlier"><div class="panel-h"><h2 id="h-earlier">Earlier, by month</h2></div><ul class="list">${ks.map(k => { const ls = items.filter(l => l.date.startsWith(k)), rel = ls.filter(l => l.type === 'Release').length, fix = ls.filter(l => l.type === 'Bug fix').length;
+      return `<li><button type="button" class="linkbtn" data-month="${k}">${monthName(k)}</button> <span class="small soft">· ${plural(ls.length,'piece of work','pieces of work')}${rel ? ' · ' + plural(rel,'release') : ''}${fix ? ' · ' + plural(fix,'bug fix','bug fixes') : ''}</span></li>`; }).join('')}</ul></section>`; }
+  return `<div class="page"><div class="head"><h1>Activity</h1></div>
+  ${D.unrecorded.length ? `<p class="small soft" style="margin:-8px 0 16px">${icon('alert','i')} Not written up yet: ${plural(D.unrecorded.length,'earlier session')}${D.outside ? `, ${D.outside.n} changes ${esc(D.outside.who)} made outside LAE` : ''}. Waiting for agent.</p>` : ''}
+  ${collBar('activity', items.length, D.log.length)}${list}${moreRow('act', shown.length, items.length, 20)}${months}</div>`;
+}
+const decTabs = cur => `<nav class="tabs" aria-label="Decisions and preferences"><a href="#/decisions" ${cur==='d'?'aria-current="page"':''}>Decisions</a><a href="#/decisions/preferences" ${cur==='p'?'aria-current="page"':''}>Preferences and house rules<span class="n">${D.prefs.length}</span></a></nav>`;
+const PSTAT = {adopted:['Adopted','muted'], proposed:['Proposed','warn'], conflicting:['Proposed · conflicting','bad'], retired:['Retired','muted']};
+function vPrefs(){
+  const many = D.prefs.length > 12, retired = D.prefs.filter(p => p.status === 'retired').length, ORDP = {conflicting:0, proposed:1, adopted:2, retired:3};
+  const ps = many ? D.prefs.filter(p => UI.showRetired || p.status !== 'retired').slice().sort((a, b) => ORDP[a.status] - ORDP[b.status]) : D.prefs;
+  return `<div class="page"><div class="head"><h1>Decisions</h1></div>${decTabs('p')}
+  <section class="panel"><table class="reqs"><thead><tr><th>ID</th><th>Preference or house rule</th><th>Source</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
+  ${ps.map(p => { const [l,tn] = PSTAT[p.status]; return `<tr><td><span class="id">${esc(p.id)}</span></td><td>${esc(p.text)}${p.rule ? ' <span class="chip">House rule</span>' : ''}${p.conflict ? `<br><span class="small t-bad">Conflicts with ${p.conflict}</span>` : ''}</td><td class="small soft">${esc(p.source)}</td><td>${tn==='muted' ? `<span class="small soft">${l}</span>` : `<span class="chip ${tn}">${l}</span>`}</td><td>${p.status === 'adopted' ? `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="retired">Retire</button>` : p.status !== 'retired' ? `<button class="btn small" type="button" data-pref="${p.id}" data-to="adopted">Adopt</button>` : ''}</td></tr>`; }).join('')}
+  </tbody></table>${many && retired ? `<p class="small" style="padding:12px 18px"><button class="linkbtn" type="button" data-retired="1">${UI.showRetired ? 'Hide' : 'Show'} retired (${retired})</button></p>` : ''}</section></div>`;
+}
+function vDecisions(id){
+  if (id === 'review') return vReview();
+  if (id === 'preferences') return vPrefs();
+  const miss = missingReasons().length;
+  if (!D.decisions.length) return `<div class="page"><div class="head"><h1>Decisions</h1></div>${decTabs('d')}<section class="panel empty">No decisions recorded yet. Your agent records important choices here, with the reason and what they mean for you.</section></div>`;
+  const replaced = D.decisions.filter(x => x.status === 'replaced').length, pool = D.decisions.filter(x => UI.showReplaced || x.status !== 'replaced' || x.id === id);
+  const items = collApply('decisions', pool, {text:d => d.title + ' ' + d.summary, reason:d => d.reason, by:d => d.by, feature:d => d.feature || '', sortKey:{date:d => d.iso, title:d => d.title}});
+  const d = id ? items.find(x => x.id === id) : items[0], shown = items.slice(0, Math.max(UI.decLimit, d ? items.indexOf(d) + 1 : 0));
+  return `<div class="page"><div class="head"><h1>Decisions</h1>${miss ? `<a class="btn primary" href="#/decisions/review">Add reasons (${miss})</a>` : ''}</div>
+  ${decTabs('d')}${collBar('decisions', items.length, pool.length)}
+  <div class="ld">
+    <section class="panel">${items.length ? `<ul class="list">${shown.map(x => `<li><a href="#/decisions/${x.id}" ${d && x.id===d.id?'aria-current="true"':''}><span class="t">${esc(x.title)}</span><span class="meta" style="margin-top:4px"><span>${BY[x.by]} · ${esc(x.date)}</span><span class="t-${REASON[x.reason][1]}">${REASON[x.reason][0]}</span>${x.status==='proposed' ? '<span class="chip warn">Proposed</span>' : x.status === 'replaced' ? '<span class="chip">Replaced</span>' : ''}</span></a></li>`).join('')}</ul>` : noResults('decisions')}
+      ${items.length > shown.length ? `<div class="morerow" style="padding:0 18px 14px"><button class="btn small" type="button" data-more="dec">Show ${Math.min(30, items.length - shown.length)} more</button><span class="small muted">${shown.length} of ${items.length}</span></div>` : ''}
+      ${replaced ? `<p class="small" style="padding:0 18px 14px"><button class="linkbtn" type="button" data-replaced="1">${UI.showReplaced ? 'Hide' : 'Show'} replaced decisions (${replaced})</button></p>` : ''}</section>
+    ${d ? decisionDetail(d) : `<section class="panel empty">${items.length ? 'Select a decision.' : 'No decision selected.'}</section>`}
+  </div></div>`;
+}
+function decisionDetail(d){
+  const [rl, rt] = REASON[d.reason], comp = D.comps[d.comp];
+  return `<article class="panel detail" aria-labelledby="dt">
+    <div class="meta"><span class="id">${d.id}</span><span>${BY[d.by]} · ${esc(d.date)}</span><span class="chip ${rt==='muted' ? '' : rt}">${rl}</span>${d.status==='proposed' ? '<span class="chip warn">Proposed in a plan</span>' : ''}</div>
+    <h2 id="dt">${esc(d.title)}</h2><p class="soft" style="font-size:16px">${esc(d.summary)}</p>
+    ${d.forYou ? `<section><h3>What this means for you</h3><p class="callout">${esc(d.forYou)}</p></section>` : ''}
+    <section><h3>Why</h3>${d.why ? `<p>${esc(d.why)}</p>` : `<p class="soft">The reason wasn’t recorded when this was decided.</p><div class="actions" style="margin-top:10px"><a class="btn small" href="#/decisions/review">Add reasons</a></div>`}</section>
+    ${d.options.length ? `<section><h3>Other options considered</h3><ul style="margin:0;padding-left:18px">${d.options.map(o => `<li>${esc(o)}</li>`).join('')}</ul></section>` : ''}
+    ${d.revisit ? `<section><h3>Revisit if</h3><p>${esc(d.revisit)}</p></section>` : ''}
+    <section><h3>Related</h3><div class="trail">${d.feature ? `<a href="#/features/${d.feature}/decisions">Feature: ${esc(feat(d.feature).title)}</a>` : ''}${comp ? `<a href="#/map/${comp.parent || 'root'}/${d.comp}">Part of the system: ${esc(comp.title)}</a>` : ''}</div></section>
+    <details class="tech"><summary>Technical details</summary><p class="soft" style="margin-top:8px">Context, consequences and the session it came from.</p></details>
+  </article>`;
+}
+function vReview(){
+  const all = D.decisions.filter(d => d.reason === 'unknown' || d.reviewDraft), items = all.slice(0, 10);
+  return `<div class="page"><a class="crumb" href="#/decisions">${icon('back')}Decisions</a><div class="head"><div><h1>Add reasons</h1>${all.length > 10 ? `<p class="lede">Showing 10 of ${all.length}. Save these and the next ones appear. Leave a field empty if you don’t remember.</p>` : ''}</div></div>
+  ${items.length ? `<form class="panel" id="review-form" style="max-width:820px">
+    ${items.map(d => `<div style="padding:18px 22px;border-bottom:1px solid var(--line2)"><p class="meta"><span class="id">${d.id}</span><span>${BY[d.by]} · ${esc(d.date)}</span><span class="chip ${d.reviewDraft ? 'warn' : 'bad'}">${d.reviewDraft ? 'Agent draft · added later' : 'Original reason unknown'}</span></p>
+      <h2 style="margin:8px 0 4px">${esc(d.title)}</h2><p class="small soft" style="margin-bottom:10px">${esc(d.summary)}</p>
+      <label class="lbl" for="rv-${d.id}">Reason</label><textarea id="rv-${d.id}" data-review="${d.id}" rows="2" placeholder="${esc(d.hint || '')}">${esc(d.reviewDraft || '')}</textarea></div>`).join('')}
+    <div class="actions" style="padding:16px 22px"><button class="btn primary" type="submit">Save</button><a class="btn" href="#/decisions">Discard</a><button class="btn quiet" type="button" data-draft-rest="1">Ask agent to draft the empty ones</button></div>
+  </form>` : `<section class="panel empty">Every decision has a reason.</section>`}</div>`;
+}
+/* ----- map ----- */
+const NW = 210, NH = 74;
+function scopeOf(id){ return id === 'root' ? D.scopes.root : D.scopes[id]; }
+function children(id){ return Object.entries(D.comps).filter(([,c]) => c.parent === id).map(([k]) => k); }
+function mapSvg(scope, sel){
+  const S = scopeOf(scope), pos = id => S.nodes[id], many = S.edges.length > 8;
+  const edges = S.edges.map(([a,b,label,pl]) => {
+    const lit = !many || a === sel || b === sel, [ax,ay] = pos(a), [bx,by] = pos(b);
+    let x1 = ax + NW/2, y1 = ay + NH/2, x2 = bx + NW/2, y2 = by + NH/2;
+    const horiz = Math.abs(x2-x1) > Math.abs(y2-y1) * 1.2;
+    if (horiz) { x1 += (x2>x1?1:-1)*NW/2; x2 -= (x2>x1?1:-1)*NW/2; } else { y1 += (y2>y1?1:-1)*NH/2; y2 -= (y2>y1?1:-1)*NH/2; }
+    const mx = (x1+x2)/2, my = (y1+y2)/2, diag = Math.abs(x2-x1) > 20 && Math.abs(y2-y1) > 20, up = (x2-x1)*(y2-y1) < 0;
+    let [lx, ly, an] = !diag ? (horiz ? [mx, my - 8, 'middle'] : [mx + 8, my, 'start']) : up ? [mx - 8, my - 6, 'end'] : [mx + 8, my - 6, 'start'];
+    if (horiz && Math.abs(x2 - x1) > 200) { lx = x2 - Math.sign(x2 - x1) * 65; ly = y1 + (y2 - y1) * (lx - x1) / (x2 - x1) - 6; an = 'middle'; }   // edge skips a column: label in the last gap
+    return `<path class="edge ${pl?'planned':''} ${lit?'':'dim'}" d="M${x1} ${y1} L${x2} ${y2}" marker-end="url(#arr)"/>${lit ? `<text class="el" x="${lx}" y="${ly}" text-anchor="${an}">${esc(label)}</text>` : ''}`;
+  }).join('');
+  const nodes = Object.entries(S.nodes).map(([id,[x,y,role]]) => { const c = D.comps[id], kids = children(id).length;
+    const kind = role === 'ctx' ? 'Outside this part' : c.kind + (kids ? ` · ${kids} inside` : '');
+    return `<g class="node ${id===sel?'sel':''} ${c.planned?'planned':''} ${role==='ctx'?'ctx':''}" tabindex="0" role="button" aria-pressed="${id===sel}" aria-label="${esc(c.title)}. ${esc(kind)}" data-node="${id}" data-ctx="${role==='ctx'?1:''}"><rect x="${x}" y="${y}" width="${NW}" height="${NH}" rx="10"/><text class="k" x="${x+14}" y="${y+27}">${esc(kind)}</text><text x="${x+14}" y="${y+52}">${esc(c.title)}</text>${c.fresh ? '' : `<circle class="dotstale" cx="${x+NW-15}" cy="${y+15}" r="4.5"/>`}</g>`; }).join('');
+  return `<svg id="mapsvg" role="group" aria-label="${scope==='root' ? 'Whole system' : esc(D.comps[scope].title)}: parts and connections"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--ink3)"/></marker></defs><g id="cam">${edges}${nodes}</g></svg>`;
+}
+function compDetail(id, scope){
+  const c = D.comps[id], kids = children(id), decs = D.decisions.filter(d => d.comp === id), plans = D.plans.filter(p => p.comp === id || (!c.parent && c.features.includes(p.feature))), flows = D.flows.filter(fl => fl.lanes.includes(id));
+  return `<div class="meta"><span>${esc(c.kind)}</span>${c.fresh ? '<span class="chip ok">Up to date</span>' : '<span class="chip warn">May be out of date</span>'}</div>
+    <h2 id="ct">${esc(c.title)}</h2><p class="soft" style="font-size:16px">${esc(c.summary)}</p>
+    ${c.fresh ? '' : `<p class="note-amber" style="margin-top:12px">${esc(c.staleWhy)} Waiting for agent to review it.</p>`}
+    ${kids.length ? `<div class="actions" style="margin-top:14px"><a class="btn" href="#/map/${id}">${icon('explore')}Explore ${plural(kids.length,'part')} inside</a></div>` : ''}
+    <section><h3>Used by</h3><div class="trail">${c.features.slice(0, 8).map(s => `<a href="#/features/${s}">${esc(feat(s).title)}</a>`).join('')}${c.features.length > 8 ? `<span class="small soft">and ${c.features.length - 8} more</span>` : ''}</div></section>
+    ${decs.length ? `<section><h3>Decisions about it</h3><ul style="margin:0;padding-left:18px">${decs.slice(0, 6).map(d => `<li><a href="#/decisions/${d.id}">${esc(d.title)}</a></li>`).join('')}</ul>${decs.length > 6 ? `<p class="small soft">and ${decs.length - 6} more</p>` : ''}</section>` : ''}
+    ${plans.length ? `<section><h3>Plans that touch it</h3><ul style="margin:0;padding-left:18px">${plans.slice(0, 6).map(p => `<li><a href="#/plans/${p.key}">${esc(p.title)}</a></li>`).join('')}</ul>${plans.length > 6 ? `<p class="small soft">and ${plans.length - 6} more</p>` : ''}</section>` : ''}
+    ${flows.length ? `<section><h3>Flows through it</h3><ul style="margin:0;padding-left:18px">${flows.slice(0, 6).map(fl => `<li><a href="#/map/flows/${fl.id}">${esc(fl.title)}</a></li>`).join('')}</ul>${flows.length > 6 ? `<p class="small soft">and ${flows.length - 6} more in Flows</p>` : ''}</section>` : ''}
+    <details class="tech"><summary>Files</summary><p class="mono" style="margin-top:8px">${esc(c.files)}</p></details>`;
+}
+const measureCtx = document.createElement('canvas').getContext('2d');
+const textW = t => { measureCtx.font = `500 14.5px ${getComputedStyle(document.body).fontFamily}`; return measureCtx.measureText(t).width; };
+function wrapText(t, maxW){ const lines = ['']; t.split(' ').forEach(w => { const cur = lines.at(-1), next = cur ? cur + ' ' + w : w; if (cur && textW(next) > maxW) lines.push(w); else lines[lines.length - 1] = next; }); return lines.slice(0, 2); }
+function flowSvg(fl, steps, b, hi){
+  steps = steps || fl.steps; b = b || fl.branch;
+  const LW = 150, CW = 196, LH = 96, BW = 178, BH = 58, cols = steps.length + 1;
+  const lanes = fl.lanes.map((c, i) => `<g class="lane"><rect x="0" y="${i*LH}" width="${LW + cols*CW + 20}" height="${LH}"/><text x="14" y="${i*LH + LH/2 + 4}">${esc(D.comps[c].title)}</text></g>`).join('');
+  const at = (c, col) => [LW + col*CW + 10, fl.lanes.indexOf(c)*LH + (LH-BH)/2];
+  const colOf = i => i < b.after + 1 ? i : i + 1;
+  const label = (x, y, text, numbered) => { const ls = wrapText(text, BW - 24), y0 = numbered ? (ls.length > 1 ? y + 37 : y + 41) : (ls.length > 1 ? y + 26 : y + 34);
+    return `<text x="${x+12}" y="${y0}">${ls.map((ln, i) => `<tspan x="${x+12}" dy="${i ? 16 : 0}">${esc(ln)}</tspan>`).join('')}</text>`; };
+  const boxes = steps.map((s, i) => { const [x,y] = at(s.c, colOf(i)); return `<g class="fstep${hi == null ? '' : i === hi ? ' hi' : i > hi ? ' later' : ''}"><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="9"/><text class="n" x="${x+12}" y="${y+19}">${i+1}</text>${label(x, y, s.s, true)}</g>`; }).join('');
+  const arrows = steps.slice(1).map((s, i) => { const [x1,y1] = at(steps[i].c, colOf(i)), [x2,y2] = at(s.c, colOf(i+1)); return `<path class="edge" d="M${x1+BW} ${y1+BH/2} L${(x1+BW+x2)/2} ${y1+BH/2} L${(x1+BW+x2)/2} ${y2+BH/2} L${x2} ${y2+BH/2}" marker-end="url(#arr2)"/>`; }).join('');
+  const [bx,by] = at(b.c, b.after + 1), [sx,sy] = at(steps[b.after].c, colOf(b.after));
+  const branch = `<path class="edge planned" d="M${sx+BW/2} ${sy} L${sx+BW/2} ${by+BH/2} L${bx} ${by+BH/2}" marker-end="url(#arr2)"/><text class="el" x="${sx+BW/2+8}" y="${(sy+by+BH/2)/2}">${esc(b.label)}</text><g class="fstep branch${hi == null || hi >= b.after ? '' : ' later'}"><rect x="${bx}" y="${by}" width="${BW}" height="${BH}" rx="9"/>${label(bx, by, b.s, false)}</g>`;
+  return `<svg width="${LW + cols*CW + 20}" height="${fl.lanes.length*LH}" viewBox="0 0 ${LW + cols*CW + 20} ${fl.lanes.length*LH}" role="img" aria-label="${esc(fl.title)}: ${steps.length} steps across ${fl.lanes.length} parts, with a branch (${esc(b.label)})"><defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--ink3)"/></marker></defs>${lanes}${arrows}${branch}${boxes}</svg>`;
+}
+const mapTabs = cur => `<nav class="tabs" aria-label="How it works"><a href="#/map/root" ${cur==='parts'?'aria-current="page"':''}>Parts</a><a href="#/map/flows" ${cur==='flows'?'aria-current="page"':''}>Flows${D.flows.length ? `<span class="n">${D.flows.length}</span>` : ''}</a></nav>`;
+const stepsAt = (fl, v) => fl.steps.filter(s => !s.added || s.added <= v).map(s => s.old && s.old[v] ? {...s, s:s.old[v][0], t:s.old[v][1]} : s);
+function vFlows(id, vtag){
+  const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('flows')}`;
+  if (!D.flows.length) return head + `<section class="panel empty">No flows yet. Ask your agent how something works, and it can draw the steps here.</section></div>`;
+  const fl = D.flows.find(x => x.id === id) || D.flows[0], want = vtag ? +String(vtag).replace(/^v/, '') : null;
+  const old = want ? fl.versions.find(x => x.v === want && (fl.draft || x !== fl.versions[0])) : null;
+  const shownV = old ? old.v : fl.draft ? fl.draft.v : fl.versions[0].v;
+  const steps = stepsAt(fl, shownV), b = old && fl.branch.old && fl.branch.old[old.v] ? {...fl.branch, t:fl.branch.old[old.v]} : fl.branch;
+  const used = (fl.usedBy || []).map(i => D.log.find(l => l.id === i)).filter(Boolean);
+  const picker = D.flows.length > 6 ? flowSelect(fl) : `<nav class="flowpick" style="padding:0 0 16px" aria-label="Choose a flow">${D.flows.map(x => `<a href="#/map/flows/${x.id}" ${x.id === fl.id ? 'aria-current="page"' : ''}>${esc(x.title)}<span>${esc(x.kind)} · ${x.draft ? `version ${x.draft.v} waiting for approval` : `version ${x.versions[0].v} approved`}</span></a>`).join('')}</nav>`;
+  let rows = '';
+  if (old) rows = `<div class="verrow"><span><strong>Version ${old.v}</strong> <span class="soft">· approved ${esc(old.approved)} · an older version, read-only</span></span><a class="btn small" href="#/map/flows/${fl.id}">Back to the latest version</a></div>`;
+  else {
+    if (fl.draft) rows += `<div class="verrow"><span><strong>Draft version ${fl.draft.v}</strong> <span class="soft">· written ${esc(fl.draft.written)} by your agent · not approved yet · ${esc(fl.draft.note)}</span></span><span class="actions"><button class="btn primary" type="button" data-approve-flow="${fl.id}">${icon('check')}Approve version ${fl.draft.v}</button></span></div>`;
+    rows += fl.versions.map((x, i) => `<div class="verrow"><span><strong>Version ${x.v}</strong> <span class="soft">· approved ${esc(x.approved)}${x.note ? ' · ' + esc(x.note) : ''}${i === 0 && used.length ? ` · used by ${used.map(l => `<a href="#/activity/${l.id}">${esc(l.title)}</a>`).join(', ')}` : ''}</span></span><span class="actions">${i === 0 && !fl.draft ? '<span class="chip">Current</span>' : `<a class="btn small quiet" href="#/map/flows/${fl.id}/v${x.v}">View</a>`}${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
+  }
+  const here = `#/map/flows/${fl.id}${old ? '/v' + old.v : ''}`;
+  return head + picker + `<section class="panel" aria-labelledby="fl-h"><div class="panel-h"><div><h2 id="fl-h">${esc(fl.title)}</h2><p class="small soft" style="margin-top:2px">${esc(fl.kind)} · showing version ${shownV}${!old && fl.draft ? ' (draft)' : ''}</p></div>
+      <nav class="seg-switch" aria-label="Flow view"><a href="${here}" data-flowview="map" ${UI.flowView==='map'?'aria-current="page"':''}>Map</a><a href="${here}" data-flowview="steps" ${UI.flowView==='steps'?'aria-current="page"':''}>Steps</a></nav></div>
+    ${rows}
+    ${UI.flowView === 'map' ? `<div class="flowwrap">${flowSvg(fl, steps, b)}</div>` : `<div style="padding:0 20px 14px"><ol class="steps">${steps.map((s, i) => `<li><span>${esc(s.t)}${s.added === shownV && !old ? ' <span class="chip accent">New in this version</span>' : ''}${i === b.after ? `<br><span class="small t-warn">${esc(b.t)}</span>` : ''}</span><a class="chip" href="#/map/root/${esc(s.c)}" style="text-decoration:none">${esc(D.comps[s.c].title)}</a></li>`).join('')}</ol></div>`}
+  </section></div>`;
+}
+function vMap(scope, sel, extra){
+  if (scope === 'flows') return vFlows(sel, extra);
+  if (!Object.keys(D.scopes.root.nodes).length) return `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('parts')}<section class="panel empty">The map appears once there’s code. Your agent draws it as the project takes shape.</section></div>`;
+  scope = scope && (scope === 'root' || D.scopes[scope]) ? scope : 'root';
+  const S = scopeOf(scope);
+  sel = sel && S.nodes[sel] ? sel : (UI.mapSel[scope] || Object.keys(S.nodes).find(id => S.nodes[id][2] !== 'ctx'));
+  UI.mapSel[scope] = sel;
+  const c = scope === 'root' ? null : D.comps[scope];
+  const crumbs = `<a href="#/map/root">Whole system</a>${c ? ` <span class="muted">/</span> <strong>${esc(c.title)}</strong>` : ''}`;
+  return `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('parts')}
+  <div class="mapgrid">
+    <section class="panel" aria-labelledby="map-h"><h2 id="map-h" class="sr">System map</h2>
+      <div class="maptool"><span class="scope">${c ? `<a class="btn small" href="#/map/${c.parent || 'root'}" aria-label="Up one level">${icon('up')}Up</a>` : ''}${crumbs}</span>${Object.keys(D.comps).length > 12 ? findPart() : ''}
+        <nav class="seg-switch" aria-label="Map view"><a href="#/map/${scope}/${sel}" data-mapview="canvas" ${UI.mapView!=='list'?'aria-current="page"':''}>Map</a><a href="#/map/${scope}/${sel}" data-mapview="list" ${UI.mapView==='list'?'aria-current="page"':''}>List</a></nav>
+        <button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out">${icon('minus')}</button><span class="zoom" id="zoomlbl">100%</span><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in">${icon('plus')}</button><button class="btn small" type="button" data-fit="1">${icon('fit')}Fit</button></div>
+      ${UI.mapView === 'list' ? partList(scope, sel) : `<div class="canvas" id="canvas" data-scope="${scope}" tabindex="-1">${mapSvg(scope, sel)}</div>`}
+      <div class="legend"><span><svg width="26" height="10" aria-hidden="true"><path d="M0 5h22" stroke="var(--ink3)" stroke-width="1.3"/></svg>Connection</span><span><svg width="26" height="10" aria-hidden="true"><path d="M0 5h22" stroke="var(--ink3)" stroke-width="1.3" stroke-dasharray="5 4"/></svg>Planned</span><span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="var(--warn)"/></svg>Page may be out of date</span><span class="muted hint-mouse">Drag to move · Ctrl/⌘ + scroll to zoom</span><span class="muted hint-touch">Drag to move · + and − to zoom · Explore opens a part</span><button class="btn small more-cue" id="morecue" type="button" hidden>More parts →</button></div>
+    </section>
+    <article class="panel detail" id="compdetail" aria-labelledby="ct" aria-live="polite">${compDetail(sel, scope)}</article>
+  </div></div>`;
+}
+function partList(scope, sel){ const S = scopeOf(scope);
+  return `<ul class="list" style="border-top:1px solid var(--line2)">${Object.keys(S.nodes).map(id => { const c = D.comps[id], out = S.edges.filter(e => e[0] === id), inn = S.edges.filter(e => e[1] === id), kids = children(id).length;
+    return `<li><a class="rowlink" href="#/map/${scope}/${id}" ${id === sel ? 'aria-current="true"' : ''}><span class="t">${esc(c.title)}</span> <span class="small muted">${esc(S.nodes[id][2] === 'ctx' ? 'Outside this part' : c.kind)}${kids ? ` · ${kids} inside` : ''}</span><p class="small soft">${esc(c.summary)}</p>${out.length || inn.length ? `<p class="small soft">${[...out.map(e => `${esc(e[2])} → ${esc(D.comps[e[1]].title)}`), ...inn.map(e => `${esc(D.comps[e[0]].title)} → ${esc(e[2])}`)].join(' · ')}</p>` : ''}</a></li>`; }).join('')}</ul>`; }
+function initCanvas(){
+  const cv = document.getElementById('canvas'); if (!cv) return;
+  const scope = cv.dataset.scope, g = document.getElementById('cam'), S = scopeOf(scope);
+  const cue = document.getElementById('morecue');
+  const apply = () => { const k = UI.cam[scope]; g.setAttribute('transform', `translate(${k.x} ${k.y}) scale(${k.k})`); document.getElementById('zoomlbl').textContent = Math.round(k.k * 100) + '%';
+    const r = cv.getBoundingClientRect(), maxX = Math.max(...Object.values(S.nodes).map(n => n[0])) + NW; cue.hidden = (k.x + maxX * k.k) <= r.width - 8; };
+  cue.onclick = () => { UI.cam[scope].x -= cv.getBoundingClientRect().width * .6; apply(); };
+  UI.mapActive = false;
+  cv.addEventListener('pointerdown', () => { UI.mapActive = true; cv.classList.add('active'); });
+  const fit = () => { const r = cv.getBoundingClientRect(), xs = Object.values(S.nodes).map(n => n[0]), ys = Object.values(S.nodes).map(n => n[1]);
+    const bw = Math.max(...xs) + NW - Math.min(...xs), bh = Math.max(...ys) + NH - Math.min(...ys), pad = 40;
+    const want = Math.min(1.1, (r.width - pad*2) / bw, (r.height - pad*2) / bh), k = Math.max(.85, want);
+    if (want >= .85) UI.cam[scope] = {k, x:(r.width - bw*k)/2 - Math.min(...xs)*k, y:(r.height - bh*k)/2 - Math.min(...ys)*k};
+    else UI.cam[scope] = {k, x:pad/2 - Math.min(...xs)*k, y:Math.max(pad/2, (r.height - bh*k)/2) - Math.min(...ys)*k};
+    apply(); };
+  const zoomAt = (f, px, py) => { const c = UI.cam[scope], k = Math.max(.4, Math.min(2.4, c.k * f)); c.x = px - (px - c.x) * (k / c.k); c.y = py - (py - c.y) * (k / c.k); c.k = k; apply(); };
+  if (UI.cam[scope]) apply(); else fit();
+  let drag = null;
+  cv.addEventListener('pointerdown', e => { if (e.target.closest('.node') || e.button !== 0) return; drag = {x:e.clientX, y:e.clientY, cx:UI.cam[scope].x, cy:UI.cam[scope].y}; cv.setPointerCapture(e.pointerId); cv.classList.add('dragging'); });
+  cv.addEventListener('pointermove', e => { if (!drag) return; UI.cam[scope].x = drag.cx + e.clientX - drag.x; UI.cam[scope].y = drag.cy + e.clientY - drag.y; apply(); });
+  const end = () => { drag = null; cv.classList.remove('dragging'); };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('wheel', e => { const r = cv.getBoundingClientRect();
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .0025), e.clientX - r.left, e.clientY - r.top); }
+    else if (UI.mapActive) { e.preventDefault(); UI.cam[scope].x -= e.deltaX; UI.cam[scope].y -= e.deltaY; apply(); } }, {passive:false});
+  cv.addEventListener('dblclick', e => { const n = e.target.closest('.node'); if (n && children(n.dataset.node).length && !n.dataset.ctx) location.hash = '#/map/' + n.dataset.node; });
+  document.querySelector('[data-fit]').onclick = fit;
+  document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => { const r = cv.getBoundingClientRect(); zoomAt(b.dataset.zoom > 0 ? 1.2 : 1/1.2, r.width/2, r.height/2); });
+}
+function selectNode(id){
+  const cv = document.getElementById('canvas'), scope = cv.dataset.scope, S = scopeOf(scope);
+  if (S.nodes[id][2] === 'ctx') { location.hash = `#/map/${D.comps[id].parent || 'root'}/${id}`; return; }
+  UI.mapSel[scope] = id;
+  if (S.edges.length > 8) { const k = UI.cam[scope], hadFocus = document.activeElement?.closest?.('g.node');
+    document.getElementById('mapsvg').outerHTML = mapSvg(scope, id);
+    document.getElementById('cam').setAttribute('transform', `translate(${k.x} ${k.y}) scale(${k.k})`);
+    if (hadFocus) cv.querySelector(`[data-node="${id}"]`)?.focus(); }
+  else cv.querySelectorAll('.node').forEach(n => { const on = n.dataset.node === id; n.classList.toggle('sel', on); n.setAttribute('aria-pressed', on); });
+  document.getElementById('compdetail').innerHTML = compDetail(id, scope);
+  history.replaceState(null, '', `#/map/${scope}/${id}`);
+}
+function vNotes(id){
+  if (!D.sources.length) return `<div class="page"><div class="head"><h1>Client notes</h1></div><section class="panel empty">No client notes yet. When you share what a client said or sent, your agent keeps it here with their exact words.</section></div>`;
+  const many = D.sources.length > 8;
+  const items = many ? collApply('notes', D.sources, {text:x => x.title + ' ' + x.summary + ' ' + x.quotes.map(q => q.q).join(' '), type:x => x.type, sortKey:{date:x => x.iso, title:x => x.title}}) : D.sources;
+  const s = (id && D.sources.find(x => x.id === id && items.includes(x))) || items[0];
+  const shown = items.slice(0, Math.max(UI.noteLimit, s ? items.indexOf(s) + 1 : 0));
+  return `<div class="page"><div class="head"><h1>Client notes</h1></div>${many ? collBar('notes', items.length, D.sources.length) : ''}
+  <div class="ld"><section class="panel">${items.length ? `<ul class="list">${shown.map(x => `<li><a href="#/notes/${x.id}" ${s && x.id===s.id?'aria-current="true"':''}><span class="t">${esc(x.title)}</span><span class="meta" style="margin-top:4px"><span>${esc(x.type)} · ${esc(x.date)}</span><span>${plural(x.quotes.length,'requirement')}</span></span></a></li>`).join('')}</ul>` : noResults('notes')}
+    ${items.length > shown.length ? `<div class="morerow" style="padding:0 18px 14px"><button class="btn small" type="button" data-more="notes">Show ${Math.min(30, items.length - shown.length)} more</button><span class="small muted">${shown.length} of ${items.length}</span></div>` : ''}</section>
+  ${s ? `<article class="panel detail"><div class="meta"><span class="chip">${icon('note')}${esc(s.type)}</span><span>${s.date} · ${esc(s.people)}</span></div><h2>${esc(s.title)}</h2><p class="soft" style="font-size:16px">${esc(s.summary)}</p>
+    <section><h3>What was said, and what it became</h3><ul class="list flat">${s.quotes.map(q => { const r = findReq(q.r); return `<li><p class="quote">“${esc(q.q)}”</p><p class="small" style="margin-top:6px">${r ? `<a class="id" href="#/features/${r.feature.slug}/req/${r.id}">${r.id}</a> ${esc(r.text)}<br>${status(delivery(r))}` : `<span class="id">${esc(q.r)}</span>`}</p></li>`; }).join('')}</ul></section>
+  </article>` : `<section class="panel empty">No client note selected.</section>`}</div></div>`;
+}
+function vSettings(){
+  const st = D.settings, theme = document.documentElement.dataset.theme || 'auto';
+  const group = (name, legend, cur, opts) => `<fieldset class="setting"><legend>${legend}</legend><div class="opts">${opts.map(([v,l,c,dis]) => `<label class="opt"><input type="radio" name="${name}" value="${v}" ${cur===v?'checked':''} ${dis?'disabled':''}><span><b>${l}</b>${c ? `<span class="c">${c}</span>` : ''}</span></label>`).join('')}</div></fieldset>`;
+  return `<div class="page"><div class="head"><h1>Settings</h1></div>
+  <form class="panel" id="settings" style="max-width:760px">
+    ${group('recording','Recording', st.recording, [['assisted','Assisted','Writes things up at natural pauses.'],['on-request','On request','Only when you ask.'],['paused','Paused','Nothing new is recorded.']])}
+    ${group('checkpoints','Checkpoints', st.checkpoints, [['auto','After each finished piece of work (recommended)',''],['ask','Ask me first',''],['off','Off','Changes can’t be undone from here.']])}
+    ${group('planFor','Ask for a plan before', st.planFor, [['medium','Medium and larger changes (recommended)',''],['large','Only large changes',''],['small','Every change','']])}
+    ${group('backup','Backup', st.backup, [['on','Copy each checkpoint to GitHub', st.remote ? '' : 'Not connected. Ask your agent: “Back up my project to a private GitHub repository.”', !st.remote],['off','Off','Only on this computer.']])}
+    <fieldset class="setting"><legend>You and the people on this project</legend><p class="small soft">On this computer you are <strong>${esc(D.project.owner)} (owner)</strong>. People in the records: ${D.people.map(p => `${esc(p.name)} (${esc(p.role === 'builder' ? 'owner' : p.role)}${p.approves && p.approves.length ? ', approves ' + esc(p.approves.join(' and ')) : ''})`).join(' · ')}.</p></fieldset>
+    <fieldset class="setting"><legend>Places</legend><p class="small soft">${st.places && st.places.length ? st.places.map(p => `${esc(p.name === 'live' ? 'Live site' : p.name)}: ${esc(p.url || 'no address yet')}${p.branch ? ` (released from ${esc(p.branch)})` : ''}`).join(' · ') : 'None yet. Your agent adds the live site when it first goes live.'}</p></fieldset>
+    ${group('originals','Client originals', st.originals || 'local', [['local','Keep on this computer only (recommended)','Copy them somewhere safe; a lost laptop loses them.'],['project','Keep in the project','Anyone who can see the project can read them.']])}
+    ${group('theme','Appearance', theme, [['light','Light',''],['auto','Match system',''],['dark','Dark','']])}
+  </form></div>`;
+}
+const ORIGIN = {'Read in the code':'muted','Said in a past session':'info','From git history':'muted','Agent assumption':'warn'};
+function vGuide(sub){
+  const A = D.adoption, G = D.guide;
+  const topParts = Object.entries(D.comps).filter(([,c]) => !c.parent);
+  const tl = [...D.log].filter(l => l.status === 'done').sort(byDate), timeline = [];
+  tl.forEach(l => { if (A && l.date > (A.joinedIso || '') && !timeline.some(x => x.lae)) timeline.push({lae:true}); timeline.push(l); });
+  const milestones = timeline.length > 15 ? timeline.filter(x => x.lae || x.release || x.origin) : timeline, earlier = milestones.slice(0, Math.max(0, milestones.length - 10)), recent = milestones.slice(-10);
+  const tlItem = x => x.lae ? `<li><span><strong>LAE joined the project</strong><br><span class="small soft">${A.joined} · learned from ${esc(A.read)}</span></span><span class="chip accent">LAE</span></li>` : `<li><span><a href="#/activity/${x.id}">${esc(x.title)}</a><br><span class="small soft">${fmtShort(x.date)}${x.origin ? ' · ' + esc(x.origin) : ''}</span></span>${x.origin ? '<span class="chip">History</span>' : x.release ? '<span class="kind">Live</span>' : ''}</li>`;
+  const openL = A ? A.learned.filter(l => l.state === 'open') : [], learnedShown = A ? (UI.learnedAll ? A.learned : [...openL, ...A.learned.filter(l => l.state !== 'open')].slice(0, 8)) : [];
+  const adoptedP = D.prefs.filter(p => p.status === 'adopted');
+  const done = A ? A.steps.filter(s => s[1]).length : 0;
+  const learned = A ? `<section class="panel" id="learned" aria-labelledby="g-learned"><div class="panel-h"><h2 id="g-learned">What LAE learned</h2><span class="small muted">${A.joined}</span></div>
+        <div style="padding:0 20px 6px"><p class="small soft">${A.plan} adoption · read ${esc(A.read)}.</p><p class="small soft" style="margin-top:4px">${done} of ${A.steps.length} steps done${A.steps.filter(s => !s[1]).length ? ' · waiting for: ' + A.steps.filter(s => !s[1]).map(s => s[0].toLowerCase()).join(', ') : ''}</p></div>
+        <ul class="list">${learnedShown.map(l => `<li id="${l.id}"><p class="meta"><span class="kind">${esc(l.kind)}</span><span class="t-${ORIGIN[l.origin] || 'muted'}">${esc(l.origin)}</span></p><p style="font-weight:600;margin-top:6px">${esc(l.text)}</p><p class="small soft" style="margin-top:2px">${esc(l.detail)}</p>
+          ${l.state === 'open' ? `<div class="actions" style="margin-top:10px">${l.rule ? `<button class="btn small primary" type="button" data-learn="${l.id}" data-to="adopted">Adopt rule</button><button class="btn small" type="button" data-learn="${l.id}" data-to="rejected">Not a rule</button>` : `<button class="btn small primary" type="button" data-learn="${l.id}" data-to="right">Right</button><button class="btn small" type="button" data-learn="${l.id}" data-to="wrong">Not quite</button>`}</div>` : `<p class="done-note small">${icon('check')}<span>${l.state === 'wrong' ? 'Marked not quite · waiting for agent' : l.state === 'rejected' ? 'Not a rule · waiting for agent' : 'You confirmed'}</span></p>`}</li>`).join('')}</ul>${A.learned.length > learnedShown.length ? `<div class="morerow" style="padding:0 20px 16px"><button class="btn small" type="button" data-more="learned">Show all ${A.learned.length}</button><span class="small muted">${openL.length} still to check</span></div>` : ''}</section>` : '';
+  return `<div class="page"><div class="head"><h1>Project guide</h1><button class="btn" type="button" data-export-guide="1">${icon('copy')}Export guide</button></div>
+  <div class="grid2">
+    <div class="stack">
+      <section class="panel detail" aria-labelledby="g-what"><h2 id="g-what" style="margin-top:0">${esc(D.project.name)}</h2>${D.project.summary ? `<p class="soft" style="font-size:16px">${esc(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : '<p class="soft">Your agent writes this once you’ve said what you’re building.</p>'}${liveLine()}<p class="small" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 14px">${[['g-run','How to run it'],['g-live','Going live'],['g-breaks','If something breaks'],['g-play','How your agent works'],['g-health','Health']].filter(([id]) => id !== 'g-live' && id !== 'g-breaks' || G.live).map(([id, l]) => `<button class="linkbtn" type="button" data-jump="${id}">${l}</button>`).join('')}</p>
+        <section id="g-run"><h3>How to run it</h3>${G.run ? `<p>${esc(G.run)}</p><details class="more"><summary>Exact command</summary><pre>$ ${esc(G.cmd)}</pre></details>` : '<p class="soft">Your agent fills this in once there’s something to run.</p>'}</section>
+        ${G.live ? `<section id="g-live"><h3>Going live</h3><p>${esc(G.live)}</p></section><section id="g-breaks"><h3>If something breaks</h3><p>${esc(G.breaks)}</p></section>` : ''}
+        ${G.accounts.length ? `<section id="g-accounts"><h3>Accounts and costs</h3><ul class="list flat">${G.accounts.map(([svc, what, whose, cost, renew]) => `<li><span style="font-weight:600">${esc(svc)}</span> <span class="small muted">· ${esc(cost)}</span>${renew ? ` <span class="small ${Date.parse(renew) - NOW < 30 * 864e5 ? 't-warn' : 'muted'}">· renews ${fmtShort(renew)}</span>` : ''}<p class="small soft">${esc(what)} · ${esc(whose)}</p></li>`).join('')}</ul></section>` : ''}
+        ${topParts.length ? `<section><h3>How it fits together</h3><ul class="list flat">${topParts.map(([id,c]) => `<li><a class="rowlink" href="#/map/root/${id}"><span class="t" style="font-weight:600">${esc(c.title)}</span> <span class="small muted">${esc(c.kind)}</span><p class="small soft">${esc(c.summary)}</p></a></li>`).join('')}</ul></section>` : ''}
+        ${D.features.length ? `<section><h3>Features</h3><ul class="list flat">${D.features.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${esc(f.title)}</span>${fchip(f)}</div></a></li>`).join('')}</ul></section>` : ''}
+        ${milestones.length ? `<section><h3>How it got here</h3>${earlier.length ? `<details class="more" data-keep="guide:tl" ${UI.openGroups['guide:tl'] ? 'open' : ''}><summary>Earlier milestones (${earlier.length})</summary><ol class="steps" style="margin-top:8px">${earlier.map(tlItem).join('')}</ol></details>` : ''}<ol class="steps">${recent.map(tlItem).join('')}</ol></section>` : ''}
+        ${D.playbook && (D.playbook.exists || D.playbook.proposals.length) ? `<section id="g-play"><h3>How your agent works here</h3>${D.playbook.exists ? '' : '<p class="small soft">No playbook yet.</p>'}<div class="pbgroup">${[['Where things go', D.playbook.where],['Always', D.playbook.always],['Never', D.playbook.never],['Checks before saving', D.playbook.checks]].filter(([, xs]) => xs.length).map(([h, xs]) => `<h4>${h}</h4><ul>${xs.map(([t, w]) => `<li>${esc(t)} <span class="small muted">· ${esc(w)}</span></li>`).join('')}</ul>`).join('')}</div>${D.playbook.proposals.some(p => p.state === 'open') ? `<p class="small" style="margin-top:8px"><a href="#/guide/playbook">${plural(D.playbook.proposals.filter(p => p.state === 'open').length, 'suggested change')} · Review</a></p>` : ''}</section>` : ''}
+        ${D.decisions.length || D.prefs.length ? `<section><h3>Things to know</h3><ul style="margin:0;padding-left:18px">${D.decisions.filter(d => d.status === 'accepted').slice(0,3).map(d => `<li><a href="#/decisions/${d.id}">${esc(d.title)}</a></li>`).join('')}${adoptedP.slice(0, 6).map(p => `<li>${esc(p.text)} <span class="small muted">(${p.rule ? 'house rule' : 'preference'})</span></li>`).join('')}</ul>${adoptedP.length > 6 ? `<p class="small" style="margin-top:6px"><a href="#/decisions/preferences">All ${adoptedP.length} preferences and house rules</a></p>` : ''}</section>` : ''}
+        ${G.words.length ? `<section><h3>Words we use</h3><dl class="kv">${G.words.slice(0, 8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${esc(m)}</dd>`).join('')}</dl>${G.words.length > 8 ? `<details class="more" data-keep="guide:words" ${UI.openGroups['guide:words'] ? 'open' : ''}><summary>All ${G.words.length} words</summary><dl class="kv" style="margin-top:8px">${G.words.slice(8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${esc(m)}</dd>`).join('')}</dl></details>` : ''}</section>` : ''}
+      </section>
+    </div>
+    <div class="stack">
+      ${learned}
+      <section class="panel" id="g-health" aria-labelledby="g-health-h"><div class="panel-h"><h2 id="g-health-h">Health</h2></div>${G.health.length ? `<ul class="list">${G.health.map(([tone,text,next]) => `<li><p class="proofline" style="margin:0"><span class="t-${tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : 'info'}">${icon(tone === 'ok' ? 'check' : 'alert')}</span><span>${esc(text)}${next ? (next.startsWith('#') ? ` <a href="${next}">Open</a>` : `<br><span class="small soft">${esc(next)}</span>`) : ''}</span></p></li>`).join('')}</ul>` : '<p class="empty">Nothing to report yet.</p>'}</section>
+    </div>
+  </div></div>`;
+}
+function vPlaybook(){
+  const ps = D.playbook ? D.playbook.proposals : [];
+  return `<div class="page"><a class="crumb" href="#/guide">${icon('back')}Project guide</a><div class="head"><div><h1>Suggested changes to how your agent works</h1></div></div>
+  <section class="panel">${ps.length ? ps.map(p => `<div class="verrow" style="display:block"><p style="font-weight:600">${esc(p.text)}</p><p class="small soft" style="margin-top:4px">Why: ${esc(p.why)} · suggested ${when(p.when)}</p>
+    <details class="more"><summary>Exact change</summary><pre>${esc(p.diff)}</pre></details>
+    <div class="actions" style="margin-top:10px">${p.state === 'open' ? `<button class="btn small" type="button" data-pb="${esc(p.id)}" data-to="approved">${icon('check')}Approve</button><button class="btn quiet small" type="button" data-pb="${esc(p.id)}" data-to="declined">Not now</button>` : `<span class="chip ${p.state === 'approved' ? 'ok' : ''}">${p.state === 'approved' ? 'Approved · waiting for agent' : 'Not now'}</span>`}</div></div>`).join('') : '<p class="empty">No suggested changes.</p>'}</section></div>`;
+}
+function vProblem(){
+  return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Report a problem</h1></div></div>
+  <form class="panel" id="problem-form" style="padding:18px 20px;max-width:760px"><label class="lbl" for="pr-text">What happened?</label><textarea id="pr-text" rows="4" required placeholder="e.g. ${D.project.client ? esc(D.project.client) + ' says' : 'Someone says'} the site has been down since this morning"></textarea>
+    <div class="actions" style="margin-top:12px"><label class="lbl" for="pr-where" style="margin:0">Where?</label><select id="pr-where"><option value="live">On the live site</option><option value="local">On my computer</option><option value="unsure">Not sure</option></select></div>
+    <label class="lbl" for="pr-img" style="margin-top:12px">Screenshot (optional)</label><input type="file" id="pr-img" accept="image/png,image/jpeg">
+    <div class="actions" style="margin-top:14px"><button class="btn primary" type="submit">${icon('alert')}Report problem</button><a class="btn quiet" href="#/home">Cancel</a></div></form></div>`;
+}
+function reportData(){
+  const out = {done:[], building:[], problems:[], waiting:[]}, per = [];
+  D.features.forEach(f => { const g = {f, done:[], building:[]}; f.reqs.forEach(r => { const k = delivery(r);
+    if (['confirmed','stillpassing'].includes(k)) g.done.push(`${r.text} (tried and confirmed)`);
+    else if (k === 'evidence') g.done.push(`${r.text} (checked with automated tests)`);
+    else if (k === 'reported') g.done.push(`${r.text} (reported working; not yet tried by a person)`);
+    else if (k === 'problem') out.problems.push(r.text);
+    else if (['building','unsaved','recheck','stale'].includes(k)) g.building.push(r.text);
+    else if (k === 'built' && r.blockedBy) out.waiting.push(r.blockedBy); }); per.push(g); });
+  const many = per.reduce((n, g) => n + g.done.length + g.building.length, 0) > 15;
+  const since = D.reports && D.reports[0] ? D.reports[0].date : null, changed = g => !since || D.log.some(l => l.feature === g.f.slug && l.date > since);
+  const strengths = g => { const k = g.f.reqs.map(delivery), t = k.filter(x => ['confirmed','stillpassing'].includes(x)).length, a = k.filter(x => x === 'evidence').length, rp = k.filter(x => x === 'reported').length;
+    return [t && `${t} tried by a person`, a && `${a} checked by automated tests`, rp && `${rp} reported by the agent`].filter(Boolean).join(', '); };
+  const liveOf = r => D.live && D.log.some(l => l.checkpoint && l.delivers.includes(r.id) && l.date <= D.live.since);
+  out.live = D.features.flatMap(f => f.reqs.filter(r => WORKING.includes(delivery(r)) && liveOf(r)));
+  out.done = many ? per.filter(g => g.done.length && changed(g)).map(g => `${g.f.title}: ${g.done.length} of ${g.f.reqs.length} working (${strengths(g)})`) : per.flatMap(g => g.done);
+  out.building = many ? per.filter(g => g.building.length && changed(g)).map(g => `${g.f.title}: ${plural(g.building.length, 'item')} being built or checked`) : per.flatMap(g => g.building);
+  if (!many) { out.next = per.flatMap(g => g.done.filter((x, i) => !liveOf(g.f.reqs.filter(r => WORKING.includes(delivery(r)))[i] || {id:''}))); out.done = per.flatMap(g => g.done.filter((x, i) => liveOf(g.f.reqs.filter(r => WORKING.includes(delivery(r)))[i] || {id:''}))); } else out.next = [];
+  out.waiting = [...new Set(out.waiting)];
+  openQs().filter(x => x.q.for === 'client').forEach(x => out.waiting.push(x.q.text));
+  if (out.waiting.length > 5) out.waiting = [...out.waiting.slice(0, 5), `and ${out.waiting.length - 5} more questions`];
+  return out;
+}
+function reportText(){
+  const R = reportData(), L = D.live, li = a => a.map(x => `- ${x}`).join('\n');
+  return [`Hi ${D.project.client},`, '', `Here’s where ${D.project.name} stands.`, L ? `\nLive now: version ${L.version} at ${L.where} (since ${fmtShort(L.since)}).` : '',
+    R.done.length ? `\nWorking on the live site:\n${li(R.done)}` : '', R.next.length ? `\nReady for the next release:\n${li(R.next)}` : '', R.building.length ? `\nBeing built or checked:\n${li(R.building)}` : '', R.problems.length ? `\nKnown problems, being fixed:\n${li(R.problems)}` : '',
+    R.waiting.length ? `\nWaiting for you:\n${li(R.waiting)}` : '', '\nThanks!'].filter(x => x !== '').join('\n');
+}
+function vReport(){
+  if (!D.project.client) return `<div class="page"><div class="head"><h1>Progress report</h1></div><section class="panel empty">No client is set for this project.</section></div>`;
+  const R = reportData(), L = D.live, sec = (t, a) => a.length ? `<section><h3>${t}</h3><ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : '';
+  return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Update for ${esc(D.project.client)}</h1><p class="lede">Nothing is sent from here.</p></div>
+    <span class="actions"><button class="btn primary" type="button" data-copy-report="1">${icon('copy')}Copy as a message</button><button class="btn" type="button" data-save-report="1">Save as a file</button></span></div>
+  ${D.reports && D.reports.length ? `<p class="small soft" style="margin:-8px 0 16px">Covers what changed since your last update on ${fmtShort(D.reports[0].date)} (${esc(D.reports[0].via)}).</p>` : ''}
+  <section class="panel detail report" style="max-width:760px">${L ? `<section><h3>Live now</h3><p>Version ${esc(L.version)} at ${esc(L.where)}, since ${fmtShort(L.since)}.</p></section>` : ''}
+    ${sec('Working on the live site', R.done)}${sec('Ready for the next release', R.next)}${sec('Being built or checked', R.building)}${sec('Known problems, being fixed', R.problems)}${sec(`Waiting for you, ${esc(D.project.client)}`, R.waiting)}</section>
+  <form class="actions" id="sent-form" style="margin-top:14px"><label class="lbl" for="sent-via" style="margin:0">Sent it?</label><select id="sent-via"><option value="email">By email</option><option value="message">By message</option><option value="in person">In person</option></select><button class="btn small" type="submit">Mark as sent</button></form>
+  ${(D.reports || []).length ? `<section class="panel" style="margin-top:22px;max-width:760px"><div class="panel-h"><h2>Earlier updates</h2></div><ul class="list">${D.reports.map(x => `<li>${fmtShort(x.date)} · to ${esc(x.to)} by ${esc(x.via)} · version ${esc(x.version)} was live</li>`).join('')}</ul></section>` : ''}</div>`;
+}
+function monthName(k){ return new Date(k + '-15T12:00').toLocaleDateString('en-GB', {month:'long', year:'numeric'}); }
+function layoutScope(ids, edges){
+  const L = Object.fromEntries(ids.map(i => [i, 0]));
+  for (let pass = 0; pass < ids.length; pass++) edges.forEach(([a, b]) => { if (a in L && b in L && L[b] < L[a] + 1) L[b] = Math.min(L[a] + 1, ids.length); });
+  const layers = []; ids.forEach(i => (layers[L[i]] = layers[L[i]] || []).push(i));
+  const pos = {}, cols = [];
+  const bary = id => { const ys = edges.filter(e => e[1] === id && pos[e[0]]).map(e => pos[e[0]][1]); return ys.length ? ys.reduce((a, v) => a + v, 0) / ys.length : 0; };
+  layers.filter(Boolean).forEach(layer => { layer.sort((p, q) => bary(p) - bary(q)); for (let i = 0; i < layer.length; i += 4) { const col = layer.slice(i, i + 4); cols.push(col); col.forEach((id, y) => { pos[id] = [(cols.length - 1) * 340, y * 130]; }); } });
+  const tall = Math.max(...cols.map(c => c.length)); cols.forEach(col => col.forEach(id => { pos[id][1] += (tall - col.length) * 65; }));
+  return pos;
+}
+function findPart(){ return `<label class="sr" for="findpart">Find a part</label><input class="search" id="findpart" list="partlist" placeholder="Find a part" autocomplete="off"><datalist id="partlist">${Object.entries(D.comps).map(([, c]) => `<option value="${esc(c.title)}">${c.parent ? esc(D.comps[c.parent].title) : 'Whole system'}</option>`).join('')}</datalist>`; }
+function flowSelect(fl){ return `<div class="flowsel"><label class="lbl" for="flowsel" style="margin:0">Flow</label><select id="flowsel">${[['System flow','System flows'],['Procedure','Procedures']].map(([k, l]) => { const fs = D.flows.filter(x => x.kind === k); return fs.length ? `<optgroup label="${l}">${fs.map(x => `<option value="${x.id}" ${x.id === fl.id ? 'selected' : ''}>${esc(x.title)}${x.draft ? ' · waiting for approval' : ''}</option>`).join('')}</optgroup>` : ''; }).join('')}</select><span class="small muted">${D.flows.length} flows · ${D.flows.filter(x => x.draft).length} waiting for approval</span></div>`; }
+const slugify = x => x.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+function searchAll(q){
+  const t = q.toLowerCase(), has = (...xs) => xs.some(x => String(x || '').toLowerCase().includes(t));
+  return [
+    ['Features', D.features.filter(f => has(f.title, f.summary, f.key)).map(f => ({href:`#/features/${f.slug}`, title:f.title, sub:f.summary}))],
+    ['Requirements', allReqs().filter(r => has(r.id, r.text)).map(r => ({href:`#/features/${r.feature.slug}/req/${r.id}`, title:`${r.id} · ${r.text}`, sub:`${r.feature.title} · ${ST[delivery(r)].label}`}))],
+    ['Questions', D.features.flatMap(f => (f.questions || []).filter(x => has(x.id, x.text)).map(x => ({href:x.status === 'open' ? `#/needs/${x.id}` : `#/features/${f.slug}/questions`, title:`${x.id} · ${x.text}`, sub:`${f.title} · ${x.status === 'open' ? 'open' : x.status}`})))],
+    ['Plans', D.plans.filter(p => has(p.key, p.title, p.summary)).map(p => ({href:`#/plans/${p.key}`, title:p.title, sub:p.status === 'waiting' ? 'Waiting for you' : `Approved ${p.approved}`}))],
+    ['Decisions', D.decisions.filter(d => has(d.id, d.title, d.summary)).map(d => ({href:`#/decisions/${d.id}`, title:d.title, sub:`${REASON[d.reason][0]} · ${d.date}`}))],
+    ['Activity', D.log.filter(l => has(l.id, l.title, l.summary)).map(l => ({href:`#/activity/${l.id}`, title:l.title, sub:`${l.type} · ${fmtShort(l.date)}`}))],
+    ['Client notes', D.sources.filter(x => has(x.title, x.summary, ...x.quotes.map(y => y.q))).map(x => ({href:`#/notes/${x.id}`, title:x.title, sub:`${x.type} · ${x.date}`}))],
+    ['Parts of the system', Object.entries(D.comps).filter(([, c]) => has(c.title, c.summary)).map(([id, c]) => ({href:`#/map/${c.parent || 'root'}/${id}`, title:c.title, sub:c.kind}))],
+    ['Flows', D.flows.filter(fl => has(fl.title)).map(fl => ({href:`#/map/flows/${fl.id}`, title:fl.title, sub:fl.kind}))]
+  ].filter(([, a]) => a.length);
+}
+function vSearch(raw, kind){
+  const q = decodeURIComponent(raw || ''), groups = q ? searchAll(q) : [], total = groups.reduce((n, [, a]) => n + a.length, 0);
+  const one = kind && groups.find(([k]) => slugify(k) === kind), list = one ? [one] : groups, cap = one ? 50 : 5;
+  return `<div class="page">${one ? `<a class="crumb" href="#/search/${encodeURIComponent(q)}">${icon('back')}All results</a>` : ''}<div class="head"><div><h1>Search</h1><p class="lede">${q ? `${plural(total,'result')} for “${esc(q)}”` : 'Type in the search box to find anything in the project.'}</p></div></div>
+  <div class="stack">${list.map(([k, a]) => `<section class="panel" aria-label="${k}"><div class="panel-h"><h2>${k}</h2><span class="small muted">${a.length}</span></div><ul class="list">${a.slice(0, cap).map(x => `<li><a class="rowlink" href="${x.href}"><span class="t">${esc(x.title)}</span><p class="small soft">${esc(x.sub)}</p></a></li>`).join('')}</ul>
+    ${!one && a.length > cap ? `<p class="small" style="padding:0 20px 14px"><a href="#/search/${encodeURIComponent(q)}/${slugify(k)}">Show all ${a.length}</a></p>` : one && a.length > cap ? `<p class="small soft" style="padding:0 20px 14px">Showing the first ${cap}. Add words to narrow it down.</p>` : ''}</section>`).join('') || (q ? '<section class="panel empty">Nothing matches. Try fewer or different words.</section>' : '')}</div></div>`;
+}
+function resetLimits(k){ if (k === 'activity') UI.actLimit = 20; if (k === 'reqs') UI.allLimit = 50; if (k === 'decisions') UI.decLimit = 30; if (k === 'notes') UI.noteLimit = 30; }
+function vStudies(){
+  const L = D.studies || [], STS = {ready:['Ready for you','warn'], adopted:['Adopted','muted'], aside:['Set aside','muted'], draft:['Being written','info']};
+  return `<div class="page"><div class="head"><h1>Studies</h1></div>${L.length ? `<section class="panel"><ul class="list">${L.map(st => `<li><a class="rowlink" href="#/studies/${st.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${esc(st.question)}</span><span class="chip ${STS[st.status][1] === 'muted' ? '' : STS[st.status][1]}">${STS[st.status][0]}</span><span class="small soft full clamp1">${esc(st.short)}</span></div></a></li>`).join('')}</ul></section>` : `<section class="panel empty">No studies yet. Ask your agent “What are our options for …?” and it can lay them out here.</section>`}</div>`;
+}
+function vStudy(slug, tab){
+  const st = (D.studies || []).find(x => x.slug === slug); if (!st) return notFound();
+  const tabs = [['walkthrough','Walkthrough'],['options','Options'],['try','Try it'],['changes','What changes'],['evidence','Evidence']].filter(([k]) => k !== 'try' || st.demo);
+  tab = tabs.some(([k]) => k === tab) ? tab : 'walkthrough';
+  const i = Math.min(UI.studyStep[slug] || 0, st.steps.length - 1), step = st.steps[i];
+  let body = '';
+  if (tab === 'walkthrough') { const qa = st.qa.filter(x => x.step === i + 1);
+    body = `<section class="panel"><div class="stepper"><span class="n">Step ${i + 1} of ${st.steps.length}</span><button class="btn small" type="button" data-stepgo="${slug}:-1" ${i === 0 ? 'disabled' : ''}>${icon('back')}Back</button><button class="btn small" type="button" data-stepgo="${slug}:1" ${i === st.steps.length - 1 ? 'disabled' : ''}>Next${icon('chev')}</button></div>
+      <div class="flowwrap">${flowSvg(st.flow, st.flow.steps, {...st.flow.branch, t:''}, i)}</div>
+      <div class="detail"><h2 style="margin-top:0">${esc(step.title)}</h2><p style="max-width:68ch">${esc(step.text)}</p>
+        <details class="more"><summary>Technical detail</summary><p class="soft" style="margin-top:6px">${esc(step.tech)}</p></details>
+        ${qa.map(x => `<div class="qa"><p class="small"><strong>You asked:</strong> ${esc(x.q)}</p><p class="small soft">${x.a ? esc(x.a) : 'Waiting for agent'}</p></div>`).join('')}
+        <form id="study-ask" data-study="${slug}" data-step="${i + 1}" class="actions" style="margin-top:14px"><label class="sr" for="sq">Ask about this step</label><input type="text" id="sq" placeholder="Ask about this step" style="max-width:420px"><button class="btn small" type="submit">Ask</button></form></div></section>`; }
+  if (tab === 'options') body = `<section class="panel"><table class="reqs"><thead><tr><th>Option</th><th>What it means for you</th><th>Cost</th><th>Effort</th><th>Risk</th></tr></thead><tbody>${st.options.map(o => `<tr><td><strong>${esc(o.name)}</strong>${o.rec ? ' <span class="chip">Recommended</span>' : ''}</td><td>${esc(o.forYou)}</td><td>${esc(o.cost)}</td><td>${esc(o.effort)}</td><td>${esc(o.risk)}</td></tr>`).join('')}</tbody></table></section>`;
+  if (tab === 'try') body = `<section class="panel"><iframe class="demo-frame" title="Try it: ${esc(st.question)}" sandbox="allow-scripts" referrerpolicy="no-referrer" src="/api/demo/${encodeURIComponent(st.slug)}"></iframe></section>`;
+  if (tab === 'changes') body = `<section class="panel"><ul class="list">${st.changes.map(([k, part, what]) => `<li><span class="kind">${k}</span> <strong>${esc(part)}</strong><p class="small soft">${esc(what)}</p></li>`).join('')}</ul></section>`;
+  if (tab === 'evidence') { const EV = {checked:['Checked','muted','evidence'], measured:['Measured','ok','evidence'], reasoning:['Agent’s reasoning','warn','reported'], unknown:['Not known yet','muted','notstarted']};
+    body = `<section class="panel"><ul class="list">${st.evidence.map(([k, claim, src, url]) => `<li><p class="proofline" style="margin:0"><span class="t-${EV[k][1]}">${glyph(EV[k][2])}</span><span><strong>${EV[k][0]}:</strong> ${esc(claim)}${src ? `<br><span class="small soft">${url ? `<a href="${esc(url)}" rel="noreferrer">${esc(src)}</a>` : esc(src)}</span>` : ''}</span></p></li>`).join('')}</ul></section>`; }
+  const done = st.status !== 'ready', waitingOn = (st.dependsOn || []).map(id => D.features.flatMap(f => f.questions || []).find(q => q.id === id)).filter(q => q && q.status === 'open');
+  const ctx = `${({ready:'Ready for you', adopted:'Adopted', aside:'Set aside', draft:'Being written'})[st.status]} · written ${when(st.written)}${st.feature ? ` · <a href="#/features/${st.feature}">${esc(feat(st.feature).title)}</a>` : ''}`;
+  return `<div class="page"><a class="crumb" href="#/studies">${icon('back')}Studies</a><div class="head"><div><h1>${esc(st.question)}</h1><p class="lede">${esc(st.short)}</p><p class="small soft" style="margin-top:6px">${ctx}</p></div>
+    <span class="actions">${done ? `<span class="chip">${st.status === 'adopted' ? 'Adopted · waiting for agent' : 'Set aside'}</span>` : `<button class="btn primary" type="button" data-study-adopt="${slug}" ${waitingOn.length ? 'disabled' : ''}>${icon('check')}Adopt as decision</button><button class="btn quiet" type="button" data-study-aside="${slug}">Set aside</button>`}</span></div>
+  ${!done && waitingOn.length ? `<p class="note-amber" style="display:block;margin:0 0 16px">Adopting waits for ${esc(D.project.client)}’s answer: <a href="#/needs/${waitingOn[0].id}">${esc(waitingOn[0].text)}</a></p>` : ''}
+  <nav class="tabs" aria-label="Study">${tabs.map(([k, l]) => `<a href="#/studies/${slug}/${k}" ${tab === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>${body}</div>`;
+}
+const notFound = () => `<div class="page"><h1>Page not found</h1><p class="lede"><a href="#/home">Go to Home</a></p></div>`;
+
+/* ===== Shell & routing ===== */
+const NAV = [['home','Home','home'],['guide','Project guide','guide'],['needs','Needs you','needs'],null,['features','Features','feature'],['plans','Plans','plan'],['studies','Studies','study'],['notes','Client notes','note'],null,['activity','Activity','activity'],['decisions','Decisions','decision'],['map','How it works','map'],null,['settings','Settings','settings']];
+function shell(route){
+  document.getElementById('proj-name').textContent = D.project.name;
+  document.getElementById('proj-for').textContent = D.project.clientFull ? `For ${D.project.clientFull}, ${D.project.org}` : '';
+  const n = needs().length;
+  document.getElementById('nav').innerHTML = NAV.map(x => x ? `<li><a class="nav" href="#/${x[0]}" ${route===x[0]?'aria-current="page"':''}>${icon(x[2])}<span>${x[1]}</span>${x[0]==='needs' && n ? `<span class="count" aria-label="${n} items">${n}</span>` : ''}</a></li>` : '<li class="sep" role="separator"></li>').join('');
+  const p = D.pending, rec = D.settings.recording;
+  document.getElementById('bridge').innerHTML = p.length
+    ? `<strong title="Your agent sees these with your next message, or when it next starts">Waiting for agent · ${p.length}</strong><ul>${p.slice(-3).map(x => `<li>${esc(x.what)}</li>`).join('')}${p.length > 3 ? `<li>and ${p.length - 3} more</li>` : ''}</ul><button class="btn small" type="button" id="copy-ai" style="margin-top:8px">${icon('copy')}Copy a message for your agent</button>`
+    : `<strong>Your agent has seen everything you did here</strong>`;
+  if (rec !== 'assisted') document.getElementById('bridge').insertAdjacentHTML('beforeend', `<p style="margin-top:8px">Recording: ${rec === 'paused' ? 'paused' : 'on request'}</p>`);
+  const top = document.getElementById('top-needs'); top.textContent = n ? `${n} need you` : ''; top.hidden = !n;
+  document.getElementById('top-title').textContent = (NAV.find(x => x && x[0] === route) || [,'Like an Engineer'])[1];
+}
+let lastRoute = '';
+function render(keep){
+  DC = new Map();
+  const [r, a, b, c] = location.hash.replace(/^#\/?/, '').split('/');
+  const route = r || 'home';
+  let html;
+  if (route === 'home') html = vHome();
+  else if (route === 'needs') html = vNeeds();
+  else if (route === 'guide') html = a === 'playbook' ? vPlaybook() : vGuide(a);
+  else if (route === 'problem') html = vProblem();
+  else if (route === 'studies') html = a ? vStudy(a, b) : vStudies();
+  else if (route === 'features') html = (!a || a === 'all' || a === 'new') ? vFeatures(a) : vFeature(a, b === 'req' ? 'reqs' : b, b === 'req' ? c : null, b === 'versions' ? c : null, b === 'reqs' ? c : null);
+  else if (route === 'plans') html = a ? vPlan(a) : vPlans();
+  else if (route === 'activity') html = vActivity(a);
+  else if (route === 'decisions') html = vDecisions(a);
+  else if (route === 'map') html = vMap(a, b, c);
+  else if (route === 'report') html = vReport();
+  else if (route === 'search') html = vSearch(a, b);
+  else if (route === 'notes') html = vNotes(a);
+  else if (route === 'settings') html = vSettings();
+  else html = notFound();
+  if (D.errors.updated) html = html.replace('<div class="page">', '<div class="page"><div class="refreshbar" role="status">Your agent updated the project.<button class="btn small" type="button" data-refresh="1">Refresh</button></div>');
+  const y = window.scrollY;
+  if (keep) saveDrafts();
+  shell(route);
+  const main = document.getElementById('main');
+  main.innerHTML = html;
+  if (keep) restoreDrafts();
+  initCanvas();
+  // A flow a little wider than its panel is shrunk to fit (down to 75 %), so nothing hides past the edge; a
+  // longer one keeps its size and scrolls, because smaller text would stop being readable.
+  document.querySelectorAll('.flowwrap svg').forEach(svg => { const w = +svg.getAttribute('width'), c = svg.parentElement.clientWidth;
+    if (w > c && c / w >= 0.75) { svg.style.width = c + 'px'; svg.style.height = 'auto'; } });
+  const hb = document.querySelector('.flowwrap .fstep.hi rect'); if (hb) { const w = hb.closest('.flowwrap'), x = +hb.getAttribute('x') + (+hb.getAttribute('width')) / 2; w.scrollLeft = Math.max(0, x - w.clientWidth / 2); }
+  document.getElementById('side').classList.remove('open');
+  document.getElementById('menu').setAttribute('aria-expanded','false');
+  if (keep) { window.scrollTo(0, y); return; }
+  const anchor = (b === 'req' && c) ? document.getElementById('req-' + c) : (['activity','needs','guide'].includes(route) && a) ? document.getElementById(a) : null;
+  if (anchor) anchor.scrollIntoView({block:'center'}); else if (route !== lastRoute || !['map'].includes(route)) window.scrollTo(0, 0);
+  lastRoute = route;
+  main.focus({preventScroll:true});
+  if (route === 'features' && a === 'new') document.getElementById('idea')?.focus();
+}
+
+/* ===== Actions ===== */
+let toastTimer;
+function toast(msg){ const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600); }
+async function act(payload, okMsg){
+  try {
+    const res = await fetch('/api/act', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+    const out = await res.json().catch(() => ({error:'LAE sent something unexpected. Reload the page.'}));
+    if (!res.ok || out.error) { if (res.status === 409) await reload(); toast(out.error || 'Couldn’t save. Try again.'); return false; }
+    await reload(); toast(okMsg || out.message || 'Saved'); return true;
+  } catch { toast('LAE isn’t running. Ask your agent to run “lae open”.'); return false; }
+}
+function fileData(input){ const f = input?.files?.[0]; if (!f) return Promise.resolve(null); return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }); }
+const download = url => { location.href = url; };
+
+async function copy(text, msg){ try { await navigator.clipboard.writeText(text); toast(msg); } catch { toast('Couldn’t copy. Your browser blocked the clipboard.'); } }
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, g.node, [data-flowview], [data-mapview]'); if (!t) return;
+  if (t.dataset.flowview) { e.preventDefault(); UI.flowView = t.dataset.flowview; render(true); return; }
+  if (t.dataset.jump) { document.getElementById(t.dataset.jump)?.scrollIntoView({block:'start'}); return; }
+  if (t.dataset.stepgo) { const [sl, d] = t.dataset.stepgo.split(':'); UI.studyStep[sl] = Math.max(0, (UI.studyStep[sl] || 0) + Number(d)); render(true); document.querySelector(`[data-stepgo="${sl}:${d}"]:not([disabled])`)?.focus(); return; }
+  if (t.dataset.studyAdopt || t.dataset.studyAside) { const st = D.studies.find(x => x.slug === (t.dataset.studyAdopt || t.dataset.studyAside)); act(t.dataset.studyAdopt ? {action:'study-adopt', id:st.id, rev:st.rev} : {action:'study-aside', id:st.id}, t.dataset.studyAdopt ? null : 'Set aside'); return; }
+  if (t.dataset.mapview) { e.preventDefault(); UI.mapView = t.dataset.mapview; render(true); return; }
+  if (t.dataset.node) { selectNode(t.dataset.node); return; }
+  if (t.dataset.openq) { const id = t.dataset.openq; UI.openQ.add(id); render(true); document.querySelector(`form[data-q="${id}"] input`)?.focus(); return; }
+  if (t.dataset.reqfilter) { const [sl, k] = t.dataset.reqfilter.split(':'); UI.reqFilter[sl] = k; UI.reqLimit[sl] = 25; render(true); document.querySelector(`[data-reqfilter="${sl}:${k}"]`)?.focus(); return; }
+  if (t.dataset.more) { const m = t.dataset.more; if (m === 'act') UI.actLimit += 20; else if (m === 'all') UI.allLimit += 50; else if (m === 'dec') UI.decLimit += 30; else if (m === 'notes') UI.noteLimit += 30; else if (m === 'learned') UI.learnedAll = true; else if (m.startsWith('req:')) { const sl = m.slice(4); UI.reqLimit[sl] = (UI.reqLimit[sl] || 25) + 25; }
+    render(true); (document.querySelector(`[data-more="${m}"]`) || document.getElementById('main')).focus({preventScroll:true}); return; }
+  if (t.dataset.month) { UI.coll.activity.month = t.dataset.month; resetLimits('activity'); render(true); window.scrollTo(0, 0); document.getElementById('f-activity-month')?.focus(); return; }
+  if (t.dataset.actFeature) { UI.coll.activity.feature = t.dataset.actFeature; resetLimits('activity'); location.hash = '#/activity'; return; }
+  if (t.dataset.decFeature) { UI.coll.decisions.feature = t.dataset.decFeature; resetLimits('decisions'); location.hash = '#/decisions'; return; }
+  if (t.dataset.replaced) { UI.showReplaced = !UI.showReplaced; render(true); return; }
+  if (t.dataset.retired) { UI.showRetired = !UI.showRetired; render(true); return; }
+  if (t.dataset.toggleReq) { const id = t.dataset.toggleReq, el = document.getElementById('req-' + id), open = !el.classList.contains('open'); el.classList.toggle('open', open); t.setAttribute('aria-expanded', open); if (open) UI.openReqs.add(id); else UI.openReqs.delete(id); return; }
+  if (t.dataset.works) { const f = document.querySelector(`[data-works-form="${t.dataset.works}"]`); f.hidden = !f.hidden; t.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.querySelector('select').focus(); return; }
+  if (t.dataset.takeback) { act({action:'takeback', id:t.dataset.takeback}, 'Taken back'); return; }
+  if (t.dataset.defer) { UI.deferred.add(t.dataset.defer); render(true); toast('Put off until the next release'); return; }
+  if (t.dataset.undefer) { UI.deferred.clear(); render(true); return; }
+  if (t.dataset.ackyes || t.dataset.ackno) { act({action: t.dataset.ackyes ? 'ack' : 'ack-wrong', id: t.dataset.ackyes || t.dataset.ackno}); return; }
+  if (t.dataset.pb) { act({action:'playbook', id:t.dataset.pb, to:t.dataset.to, rev:D.playbook.proposals.find(p => p.id === t.dataset.pb)?.rev}); return; }
+  
+  if (t.dataset.wrong) { const f = document.querySelector(`[data-problem="${t.dataset.wrong}"]`); f.hidden = false; f.querySelector('textarea').focus(); return; }
+  if (t.dataset.approve) { act({action:'approve-plan', key:t.dataset.approve, rev:D.plans.find(p => p.key === t.dataset.approve)?.rev}); return; }
+  if (t.dataset.withdrawPlan) { act({action:'withdraw-plan', key:t.dataset.withdrawPlan}); return; }
+  if (t.dataset.approveFlow) { act({action:'approve-flow', id:t.dataset.approveFlow, rev:D.flows.find(x => x.id === t.dataset.approveFlow)?.rev}); return; }
+  if (t.dataset.withdrawFlow) { act({action:'withdraw-flow', id:t.dataset.withdrawFlow}); return; }
+  if (t.dataset.withdrawAgree) { act({action:'withdraw-agree', key:feat(t.dataset.withdrawAgree).key}); return; }
+  if (t.dataset.undo) { UI.undoOpen = UI.undoOpen === t.dataset.undo ? null : t.dataset.undo; const id = t.dataset.undo; render(true); document.querySelector(`[data-undo="${id}"]`)?.focus(); return; }
+  if (t.dataset.undoCancel) { const id = UI.undoOpen; UI.undoOpen = null; render(true); document.querySelector(`[data-undo="${id}"]`)?.focus(); return; }
+  if (t.dataset.undoAsk) { const l = D.log.find(x => x.id === t.dataset.undoAsk); UI.undoOpen = null; act({action:'undo-request', id:l.id, title:l.title}); return; }
+  if (t.dataset.seen) { act({action:'seen'}, 'Marked as seen'); return; }
+  if (t.dataset.copyClient) { const qs = openQs().filter(x => x.q.for === 'client').map(x => x.q); copy(`Hi ${D.project.client},\n\nA few quick questions about ${D.project.name}:\n\n${qs.map((q, i) => `${i+1}. ${q.text}\n${q.options.map(o => `   - ${o.v}: ${o.c}`).join('\n')}\n   My suggestion: ${q.options.find(o => o.rec).v}.`).join('\n\n')}\n\nThanks!`, `Copied. Paste it into a message to ${D.project.client}.`); return; }
+  if (t.dataset.exportVersion) { const [slug, v] = t.dataset.exportVersion.split(':'); download(`/api/export/${feat(slug)?.key || slug}?v=${v}`); return; }
+  if (t.dataset.copyReport) { copy(reportText(), `Copied. Paste it into a message to ${D.project.client}.`); return; }
+  if (t.dataset.saveReport) { download('/api/report.html'); return; }
+  if (t.dataset.refresh) { reload().then(() => toast('Up to date')); return; }
+  if (t.dataset.changes) { const f = document.querySelector(`[data-changes-form="${t.dataset.changes}"]`); f.hidden = false; f.querySelector('textarea').focus(); return; }
+  if (t.dataset.keepOpen) { act({action:'keep-open', id:t.dataset.keepOpen}, 'Kept open'); return; }
+  if (t.dataset.copyQ) { const q = openQs().find(x => x.q.id === t.dataset.copyQ).q; copy(`Hi ${D.project.client},\n\nA quick question about ${D.project.name}: ${q.text}\n\n${q.options.map(o => `- ${o.v}: ${o.c}`).join('\n')}\n\nMy suggestion: ${q.options.find(o => o.rec).v}.\n\nThanks!`, `Copied. Paste it into a message to ${D.project.client}.`); return; }
+  if (t.dataset.draftRest) { act({action:'draft-reasons'}); return; }
+  if (t.dataset.learn) { act({action:'learn', id:t.dataset.learn, to:t.dataset.to}); return; }
+  if (t.dataset.exportGuide) { download('/api/guide.html'); return; }
+  if (t.dataset.pref) { act({action:'pref', id:t.dataset.pref, to:t.dataset.to}); return; }
+  if (t.dataset.collDir) { const s = UI.coll[t.dataset.collDir]; s.dir = s.dir === 'asc' ? 'desc' : 'asc'; render(true); document.querySelector(`[data-coll-dir="${t.dataset.collDir}"]`)?.focus(); return; }
+  if (t.dataset.collClear) { const k = t.dataset.collClear, s = UI.coll[k]; s.q = ''; COLL[k].filters.forEach(([f]) => s[f] = 'all'); resetLimits(k); render(true); document.getElementById('q-' + k)?.focus(); return; }
+  if (t.id === 'copy-ai') { copy('Please check Like an Engineer for my updates and handle them.', 'Copied. Paste it into the chat with your agent.'); return; }
+  if (t.id === 'menu') { const s = document.getElementById('side'), open = !s.classList.contains('open'); s.classList.toggle('open', open); t.setAttribute('aria-expanded', open); return; }
+});
+document.addEventListener('pointerdown', e => { const cv = document.getElementById('canvas'); if (cv && !cv.contains(e.target)) { UI.mapActive = false; cv.classList.remove('active'); } });
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && !e.target.closest?.('input,textarea,select,[contenteditable]')) { e.preventDefault(); document.getElementById('gq')?.focus(); return; }
+  const n = e.target.closest?.('g.node'); if (!n) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectNode(n.dataset.node); }
+});
+document.addEventListener('input', e => {
+  const el = e.target; if (!el.dataset.coll || el.dataset.key !== 'q') return;
+  UI.coll[el.dataset.coll].q = el.value; resetLimits(el.dataset.coll); const pos = el.selectionStart; render(true);
+  const again = document.getElementById(el.id); again.focus(); again.setSelectionRange(pos, pos);
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.id === 'findpart') { const v = el.value.trim().toLowerCase(), hit = Object.entries(D.comps).find(([, c]) => c.title.toLowerCase() === v); if (hit) location.hash = `#/map/${hit[1].parent || 'root'}/${hit[0]}`; else if (v) toast('No part with that name. Pick one from the list.'); return; }
+  if (el.id === 'flowsel') { location.hash = '#/map/flows/' + el.value; return; }
+  if (el.type === 'radio' && el.name.startsWith('a-')) { const f = el.form, b = f.querySelector('button[type=submit]'), q = D.features.flatMap(x => x.questions || []).find(x => x.id === f.dataset.q); if (q && q.for !== 'client') b.innerHTML = `${icon('check')}Save: ${esc(el.value === '__own' ? 'my own answer' : el.value)}`; return; }
+  if (el.dataset.coll && el.dataset.key !== 'q') { UI.coll[el.dataset.coll][el.dataset.key] = el.value; resetLimits(el.dataset.coll); render(true); document.getElementById(el.id)?.focus(); return; }
+  if (el.closest('#settings')) { if (el.name === 'theme') { setTheme(el.value); toast('Saved'); return; } act({action:'settings', name:el.name, value:el.value}); }
+});
+document.addEventListener('submit', async e => {
+  const f = e.target; e.preventDefault();
+  if (f.id === 'gsearch') { const v = f.querySelector('input').value.trim(); if (v) location.hash = '#/search/' + encodeURIComponent(v); return; }
+  const who = how => !how || how === 'you' ? {who:'owner', via:''} : {who:D.project.clientSlug, via:how.split(' · ')[1]};
+  if (f.dataset.q) { const q = D.features.flatMap(x => x.questions || []).find(x => x.id === f.dataset.q);
+    const pick = f.querySelector('input[type=radio]:checked')?.value, own = f.querySelector('input[type=text]').value.trim();
+    const answer = pick === '__own' ? own : pick;
+    if (!answer) { toast(pick === '__own' ? 'Write the answer first.' : 'Choose an answer first.'); (pick === '__own' ? f.querySelector('input[type=text]') : f.querySelector('input[type=radio]')).focus(); return; }
+    const via = q.for === 'client' ? f.querySelector('select[name=via]').value : '';
+    if (q.for === 'client' && !via) { toast(`Say how ${D.project.client} answered, or that you’re answering for them.`); f.querySelector('select[name=via]').focus(); return; }
+    if (await act({action:'answer', id:q.id, answer, who: q.for === 'client' ? q.forSlug : 'owner', via, rev:featOfId(q.id)?.rev})) delete UI.drafts['q:' + q.id]; return; }
+  if (f.dataset.problem) { const text = f.querySelector('textarea').value.trim(); if (!text) return; let image = null;
+    try { image = await fileData(f.querySelector('input[type=file]')); } catch { toast('Couldn’t read that picture.'); return; }
+    if (await act({action:'problem', id:f.dataset.problem, text, image, on:f.querySelector('[name=on]')?.value || 'local'})) delete UI.drafts['p:' + f.dataset.problem]; return; }
+  if (f.dataset.changesForm) { const text = f.querySelector('textarea').value.trim(); if (!text) return; const p = D.plans.find(x => x.feature === f.dataset.changesForm || x.key === f.dataset.changesForm);
+    act({action:'plan-changes', key:p ? p.key : f.dataset.changesForm, text}); return; }
+  if (f.id === 'review-form') { const reasons = {}; f.querySelectorAll('[data-review]').forEach(ta => { const v = ta.value.trim(); if (v) reasons[ta.dataset.review] = v; });
+    if (!Object.keys(reasons).length) { toast('Nothing to save yet.'); return; }
+    if (await act({action:'reasons', reasons}) && !missingReasons().length) location.hash = '#/decisions'; return; }
+  if (f.dataset.agree) { const how = f.querySelector('select').value; if (!how) { toast('Choose who agreed, and how.'); f.querySelector('select').focus(); return; }
+    act({action:'agree', key:feat(f.dataset.agree).key, rev:feat(f.dataset.agree).rev, ...who(how)}); return; }
+  if (f.dataset.worksForm) { const how = f.querySelector('[name=who]').value, on = f.querySelector('[name=on]').value;
+    act({action:'confirm', id:f.dataset.worksForm, on, ...who(how)}); return; }
+  if (f.id === 'problem-form') { const text = f.querySelector('textarea').value.trim(); if (!text) return;
+    if (await act({action:'incident', text, on:f.querySelector('#pr-where').value})) location.hash = '#/activity'; return; }
+  if (f.id === 'study-ask') { const text = f.querySelector('input').value.trim(); if (!text) return; const st = D.studies.find(x => x.slug === f.dataset.study);
+    act({action:'study-ask', id:st.id, step:+f.dataset.step, text}); return; }
+  if (f.id === 'sent-form') { act({action:'report-sent', via:f.querySelector('select').value, to:D.project.clientSlug}); return; }
+  if (f.id === 'idea-form') { const text = f.querySelector('textarea').value.trim(); if (!text) return;
+    if (await act({action:'idea', text})) location.hash = '#/features'; }
+});
+function setTheme(v){
+  if (v === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v;
+  try { localStorage.setItem('lae-theme', v); } catch {}
+}
+let saved = 'auto'; try { saved = localStorage.getItem('lae-theme') || 'auto'; } catch {}
+setTheme(new URLSearchParams(location.search).get('theme') || saved);
+document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.keep) UI.openGroups[d.dataset.keep] = d.open; }, true);
+window.addEventListener('hashchange', () => render(false));
+function hydrate(){ NOW = Date.now(); D.errors = D.errors || {}; D.features.forEach(f => f.reqs.forEach(r => { r.feature = f; })); DC = new Map(); buildColl(); }
+function fatal(s){ document.getElementById('main').innerHTML = `<h1>LAE couldn’t read the records</h1><p>${esc(s.fatal)}</p><p class="small soft">Ask your agent: “Run lae check and fix what it reports.” This page updates by itself once it’s fixed.</p>`; }
+let version = null, firstLoad = true;
+async function reload(){
+  const res = await fetch('/api/state', {cache:'no-store'});
+  if (res.status === 401) { location.reload(); return; }
+  const s = await res.json();
+  if (s.fatal) { fatal(s); return; }
+  D = s; hydrate(); render(!firstLoad); firstLoad = false;
+}
+async function poll(){
+  try {
+    const v = (await (await fetch('/api/version', {cache:'no-store'})).json()).v;
+    if (version && v !== version) {
+      const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#main form') && document.activeElement.matches('input,textarea,select');
+      if (typing) { D.errors.updated = true; saveDrafts(); render(true); } else { saveDrafts(); await reload(); }
+    }
+    version = v;
+  } catch {}
+}
+reload().then(() => { poll(); setInterval(poll, 4000); });
+</script>
+</body>
+</html>

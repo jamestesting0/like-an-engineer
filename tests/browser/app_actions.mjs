@@ -1,0 +1,126 @@
+// Uses the real web app like the owner would - clicks and forms - then checks the records through /api/state.
+// Built for the sample project in tests/sample_project.py.  Usage: node app_actions.mjs <login-url>
+import { spawn } from 'node:child_process';
+import { mkdtempSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const [login] = process.argv.slice(2);
+const CHROME = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome',
+  '/usr/bin/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+if (!CHROME) { console.log('SKIP no Chrome'); process.exit(0); }
+const port = 9800 + Math.floor(Math.random() * 150);
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'lae-chrome-'))}`,
+  '--no-first-run', '--window-size=1280,1000', 'about:blank'], { stdio: 'ignore' });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let target;
+for (let i = 0; i < 50 && !target; i++) {
+  try { target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page'); } catch { await sleep(100); }
+}
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise(r => ws.addEventListener('open', r));
+let seq = 0; const pending = new Map(); const errors = [];
+ws.addEventListener('message', ev => {
+  const m = JSON.parse(ev.data);
+  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+});
+const send = (method, params = {}) => new Promise(r => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+const run = async expr => {
+  const res = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+  if (res.result?.exceptionDetails) throw new Error(res.result.exceptionDetails.exception?.description || 'evaluate failed');
+  return res.result?.result?.value;
+};
+await send('Runtime.enable'); await send('Page.enable');
+await send('Page.navigate', { url: login });
+for (let i = 0; i < 60; i++) { await sleep(100); if (await run(`!!(window.D && document.querySelector('#main h1'))`)) break; }
+
+const state = () => run(`fetch('/api/state').then(r => r.json())`);
+const go = async hash => { await run(`location.hash = ${JSON.stringify(hash)}`); await sleep(200); };
+const settle = () => sleep(900);
+let fail = 0;
+async function step(name, action, check) {
+  errors.length = 0;
+  try {
+    await action(); await settle();
+    const s = await state();
+    const ok = await check(s);
+    const toast = await run(`document.getElementById('toast').textContent`);
+    if (!ok || errors.length) { fail++; console.log(`FAIL ${name} :: toast="${toast}" ${errors.join('; ')}`); }
+    else console.log(`PASS ${name} (${toast})`);
+  } catch (e) { fail++; console.log(`FAIL ${name} :: ${e.message}`); }
+}
+const q = sel => JSON.stringify(sel);
+const click = sel => run(`(() => { const el = document.querySelector(${q(sel)}); if (!el) throw new Error('missing ' + ${q(sel)}); el.click(); })()`);
+const fill = (sel, value) => run(`(() => { const el = document.querySelector(${q(sel)}); if (!el) throw new Error('missing ' + ${q(sel)}); el.value = ${q(value)}; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); })()`);
+const submit = sel => run(`(() => { const f = document.querySelector(${q(sel)}); if (!f) throw new Error('missing ' + ${q(sel)}); f.requestSubmit(); })()`);
+const feature = s => s.features.find(f => f.slug === 'order-a-cake');
+
+await step('answer a client question (by email)', async () => {
+  await go('#/needs');
+  await click('form[data-q="ORD-Q1"] input[value="2 days"]');
+  await fill('form[data-q="ORD-Q1"] select[name=via]', 'email');
+  await submit('form[data-q="ORD-Q1"]');
+}, s => { const qq = feature(s).questions.find(x => x.id === 'ORD-Q1'); return qq.status === 'answered' && qq.answer === '2 days' && qq.via === 'email'; });
+
+let waitingBefore = 0;
+await step('acknowledge what the agent recorded', async () => {
+  waitingBefore = (await state()).acks.length;
+  await go('#/needs');
+  await click('[data-ackyes]');
+}, s => s.acks.length === waitingBefore - 1);
+
+await step('say a recorded agreement is not right, which withdraws it', async () => {
+  const agreement = (await state()).acks.find(a => a.kind === 'freeze' && a.text.startsWith('agreed '));
+  if (!agreement) throw new Error('no recorded agreement to dispute');
+  await go('#/needs');
+  await click(`[data-ackno="${agreement.id}"]`);
+}, s => !s.acks.some(a => a.kind === 'freeze' && a.text.startsWith('agreed ')) && s.pending.some(p => p.request === 'wrong-statement'));
+
+await step('approve a flow', async () => {
+  await go('#/map/flows/someone-orders-a-cake');
+  await click('[data-approve-flow="someone-orders-a-cake"]');
+}, s => s.flows[0].versions.length === 1 && !s.flows[0].draft);
+
+await step('report a problem on a requirement', async () => {
+  await go('#/features/order-a-cake/req/ORD-3');
+  await click('[data-wrong="ORD-3"]');
+  await fill('[data-problem="ORD-3"] textarea', 'It let me order for Monday');
+  await submit('[data-problem="ORD-3"]');
+}, s => feature(s).reqs.find(r => r.id === 'ORD-3').status === 'problem' && s.pending.some(p => p.request === 'problem'));
+
+await step('add an idea', async () => {
+  await go('#/features/new');
+  await fill('#idea-form textarea', 'Gift cards customers can buy online');
+  await submit('#idea-form');
+}, s => s.features.some(f => f.status === 'idea' && f.title.startsWith('Gift cards')));
+
+await step('adopt a study', async () => {
+  await go('#/studies/how-should-the-bakery-get-new-orders');
+  await click('[data-study-adopt]');
+}, s => s.studies[0].status === 'adopted' && s.decisions.some(d => d.study));
+
+await step('approve a playbook change', async () => {
+  await go('#/guide/playbook');
+  await click('[data-pb][data-to="approved"]');
+}, s => s.playbook.proposals.some(p => p.state === 'approved'));
+
+await step('give a missing reason', async () => {
+  await go('#/decisions/review');
+  await fill('[data-review]', 'It was the cheapest host that runs Python.');
+  await submit('#review-form');
+}, s => !s.decisions.some(d => d.reason === 'unknown'));
+
+await step('change a setting', async () => {
+  await go('#/settings');
+  await click('#settings input[name=recording][value="on-request"]');
+}, s => s.settings.recording === 'on-request');
+
+await step('take back a confirmation', async () => {
+  await go('#/features/order-a-cake/req/ORD-1');
+  await click('[data-takeback="ORD-1"]');
+}, s => !feature(s).reqs.find(r => r.id === 'ORD-1').confirmed);
+
+console.log(`DONE ${fail ? fail + ' fail' : 'all pass'}`);
+ws.close(); chrome.kill();
+process.exit(fail ? 1 : 0);

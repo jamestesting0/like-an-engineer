@@ -1,0 +1,634 @@
+"""The web app's one state document (D33): every record, shaped for the page, with statuses computed here."""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime
+
+from .. import gitops, ids
+from ..paths import LaeError, read_json, read_jsonl
+from ..records import Block, Doc, unquote_all
+from ..status import Engine, parse_confirmation
+from ..store import Store
+
+TYPE_LABELS = {"feature": "New feature", "quality-of-life": "Improvement", "bug-fix": "Bug fix", "performance": "Speed",
+               "refactor": "Tidy-up", "migration": "Data change", "research": "Research", "experiment": "Experiment",
+               "incident": "Incident", "security": "Security", "operations": "Setup & operations",
+               "docs-and-tests": "Docs and tests", "data-ml": "Data and models", "release": "Release", "undo": "Undo"}
+HOSTS = {"claude-code": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity"}
+
+
+def local(value) -> str | None:
+    """Times as local wall-clock ISO without offset, so the page can sort them as strings."""
+    if not value:
+        return None
+    t = ids.parse_time(str(value))
+    return t.astimezone().strftime("%Y-%m-%dT%H:%M")
+
+
+def short(value) -> str:
+    if not value:
+        return ""
+    t = ids.parse_time(str(value)).astimezone()
+    return f"{t.day} {t:%b}" + ("" if t.year == datetime.now().year else f" {t.year}")
+
+
+def rev(path) -> str:
+    """What the owner saw: actions that agree, approve or answer send it back, and are refused if it changed."""
+    import hashlib
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+
+
+def first(text: str) -> str:
+    """The first paragraph of a section, as plain text."""
+    return text.strip().split("\n\n", 1)[0].strip() if text else ""
+
+
+def bullets(text: str) -> list[str]:
+    items = [re.sub(r"^(\s*[-*]|\s*\d+\.)\s+", "", line).strip() for line in text.splitlines()
+             if re.match(r"^\s*([-*]|\d+\.)\s+", line)]
+    return items or ([first(text)] if text.strip() else [])
+
+
+class People:
+    def __init__(self, store: Store):
+        from ..statements import unacknowledged
+        self.people = store.people()
+        self.client = next((pid for pid, p in self.people.items() if p.get("role") == "client"), None)
+        self.acks = unacknowledged(store)
+        # Statements the owner hasn't checked yet, by what they're about (`ORD-1@<time>`, `ORD:spec:2`, `ORD-Q1`).
+        self.unchecked = {a["ref"] for a in self.acks}
+
+    def who(self, slug: str | None) -> str:
+        """`you`, `client` or a name: the words the page uses for a person."""
+        if not slug or slug == "owner" or (self.people.get(slug) or {}).get("role") == "builder":
+            return "you"
+        if slug == self.client:
+            return "client"
+        return (self.people.get(slug) or {}).get("name", slug)
+
+    def name(self, slug: str | None) -> str:
+        if not slug or slug == "owner":
+            return "you"
+        return (self.people.get(slug) or {}).get("name", slug).split(" ")[0]
+
+
+def source_of(block: Block, people: People) -> dict:
+    src = block.get("source") or "agent"
+    quoted = unquote_all(src)
+    quote = quoted[0] if quoted else ""
+    who = src.rsplit(" ", 1)[-1] if quoted else ""
+    kind = src.split(" ", 1)[0]
+    if kind == "note":
+        return {"note": src.split(" ")[1], "quote": quote, "who": people.name(who).capitalize() if who != "owner" else "You"}
+    if kind == "chat":
+        return {"chat": f"{people.name(who).capitalize() if who != 'owner' else 'You'}, in a chat", "quote": quote}
+    if kind in ("code", "git", "doc"):
+        return {"chat": {"code": "Read in the code", "git": "From project history", "doc": "From your docs"}[kind] +
+                f" ({src.split(' ', 1)[1]})" if " " in src else "", "quote": ""}
+    return {"agent": True}
+
+
+def confirmation(block: Block, people: People) -> tuple[dict | None, dict | None]:
+    """The latest standing confirmation and the latest retracted one, shaped for the page."""
+    parsed = [c for c in (parse_confirmation(x) for x in block.items("confirmations")) if c]
+    live = [c for c in parsed if not c.retracted]
+    gone = [c for c in parsed if c.retracted]
+
+    def shape(c) -> dict:
+        out = {"date": local(c.raw_time), "raw": c.raw_time, "by": people.who(c.person), "person": c.person, "via": c.via,
+               "on": c.on, "seen": f"{block.id}@{c.raw_time}" not in people.unchecked, "image": c.image}
+        if c.works:
+            out["note"] = c.note
+        else:
+            out["problem"] = c.note or "Something's wrong"
+        if c.recorded:
+            out["recorded"] = "the web app" if c.recorded == "web-app" else f"a chat, {short(c.raw_time)}"
+            out["session"] = c.recorded
+            out["quote"] = c.quote
+        return out
+    return (shape(live[-1]) if live else None), (shape(gone[-1]) if gone else None)
+
+
+def requirement(store: Store, engine: Engine, feature, block: Block, people: People) -> dict:
+    result = engine.status(feature, block)
+    confirmed, retracted = confirmation(block, people)
+    changed = next((h.split(" ")[0] for h in reversed(block.items("history")) if " changed" in h), None)
+    detail = result.detail
+    receipt = detail.get("recheck") or detail.get("receipt")
+    out = {"id": block.id, "text": block.title, "agreement": block.get("agreement") or "draft",
+           "priority": block.get("priority") or "must", "paths": block.items("paths"), "src": source_of(block, people),
+           "check": block.items("check"), "confirmed": confirmed, "retracted": retracted, "status": result.key,
+           "changed": local(changed), "must": block.get("must") == "true", "parts": block.items("parts"),
+           "live": detail.get("live")}
+    if receipt:
+        from ..verify import output_of
+        output = output_of(store, receipt["id"]) or ""
+        out["proof"] = {"id": receipt["id"], "plain": receipt.get("summary"), "date": local(receipt.get("started")),
+                        "on": receipt.get("on"), "steps": (receipt.get("covers", {}).get(block.id) or {}).get("steps") or [],
+                        "command": receipt.get("command"), "exit": receipt.get("exit"), "recheck": bool(detail.get("recheck")),
+                        "out": output[-4000:] or None}
+    out["basis"] = "person" if detail.get("confirmation") else "check" if detail.get("log") else None
+    if detail.get("later"):
+        out["later"] = [{"sha": c.sha[:7], "subject": c.subject, "date": local(c.time.isoformat())} for c in detail["later"][:5]]
+    return out
+
+
+def question(block: Block, people: People) -> dict:
+    options = []
+    for item in block.items("options"):
+        parts = [p.strip() for p in item.split("|")]
+        options.append({"v": parts[0], "c": parts[1] if len(parts) > 1 else "", "rec": "recommended" in parts[2:]})
+    asked = (block.get("asked") or "").split(" ")[0]
+    answered = block.get("answered") or ""
+    return {"id": block.id, "for": people.who(block.get("for")) if block.get("for") != "team" else "team",
+            "forSlug": block.get("for"), "status": block.get("status") or "open", "asked": local(asked) if asked else None,
+            "text": block.title, "affects": block.items("affects"), "options": options, "answer": block.get("answer") or None,
+            "via": (answered.split(" via ")[1].split(" ")[0] if " via " in answered else None)}
+
+
+def versions_of(store: Store, feature, people: People) -> list[dict]:
+    from ..statements import diff
+    out = []
+    vs = [v for v in feature.versions("spec") if not v.meta.get("withdrawn")]
+    for i, v in enumerate(vs):
+        changes = []
+        if i:
+            for line in diff(store, feature.key, "spec", vs[i - 1].meta["version"], v.meta["version"]):
+                m = re.match(r"~ (\S+): “(.*)” → “(.*)”$", line)
+                if m:
+                    changes.append({"id": m.group(1), "from": m.group(2), "to": m.group(3)})
+        n = sum(1 for line in v.lines if line.startswith("### "))
+        out.append({"v": v.meta["version"], "date": short(v.meta.get("frozen_at")), "iso": local(v.meta.get("frozen_at")),
+                    "by": people.name(v.meta.get("frozen_by")).capitalize() if v.meta.get("frozen_by") != "owner" else "you",
+                    "recorded": f"{v.meta.get('via')}, {short(v.meta.get('frozen_at'))}" if v.meta.get("recorded") else None,
+                    "seen": f"{feature.key}:spec:{v.meta['version']}" not in people.unchecked,
+                    "note": f"{len(changes)} changed" if changes else f"{n} requirements", "changes": changes if i else None,
+                    "agreedNow": []})
+    return list(reversed(out))
+
+
+def feature_state(store: Store, engine: Engine, feature, people: People) -> dict:
+    doc = feature.doc
+    reqs = [requirement(store, engine, feature, b, people) for b in feature.reqs() if b.get("agreement") != "dropped"]
+    drafts = [r for r in reqs if r["agreement"] in ("draft", "changed")]
+    # The same calculation as `lae status` (model.md §6): Done needs a person's confirmation, not only tests.
+    from ..status import feature_chip
+    results = [engine.status(feature, b) for b in feature.reqs() if b.get("agreement") != "dropped"]
+    status = "done" if feature_chip(feature, results)[0] == "Done" else feature.stage
+    return {"slug": feature.slug, "key": feature.key, "title": feature.title, "status": status, "rev": rev(doc.path),
+            "summary": doc.meta.get("summary") or "", "why": first(doc.section("Why")) or None,
+            "usage": bullets(doc.section("How people will use it")), "notIncluded": bullets(doc.section("Not included")),
+            "versions": versions_of(store, feature, people),
+            "draftChanges": (f"{len(drafts)} requirement{'s' if len(drafts) != 1 else ''} not agreed yet") if drafts and status != "idea" else None,
+            "reqs": reqs, "questions": [question(q, people) for q in feature.questions()]}
+
+
+def plan_state(store: Store, engine: Engine, doc: Doc, people: People) -> dict:
+    from ..statements import body_hash, versions
+    key = doc.meta.get("key")
+    scope = doc.meta.get("scope") or "feature"
+    feature = next((f for f in store.features if f.key == key), None) if scope == "feature" else None
+    vs = [v for v in versions(store, key, "plan") if not v.meta.get("withdrawn")]
+    current = vs[-1] if vs else None
+    approved_now = current and current.lines == doc.lines
+    steps = []
+    done_steps = {s for d in store.log for s in (d.meta.get("steps") or []) if d.meta.get("outcome") != "in-progress"}
+    doing = {s for d in store.log for s in (d.meta.get("steps") or []) if d.meta.get("outcome") == "in-progress"}
+    for b in doc.blocks("Steps"):
+        steps.append({"id": b.id, "title": b.title, "covers": b.items("covers"), "size": b.get("size"),
+                      "skipped": str(b.get("status") or "").startswith("skipped"),
+                      "state": "doing" if b.id in doing else "done" if b.id in done_steps else "todo"})
+    cost = first(doc.section("Cost"))
+    out = {"key": key, "feature": feature.slug if feature else None, "title": doc.meta.get("title"), "rev": rev(doc.path),
+           "status": "approved" if approved_now else "waiting", "version": current.meta["version"] if current else 0,
+           "approved": f"{short(current.meta.get('frozen_at'))} by {people.name(current.meta.get('frozen_by'))}" if current else None,
+           "drafted": short(doc.meta.get("created")), "draftedAt": local(doc.meta.get("created")),
+           "summary": doc.meta.get("summary") or first(doc.section("In short")), "inShort": doc.section("In short").strip() or None,
+           "users": bullets(doc.section("What will change for users")), "cost": cost or None,
+           "costShort": doc.meta.get("cost_short") or (cost.split(".")[0] if cost else None), "steps": steps,
+           "decisions": [d.meta["id"] for d in store.decisions if key in (d.meta.get("plans") or [])] +
+                        re.findall(r"DEC-\d{6}-[0-9A-Z]{4}", doc.section("Decisions in this plan")),
+           "risks": bullets(doc.section("Risks"))}
+    if current and not approved_now:
+        out["changedSince"] = current.meta["version"]
+    if scope != "feature":
+        out["system"] = True
+        out["scope"] = (doc.meta.get("parts") or ["Whole project"])[0] if scope == "part" else "Whole project"
+        out["comp"] = (doc.meta.get("parts") or [None])[0]
+        out["goals"] = [{"id": b.id, "title": b.title, "check": b.items("check")} for b in doc.blocks("Goals")]
+    del body_hash
+    return out
+
+
+def decision_state(doc: Doc, people: People) -> dict:
+    m = doc.meta
+    reason = m.get("reason") if isinstance(m.get("reason"), dict) else {"origin": "given", "text": str(m.get("reason") or "")}
+    origin = reason.get("origin", "unknown")
+    stated = None
+    if origin not in ("given", "added-later", "agent-draft", "unknown"):
+        # A reason written where its origin belongs (as `lae check` reports): show it as the reason given.
+        origin, stated = "given", origin
+    learned = m.get("learned_from")
+    when = m.get("decided_at") or m.get("created")
+    by = m.get("decided_by") or "agent"
+    return {"id": m["id"], "iso": (local(when) or "")[:10], "date": short(when) + (", before LAE" if learned and "history" in str(learned) else ""),
+            "learned": learned, "title": m.get("title"), "by": "agent" if by == "agent" else people.who(by),
+            "reason": origin, "feature": (m.get("features") or [None])[0], "comp": (m.get("parts") or [None])[0],
+            "status": m.get("status") or "accepted", "summary": m.get("summary") or "", "forYou": m.get("for_you") or "",
+            "options": bullets(doc.section("Options we considered")), "why": first(doc.section("Why")) or stated or reason.get("text") or None,
+            "revisit": first(doc.section("Revisit if")) or None, "must": bool(m.get("must")),
+            "replaces": m.get("replaces") or [], "replacedBy": m.get("replaced_by") or [],
+            "study": learned.split(" ", 1)[1] if learned and str(learned).startswith("study ") else None}
+
+
+def log_state(store: Store, engine: Engine, doc: Doc) -> dict:
+    m = doc.meta
+    commit = engine.log_commit(doc) if m.get("outcome") != "in-progress" else None
+    evidence, recheck = [], None
+    from ..verify import output_of
+    for ev in m.get("evidence") or []:
+        r = store.receipt(ev)
+        if not r:
+            continue
+        shaped = {"id": r["id"], "covers": list(r.get("covers") or {}), "command": r.get("command"), "exit": r.get("exit"),
+                  "plain": r.get("summary"), "steps": next(iter((r.get("covers") or {}).values()), {}).get("steps") or [],
+                  "out": (output_of(store, r["id"]) or None), "on": r.get("on"), "runner": r.get("runner")}
+        if r.get("recheck"):
+            recheck = shaped
+        else:
+            evidence.append(shaped)
+    paragraphs = [p.strip() for p in doc.section("How it was checked").split("\n\n") if p.strip()]
+    not_checked = next((p for p in paragraphs if p.lower().startswith(("not checked", "wasn't checked", "not tried"))), None)
+    # Automated results come from the receipts; "how" is what the agent checked by hand.
+    how = "\n\n".join(p for p in paragraphs if p != not_checked and "automated test" not in p.lower())
+    out = {"id": m["id"], "date": local(m.get("started")), "title": m.get("title"),
+           "type": ", ".join(TYPE_LABELS.get(t, t.removeprefix("x-").replace("-", " ").capitalize()) for t in (m.get("type") or ["feature"])),
+           "status": m.get("outcome"), "feature": (m.get("features") or [None])[0], "delivers": m.get("delivers") or [],
+           "checked": m.get("checked") or [], "steps": m.get("steps") or [], "evidence": evidence,
+           "summary": m.get("summary") or first(doc.section("What changed")),
+           "how": how or None, "notChecked": not_checked,
+           "tryIt": doc.section("Try it yourself").strip() or None, "details": doc.section("Technical details").strip() or None,
+           "followUps": doc.section("Problems and follow-ups").strip() or None,
+           "checkpoint": commit.sha[:7] if commit else None, "files": [f for f in (commit.files if commit else []) if not f.startswith(".lae/")],
+           "stamped": bool(m.get("stamp")), "flow": m.get("flow")}
+    if recheck:
+        out["recheck"] = recheck
+    if m.get("origin") == "history":
+        out["origin"] = "From project history"
+    if m.get("release"):
+        rel = m["release"]
+        out["release"] = {"where": rel.get("place"), "tag": rel.get("tag"), "verified": bool(rel.get("verified"))}
+    if m.get("reverts"):
+        out["reverts"] = m["reverts"]
+    if m["id"] in engine.reverted:
+        out["undone"] = True
+    return out
+
+
+def source_state(doc: Doc, people: People) -> dict:
+    m = doc.meta
+    quotes = []
+    for line in doc.section("What was said").splitlines():
+        q = unquote_all(line)
+        if q:
+            ref = re.search(r"\b([A-Z]{2,4}-\d+)\b", line)
+            quotes.append({"q": q[0], "r": ref.group(1) if ref else None})
+    return {"id": m["id"], "iso": (local(m.get("at") or m.get("created")) or "")[:10], "title": m.get("title"),
+            "type": str(m.get("type") or "other").capitalize(), "date": short(m.get("at") or m.get("created")),
+            "people": ", ".join(people.name(p).capitalize() for p in m.get("people") or []) or "",
+            "summary": m.get("summary") or first(doc.section("Summary")), "quotes": quotes}
+
+
+def map_state(store: Store, engine: Engine) -> tuple[dict, dict]:
+    from ..mapping import fingerprint
+    comps, scopes = {}, {}
+    by_feature: dict[str, list[str]] = {}
+    for f in store.features:
+        for p in f.doc.meta.get("parts") or []:
+            by_feature.setdefault(p, []).append(f.slug)
+    for d in store.log:
+        for p in d.meta.get("parts") or []:
+            for slug in d.meta.get("features") or []:
+                if slug not in by_feature.setdefault(p, []):
+                    by_feature[p].append(slug)
+    building = {p for d in store.log if d.meta.get("outcome") == "in-progress" for p in d.meta.get("parts") or []}
+    for part in store.parts:
+        m = part.meta
+        reviewed = m.get("reviewed") or {}
+        fresh = bool(reviewed.get("fingerprint")) and reviewed["fingerprint"] == fingerprint(store, part)
+        files = gitops.expand(store.p.root, m.get("paths") or [])
+        comps[m["id"]] = {"title": m.get("title"), "parent": m.get("parent"),
+                          "kind": {"service": f"Outside service · {m.get('service') or ''}".strip(" ·"), "planned": "Planned"}
+                          .get(m.get("role"), "Part of your project" if not m.get("parent") else f"Inside {m.get('parent')}"),
+                          "summary": m.get("summary") or first(part.section("What it does")),
+                          "features": by_feature.get(m["id"], []), "files": ", ".join(m.get("paths") or []) or "no files yet",
+                          "fileCount": len(files), "fresh": fresh,
+                          "staleWhy": None if fresh else ("Never compared with the code." if not reviewed.get("fingerprint")
+                                                          else "The code changed since this page was last reviewed."),
+                          "planned": m.get("role") == "planned", "building": m["id"] in building,
+                          "details": part.section("How it works").strip() or None, "watch": part.section("Watch out for").strip() or None}
+    children: dict[str | None, list[str]] = {}
+    for pid, c in comps.items():
+        children.setdefault(c["parent"], []).append(pid)
+    deps = {p.meta["id"]: p.meta.get("depends_on") or [] for p in store.parts}
+    layout = read_json(store.lae / "map" / "layout.json", {})
+
+    def place(scope: str, members: list[str]) -> dict:
+        """Layered positions: what people use on the left, each part one column right of the parts that use it."""
+        depth: dict[str, int] = {}
+        users = {pid: [x for x in members if pid in deps.get(x, [])] for pid in members}
+
+        def d(pid: str, seen=()) -> int:
+            if pid in depth:
+                return depth[pid]
+            inner = [x for x in users[pid] if x not in seen]
+            depth[pid] = 0 if not inner else 1 + max(d(x, seen + (pid,)) for x in inner)
+            return depth[pid]
+        cols: dict[int, list[str]] = {}
+        for pid in members:
+            cols.setdefault(d(pid), []).append(pid)
+        nodes = {}
+        for col, ids_ in sorted(cols.items()):
+            for row, pid in enumerate(sorted(ids_)):
+                nodes[pid] = (layout.get(scope) or {}).get(pid) or [col * 340, row * 200]
+        return nodes
+
+    for scope, members in [("root", children.get(None, []))] + [(k, v) for k, v in children.items() if k]:
+        nodes = place(scope, members)
+        edges = []
+        for pid in members:
+            for dep in deps.get(pid, []):
+                if dep in comps:
+                    if dep not in nodes:
+                        nodes[dep] = [max((x[0] for x in nodes.values()), default=0) + 340, 0, "ctx"]
+                    edges.append([pid, dep, "uses", "planned" if comps[dep]["planned"] else None])
+        scopes[scope] = {"nodes": {k: list(v) for k, v in nodes.items()}, "edges": [[e for e in edge if e] for edge in edges]}
+    return comps, scopes
+
+
+def flow_state(store: Store, doc: Doc) -> dict:
+    from ..statements import versions
+    m = doc.meta
+    steps, branch = [], None
+    for line in doc.section("Steps").splitlines():
+        top = re.match(r"^\d+\.\s+\[([^\]]+)\]\s+(.*)$", line)
+        sub = re.match(r"^\s+-\s+if (.*?)→\s*\[([^\]]+)\]\s+(.*)$", line)
+        if top:
+            text = top.group(2).strip()
+            steps.append({"c": top.group(1), "s": text.split(".")[0][:40], "t": text})
+        elif sub and steps and not branch:
+            branch = {"after": len(steps) - 1, "c": sub.group(2), "s": sub.group(3).split(".")[0][:40], "t": sub.group(3),
+                      "label": sub.group(1).strip()}
+    vs = [v for v in versions(store, m["id"], "flow") if not v.meta.get("withdrawn")]
+    current = vs[-1] if vs else None
+    draft = None
+    if not current or current.lines != doc.lines:
+        draft = {"v": (current.meta["version"] + 1) if current else 1, "written": short(m.get("updated") or m.get("created")),
+                 "writtenAt": local(m.get("updated") or m.get("created")), "note": m.get("summary") or ""}
+    used = [d.meta["id"] for d in store.log if str(d.meta.get("flow") or "").startswith(m["id"] + "@")]
+    lanes = m.get("parts") or list(dict.fromkeys(s["c"] for s in steps))
+    return {"id": m["id"], "title": m.get("title"), "rev": rev(doc.path), "kind": "Work procedure" if m.get("type") == "procedure" else "System flow",
+            "versions": [{"v": v.meta["version"], "approved": f"{short(v.meta.get('frozen_at'))} by {'you' if v.meta.get('frozen_by') == 'owner' else v.meta.get('frozen_by')}"}
+                         for v in reversed(vs)], "usedBy": used, "lanes": lanes, "steps": steps, "branch": branch, "draft": draft}
+
+
+def study_state(store: Store, doc: Doc, flows: dict) -> dict:
+    m = doc.meta
+    steps, flow = [], None
+    for b in doc.blocks("Walkthrough"):
+        text_lines = [line for line in b.notes if line.strip()]
+        body = "\n".join(b.notes).strip().split("\n\n", 1)
+        steps.append({"title": b.title, "text": body[0].strip() if text_lines else "", "tech": body[1].strip() if len(body) > 1 else None,
+                      "picture": b.get("picture")})
+        pic = str(b.get("picture") or "")
+        if pic.startswith("flow ") and not flow:
+            flow = flows.get(pic.split(" ")[1])
+    options = []
+    for b in doc.blocks("Options"):
+        options.append({"name": b.title, "forYou": b.get("for_you") or "", "cost": b.get("cost") or "", "effort": b.get("effort") or "",
+                        "risk": b.get("risk") or "", "rec": b.get("recommended") == "true"})
+    evidence = [[b.get("kind") or "reasoning", b.title, b.get("source") or "", b.get("url") or ""] for b in doc.blocks("Evidence")]
+    changes = []
+    for line in doc.section("What changes").splitlines():
+        mm = re.match(r"^\s*-\s*(New|Changed|Removed)\s*[:·]\s*([^:—-]+?)\s*[:—-]\s*(.*)$", line)
+        if mm:
+            changes.append([mm.group(1), mm.group(2).strip(), mm.group(3).strip()])
+    qa = [{"step": int(b.get("step") or 1), "q": b.title, "a": b.get("answer") or None} for b in doc.blocks("Questions")]
+    demo = (doc.path.parent / "demo.html").is_file()
+    return {"id": m["id"], "slug": doc.path.parent.name, "rev": rev(doc.path), "question": m.get("title"), "status": m.get("status") or "draft",
+            "written": local(m.get("written")), "feature": m.get("feature"), "reqs": m.get("requirements") or [],
+            "dependsOn": m.get("depends_on") or [], "short": m.get("short") or "", "flow": flow, "steps": steps,
+            "options": options, "changes": changes, "evidence": evidence, "qa": qa, "demo": demo,
+            "decision": m.get("decision"), "aside": m.get("set_aside")}
+
+
+def playbook_state(store: Store, people: People) -> dict:
+    from .. import playbook
+    section = playbook.current_section(store)
+
+    def rows(heading: str) -> list[str]:
+        if f"## {heading}" not in section:
+            return []
+        body = section.split(f"## {heading}", 1)[1].split("\n## ", 1)[0]
+        return [line[2:].strip() for line in body.splitlines() if line.startswith("- ")]
+    where = []
+    if "## Where to look" in section:
+        body = section.split("## Where to look", 1)[1].split("\n## ", 1)[0]
+        for line in body.splitlines()[3:]:
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if len(cells) >= 2 and cells[0]:
+                where.append([cells[0], cells[1] + (f"; {cells[2]}" if len(cells) > 2 and cells[2] else "")])
+    proposals = []
+    for d in playbook.proposals(store):
+        if d.meta.get("status") in ("open", "approved"):
+            proposals.append({"id": d.meta["id"], "rev": rev(d.path), "when": local(d.meta.get("created")), "text": d.meta.get("summary"),
+                              "why": d.meta.get("why") or "Drafted from the project's records.",
+                              "diff": d.section("Changes").replace("```diff", "").replace("```", "").strip(),
+                              "state": "approved" if d.meta.get("status") == "approved" else "open"})
+    return {"where": where, "always": [[r, "a house rule"] for r in rows("Conventions")],
+            "never": [[r, "a house rule"] for r in rows("Don't")],
+            "checks": [[r, "the project's commands"] for r in rows("Checking a change")] +
+                      [[r, "marked must never break"] for r in rows("Rules that matter")],
+            "proposals": proposals, "exists": bool(section)}
+
+
+def adoption_state(store: Store) -> dict | None:
+    from ..adopt import STEPS, progress
+    doc = store.adoption()
+    if not doc:
+        return None
+    data = progress(store.p)
+    names = {"survey": "Survey", "map": "Map", "history": "History", "features": "Features and requirements",
+             "decisions": "Decisions and house rules", "works": "What works now", "health": "Health", "review": "Your review",
+             "playbook": "Playbook", "baseline": "Baseline checkpoint"}
+    learned = []
+    for b in doc.blocks("Learned"):
+        learned.append({"id": b.id, "kind": str(b.get("kind") or "other").capitalize(), "text": b.title,
+                        "origin": {"code": "Read in the code", "history": "From project history", "session": "Said in a past session",
+                                   "docs": "From your docs"}.get(b.get("origin"), "Agent assumption"),
+                        "detail": b.get("detail") or "", "state": b.get("state") or "open", "rule": b.get("record") or None})
+    read = dict(data.get("read") or {})
+    survey = read_json(store.p.local / "survey.json", None)
+    if survey:
+        read = {"files": survey["files"], "commits": survey["commits"], **read}
+    return {"joined": short(doc.meta.get("joined")), "joinedIso": local(doc.meta.get("joined")),
+            "plan": str(doc.meta.get("plan") or "").capitalize(),
+            "read": ", ".join(f"{v:,} {k}" for k, v in read.items()) or "not recorded on this computer",
+            "steps": [[names[s], int(s in data.get("done", []))] for s in STEPS], "learned": learned}
+
+
+def guide_state(store: Store, engine: Engine, health_items: list) -> dict:
+    p = store.project_doc
+    run = p.section("How to run it").strip()
+    cmd = re.search(r"`([^`]+)`", run)
+    accounts = []
+    for line in p.section("Accounts and costs").splitlines():
+        if line.startswith("|") and not re.match(r"^\|\s*-", line) and "---" not in line:
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if cells and cells[0].lower() not in ("what", "service", "account"):
+                accounts.append(cells + [""] * (5 - len(cells)))
+        elif line.startswith("- "):
+            accounts.append([line[2:].split(":")[0], line[2:].split(":", 1)[-1].strip(), "", "", ""])
+    words = []
+    for line in p.section("Words we use").splitlines():
+        mm = re.match(r"^-\s*\*{0,2}([^*:]+?)\*{0,2}\s*[:—-]\s*(.+)$", line)
+        if mm:
+            words.append([mm.group(1).strip(), mm.group(2).strip()])
+    return {"run": first(re.sub(r"```.*?```", "", run, flags=re.S)) or None, "cmd": cmd.group(1) if cmd else None,
+            "live": p.section("Going live").strip() or None, "breaks": p.section("If something breaks").strip() or None,
+            "accounts": accounts, "words": words, "health": health_items}
+
+
+def health(store: Store, engine: Engine, results: dict, decisions: list[dict]) -> list:
+    items = []
+    checkpoints = [c for c in engine.commits if c.trailers("LAE-Log")]
+    if checkpoints:
+        items.append(["ok", "Every finished piece of work is saved as a checkpoint you can go back to.", ""])
+    remote = gitops.git(store.p.root, "remote", check=False).strip()
+    if not remote:
+        items.append(["warn", "No backup off this computer yet.", "Ask your agent: “Connect this project to a private GitHub repository.”"])
+    no_reason = [d for d in decisions if d["reason"] == "unknown"]
+    if no_reason:
+        items.append(["warn", f"{len(no_reason)} decision{'s have' if len(no_reason) != 1 else ' has'} no recorded reason.", "#/decisions/review"])
+    stale = [r for r in results.values() if r.key in ("stale", "failing")]
+    if stale:
+        items.append(["warn", f"{len(stale)} requirement{'s' if len(stale) != 1 else ''} may no longer work: the code changed since they were checked.", "#/features/all"])
+    doc = store.adoption()
+    for b in (doc.blocks("Health") if doc else []):
+        if b.get("state") in ("open", None, ""):
+            items.append(["warn" if b.get("level") != "risk" else "bad", b.title, b.get("plan") or ""])
+    return items
+
+
+def build(store: Store) -> dict:
+    engine = Engine(store)
+    people = People(store)
+    project = store.project_doc.meta
+    client = store.people().get(people.client) if people.client else None
+    settings = store.settings
+    features = [feature_state(store, engine, f, people) for f in store.features]
+    decisions = [decision_state(d, people) for d in store.decisions]
+    log = sorted((log_state(store, engine, d) for d in store.log), key=lambda x: x["date"] or "", reverse=True)
+    releases = [entry for entry in log if entry.get("release")]
+    live = None
+    if releases:
+        rel = releases[0]
+        place = next((p for p in settings.get("places") or [] if p.get("name") == rel["release"]["where"]), {})
+        live = {"version": rel["release"]["tag"].lstrip("v"), "where": place.get("url") or rel["release"]["where"],
+                "since": rel["date"], "log": rel["id"], "verified": rel["release"]["verified"]}
+    flows = {d.meta["id"]: flow_state(store, d) for d in store.flows}
+    comps, scopes = map_state(store, engine)
+    results = engine.all()
+    sessions = read_jsonl(store.p.local / "sessions.jsonl")
+    from ..views import pending_sessions
+    from ..adopt import outside
+    outside_commits = outside(store.p.root)
+    web = read_json(store.p.local / "web.json", {})
+    inbox = [d for d in store.inbox if d.meta.get("status") == "open"]
+    state = {
+        "project": {"name": project.get("name"), "summary": project.get("summary") or "",
+                    "client": client["name"].split(" ")[0] if client else None, "clientFull": client.get("name") if client else None,
+                    "clientSlug": people.client, "org": client.get("org") if client else None,
+                    "owner": (store.people().get("owner") or {}).get("name", "Owner")},
+        "people": [{"id": pid, **p} for pid, p in store.people().items()],
+        "settings": {"recording": settings["recording"]["mode"], "checkpoints": settings["workflow"]["checkpoints"],
+                     "planFor": settings["workflow"]["plan_for"], "backup": "on" if settings["workflow"].get("push") else "off",
+                     "remote": bool(gitops.git(store.p.root, "remote", check=False).strip()),
+                     "places": settings.get("places") or [], "originals": settings["privacy"].get("raw_sources", "local")},
+        "live": live,
+        "reports": [{"date": local(d.meta.get("sent")), "to": people.name(d.meta.get("to")).capitalize(), "via": d.meta.get("via"),
+                     "version": live["version"] if live else "—"} for d in store.reports],
+        "studies": [study_state(store, d, flows) for d in store.studies],
+        "playbook": playbook_state(store, people),
+        "lastSeen": web.get("lastSeen"),
+        "features": features,
+        "plans": [plan_state(store, engine, d, people) for d in store.plans()],
+        "decisions": decisions,
+        "log": log,
+        "unrecorded": [{"date": short(s.get("time")), "host": HOSTS.get(s.get("host"), s.get("host")), "id": s["session_id"],
+                        "unexpected": bool(s.get("unexpected"))} for s in pending_sessions(sessions, store)],
+        "outside": {"n": len(outside_commits), "who": ", ".join(sorted({c.author for c in outside_commits if c.author})) or "someone"} if outside_commits else None,
+        "adoption": adoption_state(store),
+        "sources": [source_state(d, people) for d in store.sources],
+        "comps": comps, "scopes": scopes or {"root": {"nodes": {}, "edges": []}},
+        "flows": list(flows.values()),
+        "prefs": [{"id": b.id, "text": b.title, "status": b.get("status") or "proposed", "rule": b.id.startswith("RULE-"),
+                   "source": describe_source(b.get("source") or "", people), "conflict": b.get("conflicts") or None}
+                  for b in store.prefs()],
+        "acks": [{"id": a["id"], "text": a["text"], "quote": a["quote"], "at": local(a["at"]), "kind": a["kind"],
+                  "who": people.name(a["person"]).capitalize() if a["person"] != "owner" else "You",
+                  "how": f"{a['via']}, {short(a['at'])}"} for a in people.acks],
+        "pending": [{"what": d.meta.get("title"), "ref": d.meta.get("ref"), "id": d.meta["id"], "request": d.meta.get("request")}
+                    for d in inbox],
+        "errors": {},
+        "now": local(ids.now_iso()),
+    }
+    state["guide"] = guide_state(store, engine, health(store, engine, results, decisions))
+    return state
+
+
+def describe_source(src: str, people: People) -> str:
+    if not src:
+        return ""
+    kind, _, rest = src.partition(" ")
+    if kind == "app":
+        return f"{people.name(rest).capitalize()}, in the web app" if rest != "owner" else "You, in the web app"
+    if kind == "chat":
+        who = rest.rsplit(" ", 1)[-1]
+        return f"{'You' if who == 'owner' else people.name(who).capitalize()}, in a chat"
+    if kind == "code":
+        return f"Read in the code: {rest}"
+    if kind == "docs":
+        return f"From your docs: {rest}"
+    if kind == "session":
+        return "Said in a past session"
+    return src
+
+
+# Values the page uses as IDs, in links and data attributes. Records are hand-editable, so anything that isn't
+# shaped like an ID is replaced before it reaches the page (the page escapes text, and its CSP blocks scripts).
+ID_KEYS = {"id", "key", "slug", "affects", "covers", "delivers", "checked", "dependsOn", "decisions", "conflict",
+           "comp", "feature", "features", "usedBy", "lanes", "parent", "forSlug", "clientSlug", "log", "replaces",
+           "replacedBy", "study", "decision", "checkpoint", "ref", "reqs"}
+ID_SHAPE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,120}$")
+
+
+def clean_ids(value, key: str = ""):
+    if isinstance(value, dict):
+        return {(k if ID_SHAPE.match(str(k)) else "invalid-id") if key in ("comps", "nodes") else k: clean_ids(v, k)
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [clean_ids(v, key) for v in value]
+    if isinstance(value, str) and key in ID_KEYS and value and not ID_SHAPE.match(value):
+        return "invalid-id"
+    return value
+
+
+def safe_build(store: Store) -> dict:
+    """Like build, but an unreadable record shows as an error banner instead of breaking the page."""
+    try:
+        return clean_ids(build(store))
+    except LaeError as e:
+        match = re.search(r"(\.lae/\S+?)(?::(\d+))?\b", str(e))
+        return {"fatal": str(e), "file": match.group(1) if match else None}

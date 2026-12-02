@@ -1,0 +1,1146 @@
+"""The `lae` command (cli.md). Imports are local to each command so hooks start fast."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+
+
+def out(args, data, text: str | None = None) -> None:
+    if getattr(args, "json", False):
+        print(json.dumps(data, indent=2, ensure_ascii=False, default=str))
+    else:
+        print(text if text is not None else data)
+
+
+def store_here():
+    from .paths import project
+    from .store import Store
+    return Store(project())
+
+
+def said(args):
+    """Who said it and how. The CLI is the agent's tool, so it never records `via app`: only the web app,
+    where the person clicks themselves, does that."""
+    from .paths import LaeError
+    from .statements import Said
+    if not args.by:
+        raise LaeError("Say who said or decided it: --by <person> --via <channel> (and --session/--quote from a conversation).")
+    if not args.via:
+        raise LaeError("Say how they said it: --via chat|email|call|message|in-person.")
+    session = getattr(args, "session", "") or ""
+    if session and (session.split(":")[-1] == "web-app" or not re.fullmatch(r"[A-Za-z0-9._:-]+", session)):
+        raise LaeError("--session takes the ID of the conversation you heard it in (like claude-code:5f1c…); "
+                       "`web-app` is reserved for what the owner enters in the web app.")
+    return Said(by=args.by, via=args.via, session=getattr(args, "session", "") or "", quote=getattr(args, "quote", "") or "",
+                on_behalf=getattr(args, "for_", "") or "")
+
+
+def current_session(store) -> str:
+    """The session this command runs in, as the session-start hook recorded it: the latest one that started in
+    this project and hasn't ended. Empty when hooks don't run here."""
+    from .paths import read_jsonl
+    latest: dict[str, dict] = {}
+    for e in read_jsonl(store.p.local / "sessions.jsonl"):
+        if e.get("session_id") and e.get("event") in ("started", "ended"):
+            latest[e["session_id"]] = e
+    open_ = [e for e in latest.values() if e["event"] == "started"]
+    if not open_:
+        return ""
+    e = max(open_, key=lambda x: str(x.get("time")))
+    return f"{e.get('host')}:{e['session_id']}"
+
+
+def committed(store, paths, action: str) -> None:
+    from .work import record_commit
+    record_commit(store, paths, action)
+
+
+# ----- handlers -----
+
+def cmd_init(args):
+    from .init import init, plan_init, remove_block
+    from .paths import project
+    proj = project()
+    if args.remove_block:
+        for name in ("AGENTS.md", "CLAUDE.md"):
+            if remove_block(proj.root / name):
+                print(f"Removed the working agreement from {name}.")
+        return
+    if args.dry_run:
+        actions = plan_init(proj)
+        print("`lae init` would:\n" + "\n".join(f"- {a}" for a in actions) if actions else "Nothing to do; LAE is set up here.")
+        return
+    reconnect = proj.exists()
+    from . import gitops
+    setup_files = ("AGENTS.md", "CLAUDE.md", ".gitignore", ".gitattributes")
+    before = {f: (proj.root / f).read_bytes() if (proj.root / f).is_file() else None for f in setup_files}
+    tracked = set(gitops.tracked_files(proj.root))
+    dirty = set(gitops.dirty_tracked(proj.root))
+    done = init(proj, args.name or "", args.summary or "", args.owner or "")
+    # Commit what init wrote, but never someone's own uncommitted edits to the same files.
+    ours = [f for f in setup_files if (proj.root / f).is_file() and (proj.root / f).read_bytes() != before[f]
+            and (before[f] is None or (f in tracked and f not in dirty))
+            and subprocess.run(["git", "check-ignore", "-q", f], cwd=proj.root).returncode != 0]  # never force an ignored file in
+    from .store import Store
+    committed(Store(proj), [proj.lae] + [proj.root / f for f in ours], "set up LAE" if not reconnect else "reconnect LAE")
+    if reconnect:
+        print("This project already has LAE records; reconnected this computer (settings, merge driver, working agreement).")
+        print("Sessions and test output from other computers aren't available here.")
+    for d in done:
+        print(f"- {d}")
+
+
+def cmd_new(args):
+    from . import ids
+    from .paths import LaeError
+    from .store import (DECISION_SECTIONS, FLOW_SECTIONS, LOG_SECTIONS, LOG_TYPES, PART_SECTIONS, PLAN_SECTIONS,
+                        SOURCE_SECTIONS, create_dated, create_feature)
+    from .records import Block, Doc, new_doc
+    store = store_here()
+    kind = args.kind
+    if kind == "feature":
+        f = create_feature(store, args.title, args.key or "", args.summary or "", args.stage or "defining")
+        out(args, {"path": str(f.doc.path), "key": f.key}, f"Created {f.key} at {store.p.rel(f.doc.path)}")
+    elif kind == "source":
+        doc = create_dated(store, "SRC", "sources", args.title,
+                           {"kind": "source", "type": args.type or "other", "at": ids.now_iso(), "people": [],
+                            "summary": args.summary or "", "features": [], "raw": store.settings["privacy"]["raw_sources"]},
+                           SOURCE_SECTIONS)
+        out(args, {"id": doc.meta["id"], "path": str(doc.path)}, f"Created {doc.meta['id']} at {store.p.rel(doc.path)}")
+    elif kind == "plan":
+        if args.feature:
+            feature = store.feature(args.feature)
+            path = feature.folder / "plan.md"
+            key, scope, title = feature.key, "feature", args.title or f"How we'll build {feature.title.lower()}"
+        else:
+            if not args.key or not args.title:
+                raise LaeError("A system plan needs a title and its own key: `lae new plan \"<title>\" --key BU --scope project`.")
+            path = store.lae / "plans" / ids.slugify(args.title) / "plan.md"
+            key, scope, title = args.key, args.scope or "project", args.title
+        if path.exists():
+            raise LaeError(f"{store.p.rel(path)} already exists.")
+        doc = new_doc(path, {"kind": "plan", "key": key, "title": title, "summary": args.summary or "", "scope": scope,
+                             "parts": [], "created": ids.now_iso()}, PLAN_SECTIONS)
+        doc.save()
+        out(args, {"path": str(path), "key": key}, f"Created the plan at {store.p.rel(path)}")
+    elif kind == "decision":
+        # `--why "<reason>"` gives the reason in words; `--reason unknown` says nobody knows it. A sentence given to
+        # --reason is taken as the reason itself, since that's what an agent writing quickly means by it.
+        why = args.why or (args.reason if args.reason and args.reason not in ("given", "unknown") else "")
+        origin = "unknown" if args.reason == "unknown" and not args.why else "given"
+        if origin == "given" and not why and args.reason != "given":
+            raise LaeError('Give the reason with --why "<the reason, as stated at the time>", or --reason unknown.')
+        doc = create_dated(store, "DEC", "decisions", args.title,
+                           {"kind": "decision", "status": "accepted", "decided_by": args.by or "agent",
+                            "decided_at": ids.now_iso(), "reason": {"origin": origin, "by": args.by or "agent",
+                                                                    "at": ids.now_iso(), "reviewed_by": None},
+                            "summary": args.summary or "", "for_you": "", "features": [store.feature(args.feature).slug] if args.feature else [],
+                            "parts": [], "sessions": [args.session or current_session(store)] if (args.session or current_session(store)) else [],
+                            "replaces": [], "replaced_by": []}, DECISION_SECTIONS)
+        if why:
+            doc.set_section("Why", why)
+            doc.save()
+        out(args, {"id": doc.meta["id"], "path": str(doc.path)}, f"Created {doc.meta['id']} at {store.p.rel(doc.path)}")
+    elif kind == "log":
+        types = [t.strip() for t in (args.type or "feature").split(",")]
+        unknown = [t for t in types if t not in LOG_TYPES and not t.startswith("x-")]
+        if unknown:
+            raise LaeError(f"Unknown type {', '.join(unknown)}. Types: {', '.join(sorted(LOG_TYPES))} (or x-<your own>).")
+        doc = create_dated(store, "LOG", "log", args.title,
+                           {"kind": "log", "type": types, "outcome": "in-progress", "origin": "work",
+                            "summary": args.summary or "", "features": [store.feature(args.feature).slug] if args.feature else [],
+                            "delivers": [], "checked": [], "evidence": [], "steps": [], "decisions": [], "parts": [],
+                            "sessions": [s for s in [args.session or current_session(store)] if s], "started": ids.now_iso()},
+                           LOG_SECTIONS, monthly=True)
+        out(args, {"id": doc.meta["id"], "path": str(doc.path)}, f"Created {doc.meta['id']} at {store.p.rel(doc.path)}")
+    elif kind in ("part", "flow"):
+        slug = ids.slugify(args.title)
+        folder = store.lae / "map" / ("parts" if kind == "part" else "flows")
+        path = folder / f"{slug}.md"
+        if path.exists():
+            raise LaeError(f"{store.p.rel(path)} already exists.")
+        meta = {"kind": kind, "id": slug, "title": args.title, "summary": args.summary or ""}
+        if kind == "part":
+            meta.update({"parent": args.parent or None, "role": args.role or "internal", "service": "", "paths": [],
+                         "depends_on": [], "reviewed": {}})
+        else:
+            meta.update({"type": "procedure" if args.procedure else "system", "parts": []})
+        doc = new_doc(path, meta, PART_SECTIONS if kind == "part" else FLOW_SECTIONS)
+        doc.save()
+        out(args, {"id": slug, "path": str(path)}, f"Created {store.p.rel(path)}")
+    elif kind == "study":
+        from .studies import create
+        doc = create(store, args.title, args.feature)
+        out(args, {"id": doc.meta["id"], "path": str(doc.path)}, f"Created {doc.meta['id']} at {store.p.rel(doc.path)}")
+    elif kind in ("learned", "health"):
+        from .adopt import set_plan
+        doc = store.adoption()
+        if not doc:
+            set_plan(store.p, "standard")
+            doc = store.adoption()
+        prefix = "LEARN" if kind == "learned" else "HEALTH"
+        bid = store.next_numbered(prefix, doc)
+        if kind == "learned":
+            fields = {"kind": args.type or "other", "origin": args.origin or "agent", "detail": args.summary or "",
+                      "state": "open", "reviewed": "", "record": ""}
+        else:
+            fields = {"level": args.level or "warn", "plan": args.plan or "", "state": "open"}
+        doc.put_block(Block(bid, args.title, fields), section="Learned" if kind == "learned" else "Health")
+        doc.save()
+        out(args, {"id": bid}, f"Added {bid}")
+    del Doc
+
+
+def cmd_log(args):
+    """`lae log set <LOG-ID> …`: fill in a log entry's fields without hand-editing its YAML."""
+    from .paths import LaeError
+    from .store import OUTCOMES
+    store = store_here()
+    doc = store.find_doc(args.id)
+    if doc.meta.get("kind") != "log":
+        raise LaeError(f"{args.id} isn't a log entry.")
+    lists = {"delivers": args.delivers, "checked": args.checked, "evidence": args.evidence, "steps": args.steps,
+             "decisions": args.decisions, "parts": args.parts}
+    for name, value in lists.items():
+        if value is not None:
+            items = [x.strip() for x in value.split(",") if x.strip()]
+            for item in items if name in ("delivers", "checked") else []:
+                store.find_block(item)  # an ID that doesn't exist is refused here, not discovered later
+            for item in items if name == "evidence" else []:
+                if not store.receipt(item):
+                    raise LaeError(f"No receipt {item}. `lae list evidence` shows them.")
+            doc.meta[name] = items
+    if args.outcome:
+        if args.outcome not in OUTCOMES:
+            raise LaeError(f"Outcome is one of {', '.join(sorted(OUTCOMES))}.")
+        doc.meta["outcome"] = args.outcome
+    if args.summary:
+        doc.meta["summary"] = args.summary
+    doc.save()
+    from . import gitops
+    from .work import FINISHED, refresh_saved
+    saved = gitops.checkpoint_of(store.p.root, args.id, store.p.rel(doc.path))
+    if saved and doc.meta.get("outcome") in FINISHED:
+        refresh_saved(store, doc, saved)  # already-saved work: its proof follows the corrected record at once
+    shown = {k: doc.meta.get(k) for k in ("outcome", "delivers", "checked", "evidence", "steps") if doc.meta.get(k)}
+    print(f"{args.id}: " + "; ".join(f"{k} {', '.join(v) if isinstance(v, list) else v}" for k, v in shown.items()))
+
+
+def cmd_next(args):
+    store = store_here()
+    kind = "Q" if args.question else "S" if args.step else "G" if args.goal else ""
+    print(store.next_id(args.key, kind))
+
+
+def attach(store, rid: str, source: str, keep_local: bool) -> str:
+    """Copy a screenshot into the records (`attachments/`), or into local state with --local; returns its name."""
+    import shutil
+    from pathlib import Path
+    from .paths import LaeError
+    src = Path(source).expanduser()
+    if src.suffix.lower() not in (".png", ".jpg", ".jpeg", ".gif", ".webp") or not src.is_file():
+        raise LaeError("--image takes a PNG, JPEG, GIF or WebP file that exists.")
+    if src.stat().st_size > 5_000_000:
+        raise LaeError("The screenshot is larger than 5 MB.")
+    folder = (store.p.local / "attachments") if keep_local else (store.lae / "attachments")
+    folder.mkdir(parents=True, exist_ok=True)
+    from . import ids
+    name = f"{rid}-{ids.now_iso()[:19].replace(':', '').replace('-', '')}{src.suffix.lower()}"
+    shutil.copyfile(src, folder / name)
+    return name
+
+
+def cmd_statement(args):
+    from . import statements as st
+    from .paths import LaeError
+    store = store_here()
+    c = args.cmd
+    if c == "answer":
+        doc = st.answer(store, args.id, args.text or "", said(args) if not (args.assumed or args.keep_open) else None,
+                        assumed=args.assumed, keep_open=args.keep_open)
+    elif c == "confirm":
+        if args.retract:
+            doc = st.retract(store, args.id, args.retract, args.why or "", said(args))
+        else:
+            if args.verdict not in ("works", "problem"):
+                raise LaeError("Say `works` or `problem`.")
+            image = attach(store, args.id, args.image, args.local) if args.image else ""
+            doc = st.confirm(store, args.id, args.verdict == "works", args.note or "", said(args), args.on or "", image)
+    elif c == "ack":
+        doc = st.ack(store, args.ref, said(args))
+    elif c == "stage":
+        doc = st.stage(store, args.key, args.stage, said(args))
+    elif c == "drop":
+        doc = st.drop(store, args.id, args.why, said(args))
+    elif c == "plan-changes":
+        doc = st.plan_changes(store, args.key, args.text, said(args))
+        st.inbox_add(store, "plan-changes", args.text, args.by, args.key)
+    elif c == "reason":
+        doc = st.reason(store, args.id, args.text or "", said(args), keep_draft=args.keep_draft)
+    elif c in ("pref", "rule") and args.action == "propose":
+        doc, pid = st.propose(store, args.target, c == "rule", args.source or "", args.seen_in or "")
+        print(f"Proposed {pid}; the owner adopts it with `lae {c} adopt {pid}`.")
+    elif c == "pref":
+        if args.action == "add":
+            doc, pid = st.pref_add(store, args.target, said(args))
+            print(f"Added {pid}")
+        else:
+            doc = st.pref_set(store, args.target, "adopted" if args.action == "adopt" else "retired", said(args))
+    elif c == "rule":
+        if args.action == "must":
+            doc = st.must(store, args.target, said(args))
+        else:
+            doc = st.pref_set(store, args.target, "adopted" if args.action == "adopt" else "retired", said(args))
+    elif c == "learned":
+        doc = st.learned(store, args.id, args.state, args.note or "", said(args))
+    elif c == "health":
+        doc = st.health_set(store, args.id, args.state)
+    else:
+        raise LaeError(c)
+    committed(store, [store.lae], f"{c} {getattr(args, 'id', '') or getattr(args, 'key', '') or getattr(args, 'target', '') or ''}".strip())
+    print(f"Recorded ({c}). {store.p.rel(doc.path)}")
+
+
+def cmd_versions(args):
+    from . import statements as st
+    store = store_here()
+    if args.cmd == "freeze":
+        doc = st.freeze(store, args.key, args.kind, said(args))
+        committed(store, [store.lae], f"freeze {args.key} {args.kind} v{doc.meta['version']}")
+        print(f"Froze version {doc.meta['version']} of {args.key} {args.kind}.")
+    elif args.cmd == "unfreeze":
+        doc = st.unfreeze(store, args.key, args.kind, int(args.version.lstrip("v")), said(args))
+        committed(store, [store.lae], f"withdraw {args.key} {args.kind} {args.version}")
+        print(f"Withdrew {args.version} of {args.key} {args.kind}.")
+    elif args.cmd == "diff":
+        print("\n".join(st.diff(store, args.key, args.kind, args.a, args.b)))
+
+
+def cmd_status(args):
+    from .views import status_text
+    store = store_here()
+    if args.json:
+        from .status import Engine
+        engine = Engine(store)
+        out(args, {r.id: engine.status(f, r).key for f, r in store.all_reqs()})
+    else:
+        print(status_text(store, args.feature))
+
+
+def cmd_list(args):
+    from .views import list_items
+    store = store_here()
+    rows = list_items(store, args.kind, {"feature": args.feature, "status": args.status, "agreement": args.agreement,
+                                         "for": args.for_, "reason": args.reason})
+    if args.since:
+        rows = [r for r in rows if str(r.get("started", "9999")) >= args.since]
+    if args.sample:
+        import random
+        rng = random.Random(args.seed)
+        rows = rng.sample(rows, min(args.sample, len(rows)))
+    if args.json:
+        out(args, rows)
+        return
+    for r in rows:
+        keys = ("label", "stage", "outcome", "state", "reason") if r.get("label") else ("status", "stage", "outcome", "state", "reason")
+        extra = " · ".join(str(r[k]) for k in keys if r.get(k))
+        print(f"{r['id']:<18} {r['title']}" + (f"  [{extra}]" if extra else ""))
+    if not rows:
+        print("Nothing to list.")
+
+
+def cmd_show(args):
+    store = store_here()
+    if args.version:
+        from .statements import _version
+        doc = _version(store, args.ref, "spec" if store.feature(args.ref) else "plan", args.version)
+        print(doc.path.read_text(encoding="utf-8"))
+        return
+    if args.agreed:
+        from .statements import versions
+        vs = [v for v in versions(store, args.ref, "spec") if not v.meta.get("withdrawn")]
+        print(vs[-1].path.read_text(encoding="utf-8") if vs else "Nothing agreed yet.")
+        return
+    from .views import show
+    print(show(store, args.ref))
+
+
+def cmd_search(args):
+    from .views import search
+    hits = search(store_here(), args.words)
+    for kind, item_id, title in hits:
+        print(f"{kind:<12} {item_id:<18} {title}")
+    if not hits:
+        print("Nothing matches.")
+
+
+def cmd_context(args):
+    from .views import context
+    print(context(store_here(), args.topic, args.max_chars))
+
+
+def cmd_trace(args):
+    from .views import impact, trace
+    store = store_here()
+    print(trace(store, args.id) if args.cmd == "trace" else impact(store, args.id))
+
+
+def cmd_questions(args):
+    from .views import open_questions, questions_message
+    store = store_here()
+    if args.as_message:
+        print(questions_message(store, args.for_ or "owner"))
+        return
+    for f, q in open_questions(store):
+        if args.for_ and q.get("for") != args.for_:
+            continue
+        print(f"{q.id:<10} for {q.get('for'):<8} {q.title}")
+
+
+def cmd_report(args):
+    from . import ids
+    from .records import Doc
+    from .views import report_text, to_html
+    store = store_here()
+    since = args.since
+    if args.since_last and store.reports:
+        since = str(store.reports[0].meta.get("sent"))
+    text = report_text(store, args.for_client, since)
+    if args.sent:
+        rep_id = ids.dated("REP")
+        Doc(store.lae / "reports" / f"{rep_id}.md", {"id": rep_id, "kind": "report", "sent": ids.now_iso(), "to": args.to,
+                                                     "via": args.via}, text.splitlines()).save()
+        committed(store, [store.lae], f"report sent to {args.to}")
+        print(f"Kept the report as sent ({rep_id}).")
+        return
+    if args.out:
+        from pathlib import Path
+        Path(args.out).write_text(to_html("Progress report", text), encoding="utf-8")
+        print(f"Wrote {args.out}")
+    else:
+        print(text)
+
+
+def cmd_export(args):
+    from pathlib import Path
+    from .views import export_feature
+    html_text = export_feature(store_here(), args.key, args.version)
+    path = Path(args.out or f"{args.key}-for-client.html")
+    path.write_text(html_text, encoding="utf-8")
+    print(f"Wrote {path}")
+
+
+def cmd_verify(args):
+    from .paths import LaeError
+    from .verify import recheck, run_check
+    store = store_here()
+    if args.recheck:
+        results = recheck(store, args.affected, args.allow_any)
+        print("\n".join(f"{r['id']}: {r['summary']}" for r in results) or "Nothing needed re-checking.")
+        return
+    cmd = args.command
+    if cmd and cmd[0] == "--":
+        cmd = cmd[1:]
+    if not cmd:
+        raise LaeError("Give the check command after `--`.")
+    steps = [int(x) for x in args.steps.split(",")] if args.steps else None
+    covers = [rid.strip() for value in args.covers or [] for rid in value.split(",") if rid.strip()]
+    receipt = run_check(store, covers, cmd, steps=steps, on=args.on or "local")
+    print(f"{receipt['id']}: {receipt['summary']} (exit {receipt['exit']})")
+    attached = attach_receipt(store, receipt)
+    if attached:
+        print(f"Added to {attached}: evidence {receipt['id']}, checked {', '.join(receipt['covers'])}.")
+    if not receipt["runner"]:
+        print("Note: this isn't a recognised test runner, so it counts as a report, not as evidence.")
+    return 1 if receipt["exit"] != 0 else 0
+
+
+def attach_receipt(store, receipt: dict) -> str | None:
+    """A passing test run belongs to the work in progress: when exactly one open log entry is about the covered
+    requirements' feature, the receipt goes into its evidence and the requirements into `checked`."""
+    if receipt["exit"] != 0 or not receipt.get("runner") or not receipt.get("covers"):
+        return None
+    features = {f.slug for f in (store.feature_of(rid) for rid in receipt["covers"]) if f}
+    open_ = [d for d in store.log if d.meta.get("outcome") == "in-progress" and features & set(d.meta.get("features") or [])]
+    if len(open_) != 1:
+        return None
+    doc = open_[0]
+    doc.meta["evidence"] = list(dict.fromkeys((doc.meta.get("evidence") or []) + [receipt["id"]]))
+    doc.meta["checked"] = list(dict.fromkeys((doc.meta.get("checked") or []) + list(receipt["covers"])))
+    doc.save()
+    return doc.meta["id"]
+
+
+def cmd_checkpoint(args):
+    from .work import checkpoint, checkpoints
+    store = store_here()
+    if args.log_id == "list":
+        for c in checkpoints(store):
+            print(f"{c.sha[:7]} {c.time:%Y-%m-%d %H:%M} {c.subject} ({', '.join(c.trailers('LAE-Log'))})")
+        return
+    sha = checkpoint(store, args.log_id, adopt=args.adopt, no_commit=args.no_commit)
+    print(f"Saved checkpoint {sha[:7]}." if sha else "Stamped (not committed: checkpoints are off or --no-commit).")
+
+
+def cmd_allow_once(args):
+    from .work import allow_once
+    allow_once(store_here(), args.path, args.by)
+    print(f"The next checkpoint may include {args.path}.")
+
+
+def cmd_undo(args):
+    from .work import undo
+    summary = undo(store_here(), args.log_id, and_later=args.and_later, dry_run=args.dry_run)
+    print(summary if args.dry_run else "Done. " + summary.replace("Undo this change:", "Undid this change:", 1)
+          .replace("Undo these changes:", "Undid these changes:", 1))
+
+
+def cmd_release(args):
+    from .work import release
+    doc = release(store_here(), args.version, args.place, args.verified_by, args.log)
+    print(f"Recorded the release ({doc.meta['id']}) and tagged it.")
+
+
+def cmd_push(args):
+    from .work import push
+    print(f"Pushed (remote is {push(store_here(), args.public_ok)}).")
+
+
+def cmd_incident(args):
+    from . import ids
+    from .statements import inbox_add, register
+    from .store import LOG_SECTIONS, create_dated
+    store = store_here()
+    s = said(args)
+    s.check(store)
+    doc = create_dated(store, "LOG", "log", args.what[:80],
+                       {"kind": "log", "type": ["incident"], "outcome": "in-progress", "origin": "work",
+                        "summary": args.what, "features": [], "delivers": [], "checked": [], "evidence": [],
+                        "reported_by": s.by, "on": args.on, "started": ids.now_iso()}, LOG_SECTIONS, monthly=True)
+    doc.set_section("What happened", args.what)
+    doc.save()
+    inbox_add(store, "problem", args.what, s.by, doc.meta["id"])
+    register(store, s, "incident", doc.meta["id"], f"reported something broken: {args.what}")
+    committed(store, [store.lae], f"incident {doc.meta['id']}")
+    print(f"Started incident {doc.meta['id']}.")
+
+
+def cmd_survey(args):
+    from .adopt import survey, survey_text
+    from .paths import project
+    data = survey(project())
+    out(args, data, survey_text(data))
+
+
+def cmd_history(args):
+    from .adopt import episodes, outside
+    store = store_here()
+    if args.what == "outside":
+        commits = outside(store.p.root)
+        for c in commits:
+            print(f"{c.sha[:7]} {c.time:%Y-%m-%d} {c.subject}")
+        print(f"{len(commits)} change(s) made outside LAE." if commits else "Nothing was changed outside LAE.")
+        return
+    eps = episodes(store.p.root, args.since, args.episodes)
+    if args.json:
+        out(args, eps)
+        return
+    for e in eps:
+        tags = f" · {e['tags'][0]}" + (f"–{e['tags'][-1]}" if len(e["tags"]) > 1 else "") if e["tags"] else ""
+        print(f"{e['from']} → {e['to']} · {e['commits']} commits · {', '.join(e['areas'])} · {e['range']}{tags}")
+        for s in e["subjects"][:4]:
+            print(f"    {s}")
+
+
+def cmd_adopt(args):
+    from . import adopt
+    from .paths import project
+    proj = project()
+    if args.action == "plan":
+        if not args.option:
+            from .adopt import survey, survey_text
+            print(survey_text(survey(proj)))
+            return
+        adopt.set_plan(proj, args.option)
+        print(adopt.status_text(proj))
+    elif args.action == "status":
+        print(adopt.status_text(proj))
+    elif args.action == "next":
+        print(adopt.next_step(proj))
+    elif args.action == "done":
+        adopt.mark_done(proj, args.option)
+        print(adopt.next_step(proj))
+
+
+def cmd_guide(args):
+    from pathlib import Path
+    from .views import guide_markdown, to_html
+    text = guide_markdown(store_here())
+    if args.export:
+        path = Path(args.export)
+        path.write_text(to_html("Project guide", text) if path.suffix == ".html" else text, encoding="utf-8")
+        print(f"Wrote {path}")
+    else:
+        print(text)
+
+
+def cmd_stats(args):
+    from .stats import stats
+    data = stats(store_here(), args.since)
+    out(args, data, "\n".join(f"{k}: {v}" for k, v in data.items()))
+
+
+def cmd_recording(args):
+    from .paths import write_json
+    store = store_here()
+    settings = store.settings
+    settings["recording"]["mode"] = {"pause": "paused", "resume": "assisted"}.get(args.mode, args.mode)
+    store.save_settings(settings)
+    write_json(store.p.local / "mode.json", {"mode": settings["recording"]["mode"]})
+    committed(store, [store.lae / "lae.yaml"], f"recording {settings['recording']['mode']}")
+    print(f"Recording is now {settings['recording']['mode']}." + (" Earlier records stay; nothing is backfilled on resume." if args.mode in ("pause", "resume") else ""))
+
+
+def cmd_session(args):
+    from . import sessions
+    from .paths import LaeError, append_jsonl, read_jsonl
+    from .views import pending_sessions
+    store = store_here()
+    root = store.p.root
+    if args.action == "list":
+        local = read_jsonl(store.p.local / "sessions.jsonl")
+        if args.pending:
+            for s in pending_sessions(local, store):
+                print(f"{s['host']}:{s['session_id']}  ended {s.get('time', '')}" + ("  (ended unexpectedly)" if s.get("unexpected") else ""))
+            return
+        for s in sessions.list_project(root)[:50]:
+            print(f"{s['host']}:{s['session_id']}  {s['bytes'] // 1024} KB")
+    elif args.action in ("show", "other"):
+        cached = store.p.local / "sessions" / f"{args.id.split(':')[-1]}.txt"
+        try:
+            host, path = sessions.find(root, args.id, any_project=args.action == "other")
+            text = sessions.condense(host, path, args.with_output)
+        except LaeError:
+            # The host deleted the transcript; the copy condensed at session end is what's left.
+            if not cached.is_file():
+                raise
+            text = "(The host no longer has this session; this is the copy LAE condensed when it ended.)\n" + \
+                cached.read_text(encoding="utf-8")
+        from .adopt import tally
+        tally(store.p, "sessions")
+        print(text)
+    elif args.action == "mark":
+        append_jsonl(store.p.local / "sessions.jsonl", {"event": args.state, "session_id": args.id.split(":")[-1],
+                                                         "records": args.records or [],
+                                                         "time": __import__("lae.ids", fromlist=["now_iso"]).now_iso()})
+        print(f"Marked {args.id} {args.state}.")
+
+
+def cmd_digest(args):
+    from .views import digest
+    print(digest(store_here()))
+
+
+def cmd_hook(args):
+    from .hooks import run
+    return run(args.kind, args.host)
+
+
+def cmd_map(args):
+    from . import mapping
+    store = store_here()
+    if args.action == "status":
+        rows = mapping.stale(store)
+        for part, why in rows:
+            print(f"{part.meta['id']}: may be out of date ({why})")
+        print("All map pages are current." if not rows else "")
+    elif args.action == "coverage":
+        files = mapping.coverage(store)
+        print("\n".join(files[:200]) if files else "Every file belongs to a part.")
+    elif args.action == "stamp":
+        print("Stamped: " + ", ".join(mapping.stamp(store, None if args.target == "--all" or args.all else args.target)))
+
+
+def cmd_check(args):
+    from .check import fix, run
+    store = store_here()
+    if args.fix:
+        for line in fix(store):
+            print(f"Fixed: {line}")
+    errors, warnings = run(store)
+    for e in errors:
+        print(f"ERROR {e}")
+    for w in warnings:
+        print(f"warn  {w}")
+    print(f"{len(errors)} error(s), {len(warnings)} warning(s).")
+    return 1 if errors else 0
+
+
+def cmd_index(args):
+    from .paths import write_json
+    from .status import Engine
+    store = store_here()
+    engine = Engine(store)
+    write_json(store.p.local / "index.json", {r.id: engine.status(f, r).key for f, r in store.all_reqs()})
+    print("Index rebuilt.")
+
+
+def cmd_migrate(args):
+    store = store_here()
+    print(f"Records are at format {store.settings['schema']}; up to date.")
+
+
+def cmd_inbox(args):
+    from .statements import inbox_done
+    store = store_here()
+    if args.action == "done":
+        inbox_done(store, args.id)
+        committed(store, [store.lae], f"handled {args.id}")
+        print(f"Marked {args.id} handled.")
+        return
+    items = [d for d in store.inbox if d.meta.get("status") == "open"]
+    for d in items:
+        print(f"{d.meta['id']}  {d.meta.get('request'):<14} {d.meta.get('title')}  ({d.meta.get('ref') or ''})")
+    if not items:
+        print("Nothing waiting.")
+
+
+def cmd_merge_driver(args):
+    from .merge import driver
+    return driver(args.base, args.ours, args.theirs)
+
+
+def cmd_setup(args):
+    from .paths import LaeError
+    from .setup import HOSTS, receipts_dir, remove, setup
+    if args.host:
+        hosts = HOSTS if args.host == "all" else (args.host,)
+    else:
+        # Without --host, refresh (or remove) the hosts LAE was set up in before.
+        hosts = tuple(h for h in HOSTS if (receipts_dir() / "receipts" / f"{h}.json").is_file())
+        if not hosts:
+            raise LaeError("Say which agent to connect: `lae setup --host claude-code` or `lae setup --host codex`.")
+    from .setup import NAMES, host_installed
+    for host in hosts:
+        if args.host == "all" and not args.remove and not host_installed(host):
+            print(f"{host}: skipped ({NAMES[host]} isn't installed here)")
+            continue
+        lines = remove(host) if args.remove else setup(host, args.allow_rule, args.dry_run)
+        print(f"{host}:" + "".join(f"\n- {line}" for line in lines))
+    if not args.remove and not args.dry_run:
+        print("Start a new session so the agent sees LAE's skills and hooks.")
+
+
+def cmd_doctor(args):
+    from .paths import LaeError, project
+    from .setup import capability, doctor
+    try:
+        root = project().root
+    except LaeError:
+        root = None
+    if args.host:
+        rows = capability(root, args.host)
+        for name, ok in rows:
+            print(f"{'pass' if ok else 'FAIL'}  {name}")
+        if not all(ok for _n, ok in rows):
+            print("To complete the check: start a session in the host here, send one message, end the session, run this again.")
+        if args.host == "codex" and root:
+            from .paths import git_local
+            print("\nCodex's workspace-write sandbox keeps the git folder read-only, so saving checkpoints asks for approval "
+                  "each time. To let LAE save them in this project without asking, add its git folder to "
+                  f"~/.codex/config.toml:\n  [sandbox_workspace_write]\n  writable_roots = [\"{git_local(root).parent}\"]")
+        return
+    ok, problems = doctor(root)
+    for line in ok:
+        print(f"ok    {line}")
+    for line in problems:
+        print(f"FIX   {line}")
+    if args.repo and root:
+        from . import gitops
+        from .paths import Project
+        print("ok    LAE records found" if Project(root).exists() else "FIX   No LAE records here: run `lae init`.")
+        ignored = gitops.git(root, "ls-files", "--others", "--ignored", "--exclude-standard", "--", ".lae", check=False).split()
+        if ignored:
+            print(f"FIX   Git ignores {len(ignored)} record(s), so they'd never be saved; run `lae init` to repair.")
+
+
+def cmd_open(args):
+    from .web.server import make_launcher, open_app
+    if args.launcher:
+        path = make_launcher(store_here())
+        print(f"Created {path.name} in the project folder: double-click it to open LAE. It stays out of git.")
+        return
+    url = open_app(store_here(), args.route or "", args.no_browser, args.new_token, args.stop)
+    if url:
+        print(url)
+
+
+def cmd_playbook(args):
+    from . import playbook
+    store = store_here()
+    if args.action == "status":
+        print("\n".join(playbook.status(store)))
+    elif args.action == "draft":
+        doc = playbook.draft(store)
+        print(f"Drafted {doc.meta['id']} at {store.p.rel(doc.path)}. Edit its summary and wording, then show the owner.")
+    elif args.action == "apply":
+        print(f"Applied {playbook.apply(store, args.id)} to AGENTS.md and committed it.")
+    elif args.action == "reject":
+        playbook.set_status(store, args.id, "declined", args.why or "")
+        committed(store, [store.lae], f"playbook {args.id} declined")
+        print(f"Declined {args.id}.")
+    elif args.action == "approve":
+        playbook.set_status(store, args.id, "approved")
+        committed(store, [store.lae], f"playbook {args.id} approved")
+        print(f"Approved {args.id}; the agent applies it with `lae playbook apply {args.id}`.")
+    elif args.action == "check":
+        from .verify import run_check
+        import shlex
+        for cmd in playbook.check_commands(store):
+            r = run_check(store, [], shlex.split(cmd))
+            print(f"{cmd}: {r['summary']}")
+
+
+def cmd_study(args):
+    from . import studies
+    from .paths import LaeError
+    store = store_here()
+    if args.action == "ready":
+        studies.ready(store, args.id)
+    elif args.action == "adopt":
+        d = studies.adopt(store, args.id, said(args))
+        print(f"Recorded the decision {d.meta['id']}.")
+    elif args.action == "set-aside":
+        studies.set_aside(store, args.id, args.text or "")
+    elif args.action == "ask":
+        studies.ask(store, args.id, args.step or 1, args.text, said(args))
+        from .statements import inbox_add
+        inbox_add(store, "study-question", args.text, args.by, args.id)
+    elif args.action == "answer":
+        # `lae study answer <id> <n> "<answer>"`: the question's number, then the answer.
+        if not (args.text and args.text.isdigit() and args.more):
+            raise LaeError('Say which question and the answer: `lae study answer <id> <n> "<answer>"`.')
+        studies.answer(store, args.id, int(args.text), " ".join(args.more))
+    committed(store, [store.lae], f"study {args.action} {args.id}")
+    print(f"Done ({args.action}).")
+
+
+def cmd_private_export(args):
+    import shutil
+    from pathlib import Path
+    store = store_here()
+    target = Path(args.folder).expanduser()
+    target.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    for sub in ("raw", "sessions", "evidence"):
+        src = store.p.local / sub
+        if src.is_dir():
+            shutil.copytree(src, target / sub, dirs_exist_ok=True)
+            copied += sum(1 for _ in src.rglob("*") if _.is_file())
+    print(f"Copied {copied} private file(s) to {target}.")
+
+
+# ----- parser -----
+
+def add_said(p, by_required=True):
+    p.add_argument("--by", required=by_required, help="who said or decided it (a person's slug from project.md)")
+    p.add_argument("--via", choices=["chat", "email", "call", "message", "in-person"])
+    p.add_argument("--session", help="the session in which you heard it (required unless --via app)")
+    p.add_argument("--quote", help="their exact words (required unless --via app)")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    # No abbreviated flags: permission rules match the exact words, so `--ou` must not mean `--out`.
+    ap = argparse.ArgumentParser(prog="lae", description="Like an Engineer: engineering records your AI agent keeps for you.",
+                                 allow_abbrev=False)
+    ap.add_argument("--version", action="version", version=f"lae {__import__('lae').__version__}")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def p(name, handler, **kw):
+        sp = sub.add_parser(name, allow_abbrev=False, **kw)
+        sp.add_argument("--json", action="store_true", help="structured output")
+        sp.set_defaults(handler=handler)
+        return sp
+
+    s = p("init", cmd_init, help="set up or reconnect LAE in this project")
+    s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--remove-block", action="store_true")
+    s.add_argument("--name")
+    s.add_argument("--summary")
+    s.add_argument("--owner", help="the owner's name")
+
+    s = p("new", cmd_new, help="create a record")
+    s.add_argument("kind", choices=["feature", "source", "plan", "decision", "log", "part", "flow", "study", "learned", "health"])
+    s.add_argument("title", nargs="?", default="")
+    for flag in ("--key", "--summary", "--type", "--feature", "--scope", "--parent", "--role", "--by", "--reason",
+                 "--why", "--session", "--stage", "--origin", "--level", "--plan"):
+        s.add_argument(flag)
+    s.add_argument("--procedure", action="store_true")
+
+    s = p("log", cmd_log, help="fill in a log entry's fields")
+    s.add_argument("action", choices=["set"])
+    s.add_argument("id", metavar="LOG-ID")
+    for flag, what in (("--outcome", "done, partial, abandoned, inconclusive or no-code-change"),
+                       ("--delivers", "requirement IDs this work built, comma-separated"),
+                       ("--checked", "requirement IDs whose check steps you checked (tests listed in --evidence count by themselves)"),
+                       ("--evidence", "receipt IDs from lae verify"), ("--steps", "plan step IDs"), ("--decisions", "decision IDs"),
+                       ("--parts", "part IDs"), ("--summary", "one plain sentence")):
+        s.add_argument(flag, help=what)
+
+    s = p("next", cmd_next, help="the next free ID for a key")
+    s.add_argument("key")
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--question", action="store_true")
+    g.add_argument("--step", action="store_true")
+    g.add_argument("--goal", action="store_true")
+
+    s = p("answer", cmd_statement, help="record an answer to a question")
+    s.add_argument("id")
+    s.add_argument("text", nargs="?")
+    add_said(s, by_required=False)
+    s.add_argument("--for", dest="for_")
+    s.add_argument("--assumed", action="store_true")
+    s.add_argument("--keep-open", action="store_true")
+    s = p("confirm", cmd_statement, help="record that something works, or a problem")
+    s.add_argument("id")
+    s.add_argument("verdict", nargs="?")
+    s.add_argument("note", nargs="?")
+    add_said(s, by_required=False)
+    s.add_argument("--on")
+    s.add_argument("--image")
+    s.add_argument("--local", action="store_true")
+    s.add_argument("--retract", metavar="TIME", help="take back the confirmation made at TIME (needs --why and the source)")
+    s.add_argument("--why", help="why it's taken back")
+    s = p("ack", cmd_statement, help="the owner confirms a statement the agent recorded")
+    s.add_argument("ref", metavar="ST-ID", help="the statement, from `lae list statements`")
+    add_said(s)
+    s = p("stage", cmd_statement, help="move a feature to another stage")
+    s.add_argument("key")
+    s.add_argument("stage")
+    add_said(s)
+    s = p("drop", cmd_statement, help="drop a requirement or a feature")
+    s.add_argument("id")
+    s.add_argument("why")
+    add_said(s)
+    s = p("plan-changes", cmd_statement, help="ask for changes to a plan")
+    s.add_argument("key")
+    s.add_argument("text")
+    add_said(s)
+    s = p("reason", cmd_statement, help="give a decision's reason")
+    s.add_argument("id")
+    s.add_argument("text", nargs="?")
+    s.add_argument("--keep-draft", action="store_true")
+    add_said(s)
+    for name in ("pref", "rule"):
+        s = p(name, cmd_statement, help=f"{'preferences' if name == 'pref' else 'house rules'}")
+        s.add_argument("action", choices=["add", "propose", "adopt", "retire"] if name == "pref" else ["propose", "adopt", "retire", "must"])
+        s.add_argument("target", help="the preference or rule in words (add, propose) or its ID")
+        s.add_argument("--source", help="propose: where you saw it, e.g. \"code server/db.py\"")
+        s.add_argument("--seen-in", help="propose: files where it's followed")
+        add_said(s, by_required=False)
+    s = p("learned", cmd_statement, help="review something LAE learned")
+    s.add_argument("state", choices=["right", "corrected", "adopted", "rejected"])
+    s.add_argument("id")
+    s.add_argument("note", nargs="?")
+    add_said(s)
+    s = p("health", cmd_statement, help="set a health finding's state")
+    s.add_argument("set", choices=["set"])
+    s.add_argument("id")
+    s.add_argument("state")
+
+    for name in ("freeze", "unfreeze"):
+        s = p(name, cmd_versions, help="agree a version" if name == "freeze" else "withdraw an agreement")
+        s.add_argument("key")
+        s.add_argument("kind", choices=["spec", "plan", "flow"])
+        if name == "unfreeze":
+            s.add_argument("version")
+        add_said(s)
+    s = p("diff", cmd_versions, help="what changed between versions")
+    s.add_argument("key")
+    s.add_argument("kind", choices=["spec", "plan", "flow"])
+    s.add_argument("a", nargs="?", type=int)
+    s.add_argument("b", nargs="?", type=int)
+
+    s = p("status", cmd_status, help="where things stand")
+    s.add_argument("--feature")
+    s = p("list", cmd_list, help="list records")
+    s.add_argument("kind")
+    for flag in ("--feature", "--status", "--agreement", "--reason", "--since"):
+        s.add_argument(flag)
+    s.add_argument("--for", dest="for_")
+    s.add_argument("--sample", type=int)
+    s.add_argument("--seed", type=int, default=0)
+    s = p("show", cmd_show, help="one record")
+    s.add_argument("ref")
+    s.add_argument("--agreed", action="store_true")
+    s.add_argument("--version", type=int)
+    s = p("search", cmd_search, help="search everything")
+    s.add_argument("words")
+    s = p("context", cmd_context, help="what to know before touching something")
+    s.add_argument("topic")
+    s.add_argument("--max-chars", type=int, default=8000)
+    for name in ("trace", "impact"):
+        s = p(name, cmd_trace)
+        s.add_argument("id")
+    s = p("questions", cmd_questions, help="open questions")
+    s.add_argument("--for", dest="for_")
+    s.add_argument("--as-message", action="store_true")
+    s = p("report", cmd_report, help="a progress report")
+    s.add_argument("--for-client", action="store_true")
+    s.add_argument("--since")
+    s.add_argument("--since-last", action="store_true")
+    s.add_argument("--out")
+    s.add_argument("--sent", action="store_true")
+    s.add_argument("--to")
+    s.add_argument("--via")
+    s = p("export", cmd_export, help="a page of a feature for a client")
+    s.add_argument("key")
+    s.add_argument("--for-client", action="store_true")
+    s.add_argument("--version", type=int)
+    s.add_argument("--out")
+    s = p("stats", cmd_stats, help="counts behind the success measures")
+    s.add_argument("--since")
+
+    s = p("verify", cmd_verify, help="run a check and keep a receipt")
+    s.add_argument("--covers", action="append")
+    s.add_argument("--steps")
+    s.add_argument("--on")
+    s.add_argument("--recheck", action="store_true")
+    s.add_argument("--affected", action="store_true")
+    s.add_argument("--allow-any", action="store_true")
+    s.add_argument("command", nargs=argparse.REMAINDER)
+    s = p("checkpoint", cmd_checkpoint, help="save the work and its record as one git commit")
+    s.add_argument("log_id")
+    s.add_argument("--adopt", action="store_true")
+    s.add_argument("--no-commit", action="store_true")
+    s = p("allow-once", cmd_allow_once, help="let the next checkpoint include one refused file")
+    s.add_argument("path")
+    s.add_argument("--by", required=True)
+    s = p("undo", cmd_undo, help="undo a checkpoint's code, keeping the records")
+    s.add_argument("log_id")
+    s.add_argument("--and-later", action="store_true")
+    s.add_argument("--dry-run", action="store_true")
+    s = p("release", cmd_release, help="record that a version went live")
+    s.add_argument("version")
+    s.add_argument("--place", default="live")
+    s.add_argument("--verified-by")
+    s.add_argument("--log")
+    s = p("push", cmd_push, help="copy checkpoints to the backup remote")
+    s.add_argument("--public-ok", action="store_true")
+    s = p("incident", cmd_incident, help="something broke where people use it")
+    s.add_argument("new", choices=["new"])
+    s.add_argument("what")
+    s.add_argument("--on", default="live")
+    add_said(s)
+
+    s = p("survey", cmd_survey, help="inventory an existing project")
+    s = p("history", cmd_history, help="git history in episodes, or work outside LAE")
+    s.add_argument("what", choices=["git", "outside"])
+    s.add_argument("--since")
+    s.add_argument("--episodes", type=int, help="how many episodes (default: one per 15 commits, at most 40)")
+    s = p("adopt", cmd_adopt, help="adoption progress")
+    s.add_argument("action", choices=["plan", "status", "next", "done"])
+    s.add_argument("option", nargs="?")
+    s = p("guide", cmd_guide, help="the Project guide")
+    s.add_argument("--export")
+    s = p("recording", cmd_recording, help="change the recording mode")
+    s.add_argument("mode", choices=["assisted", "on-request", "pause", "resume"])
+    s = p("session", cmd_session, help="earlier sessions (read-only)")
+    s.add_argument("action", choices=["list", "show", "mark", "other"])
+    s.add_argument("id", nargs="?")
+    s.add_argument("state", nargs="?", choices=["recorded", "skipped"])
+    s.add_argument("--pending", action="store_true")
+    s.add_argument("--with-output", action="store_true")
+    s.add_argument("--condensed", action="store_true")
+    s.add_argument("--records", nargs="*")
+    p("digest", cmd_digest, help="what the session-start hook shows")
+    s = p("hook", cmd_hook, help="internal: called by host hooks")
+    s.add_argument("kind", choices=["session-start", "prompt", "session-end"])
+    s.add_argument("--host", required=True)
+    s = p("map", cmd_map, help="map freshness and coverage")
+    s.add_argument("action", choices=["status", "coverage", "stamp"])
+    s.add_argument("target", nargs="?")
+    s.add_argument("--all", action="store_true")
+    s = p("check", cmd_check, help="validate the records")
+    s.add_argument("--fix", action="store_true")
+    p("index", cmd_index, help="rebuild the local index")
+    s = p("migrate", cmd_migrate, help="move records to a newer format")
+    s.add_argument("--dry-run", action="store_true")
+    s = p("inbox", cmd_inbox, help="requests from the owner waiting for the agent")
+    s.add_argument("action", choices=["list", "done"])
+    s.add_argument("id", nargs="?")
+    s = p("merge-driver", cmd_merge_driver, help="internal: git's record merger")
+    s.add_argument("base")
+    s.add_argument("ours")
+    s.add_argument("theirs")
+    s = p("setup", cmd_setup, help="install LAE into a host")
+    s.add_argument("--host", choices=["claude-code", "codex", "cursor", "antigravity", "all"])
+    s.add_argument("--allow-rule", action="store_true")
+    s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--remove", action="store_true")
+    s = p("doctor", cmd_doctor, help="check the install")
+    s.add_argument("--repo", action="store_true")
+    s.add_argument("--host")
+    s = p("open", cmd_open, help="open the web app")
+    s.add_argument("route", nargs="?")
+    s.add_argument("--no-browser", action="store_true")
+    s.add_argument("--new-token", action="store_true")
+    s.add_argument("--launcher", action="store_true")
+    s.add_argument("--stop", action="store_true")
+    s = p("playbook", cmd_playbook, help="the project playbook")
+    s.add_argument("action", choices=["status", "draft", "apply", "reject", "approve", "check"])
+    s.add_argument("id", nargs="?")
+    s.add_argument("why", nargs="?")
+    s = p("study", cmd_study, help="studies of technical questions")
+    s.add_argument("action", choices=["ready", "adopt", "set-aside", "ask", "answer"])
+    s.add_argument("id")
+    s.add_argument("text", nargs="?", help="ask: the question · set-aside: why · answer: the question's number")
+    s.add_argument("more", nargs="*", help="answer: the answer")
+    s.add_argument("--step", type=int)
+    add_said(s, by_required=False)
+    s = p("private", cmd_private_export, help="copy private material to a safe folder")
+    s.add_argument("export", choices=["export"])
+    s.add_argument("folder")
+    return ap
+
+
+# Commands that never write `.lae/`; everything else holds the write lock. `verify` writes only its own new
+# receipt, and a test run can take minutes, so it doesn't block the owner's clicks in the web app meanwhile.
+READ_ONLY = {"next", "status", "list", "show", "search", "context", "trace", "impact", "questions", "stats", "digest",
+             "diff", "doctor", "survey", "history", "hook", "merge-driver", "verify", "setup", "open", "guide",
+             "export", "private"}
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["hook"] and "--host" in argv:
+        from .hooks import run
+        return run(argv[1], argv[argv.index("--host") + 1])
+    args = build_parser().parse_args(argv)
+    try:
+        return run_command(args)
+    except BrokenPipeError:  # the output went into something that stopped reading, like `head`
+        sys.stderr.close()
+        return 0
+
+
+def run_command(args) -> int:
+    from .paths import LaeError, project, write_lock
+    try:
+        if args.cmd in READ_ONLY or (args.cmd == "init" and args.dry_run):
+            result = args.handler(args)
+        else:
+            with write_lock(project().local):
+                result = args.handler(args)
+    except LaeError as e:
+        print(f"lae: {e}", file=sys.stderr)
+        return 1
+    return result if isinstance(result, int) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

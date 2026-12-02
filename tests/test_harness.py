@@ -1,0 +1,291 @@
+"""Hooks (harness.md §3) and setup / remove (§5): they never block the host, and remove leaves no trace."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from conftest import SESSION
+
+
+def hook(root: Path, kind: str, payload, env=None) -> subprocess.CompletedProcess:
+    data = payload if isinstance(payload, str) else json.dumps(payload)
+    return subprocess.run([sys.executable, "-m", "lae", "hook", kind, "--host", "claude-code"], cwd=root, input=data,
+                          capture_output=True, text=True, env=env, timeout=20)
+
+
+def events(repo) -> list[dict]:
+    path = repo.root / ".git" / "lae" / "sessions.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+@pytest.mark.parametrize("payload", ["not json", "", {"session_id": "s1"}])
+def test_hooks_exit_zero_even_on_bad_input_or_outside_a_project(tmp_path, payload):
+    for kind in ("session-start", "prompt", "session-end"):
+        assert hook(tmp_path, kind, payload).returncode == 0
+
+
+def test_session_start_prints_the_digest_and_queues_the_session(repo):
+    result = hook(repo.root, "session-start", {"session_id": "s1", "cwd": str(repo.root), "source": "startup"})
+    assert result.returncode == 0 and "LAE · Test shop" in result.stdout
+    assert [e["event"] for e in events(repo)] == ["started"]
+
+
+def test_paused_recording_writes_nothing_at_session_end(repo):
+    repo.lae("recording", "pause")
+    hook(repo.root, "session-end", {"session_id": "s1", "cwd": str(repo.root)})
+    assert not any(e["event"] == "ended" for e in events(repo))
+
+
+def test_a_crashed_session_is_reconciled_and_queued(repo):
+    old = {"event": "started", "session_id": "crashed", "host": "claude-code", "time": "2026-01-01T09:00:00+01:00"}
+    local = repo.root / ".git" / "lae"
+    local.mkdir(exist_ok=True)
+    (local / "sessions.jsonl").write_text(json.dumps(old) + "\n")
+    hook(repo.root, "session-start", {"session_id": "new", "cwd": str(repo.root)})
+    ended = [e for e in events(repo) if e["event"] == "ended"]
+    assert ended and ended[0]["session_id"] == "crashed" and ended[0]["unexpected"]
+    assert "crashed" in repo.lae("session", "list", "--pending")
+
+
+def test_prompt_hook_tells_the_agent_about_new_owner_actions_once(repo):
+    from lae.statements import inbox_add
+    inbox_add(repo.store(), "problem", "The order button is hidden", "owner", "ORD-1")
+    first = hook(repo.root, "prompt", {"session_id": "s1", "cwd": str(repo.root)})
+    second = hook(repo.root, "prompt", {"session_id": "s1", "cwd": str(repo.root)})
+    assert "The order button is hidden" in first.stdout and second.stdout == ""
+
+
+def test_a_session_cited_by_a_log_entry_counts_as_written_up(repo):
+    from conftest import new_log
+    local = repo.root / ".git" / "lae"
+    local.mkdir(exist_ok=True)
+    (local / "sessions.jsonl").write_text(json.dumps({"event": "ended", "session_id": "abc", "host": "claude-code",
+                                                      "time": "2026-12-01T10:00:00+01:00"}) + "\n")
+    assert "abc" in repo.lae("session", "list", "--pending")
+    new_log(repo, "Work from that session", sessions=["claude-code:abc"])
+    assert "abc" not in repo.lae("session", "list", "--pending")
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    h = tmp_path / "home"
+    (h / ".claude").mkdir(parents=True)
+    (h / ".codex").mkdir()
+    monkeypatch.setenv("LAE_HOME", str(h))
+    return h
+
+
+def run_lae(*args: str) -> str:
+    from lae.cli import main
+    assert main(list(args)) == 0
+
+
+def test_setup_then_remove_leaves_host_settings_byte_identical(home, capsys):
+    settings = home / ".claude" / "settings.json"
+    original = b'{\n  "theme": "dark",\n  "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo hi"}]}]}\n}\n'
+    settings.write_bytes(original)
+    run_lae("setup", "--host", "claude-code", "--allow-rule")
+    data = json.loads(settings.read_text())
+    assert {"SessionStart", "UserPromptSubmit", "SessionEnd", "Stop"} <= set(data["hooks"])
+    assert (home / ".claude" / "skills" / "lae-record" / "SKILL.md").exists()
+    run_lae("setup", "--remove")
+    assert settings.read_bytes() == original
+    assert not (home / ".claude" / "skills" / "lae-record").exists()
+
+
+def test_remove_keeps_changes_someone_made_after_setup(home, capsys):
+    settings = home / ".claude" / "settings.json"
+    settings.write_text('{"theme": "dark"}\n')
+    run_lae("setup", "--host", "claude-code")
+    data = json.loads(settings.read_text())
+    data["model"] = "opus"
+    settings.write_text(json.dumps(data))
+    run_lae("setup", "--remove")
+    after = json.loads(settings.read_text())
+    assert after.get("model") == "opus" and after.get("theme") == "dark"
+    assert "lae" not in json.dumps(after.get("hooks", {}))
+
+
+def test_setup_never_overwrites_a_skill_someone_edited(home, capsys):
+    from lae.cli import main
+    run_lae("setup", "--host", "codex")
+    skill = home / ".agents" / "skills" / "lae-draft" / "SKILL.md"
+    skill.write_text(skill.read_text() + "\nMy own note.\n")
+    assert main(["setup", "--host", "codex"]) == 1
+    assert "My own note." in skill.read_text()
+
+
+def test_installed_skills_point_at_commands_that_exist(repo):
+    """Every `lae <command>` a skill or the working agreement tells the agent to run is a real command."""
+    import re
+    from importlib import resources
+    from lae.cli import build_parser
+    from lae.init import instruction_block
+    commands = set(build_parser()._subparsers._group_actions[0].choices)
+    texts = [p.read_text() for p in Path(str(resources.files("lae") / "skills")).rglob("*.md")]
+    texts.append(instruction_block("lae"))
+    texts.append((Path(__file__).parents[1] / "INSTALL.md").read_text())
+    used = {m for t in texts for m in re.findall(r"`lae ([a-z][a-z-]*)", t)}
+    assert used and used <= commands, used - commands
+
+
+def test_skill_files_follow_the_agent_skills_format():
+    from importlib import resources
+    import yaml
+    root = Path(str(resources.files("lae") / "skills"))
+    shared = {p.parent.parent.name: p.read_text() for p in root.glob("*/references/shared-rules.md")}
+    assert len(shared) == 3 and len(set(shared.values())) == 1, "each skill carries the same shared rules"
+    for skill in ("lae-init", "lae-draft", "lae-record"):
+        text = (root / skill / "SKILL.md").read_text()
+        meta = yaml.safe_load(text.split("---\n")[1])
+        assert meta["name"] == skill and len(meta["description"]) < 1024
+        for ref in __import__("re").findall(r"`references/([a-z-]+\.md)`", text):
+            assert (root / skill / "references" / ref).exists(), (skill, ref)
+
+
+def test_doctor_reports_the_command(repo):
+    assert "LAE command" in repo.lae("doctor")
+
+
+def test_digest_lists_owner_requests_first(repo):
+    from lae.statements import inbox_add
+    inbox_add(repo.store(), "plan-approved", "You approved the ORD plan", "owner", "ORD")
+    repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "local", *SESSION)
+    out = repo.lae("digest")
+    lines = out.splitlines()
+    assert any("You approved the ORD plan" in line for line in lines[:4])
+
+
+def test_every_command_is_documented_and_classified_for_the_allow_rule():
+    """cli.md is the reference: each command has a row, and the Permissions table says whether the allow rule covers it."""
+    import re
+    from lae.cli import build_parser
+    doc = (Path(__file__).parents[1] / "docs" / "cli.md").read_text()
+    permissions = doc.split("## Permissions", 1)[1]
+    commands = set(build_parser()._subparsers._group_actions[0].choices)
+    missing_rows = {c for c in commands if not re.search(rf"`lae {re.escape(c)}\b", doc)}
+    unclassified = {c for c in commands if not re.search(rf"`{re.escape(c)}\b", permissions)}
+    assert not missing_rows, missing_rows
+    assert not unclassified, unclassified
+
+
+def test_the_allow_rule_never_covers_commands_the_table_says_must_ask():
+    from lae.setup import ALLOWED, ALLOWED_EXACT
+    never = {"undo", "allow-once", "push", "release", "verify", "checkpoint", "ack", "setup", "init", "migrate",
+             "playbook apply", "playbook approve", "playbook check", "session other", "private", "export", "report",
+             "guide", "doctor", "open"}
+    assert not never & set(ALLOWED), never & set(ALLOWED)
+    risky = ("--out", "--export", "--host", "--new-token", "--stop", "--sent")
+    assert not any(flag in rule for rule in ALLOWED_EXACT for flag in risky)
+
+
+def test_flags_cannot_be_abbreviated_past_the_allow_rule(repo):
+    """`lae report --ou f.html` must not quietly mean `--out`: permission rules match the exact words."""
+    assert "unrecognized arguments" in repo.lae("report", "--ou", "f.html", ok=False)
+    assert not (repo.root / "f.html").exists()
+
+
+def test_upgrading_after_the_settings_changed_still_removes_everything(home, capsys):
+    """setup, someone edits the settings, setup again (an upgrade), remove: nothing of LAE may stay behind."""
+    settings = home / ".claude" / "settings.json"
+    settings.write_text('{"theme": "dark"}\n')
+    run_lae("setup", "--host", "claude-code", "--allow-rule")
+    data = json.loads(settings.read_text())
+    data["model"] = "opus"
+    settings.write_text(json.dumps(data))
+    run_lae("setup", "--host", "claude-code", "--allow-rule")
+    run_lae("setup", "--remove")
+    after = json.loads(settings.read_text())
+    assert after == {"theme": "dark", "model": "opus"}
+
+
+def test_a_skill_file_kept_at_removal_survives_the_next_setup(home, capsys):
+    from lae.cli import main
+    run_lae("setup", "--host", "codex")
+    skill = home / ".agents" / "skills" / "lae-draft" / "SKILL.md"
+    skill.write_text(skill.read_text() + "\nMy own note.\n")
+    run_lae("setup", "--remove")
+    assert main(["setup", "--host", "codex"]) == 1
+    assert "My own note." in skill.read_text()
+
+
+def test_hooks_ignore_a_payload_that_is_not_an_object(tmp_path, repo):
+    for kind in ("session-start", "prompt", "session-end"):
+        assert hook(repo.root, kind, "[1, 2]").returncode == 0
+
+
+def test_a_session_resumed_then_crashed_is_queued_again(repo):
+    local = repo.root / ".git" / "lae"
+    local.mkdir(exist_ok=True)
+    lines = [{"event": "started", "session_id": "s1", "host": "claude-code", "time": "2026-01-01T09:00:00+01:00"},
+             {"event": "ended", "session_id": "s1", "host": "claude-code", "time": "2026-01-01T10:00:00+01:00"},
+             {"event": "recorded", "session_id": "s1", "time": "2026-01-01T11:00:00+01:00"},
+             {"event": "started", "session_id": "s1", "host": "claude-code", "time": "2026-01-02T09:00:00+01:00"}]
+    (local / "sessions.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
+    hook(repo.root, "session-start", {"session_id": "s2", "cwd": str(repo.root)})
+    assert "s1" in repo.lae("session", "list", "--pending")
+
+
+def test_sessions_are_found_by_the_id_session_list_prints_and_only_for_this_project(repo):
+    import os
+    home = Path(os.environ["LAE_HOME"])
+    from lae.sessions import encode
+    mine = home / ".claude" / "projects" / encode(repo.root)
+    other = home / ".claude" / "projects" / (encode(repo.root) + "-other-client")
+    for folder, cwd in ((mine, repo.root), (other, str(repo.root) + "-other-client")):
+        folder.mkdir(parents=True)
+        (folder / f"{folder.name[-6:]}.jsonl").write_text(json.dumps({"type": "user", "cwd": str(cwd), "message": {"role": "user", "content": "hello"}}) + "\n")
+    listed = repo.lae("session", "list")
+    assert mine.name[-6:] in listed and other.name[-6:] not in listed, "another project's sessions stay private"
+    sid = next(line.split()[0] for line in listed.splitlines() if line.startswith("claude-code:"))
+    assert "hello" in repo.lae("session", "show", sid)
+
+
+def test_removal_keeps_the_owners_own_rules_that_mention_a_folder_called_lae(home, capsys):
+    settings = home / ".claude" / "settings.json"
+    mine = ["Bash(git -C ~/lae status)", "Bash(cd lae && make:*)"]
+    settings.write_text(json.dumps({"permissions": {"allow": mine}}))
+    run_lae("setup", "--host", "claude-code", "--allow-rule")
+    data = json.loads(settings.read_text())
+    data["theme"] = "dark"
+    settings.write_text(json.dumps(data))
+    run_lae("setup", "--remove")
+    assert json.loads(settings.read_text())["permissions"]["allow"] == mine
+
+
+@pytest.mark.parametrize("host, settings_file, events", [
+    ("cursor", ".cursor/hooks.json", {"sessionStart", "beforeSubmitPrompt", "sessionEnd"}),
+    ("antigravity", ".gemini/config/hooks.json", {"SessionStart", "Stop"}),
+])
+def test_cursor_and_antigravity_set_up_and_remove_cleanly(tmp_path, monkeypatch, capsys, host, settings_file, events):
+    home = tmp_path / "home"
+    (home / settings_file).parent.mkdir(parents=True)
+    original = b'{"version": 1, "hooks": {"stop": [{"command": "./mine.sh"}]}}\n' if host == "cursor" else \
+        b'{"my-linter": {"PostToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": "./lint.sh"}]}]}}\n'
+    (home / settings_file).write_bytes(original)
+    monkeypatch.setenv("LAE_HOME", str(home))
+    run_lae("setup", "--host", host)
+    data = json.loads((home / settings_file).read_text())
+    ours = data["hooks"] if host == "cursor" else data["lae"]
+    assert events <= set(ours) and all("hook" in json.dumps(ours[e]) for e in events)
+    skills = home / (".cursor/skills" if host == "cursor" else ".gemini/config/skills")
+    assert (skills / "lae-record" / "SKILL.md").is_file()
+    run_lae("setup", "--remove")
+    assert (home / settings_file).read_bytes() == original
+
+
+@pytest.mark.parametrize("host, payload, expect", [
+    ("cursor", {"session_id": "c1", "workspace_roots": None, "hook_event_name": "sessionStart"}, "additional_context"),
+    ("antigravity", {"conversationId": "a1", "workspacePaths": None, "cwd": None}, "injectSteps"),
+])
+def test_hooks_answer_in_each_hosts_own_format(repo, host, payload, expect):
+    payload = {k: (v if v is not None else ([str(repo.root)] if k in ("workspace_roots", "workspacePaths") else str(repo.root)))
+               for k, v in payload.items()}
+    result = subprocess.run([sys.executable, "-m", "lae", "hook", "session-start", "--host", host], cwd="/",
+                            input=json.dumps(payload), capture_output=True, text=True, timeout=20)
+    out = json.loads(result.stdout)
+    assert expect in out and "LAE · Test shop" in json.dumps(out, ensure_ascii=False)
+    assert any(e["session_id"] in ("c1", "a1") for e in events(repo))

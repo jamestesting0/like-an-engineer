@@ -1,0 +1,478 @@
+# Web app design
+
+The web app is how someone who doesn't code sees and steers their project. It's a **companion** to the chat with their agent:
+- **in the web app**, the owner reads what was agreed, what works, what's live, what's next, what needs them and why things are the way they are, and they answer, approve, confirm or report problems;
+- **in the chat**, the agent does the work.
+
+**Prototype:** [`design/web-app-prototype.html`](design/web-app-prototype.html). Open it in a browser. It's a single file with sample data (a booking site for a yoga studio, built by a non-coder for a client called Dana), and the actions work in memory. Address options: `?theme=light|dark` forces a theme; `?state=first-run|errors` shows those states; `?state=large` loads a project two years in (§12). **Specified but not in the prototype:** search by ⌘K and the glossary on hover, the refresh bar driven by real file changes (the errors state shows how it looks), Change answer, the branch warning, the newer-LAE read-only state, editable People and Places, Backup's Copy now, and Pause or Drop on a feature.
+
+**Rules and style.**
+- `UI-CLARITY-REQUIREMENTS.md` governs every screen. Where the two documents differ, the standard wins.
+- The visual direction comes from the earlier LAE demo the user pointed to: a sidebar app with list and detail, warm off-white surfaces, calm neutrals with ink for actions and colour reserved for meaning (`DESIGN.md`).
+- The structure, wording and data model are redesigned for people who don't code.
+
+## 1. Principles
+
+1. **Lead with what needs the owner.** The first screen answers "is there anything for me to do, and what changed since I last looked?"
+2. **Plain words first; technical detail on request.** Files, commands, commit hashes and approaches sit behind named disclosures ("Technical approach", "Files", "Evidence").
+3. **Honest status.** Three strengths of proof stay separate: *Reported* (the agent says so), *Evidence attached* (captured output), *Confirmed* (a person tried it). "Original reason unknown" and "Agent assumption" are shown as plainly as good news.
+4. **Act where you read.** Answering, approving and confirming happen inline, next to the thing they change. No modals for routine actions.
+5. **Graphs are first-class.** The system map and flows are interactive primary views, not illustrations (§6 of the standard).
+6. **Never lose context.** Selection, filters, map camera, theme and unsaved text survive navigation and updates.
+7. **Every action can be taken back while it's still only a record.** Approvals and agreements can be withdrawn until the agent acts on them; finished work can be undone through the agent.
+
+## 2. Navigation
+
+| Item | Answers |
+|---|---|
+| **Home** | Is there anything for me? What changed since I last looked? What's live? How is each feature doing? |
+| **Project guide** | What is this project, how do I run it, what does it cost, how does it fit together, how did it get here, is it healthy? (Also shows what LAE learned when it adopted an existing project.) |
+| **Needs you** (count) | Every card that needs the owner (§3, Needs you) |
+| **Features** | What will my software do, and how far along is each part? ("By feature", or the "All requirements" table) |
+| **Plans** | How things will be built; what's waiting for my go-ahead. Feature plans and system plans. |
+| **Studies** | What did the agent find out, and what does it recommend? Walkthroughs to read, options to compare, demonstrations to try (`studies.md`). |
+| **Client notes** | What exactly the client said, and what each quote became |
+| **Activity** | What the agent did, how it was checked, what went live; undoing a change |
+| **Decisions** | Why it's built this way: who decided, the reason or "Original reason unknown", what it means for me. Preferences and house rules on their own tab. |
+| **How it works** | Interactive map of the system's parts; step-by-step flows |
+| **Settings** | Recording, checkpoints, plans, backup, appearance |
+
+**Search** sits at the top of the sidebar (press `/` to jump to it). It finds features, requirements, questions, plans, decisions, pieces of work, client notes, parts and flows, and each result opens the exact record (§12).
+
+**The sidebar footer** shows the bridge to the agent:
+- **"Waiting for agent · n"** lists the owner's unprocessed actions, with one line explaining when the agent sees them: "Your agent sees these with your next message, or when it next starts." Where the host doesn't run hooks: "…when you ask it to check LAE."
+- **"Copy a message for your agent"** copies a ready message to paste into the chat.
+
+**Routes** (hash-based; Back restores the previous view, including map scope):
+- `#/home`, `#/guide`, `#/needs`, `#/needs/<id>`
+- `#/features`, `#/features/all`, `#/features/new`
+- `#/features/<slug>/<reqs|questions|plan|activity|decisions|versions>`, `#/features/<slug>/req/<ID>`, `#/features/<slug>/versions/<n>`
+- `#/plans`, `#/plans/<KEY>`
+- `#/studies`, `#/studies/<slug>`, `#/studies/<slug>/<walkthrough|options|try|changes|evidence>`
+- `#/notes`, `#/notes/<SRC>`
+- `#/activity`, `#/activity/<LOG>`
+- `#/decisions/<ID>`, `#/decisions/review`, `#/decisions/preferences`
+- `#/map/<scope>/<part>`, `#/map/flows/<flow>`, `#/map/flows/<flow>/v<n>`
+- `#/features/<slug>/reqs/<attention|try|working|progress|notstarted>` (a filtered requirement list)
+- `#/search/<words>`, `#/search/<words>/<kind>`
+- `#/report`, `#/settings`
+
+## 3. Screens
+
+### Home
+- **Title:** project name, one-sentence summary and who it's built for. **Add an idea** and **Report a problem** sit beside it. Report a problem takes plain words, an optional screenshot and where it happened (the live site or my computer); it starts an incident or a problem report the agent sorts out, so the owner never has to find the right requirement first.
+- **Live line**, when anything has been released: "Live: version 0.3.0 at lotus-bookings.onrender.com · since 1 Dec · 3 newer changes not live yet", linked to the release entry, with **checked** or **reported** saying whether the agent checked the live site after releasing. One line per place when there are several. Otherwise nothing.
+- **Needs you:** the first four cards from the Needs you page, in the same order, with "See all n".
+- **Since you last looked** (only when something changed): up to five lines such as "Dana answered BK-Q1 (email)", "Cancelling up to 12 hours before class was built and checked", "A problem was reported on BK-6". **Mark as seen** clears it. The last visit is kept per person in local state.
+- **Where things stand:** per feature, a status chip, a segmented progress bar (§5) and a line that keeps the proof strengths apart, e.g. "1 confirmed · 2 checked · 1 reported · 1 being built · 1 not checked". The chip says **Done** only when every agreed requirement is confirmed or checked with evidence. Otherwise it says **Built · n only reported**, or the most serious status. **Update for Dana** opens the progress report.
+- **Latest work:** the last three pieces of work.
+- **Housekeeping line:** what's waiting for the agent (unrecorded sessions, map pages to refresh, decisions without a reason).
+
+### Project guide
+The page to read first, and the one to hand to anyone new (`adoption.md` §5). It is built from the records, never written separately. Sections:
+- **In one sentence** and **who it's for**; the live line.
+- **How to run it:** plain steps ("Ask your agent: 'Start the site on my computer'"), then the exact commands behind a disclosure.
+- **Accounts and costs:** each outside service, what it's for, whose account, monthly cost, and when it renews or expires (shown amber 30 days before). Never a key.
+- **Going live** and **If something breaks:** where it runs, how a release is made and undone, where the data is and how it's restored; what to tell the agent when something breaks.
+- **How your agent works here:** the project playbook in plain words (*Where things go*, *Always*, *Never*, *Checks before saving*), each with why; proposals open the review page `#/guide/playbook` (`playbook.md` §5).
+- **How it fits together:** the top-level parts, linked to the map.
+- **Features at a glance**, with their status.
+- **How it got here:** a timeline of milestones from git episodes, past sessions, log entries and releases, including when LAE joined.
+- **Things to know:** key decisions, adopted preferences and house rules.
+- **Health:** each finding in plain words, with its proposed plan.
+- **What LAE learned** (when the project was adopted):
+  - adoption progress (which steps are done and what wasn't read yet);
+  - items to check, each with its origin label ("Read in the code", "From git history", "Said in a past session", "Agent assumption");
+  - **Right** or **Not quite** (with a note); house rules get **Adopt** or **Not a rule**.
+- **Words we use:** the project glossary.
+
+**Export guide** writes the guide as a file (`lae guide --export`).
+
+### Needs you
+The count in the sidebar, the top-bar badge on phones, and the number of cards on this page are always the same number.
+
+**Most urgent first.** Cards are ordered by what blocks your agent or the next release, then by how long they've waited; a card shows its wait only from three days ("waiting 2 weeks"). Cards that don't block anything can be put off with **Not now** until the next release; they leave the count until then. On this page they're grouped by kind. Cards, in this order:
+1. **Questions for the owner.** Each is a card with:
+   - who it's for and what it affects;
+   - options as large choices, each with its plain consequence, the recommendation labelled and pre-selected;
+   - **Something else**, which reveals a text field;
+   - **Keep open** (deliberately unresolved).
+2. **Approvals:** plan versions, flow versions and requirement versions waiting for the owner (each one card, linking to the version row where the action is).
+3. **Try again:** fixes for problems the owner reported.
+4. **Try these:** requirements that are built and checked or reported, waiting for a person. With many, the card offers **Try these 5 first**: the ones that go live next, or that only a person can judge.
+5. **Only you can check:** checks the agent couldn't run, with the reason and plain steps (for example "Run the evaluation on the cluster and tell your agent the score").
+6. **Questions for the client,** one card per client: **Copy as a message to Dana**, then record her reply by saying how she answered (email, call, message, in person), or **Answer for Dana myself**, which the card then labels "You answered for Dana". A client question starts with nothing selected.
+7. **What LAE learned:** one card, "12 things to check", linking to the guide.
+7a. **Check what your agent recorded for you:** one card listing statements the agent recorded from chat or messages (your "it works", Dana's agreement by email), each with the quoted words, **Right** or **I didn't say that** (`model.md` §16).
+7b. **Playbook changes:** one card, "Your agent suggests 3 changes to how it works on this project" (`playbook.md` §5).
+8. **Decisions without a reason:** one card with **Add reasons**.
+
+Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You answered for Dana", with "Waiting for agent" and **Change answer**, until the page is left. The save button names the choice ("Save: Yes, add the pass later"), so a pre-selected recommendation is never saved by accident. **Unsaved input survives updates:** text typed or an option picked in one card stays when another card is saved.
+
+### Features
+- **By feature:** rows with name, key, status, summary, progress bar and the status line.
+- **Add an idea:** a compact inline form, one textarea and **Save idea**. The idea appears as a feature with status *Idea*; the agent drafts it (`UI-CLARITY-REQUIREMENTS.md` §8.3).
+- **All requirements:** a table of ID, requirement, feature, status and source, with **search, sort (ID, status, feature), direction, and filters** for status, feature and agreement.
+  - It shows a count when filtered.
+  - Zero results shows "Clear filters".
+  - Below 1080 px, rows become stacked cards.
+
+### Feature page
+- **Header:**
+  - name and key, summary;
+  - status, agreed version (date, by whom), plan status;
+  - **"Why and how people will use it"** disclosure;
+  - progress bar with a legend ("1 confirmed · 2 checked with evidence · 1 reported working · 1 built, not checked · 1 being built").
+- **Tabs:** What it should do · Questions · Plan · Activity · Decisions · Versions. Counts appear only when they're non-zero.
+- **Requirement row** (collapsed): ID, plain requirement, delivery status. A second line appears only when something is unusual: not agreed, changed and agreed again, or an agent assumption.
+- **Requirement row** (expanded):
+  - **Agreed?** (version; link to Versions if it changed);
+  - **How to check** (numbered steps);
+  - **Came from** (quote, who, link to the client note or chat);
+  - **Proof:** always with its age and where it was seen ("Confirmed by Dana · 3 weeks ago · on the live site"); confirmed by whom, when and how, marked **Recorded by your agent** when the agent recorded it from chat; or checked with evidence, with the check steps the tests cover and those they don't; with an **Evidence** disclosure showing the command, output, exit code and checkpoint; or reported by the agent, quoted with "No output was captured"; or "tested before the last edits"; or why it isn't checked; or the reported problem with its screenshot;
+  - **Live:** "Live since v0.3" or "Not live yet";
+  - **Linked:** plan step, pieces of work, parts of the system;
+  - actions when ready: **It works** (asks who tried it and where: you, or Dana by email, call, message or in person; on the live site or your computer) · **Something's wrong** (inline text, an optional screenshot, where, **Report problem**) · **Take back** on a confirmation that was wrong.
+- **Feature menu:** **Pause** or **Drop** the feature, or delete an idea, each with a short reason (`lae stage`, `lae drop`).
+- **Versions tab:**
+  - every agreed version with date, who agreed and how, **View** (the version exactly as agreed) and **Export for Dana** (`lae export`);
+  - the changes from the previous version, with the old wording struck through, the new wording inserted, and a link to the source of the change;
+  - when the working spec has changed since the last agreed version, the top row reads "Draft version n+1 · not agreed yet", with **Agree version n+1** on that row. It asks who agreed and how (Dana by email or call, or the owner).
+  - a just-agreed version shows **Withdraw** until the agent has acted on it (`model.md` §7.1).
+
+  This is how a requirements version is agreed from the app (`UI-CLARITY-REQUIREMENTS.md` §8.3, "finalize").
+
+### Plans
+- **List,** grouped into Waiting for you · In progress · Done. Each row says **Feature plan** or **System plan**, the part it touches, and "n of m steps done".
+- **Plan page:**
+  - **The version row sits at the top:** "Version 1 · written 1 Dec by your agent · not approved yet · Cost: about €5 a month", with **Ask for changes** and **Approve version 1** on the same row. Approval is attached to the version it approves (§5.6 of the standard). Approved plans show "Version n · approved <date> by <person>", plus **Withdraw approval** until the agent has started.
+  - The plan in plain words; What will change for people using the site; **Cost**; **Steps** with derived status and covered requirements; Goals (system plans); Decisions in this plan (plain "what it means for you"); Risks; **Technical approach** (disclosure).
+  - With Archify installed, it links "What this plan changes", a before/after diagram.
+
+### Studies
+- **List:** the question, its state (Ready for you · Adopted · Set aside) and the short answer, newest first.
+- **Study page:** the question as the title and the short answer under it, with **Adopt** (the one primary action) and **Set aside**. Local tabs show only the sections the study has: Walkthrough · Options · Try it · What changes · Evidence.
+  - **Walkthrough:** one step at a time with **Back** and **Next** and "Step 2 of 5"; the picture highlights the current step; **Technical detail** is a disclosure; **Ask about this step** opens an inline field, and answers appear under the step.
+  - **Try it:** the demonstration in a sandboxed frame (`studies.md` §4), with its one-line caveat.
+  - **Evidence:** each claim with its kind (Checked, Measured, Agent's reasoning, Not known yet) as a word and an icon.
+- **Adopt** records the decision and links to it; a study ready for review is one Needs-you card.
+
+### Activity
+- **Collection controls:** search, sort (date, type, title), direction, filter by type, count, Clear filters.
+- **Sorted by date,** entries are grouped by day. Entries from before LAE joined are labelled **From project history**.
+- **Entries.** Each shows:
+  - time; type with icon and label (New feature, Bug fix, Setup & operations, Release, … per `model.md` §10); feature link;
+  - title and plain summary;
+  - **proof lines in plain words:** "Evidence attached: 5 automated tests passed" (command, output and code state behind **Evidence**), and separately "Reported: tried a class 11 hours ahead by hand". A by-hand report is never folded into an evidence line;
+  - "Not checked" lines;
+  - for releases, **Live** with where and since when;
+  - **Checkpoint** with **Undo this change** (only on entries with a checkpoint; never on history entries). It shows what the undo would change, including anything it can't undo (data already changed, a live site, emails sent), then **Ask your agent to undo this**, which queues the request ("Waiting for agent"). The agent runs `lae undo`, which reverts the code and keeps the records (`harness.md` §4).
+- **Outcome and proof are shown separately:** an entry can be "In progress" with evidence, or "Done" with only a report.
+- **A note above the list** shows sessions that weren't written up ("Waiting for agent").
+
+### Decisions
+- **Collection controls:** search, sort (date, title), direction, filters for reason and decider.
+  - The selected decision stays selected while it matches.
+  - If it stops matching, the reading pane shows an explicit "No decision selected" state.
+- **Index and reading pane:**
+  - ID, who decided and when, the reason label ("Reason given at the time", "Your reason · added later", "Agent draft · added later", "Original reason unknown"), Proposed if it's part of an unapproved plan, and **Learned from the code** for adopted decisions;
+  - summary, **What this means for you**, Why, Other options considered, Revisit if;
+  - Related (labelled **Feature:** / **Part of the system:**);
+  - Technical details.
+- **Add reasons (n)** is the one primary review action. It opens **one batch view** of all decisions without a reason:
+  - each has its title, summary, attribution label and a reason field with an example that fits that decision;
+  - one **Save / Discard** area;
+  - **Ask agent to draft the empty ones** queues a request ("Waiting for agent"). Nothing is simulated.
+  - Saving never overwrites a given or person-written reason.
+
+### Decisions · Preferences
+Decisions has two local tabs (`UI-CLARITY-REQUIREMENTS.md` §3.1, §5.4): **Decisions** and **Preferences and house rules**.
+- Rows in aligned columns: the preference or rule, where it came from, status.
+- Adopted ones use quiet text. **Proposed** and **Proposed · conflicting** stay conspicuous.
+- Preferences have **Adopt** or **Retire**; house rules **Adopt** or **Not a rule**.
+- One line explains why they're here: "Your agent follows these in every session, whichever agent you use."
+
+### How it works (map)
+The map follows `UI-CLARITY-REQUIREMENTS.md` §6.
+
+- **Canvas:**
+  - parts as labelled boxes: what they are ("Part of your site", "Outside service · Resend", "Planned · Stripe", "… · 4 inside");
+  - typed connections with labels that never overlap a box or each other; planned parts and connections dashed;
+  - an amber dot on pages that may be out of date.
+- **Interaction:**
+  - **single click or Enter** selects and updates the detail panel without moving the camera;
+  - **double-click** or **Explore n parts inside** opens exactly one level, and leaves have no Explore;
+  - **Up** and the breadcrumb (*Whole system / Booking server*) return;
+  - **drag empty space** to pan;
+  - **Ctrl/⌘ + wheel** (or pinch on a trackpad) zooms at the pointer;
+  - a plain wheel pans the canvas only after the canvas has been clicked or focused, so page scrolling isn't trapped while passing over it;
+  - **+ / − / Fit** buttons;
+  - on touch screens, the hint reads "Drag to move · + and − to zoom · Explore opens a part";
+  - Back restores scope, selection, zoom and pan;
+  - theme changes and selection never recentre the map.
+- **Readable first view:**
+  - the canvas takes the full content width, with the detail panel narrower beside it;
+  - Fit never goes below a readable zoom (85 %);
+  - if everything doesn't fit, the view starts at the content's left edge so the most parts show, and a **More parts →** button in the legend bar below the canvas (never on the canvas itself) pans to the rest;
+  - inside a part, the neighbouring parts appear as "Outside this part" context boxes.
+- **Detail panel:** kind, freshness ("Up to date" or "May be out of date" with the reason), summary, **Explore** (when it has parts inside), Used by, Decisions about it, Plans that touch it, Flows through it, Files (disclosure).
+- **Flows:**
+  - a **flow selector** above the canvas lists every flow ("Someone books a class", "Someone cancels", …), each with its kind (system or procedure) and version;
+  - each flow is a **visual flow map**: lanes for parts, numbered steps, arrows, and branches as dashed amber boxes. Step text wraps inside its box. A **Steps** alternative lists them as readable text, branch included;
+  - the **version row** works like a plan's: "Version 2 · approved 28 Nov by Maya", or "Draft version 3 · not approved yet" with **Approve version 3**; older versions open read-only; pieces of work that used a version link to it.
+- **Archify:** a shareable or export view when the agent's Archify skill is installed. The workspace map above is always LAE's own.
+
+### Client notes
+List and detail. The detail shows each quote, followed by the requirement it became ("BK-1 · Book a spot…") and that requirement's current status.
+
+### Progress report (`#/report`)
+"Update for Dana" from Home. A plain report built from the records (`lae report --for-client --since-last`): what changed since the last report sent; what works **on the live site** and what is **ready for the next release**, each with how strongly it was checked ("3 of 6 working: 1 tried by a person, 1 checked by automated tests, 1 reported by the agent"); what's being built; known problems; what needs Dana's answer (the five oldest, then "and n more"). Internal detail is left out. **Copy as a message** and **Save as a file**, then **Mark as sent** (how it was sent), which keeps the report exactly as sent (`model.md` §10). Earlier reports are listed below, so "what did I tell Dana?" always has an answer. Nothing is sent by the app.
+
+### Settings
+Grouped controls, each saving immediately with a short "Saved", each option with one line on what it means:
+- **Recording:** Assisted ("Your agent writes things up at natural pauses"), On request, or Paused ("Nothing new is recorded; earlier records stay") (`harness.md` §3).
+- **Checkpoints:** after each finished piece of work (recommended), ask me first, or off ("Nothing is saved in version history, so changes can't be undone from here").
+- **Plans:** ask for a plan before medium and larger changes (recommended), only large changes, or every change.
+- **Backup:** "Copy each checkpoint to GitHub", and **Copy now**. Disabled with "Not connected. Ask your agent: 'Back up my project to a private GitHub repository'" when there's no remote; a public remote shows a warning that records would be published.
+- **You and the people on this project:** who "you" are on this computer, and the people records name (owner, clients, teammates).
+- **Places:** where the software runs, and its addresses.
+- **Client originals:** kept on this computer only (default), or in the project. A health item warns while originals exist only here, with **Copy them somewhere safe** (`lae private export`).
+- **Appearance:** light, match system, dark.
+
+### Glossary on hover
+The first use of a glossary word on a page gets a dotted underline; hover, focus or tap shows its plain meaning.
+
+## 4. How actions reach the agent
+
+The web app never talks to a running agent (`UI-CLARITY-REQUIREMENTS.md` §8.3: requests stay pending; nothing is simulated). Every action:
+1. writes the owner's files through the CLI's core functions, exactly as the matching command would;
+2. makes a small `LAE-Record` commit of the changed `.lae/` files (several within a minute are combined; never any code; none when checkpoints are off) (`model.md` §10);
+3. for requests the agent must act on, adds a tracked item to `.lae/inbox/`, and appends an event to the local `events.jsonl` cache so the next prompt and the digest see it quickly (`model.md` §18).
+
+The agent sees events at its next session start (digest) or, during a session, with the owner's next message (`harness.md` §3).
+
+| Action | Same as | File change |
+|---|---|---|
+| Answer a question | `lae answer <Q> "<answer>" --by <person> --via <channel> [--for <person>]` | Question block: `status: answered`, `answer`, `answered` |
+| Keep open | `lae answer <Q> --keep-open` | `status: kept-open` |
+| Agree version n | `lae freeze <KEY> spec --by <person> --via <channel>` | New `versions/spec-vN.md` |
+| Approve plan or flow version n | `lae freeze <KEY> plan --by owner --via app` · `lae freeze <flow> flow …` | New version file |
+| Withdraw | `lae unfreeze …` | Version marked withdrawn, history line |
+| Ask for changes | `lae plan-changes <KEY> "<text>" --by owner` | Change-log line with the request, and an inbox item |
+| It works | `lae confirm <REQ> works --by <person> --via <channel> --on <place>` | A `confirmations` line with the text hash and the place |
+| Something's wrong | `lae confirm <REQ> problem "<text>" --by owner --via app [--image …]` | A `confirmations` line; screenshot in `attachments/` |
+| Save reasons | `lae reason <DEC> "<text>" --by owner` | Decision `reason: {origin: added-later, by, at}`, text |
+| Ask agent to draft reasons | n/a | Inbox item |
+| Adopt a study · Set aside · Ask about a step | `lae study adopt` · `set-aside` · `ask` | Decision (`learned_from: study`) · study state · question on the step, and an inbox item |
+| Must never break | `lae rule must <ID> --by owner` | `must: true` on the requirement or decision |
+| Save idea | `lae new feature` | New feature folder, `stage: idea`, the owner's words as its source |
+| Right / Not quite | `lae learned right\|corrected` | `LEARN-n` `state` and `reviewed` |
+| Adopt / Retire preference; Adopt / Not a rule | `lae pref …` · `lae rule …` | Block `status` |
+| Ask your agent to undo this | n/a | Inbox item; the agent runs `lae undo` |
+| Report a problem | `lae incident new …` | Incident entry (in progress) and inbox item |
+| Change answer | `lae answer` again | New answer; the earlier one stays in the history |
+| Take back a confirmation | `lae confirm --retract` | The confirmation is marked retracted |
+| Right / I didn't say that (agent-recorded statement) | the owner's `ack` · `lae confirm --retract` | `seen` or `retracted` on the statement |
+| Pause, drop, delete an idea | `lae stage` · `lae drop` | Feature `stage`, history line |
+| Approve / Not now (playbook change) | `lae playbook apply` (run by the agent) · `reject` | Inbox item; the agent applies it |
+| Not now (a Needs-you card) | n/a | Deferred until the next release, in local state per person |
+| Mark report as sent | `lae report --sent` | `reports/REP-….md` |
+| Settings | n/a | `lae.yaml` and `mode.json` (no event, except a recording-mode change, which the digest mentions) |
+
+**Feedback.**
+- The toast says **"Saved"**, or **"Saved · waiting for agent"** when the agent has something to do. It appears only after the write succeeds.
+- **Errors** say what failed, keep the owner's input, and offer the fix ("This changed since you opened it. Here's the latest; your text is kept below.").
+
+## 5. Status vocabulary
+
+Each status shows a **word**, a **shape** and a **tone**, so it reads without colour. The rules are in `model.md` §6.2.
+
+| Delivery status | Shape | Tone | Progress segment |
+|---|---|---|---|
+| Confirmed · Confirmed · still passing | filled circle with tick | green | solid dark green |
+| Check now fails | outlined triangle with ! | red | red |
+| Checked · evidence attached | outlined circle with tick | green | solid mid green |
+| Reported working | dashed circle with tick | green | **hatched** light green |
+| Worked before later changes | circle with tick and clock | amber | hatched amber |
+| Checked · not saved yet | outlined circle with tick | amber | amber |
+| Built, not checked | half-filled circle | amber | amber |
+| Needs re-check | circular arrow | amber | amber |
+| Problem reported | filled triangle with ! | red | red |
+| Being built | circle with centre dot | blue | blue |
+| Undone | circle with a return arrow | grey | track |
+| Planned · Not started | dashed or thin circle | grey | track |
+
+**Other labels:**
+- **Feature status:** Idea · Agreeing what to build · Agreed · Planned · Being built · Built and auto-checked · nobody has tried it · Done (calculated: needs at least one person's confirmation) · Paused · Dropped.
+- **Dates:** "3 Dec" in the current year, "3 Dec 2025" otherwise; proof shows its age ("3 weeks ago"); times show their time zone when the people on the project are in different ones. One formatter does all of this.
+- **Agreement**, shown only when not plainly agreed: Not agreed yet · Changed, not agreed again · Agent assumption.
+- **Decision reasons:** as in `model.md` §9.
+
+## 6. Words
+
+| Engineering term | The app says |
+|---|---|
+| Requirement | "What it should do" (tab); requirement |
+| Acceptance criteria | How to check |
+| Verified with captured output | Checked · evidence attached |
+| Claimed by the agent | Reported working / Reported |
+| User acceptance | Confirmed / It works |
+| Bug report | Something's wrong / Problem reported |
+| Log entry | Piece of work |
+| Commit | Checkpoint (the hash only behind Technical details) |
+| Revert | Undo this change |
+| Deployment / release | Live |
+| Incident | Something broke on the live site |
+| Agent instructions, conventions | How your agent works here (the playbook) |
+| Rationale | Why / Reason |
+| Missing rationale | Original reason unknown |
+| Generated rationale | Agent draft · added later |
+| Assumed product choice | Agent assumption |
+| Deliberately unresolved | Keep open / Kept open on purpose |
+| Pending agent processing | Waiting for agent |
+| Learned during adoption | Read in the code · From git history · Said in a past session · From your docs · Agent assumption · You confirmed |
+| Component / architecture | Part / How it works |
+| Stale | May be out of date |
+| Spec baseline | Agreed version |
+
+All interface text lives in one `strings.en.json`.
+
+## 7. Visual system
+
+`DESIGN.md` holds the tokens and the **clean UI conventions** every screen follows. In short:
+- **Colour means state.** Green: works, and it's proven. Amber: needs a look. Red: broken. Blue: in progress. Grey: not started or inactive. Buttons, links and selection are ink, so green never means anything but "works". Colour is never the only signal: every state also has its word and shape.
+- **Calm by default.** A page is mostly neutral; solid colour appears only where the owner should act; many amber or red rows are grouped under one heading instead.
+- **Words earn their place.** No page introductions by default, no sentence that repeats a heading, a button or a count, values instead of "label: value", one line per row unless something is unusual.
+- **Lists identify; detail pages explain.** Rare or risky actions (undo, withdraw, take back) live on the record's page, not on every row.
+- **Type:** one system sans family; mono only for IDs and commands; body 15 px / 1.5; page titles 28 px; section titles 17 px; tabular numbers.
+- **Shape:** 12 px panels, 9 px controls; pills only for states; hairline borders, with input and option borders at 3:1 contrast; no card shadows.
+- **Motion:** 150–220 ms ease-out on disclosures and the toast; none when reduced motion is preferred.
+- **Forced colours and print:** states stay readable by word and shape; the guide and reports print cleanly.
+
+## 8. States
+
+| State | Behaviour |
+|---|---|
+| First run | Home shows the project brief and "Tell your agent what you want to build", with two example sentences; Needs you is empty; the map says "The map appears once there's code" |
+| Nothing needs you | "Nothing needs you right now." |
+| Feature is an idea | "Waiting for agent: requirements and questions will appear here." |
+| Filters match nothing | "No … match these filters." The toolbar's single **Clear filters** stays available; no stale detail stays visible |
+| Evidence output missing | "Evidence recorded · output not on this computer" (another clone, or expired) |
+| Tested before the last edits | "Tested before the last edits · ask your agent to re-run" |
+| Unreadable record file | An inline error on that item naming the file and line, with "Ask your agent to run `lae check`"; everything else keeps working |
+| Files changed while open | A slim "Your agent updated the project. Refresh" bar; refreshing keeps the current view |
+| Save conflict | The latest version is shown and the owner's text is kept below |
+| Server not running | The launcher starts it; a bookmark to a stopped server shows the browser's error, so the guide tells the owner to use the launcher |
+| Map page out of date | Amber chip and reason; "Waiting for agent to review it" |
+| Recording paused | Sidebar bridge says "Recording: paused" |
+| Another branch | A line under the title: "Showing branch `try-payments`". Saving an answer, confirmation or approval here first warns that it reaches the main project only when the branch is merged (`model.md` §18). |
+| Records from a newer LAE | "This project was updated by a newer LAE. Update LAE on this computer to make changes." Everything stays readable; saving is off. |
+| Changes made outside LAE | Activity shows "7 changes by Alex weren't written up · Waiting for agent" |
+
+## 9. Responsive and accessible
+
+- **≥ 1080 px:** sidebar and two columns.
+- **760–1080 px:** one content column; requirement rows and tables become stacked cards.
+- **< 760 px:**
+  - top bar with menu and the "n need you" link; slide-in sidebar;
+  - the map canvas keeps its own pan/zoom inside a shorter frame;
+  - flow maps scroll sideways inside their frame.
+
+  The prototype is checked at 390 px with no page-level horizontal scroll.
+- **Accessibility:**
+  - landmarks, skip link, real links and buttons;
+  - focus rings; `aria-expanded`, `aria-current` and `aria-pressed`;
+  - keyboard-selectable map nodes, with Explore as a button;
+  - progress bars with text equivalents; an `aria-live` toast;
+  - the map has a **List** view (parts, what each does, and their connections as text), like the Steps view of a flow;
+  - Windows high-contrast (forced colours) keeps every status readable by its shape and word; print styles for the guide and reports;
+  - target: WCAG 2.2 AA, which is a target, not a certified result.
+
+## 10. Data and server
+
+`lae open` serves the app on a **stable local address per project** (`127.0.0.1:<port derived from the project>`, or the next free port in a small range, remembered), loopback only. The server runs in the background, stops after 2 hours idle, and `lae open` reuses it. `lae open --launcher` creates a per-project **launcher** in the project folder (`Open LAE.command` on macOS, `Open LAE.bat` on Windows, `open-lae.sh` on Linux), kept out of git because it holds this computer's paths, so the owner can reopen the app without a terminal or a chat.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /login?t=<token>&r=<route>` | Signs the browser in: sets the project's cookie (`HttpOnly`, `SameSite=Strict`) and redirects to the route. `lae open` opens this link. |
+| `GET /api/state` | The one state document (D33): every record shaped for the page, with statuses computed by the same engine as `lae status`, each approvable record's revision, and recent evidence output |
+| `GET /api/version` | A fingerprint of `.lae/` and `HEAD`. The page asks every 4 seconds and reloads the state when it changes (keeping anything typed in a form). |
+| `POST /api/act` | Every owner action, as `{action, …}`: `answer`, `keep-open`, `confirm`, `problem` (optional screenshot), `takeback`, `ack` and `ack-wrong` (by statement ID, from the register), `agree`, `withdraw-agree`, `approve-plan`, `withdraw-plan`, `plan-changes`, `approve-flow`, `withdraw-flow`, `undo-request`, `reasons`, `draft-reasons`, `pref`, `learn`, `playbook`, `study-adopt`, `study-aside`, `study-ask`, `idea`, `incident`, `report-sent`, `settings`, `seen`. Each calls the same core as the CLI, `via app`, under the write lock, and makes its record commit. |
+| `GET /api/demo/<study>` | A study's demonstration, with `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; …` |
+| `GET /api/attachment/<name>` · `/api/export/<KEY>?v=N` · `/api/report.html` · `/api/guide.html` | A screenshot · downloads for the client and for the owner |
+
+**Protection:**
+- a per-project token, stored in local state (readable only by the owner's user account) and kept in an `HttpOnly` cookie after the sign-in link; required on **every** request, reads included, because the records hold client quotes and test output. `lae open --new-token` replaces it and signs every browser out;
+- a `Host` header allowlist (`127.0.0.1:<port>`, `localhost:<port>`), against DNS rebinding;
+- an `Origin` check on every POST, so other websites can't act with the owner's cookie;
+- actions that agree, approve, answer or adopt send the revision of the record the owner saw; if it changed since, nothing is saved and the page shows the latest version;
+- writes go through the CLI core; the page never sends file contents;
+- the page's own content-security policy allows nothing from outside the app; screenshots are PNG, JPEG, GIF or WebP under 5 MB.
+
+**Map layout:** computed by the server with a small layered layout. Manual nudges are saved as layout hints in `map/layout.json`, so positions stay stable between visits and machines.
+
+## 11. Compared with the earlier demo
+
+- **Kept:**
+  - visual identity and both themes; sidebar with list and detail;
+  - the interactive system map with drill-down and camera controls;
+  - flow maps; the journal (now Activity) with search, sort and filters;
+  - decisions with missing reasons and batch review;
+  - draft-then-answer requirements; the example-project label.
+- **Changed for non-coders:**
+  - "Needs you" leads, with "Since you last looked"; plain language with technical disclosures;
+  - three proof strengths; agreement and delivery kept separate;
+  - features own their requirements, questions, plan and versions;
+  - client notes with quotes; progress reports for the client;
+  - checkpoints with "Undo this change"; what's live;
+  - the bridge to the agent; recording-mode settings.
+- **Moved out of the app:**
+  - the scroll walkthrough. It's the product's showcase, not part of the local app, and gets rebuilt in Phase 4 under §9 of the standard.
+  - Structure and Reference pages. Folder structure lives in the map's Files disclosures; reference material lives in `docs/`.
+  - The Diagrams setting: the built-in map is always used, and Archify appears only where the agent's skill is installed.
+
+## 12. Staying readable as the project grows
+
+Projects run for years, and records pile up. Every screen must stay short, scannable and fast however much the project has accumulated (`UI-CLARITY-REQUIREMENTS.md` §8.5: bounded, incremental views with deeper exploration available). The rules below switch on by size, so a small project looks exactly as it does in the sample.
+
+**The profile LAE is designed and tested for** ("two years in"): about 40 features, 430 requirements (one feature with 60), 2,000 pieces of work, 50 releases, 300 decisions (60 without a reason, 30 replaced), 130 client notes, 80 parts of the system, 30 flows, 60 preferences and house rules, 40 things LAE learned, and 40 cards in Needs you. The prototype generates it with `?state=large`.
+
+**Rules for every screen:**
+- **Fixed-size surfaces stay fixed.** Home, the sidebar and the digest never grow with the project.
+- **Lists show a window, then "Show n more".** Nothing renders hundreds of rows at once. Filters, search and the selected record survive "Show more".
+- **Finished and old things fold away, and are counted.** "Done (15)", "Older versions (5)", "Earlier milestones (40)" and "Show replaced decisions (30)" are one line each until opened. Opened groups stay open while you move around.
+- **Groups replace repetition.** Many similar items become one line that says how many there are.
+- **Links always reach the exact record,** however far back it is. A link to a two-year-old piece of work opens it directly; a link to requirement 51 opens that row.
+- **Search finds anything** from the sidebar (or by pressing `/`). Results are grouped by kind, five per group with "Show all n", and each opens the exact record.
+
+| Surface | What stays bounded | How the rest is reached |
+|---|---|---|
+| **Home** | Needs you: the first 4 cards. Since you last looked: 5 lines and "and n more changes". Where things stand: up to 6 features that need attention or are in progress, then one summary line ("13 more in progress · 15 done · 4 ideas · 2 paused or dropped"). Latest work: 3. | Needs you, Activity, Features |
+| **Sidebar** | Waiting for agent: the last 3 actions and "and n more" | — |
+| **Needs you** | Question cards: the first 3 per section in full; the rest as one-line rows that open in place. More than 2 things to try in one feature become one card ("Try 6 things in Gift cards"). The count still equals the cards shown. | Each card links to the exact place |
+| **Features** | Over 8 features: grouped into Needs attention, Being built, Agreeing and planned, then Ideas, Done, and Paused and dropped (folded, with counts). Folded groups use compact one-line rows. | Opening a group |
+| **A feature** | Over 12 requirements: filter chips with counts (All, Needs attention, Ready to try, Working, In progress, Not started) and 25 rows at a time. Activity and Decisions tabs: 20 and 30, then a link to the full list, already filtered to this feature. Versions: the latest 3, then "Older versions". | Chips, "Show 25 more", deep links |
+| **All requirements** | 50 rows at a time | Search, filters, "Show 50 more" |
+| **Activity** | The latest 20 pieces of work, grouped by day; older work summarised by month ("October 2026 · 96 pieces of work · 2 releases · 11 bug fixes"). Filters for type, month and feature. | A month opens as a filter; "Show 20 more" |
+| **Decisions** | 30 at a time; replaced decisions hidden behind one line; the reading pane stays in view while the list scrolls. Add reasons: 10 at a time ("Showing 10 of 60"). | Search, filters (including by feature), "Show 30 more" |
+| **Preferences and house rules** | Over 12: conflicting and proposed first; retired hidden behind one line | "Show retired (n)" |
+| **Client notes** | Over 8: search, sort and type filter; 30 at a time | Search |
+| **Plans** | Each group shows 10, then "Show n more"; Done folds when over 5 | Opening a group |
+| **Map** | One level at a time (explore, never everything at once). The layout is computed in columns of at most 4 parts. Over 8 connections at a level: only the selected part's connections are named and the rest are drawn faint. Over 12 parts: "Find a part". Zoom never goes below 85 %. | Explore, Find a part, selecting a part |
+| **Part details** | Used by: 8 features; decisions, plans and flows: 6 each, then "and n more" | Search, Flows |
+| **Flows** | Over 6 flows: a grouped list (system flows, procedures) instead of buttons; a flow map keeps full-size text and scrolls sideways inside its frame | The list |
+| **Project guide** | How it got here: over 15 entries, only milestones (releases, history, LAE joining), the latest 10 shown, earlier ones folded. Things to know: 3 decisions and 6 preferences, then a link. Words we use: 8, then "All n words". What LAE learned: 8, open ones first, then "Show all". | Links to the full lists |
+| **Progress report** | Only what changed since the last report sent; over 15 items, one line per feature ("Gift cards: 12 of 12 working"); at most five questions, then "and n more" |
+| **Studies** | 30 at a time, newest first; set-aside studies folded | Search |
+| **Playbook review** | Proposals grouped by section, 10 at a time | "Show more" | The feature pages |
+
+**What the records do to help** (`model.md` §2 and §17): log entries and evidence receipts are filed by month; `lae check` warns when a part has more than 12 parts inside it (split it into another level) and when a feature has more than 25 requirements (consider splitting the feature); the digest lists the most urgent items within its character budget and ends with "and n more (lae status)".
+
+**Measured on the prototype** (headless Chrome, two-year profile, 1440 and 768 px wide):
+- every screen renders in 25–50 ms;
+- no screen has more than about 850 elements in its content;
+- no page scrolls sideways;
+- Home stays about 1,700 px tall at 1440 px, however large the project is;
+- no map label overlaps a box or another label.
+
+The real app must meet the same bounds with data from the server: the server computes statuses into the index and returns lists in pages, so the first view stays under 1 second (`engineering.md`).

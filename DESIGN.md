@@ -1,0 +1,315 @@
+---
+name: Like an Engineer
+description: A calm, plain-language companion workspace for people who build software with an AI agent.
+colors:
+  accent: "#1f2924"
+  accent-hover: "#36423c"
+  accent-soft: "#e7e9e3"
+  accent-ink: "#16201c"
+  focus: "#2f6fd6"
+  brand: "#1a6155"
+  page: "#f3f3ee"
+  surface: "#fbfbf8"
+  sidebar: "#ecede6"
+  raise: "#ffffff"
+  sunk: "#eff0ea"
+  ink: "#16201c"
+  ink-2: "#46524d"
+  ink-3: "#626e68"
+  line: "#dadfd5"
+  line-2: "#e8eae3"
+  ok: "#1c6a45"
+  ok-mid: "#5fa781"
+  ok-low: "#a9d2b9"
+  ok-soft: "#ddefe3"
+  warn: "#8a5200"
+  warn-mid: "#d59a3a"
+  warn-soft: "#f6ead1"
+  bad: "#a2342a"
+  bad-soft: "#f6e0db"
+  info: "#2b5885"
+  info-mid: "#6f9acb"
+  info-soft: "#e0e9f3"
+  dark-page: "#101412"
+  dark-surface: "#161b18"
+  dark-ink: "#e5ebe7"
+  dark-accent: "#e5ebe7"
+  dark-accent-hover: "#ffffff"
+  dark-focus: "#8ab4ff"
+  dark-brand: "#86cfb1"
+typography:
+  page-title:
+    fontFamily: "ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: "28px"
+    fontWeight: 650
+    lineHeight: 1.25
+    letterSpacing: "-0.02em"
+  page-title-phone:
+    fontFamily: "ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: "24px"
+    fontWeight: 650
+    lineHeight: 1.25
+    letterSpacing: "-0.02em"
+  section-title:
+    fontFamily: "ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: "17px"
+    fontWeight: 650
+    lineHeight: 1.25
+    letterSpacing: "-0.01em"
+  body:
+    fontFamily: "ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.5
+  detail-title:
+    fontFamily: "ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: "22px"
+    fontWeight: 650
+    lineHeight: 1.25
+    letterSpacing: "-0.015em"
+  wordmark:
+    fontFamily: "ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: "21px"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "-0.03em"
+  lead:
+    fontFamily: "ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: "16px"
+    fontWeight: 400
+    lineHeight: 1.5
+  control:
+    fontFamily: "ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: "14px"
+    fontWeight: 550
+    lineHeight: 1.35
+  meta:
+    fontFamily: "ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: 1.45
+  id:
+    fontFamily: "ui-monospace, SF Mono, Menlo, Consolas, monospace"
+    fontSize: "12px"
+    fontWeight: 400
+    lineHeight: 1.4
+rounded:
+  mark: "4px"
+  tag: "6px"
+  small: "8px"
+  control: "9px"
+  option: "10px"
+  panel: "12px"
+  pill: "999px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "14px"
+  lg: "22px"
+  xl: "34px"
+components:
+  button-primary:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.raise}"
+    rounded: "{rounded.control}"
+    padding: "7px 13px"
+  button-primary-hover:
+    backgroundColor: "{colors.accent-hover}"
+  button-secondary:
+    backgroundColor: "{colors.raise}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    padding: "7px 13px"
+  chip:
+    backgroundColor: "{colors.sunk}"
+    textColor: "{colors.ink-2}"
+    rounded: "{rounded.pill}"
+    padding: "2px 10px"
+  panel:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.panel}"
+  input:
+    backgroundColor: "{colors.raise}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    padding: "8px 11px"
+  nav-item-current:
+    backgroundColor: "{colors.accent-soft}"
+    textColor: "{colors.accent-ink}"
+    rounded: "{rounded.control}"
+    padding: "8px 10px"
+---
+
+# Design System: Like an Engineer
+
+## Overview
+
+**Creative North Star: "The engineer's notebook, opened for the owner"**
+
+LAE's web app is where someone who doesn't code sees what their agent has done, and what it needs from them. It's a working surface, not a showcase:
+- warm off-white paper, ink for anything you can act on, colour only where it means something, and hairline structure;
+- plain words carry the meaning, so colour never has to;
+- the system map and flows are the only spatial surfaces, drawn on a dot-grid canvas.
+
+The world comes from the earlier LAE demo the owner pointed to, refined for non-coders and the UI clarity standard (`docs/UI-CLARITY-REQUIREMENTS.md`).
+
+**Key Characteristics:**
+- What needs the owner comes first. Proof of progress is shown honestly, in three strengths.
+- Colour means state, never decoration. One sans family; mono only for IDs and commands.
+- Every screen makes sense at a glance: nothing on it repeats, explains the obvious, or competes with what matters.
+- Status is always a word plus a shape plus a tone.
+- List and detail, inline actions, named disclosures for technical detail.
+
+## Colors
+
+### Actions
+- **Ink** (`#1f2924`; dark theme `#e5ebe7`): primary buttons, links, the current navigation item and selection (with the neutral **Accent Soft** `#e7e9e3`). Actions are dark, not coloured, so that colour is free to mean something.
+- **Focus** (`#2f6fd6`; dark theme `#8ab4ff`): keyboard focus rings only.
+- **Brand green** (`#1a6155`; dark theme `#86cfb1`): the logo mark only.
+
+### Neutral
+- **Paper** (`#f3f3ee`), **Surface** (`#fbfbf8`), **Sidebar** (`#ecede6`), **Raise** (`#ffffff`) and **Sunk** (`#eff0ea`): every surface is lightly tinted toward the green.
+- **Ink** (`#16201c`), **Ink 2** (`#46524d`) and **Ink 3** (`#626e68`): body text, secondary text, metadata. All at least 4.5:1 on Surface.
+- **Lines** (`#dadfd5`, `#e8eae3`): hairline borders and dividers.
+
+### Status tones
+Green (`ok`), amber (`warn`), red (`bad`) and blue (`info`), each with `-soft` backgrounds for chips and `-mid` fills for progress segments.
+
+**The Hatch Rule.** In progress bars, the *reported* segment is hatched, so unverified proof is distinguishable without colour. Hatching is used only for that meaning (and for "worked before later changes"), never as decoration.
+
+**The Three Proofs Rule.** Confirmed, evidence attached and reported working use solid, mid and light green, plus a distinct glyph and word each. They're never merged into one "done".
+
+**The Colour Means State Rule.** Colour is reserved for meaning, because too much colour is the most common reason dashboards are hard to read. Each hue has exactly one job:
+
+| Hue | Means | Used for |
+|---|---|---|
+| Green | Works, and it's proven | Confirmed, still passing, checked with evidence, reported (hatched) |
+| Amber | Needs a look | Built but not checked, needs re-check, worked before later changes, not saved yet, out of date, waiting a long time |
+| Red | Broken | Problem reported, check now fails, an error |
+| Blue | In progress | Being built |
+| Grey | Not started, or inactive | Planned, not started, undone, paused, dropped |
+
+- **Never colour alone** (WCAG 1.4.1): every coloured state also has its word and a shape. Green and red differ in shape (tick, triangle) and lightness, not only in hue.
+- **Strength follows urgency.** Solid colour only where the owner should act (a red "Problem reported" chip); elsewhere just the glyph and word are coloured. At most one solid coloured element per row.
+- **A calm page is mostly neutral.** When many rows would be amber or red, group them under one heading ("Needs attention") rather than colouring a whole list.
+- **Same meaning in both themes:** dark-theme hues are lighter, with text at 4.5:1 and graphics at 3:1 on their backgrounds.
+- **Design in grey first:** a screen must make sense in greyscale before colour is added.
+
+## Typography
+
+One system sans for everything. Mono is reserved for identifiers (`BK-4`, `DEC-…`), commands and checkpoints. Numbers are tabular.
+
+### Hierarchy
+- **Page title** (650, 28px, −0.02em; 24px below 760px wide): one per page.
+- **Detail title** (650, 22px): the selected record in a reading pane.
+- **Wordmark** (700, 21px): "lae↗" in the sidebar only.
+- **Lead** (16px): the one-line summary under a title, and the card titles of questions.
+- **Control** (550, 14px): buttons and tab labels.
+- **Section title** (650, 17px): panel and section headings.
+- **Body** (400, 15px / 1.5): prose and list items, capped near 70ch in reading panes.
+- **Meta** (400, 13px): dates, attribution, legends, counts.
+- **ID** (mono 12px): in a quiet bordered tag beside, never inside, the title.
+
+**The No Kicker Rule.** No eyebrow labels above headings. The heading carries its own weight.
+
+## Layout
+
+- **Shell:** a 248px sidebar plus content up to 1160px wide.
+- **Columns:** two-column screens use about 1.5fr / 1fr. The map uses about 2.1fr / 1fr, so the canvas gets the width.
+- **Responsive:**
+  - below 1080px everything collapses to one column;
+  - below 760px the sidebar becomes a slide-in menu, with a top bar showing the "n need you" count.
+- **Spacing rhythm:** 4 / 8 / 14 / 22 / 34px, with more space above a heading than below it.
+- **Actions sit beside the record they change:** approve on the version row, "It works" inside the requirement.
+
+## Elevation & Depth
+
+The surface is flat. Hierarchy comes from borders, tint and spacing.
+
+### Shadow Vocabulary
+- **Toast:** `0 8px 24px rgb(0 0 0 / .18)`.
+- **Mobile menu:** `8px 0 32px rgb(0 0 0 / .18)`.
+- **Map cue:** none; the "More parts →" button sits in the legend bar below the canvas, never over it.
+
+Nothing else casts a shadow.
+
+## Shapes
+
+12px panels, 10px option cards, 9px controls, 8px small surfaces (skip link, code blocks), 6px ID tags, 4px inline highlights in version diffs, pill chips. The map's nodes are 10px-radius rectangles:
+- **solid:** built parts;
+- **dashed:** planned parts;
+- **dotted on Sunk:** context ("Outside this part").
+
+## Components
+
+### Buttons
+- **Primary:** Ink fill, white text (dark theme: near-white fill, ink text). One per view.
+- **Secondary:** Raise fill with a hairline border.
+- **Quiet:** text only, for low-emphasis actions such as "Keep open" and "Not now".
+
+All buttons have hover, focus and disabled states. Labels are direct verbs ("Save answer", "Approve version 1").
+
+### Chips
+Pills only for states (a soft tone background). Kinds and categories ("Bug fix", "Feature plan") are muted text, optionally with an icon, never pills.
+
+### Cards / Containers
+Panels have a 1px line and a 12px radius. **Never nest a bordered panel inside another**; inside a panel, use dividers.
+
+### Inputs / Fields
+Persistent labels, realistic placeholders and a focus outline. Question options are large radio cards. The selected one fills with Accent Soft, and the recommended one carries a "Recommended" chip.
+
+### Navigation
+- Icon plus label, a distinct icon per destination.
+- The current item is shown with Accent Soft and Ink.
+- The "Needs you" count is a solid ink pill, the only count in the sidebar.
+
+### Status label (signature)
+A 13px glyph (filled, outlined, dashed, half, dot, triangle, arrow) plus a word, in the tone's colour.
+
+### Map canvas (signature)
+- A dot grid on `canvas`, with typed, labelled connectors.
+- **Camera:** select without moving, explore one level, Up and breadcrumb, pan and zoom, and a Fit that never drops below a readable 85% zoom.
+
+## Clean UI conventions
+
+The owner should understand any screen within a few seconds. These conventions follow four well-established principles:
+- **signal over noise:** remove what's irrelevant, but keep what's needed findable (NN/g's aesthetic and minimalist design heuristic);
+- **progressive disclosure:** what matters first, everything else one obvious step away;
+- **values that need no label;**
+- **colour for meaning only.**
+
+### Words
+1. **No sentence that restates** the heading, a button, a count, or what the layout already shows. "Needs you" needs no "These things need you."
+2. **No page introductions by default.** A line under a page title must tell the owner something the page can't show (for example "Nothing is sent from here" on a report someone might think is sent automatically).
+3. **Write values, not label: value.** "Live since 29 Nov", "5 tests passed", "waiting 3 days". Not "Status: live", "Evidence: 5 tests".
+4. **One line per row; a second only for an exception** (a problem, an agent assumption, something not agreed). Descriptions live on the detail page.
+5. **Help appears only where a choice has a consequence that isn't obvious,** in one short line. How LAE works is explained once, in the Project guide, never repeated on every screen.
+6. **Each number appears once per view:** in the badge, the heading or the list footer, not all three.
+7. **Buttons are 1 to 4 words, verb first,** and say what happens ("Save: Yes, add the pass later", "Approve version 1").
+
+### Layout
+1. **One primary action per view.** Other actions are quiet. Rare or risky actions (undo, withdraw, take back) live on the record's own page or row, never repeated down a list.
+2. **Lists identify; detail pages explain.** A list row shows what the thing is and its state. Everything else is one click away, by one obvious route.
+3. **Two levels of emphasis per row at most:** the title in ink, one muted line.
+4. **No box inside a box, no pill that isn't a state, no icon without a job.**
+5. **The first screen answers the page's question** at 1440 × 900 without scrolling, and the most important card fits a phone's first screen.
+
+### Review
+Every UI change is checked against these conventions as well as `docs/UI-CLARITY-REQUIREMENTS.md`:
+- read each visible string and delete it if the screen is as clear without it;
+- check the screen in greyscale;
+- count the colours that are not states (target: none).
+
+## Do's and Don'ts
+
+### Do:
+- **Do** lead every screen with what needs the owner, or with the selected record.
+- **Do** keep technical detail behind named disclosures ("Technical approach", "Files", "Evidence").
+- **Do** show every status as word + shape + tone.
+- **Do** keep selection, filters, the map camera and typed text when anything re-renders.
+
+### Don't:
+- **Don't** use gradient text, glass, decorative glows or hard offset shadows.
+- **Don't** add eyebrow labels, subtitles that repeat the title, or explanations of obvious controls.
+- **Don't** put a bordered card inside another, or use a coloured side stripe for emphasis.
+- **Don't** present an agent's report as verified, or a later explanation as the original reason.

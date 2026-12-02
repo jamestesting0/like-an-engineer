@@ -1,0 +1,565 @@
+"""What people say and decide, recorded exactly (model.md §7.1, §16), plus the tracked inbox (§18)."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass
+
+from . import ids
+from .paths import LaeError
+from .records import Block, Doc, load, mask_quotes, new_doc, one_line, quote, unquote_all
+from .status import parse_confirmation, text_hash
+from .store import CHANNELS, STAGES, Store, create_dated
+
+
+@dataclass
+class Said:
+    """Who said it, how, and (when the agent records it from a conversation) where and in which words."""
+    by: str
+    via: str = "app"
+    session: str = ""
+    quote: str = ""
+    on_behalf: str = ""
+
+    def check(self, store: Store) -> None:
+        people = store.people()
+        if self.by not in people and self.by != "owner":
+            raise LaeError(f"`{self.by}` isn't one of the people in project.md ({', '.join(people) or 'none yet'}).")
+        if self.via not in CHANNELS:
+            raise LaeError(f"`--via` must be one of {', '.join(sorted(CHANNELS))}.")
+        if self.via != "app" and (not self.session or not self.quote):
+            raise LaeError("When you record what someone said in a chat, email, call or message, add "
+                           "`--session <id>` and `--quote \"<their exact words>\"`. Never record a statement they didn't make.")
+
+    def suffix(self) -> str:
+        if self.via == "app":
+            return ""
+        return f" recorded {self.session} quote {quote(self.quote)}"
+
+
+def _history(block: Block, event: str, ref: str = "", note: str = "") -> None:
+    items = block.items("history") if isinstance(block.fields.get("history"), list) else []
+    line = f"{ids.now_iso()} {event}" + (f" {ref}" if ref else "") + (f" {quote(note)}" if note else "")
+    block.fields["history"] = items + [line]
+
+
+# ----- the register of statements the agent recorded for someone (model.md §16) -----
+
+def recorded_by_agent(said: Said) -> bool:
+    """A statement the agent wrote down from a conversation, which the owner should check. The owner's own
+    clicks in the web app, and what they enter there for someone else, need no check."""
+    return said.via != "app" and said.session != "web-app"
+
+
+def register(store: Store, said: Said, kind: str, ref: str, summary: str, was: str | None = None) -> str | None:
+    """Keep a statement the agent recorded in `.lae/statements/<month>.md`, so the owner sees and checks it.
+    `was` keeps what it replaced, so the owner's "That's not right" can put it back."""
+    if not recorded_by_agent(said):
+        return None
+    st_id = ids.dated("ST")
+    month = ids.now_iso()[:7]
+    path = store.lae / "statements" / f"{month}.md"
+    doc = load(path) if path.is_file() else new_doc(path, {"kind": "statements", "month": month}, ["Statements"])
+    fields = {"kind": kind, "ref": ref, "by": said.by, "via": said.via, "session": said.session,
+              "quote": quote(said.quote), "at": ids.now_iso()}
+    if was is not None:
+        fields["was"] = was
+    doc.put_block(Block(st_id, summary, fields), section="Statements")
+    doc.save()
+    return st_id
+
+
+def statement_docs(store: Store) -> list[Doc]:
+    folder = store.lae / "statements"
+    return [load(p) for p in sorted(folder.glob("*.md"))] if folder.is_dir() else []
+
+
+def _statement(store: Store, st_id: str) -> tuple[Doc, Block]:
+    for doc in statement_docs(store):
+        block = doc.block(st_id)
+        if block:
+            return doc, block
+    raise LaeError(f"No statement {st_id}. `lae list statements` shows the ones waiting for the owner.")
+
+
+def unacknowledged(store: Store) -> list[dict]:
+    """Statements the agent recorded that the owner hasn't checked yet, oldest first."""
+    out = []
+    for doc in statement_docs(store):
+        for b in doc.blocks("Statements"):
+            if not b.get("seen") and not b.get("disputed"):
+                said = unquote_all(b.get("quote") or "")
+                out.append({"id": b.id, "kind": b.get("kind"), "ref": b.get("ref"), "text": b.title, "person": b.get("by"),
+                            "via": b.get("via"), "session": b.get("session"), "quote": said[0] if said else "",
+                            "at": b.get("at")})
+    return out
+
+
+def same_session(a: str, b: str) -> bool:
+    """`claude-code:abc` and `abc` name the same session."""
+    return bool(a) and bool(b) and a.split(":")[-1] == b.split(":")[-1]
+
+
+def ack(store: Store, st_id: str, said: Said) -> Doc:
+    """The owner checked a statement the agent recorded and says it's right."""
+    if said.by != "owner":
+        raise LaeError("Only the owner checks what the agent recorded.")
+    said.check(store)
+    doc, block = _statement(store, st_id)
+    if block.get("seen") or block.get("disputed"):
+        raise LaeError(f"{st_id} was already checked.")
+    if said.via != "app" and same_session(str(block.get("session")), said.session):
+        raise LaeError("The owner's check must come later, not from the session that recorded the statement.")
+    block.fields["seen"] = f"{ids.now_iso()} via {said.via}"
+    doc.put_block(block)
+    doc.save()
+    return doc
+
+
+def dispute(store: Store, st_id: str) -> Doc:
+    """The owner says a recorded statement wasn't said: undo what it did where that's still what stands, and tell
+    the agent, who puts right anything else (a decision written from an adopted study, an incident entry)."""
+    doc, block = _statement(store, st_id)
+    if block.get("seen") or block.get("disputed"):
+        raise LaeError(f"{st_id} was already checked.")
+    block.fields["disputed"] = ids.now_iso()
+    doc.put_block(block)
+    doc.save()
+    kind, ref, was = block.get("kind"), str(block.get("ref") or ""), block.get("was")
+    owner_click = Said(by="owner", via="app")
+    if kind == "confirm" and "@" in ref:
+        rid, when = ref.split("@", 1)
+        _doc, req = store.find_block(rid)
+        line = next((x for x in req.items("confirmations") if x.startswith(when + " ")), "")
+        if line and not parse_confirmation(line).retracted:
+            retract(store, rid, when, "the owner says this wasn't said", owner_click)
+    elif kind == "retract" and "@" in ref:
+        rid, when = ref.split("@", 1)
+        _edit_confirmation(store, rid, when, _without_retraction)
+    elif kind == "answer":
+        qdoc, q = store.find_block(ref)
+        # Only if that answer still stands: the owner may have answered again since.
+        if f" recorded {block.get('session')} " in str(q.get("answered") or ""):
+            q.fields.update({"status": "open", "answer": "", "answered": ""})
+            _history(q, "reopened", note="the owner says this answer wasn't given")
+            qdoc.put_block(q)
+            qdoc.save()
+    elif kind in ("freeze", "unfreeze") and ref.count(":") == 2:
+        key, what, n = ref.split(":")
+        version = _version(store, key, what, int(n))
+        if kind == "freeze":
+            version.meta["withdrawn"] = f"{ids.now_iso()} owner (says it wasn't agreed)"
+        else:
+            version.meta.pop("withdrawn", None)
+        version.save()
+        if what == "spec":
+            _agreement_follows_versions(store, key)
+    elif kind == "stage" and was:
+        feature = store.feature(ref)
+        feature.doc.meta["stage"] = was
+        feature.doc.append_to_section("Change log", f"- {ids.now_iso()} stage back to {was} (the owner says the change wasn't asked for)")
+        feature.doc.save()
+    elif kind == "drop" and was:
+        if ids.KEY.match(ref):
+            feature = store.feature(ref)
+            feature.doc.meta["stage"] = was
+            feature.doc.save()
+        else:
+            ddoc, item = store.find_block(ref)
+            item.fields["agreement"] = was
+            _history(item, "restored", note="the owner says it wasn't dropped")
+            ddoc.put_block(item)
+            ddoc.save()
+    elif kind in ("pref", "learned", "must") and was is not None:
+        pdoc, item = store.find_block(ref) if not ref.startswith("DEC-") else (store.find_doc(ref), None)
+        if item is None:
+            pdoc.meta.pop("must", None) if was == "" else None
+            pdoc.save()
+        else:
+            field_name = {"pref": "status", "learned": "state", "must": "must"}[kind]
+            if was == "":
+                item.fields.pop(field_name, None)
+            else:
+                item.fields[field_name] = was
+            pdoc.put_block(item)
+            pdoc.save()
+    inbox_add(store, "wrong-statement", f"The owner says this wasn't said: {block.title}. Put it right.", "owner", st_id)
+    return doc
+
+
+def _without_retraction(line: str) -> str:
+    masked = mask_quotes(line)
+    i = masked.find(" retracted ")
+    return line[:i] if i >= 0 else line
+
+
+def _agreement_follows_versions(store: Store, key: str) -> None:
+    """After a spec version is withdrawn, only what a standing version agreed stays agreed."""
+    feature = store.feature(key)
+    standing = [v for v in versions(store, key, "spec") if not v.meta.get("withdrawn")]
+    agreed = {b.id: b.title for b in standing[-1].blocks()} if standing else {}
+    changed = False
+    for block in feature.reqs():
+        if block.get("agreement") == "agreed" and agreed.get(block.id) != block.title:
+            block.fields["agreement"] = "draft"
+            _history(block, "withdrawn", f"{key} spec")
+            feature.doc.put_block(block)
+            changed = True
+    if changed:
+        feature.doc.save()
+
+
+# ----- answers and confirmations -----
+
+def answer(store: Store, qid: str, text: str, said: Said | None, assumed: bool = False, keep_open: bool = False) -> Doc:
+    doc, block = store.find_block(qid)
+    if not qid.split("-")[1].startswith("Q"):
+        raise LaeError(f"{qid} isn't a question.")
+    if assumed or keep_open:
+        block.fields["status"] = "assumed" if assumed else "kept-open"
+        _history(block, "assumed" if assumed else "kept-open")
+    else:
+        said.check(store)
+        if block.get("for") not in (said.by, "team") and not said.on_behalf and said.by != "owner":
+            raise LaeError(f"{qid} is for {block.get('for')}; record who answered with --by.")
+        previous = block.get("answer")
+        block.fields["status"] = "answered"
+        block.fields["answer"] = text
+        answered = f"{ids.now_iso()} {said.by} via {said.via}"
+        if said.on_behalf:
+            answered += f" for {said.on_behalf}"
+        block.fields["answered"] = answered + said.suffix()
+        _history(block, "changed" if previous else "answered", note=f"was: {previous}" if previous else "")
+    doc.put_block(block)
+    doc.save()
+    if said and not (assumed or keep_open):
+        register(store, said, "answer", qid, f"answered {qid}: {text}")
+    return doc
+
+
+def confirm(store: Store, rid: str, works: bool, note: str, said: Said, on: str, image: str = "") -> Doc:
+    said.check(store)
+    if not on or not re.fullmatch(r"[A-Za-z0-9._-]+", on):
+        raise LaeError("Say where it was tried in one word: `--on local`, `--on live`, or a place's name from lae.yaml.")
+    doc, block = store.find_block(rid)
+    when = ids.now_iso()
+    line = f"{when} {said.by} {'works' if works else 'problem'} via {said.via} on {on} hash:{text_hash(block)}"
+    if note:
+        line += f" {quote(note)}"
+    if image:
+        line += f" image:{image}"
+    line += said.suffix()
+    existing = block.items("confirmations") if isinstance(block.fields.get("confirmations"), list) else []
+    block.fields["confirmations"] = existing + [line]
+    doc.put_block(block)
+    doc.save()
+    register(store, said, "confirm", f"{rid}@{when}",
+             (f"said {rid} works" if works else f"reported a problem with {rid}") + (f": {note}" if note else ""))
+    return doc
+
+
+def _edit_confirmation(store: Store, rid: str, when: str, edit) -> Doc:
+    doc, block = store.find_block(rid)
+    lines = block.items("confirmations") if isinstance(block.fields.get("confirmations"), list) else []
+    for i, line in enumerate(lines):
+        if line.startswith(when + " "):
+            lines[i] = edit(line)
+            block.fields["confirmations"] = lines
+            doc.put_block(block)
+            doc.save()
+            return doc
+    raise LaeError(f"No confirmation of {rid} at {when}. `lae show {rid}` lists them.")
+
+
+def retract(store: Store, rid: str, when: str, why: str, said: Said) -> Doc:
+    """Take back a confirmation. It's a statement too: someone says the earlier one was wrong."""
+    said.check(store)
+    if not why:
+        raise LaeError("Say why it's taken back: --why \"<reason>\".")
+    doc = _edit_confirmation(store, rid, when, lambda line: f"{line} retracted {ids.now_iso()} {quote(why)}")
+    register(store, said, "retract", f"{rid}@{when}", f"took back a confirmation of {rid}: {why}")
+    return doc
+
+
+# ----- features, plans, decisions -----
+
+def stage(store: Store, key: str, new_stage: str, said: Said) -> Doc:
+    if new_stage not in STAGES - {"done"}:
+        raise LaeError(f"Stage must be one of {', '.join(sorted(STAGES - {'done'}))}; Done is calculated.")
+    said.check(store)
+    feature = store.feature(key)
+    doc = feature.doc
+    was = doc.meta.get("stage")
+    doc.meta["stage"] = new_stage
+    doc.append_to_section("Change log", f"- {ids.now_iso()} stage → {new_stage} ({said.by} via {said.via})")
+    doc.save()
+    register(store, said, "stage", key, f"moved {feature.title} to {new_stage}", was=was)
+    return doc
+
+
+def drop(store: Store, item_id: str, why: str, said: Said) -> Doc:
+    said.check(store)
+    if ids.KEY.match(item_id):
+        feature = store.feature(item_id)
+        was = feature.doc.meta.get("stage")
+        feature.doc.meta["stage"] = "dropped"
+        feature.doc.append_to_section("Change log", f"- {ids.now_iso()} dropped by {said.by}: {one_line(why)}")
+        feature.doc.save()
+        register(store, said, "drop", item_id, f"dropped {feature.title}: {why}", was=was)
+        return feature.doc
+    doc, block = store.find_block(item_id)
+    was = block.get("agreement") or "draft"
+    block.fields["agreement"] = "dropped"
+    _history(block, "dropped", note=why)
+    doc.put_block(block)
+    doc.save()
+    register(store, said, "drop", item_id, f"dropped {item_id}: {why}", was=was)
+    return doc
+
+
+def plan_changes(store: Store, key: str, text: str, said: Said) -> Doc:
+    said.check(store)
+    doc = store.plan(key)
+    doc.append_to_section("Change log", f"- {ids.now_iso()} {said.by} asked for changes: {one_line(text)}")
+    doc.save()
+    register(store, said, "plan-changes", key, f"asked for changes to the {key} plan: {text}")
+    return doc
+
+
+def reason(store: Store, dec_id: str, text: str, said: Said, keep_draft: bool = False) -> Doc:
+    said.check(store)
+    doc = store.find_doc(dec_id)
+    current = doc.meta.get("reason") or {}
+    if current.get("origin") in ("given", "added-later") and not keep_draft:
+        raise LaeError(f"{dec_id} already has a reason ({current['origin']}); it isn't overwritten.")
+    if keep_draft:
+        current["reviewed_by"] = said.by
+        doc.meta["reason"] = current
+    else:
+        doc.meta["reason"] = {"origin": "added-later", "by": said.by, "at": ids.now_iso(), "reviewed_by": None}
+        doc.set_section("Why", text)
+    doc.save()
+    register(store, said, "reason", dec_id, f"kept the drafted reason for {dec_id}" if keep_draft else f"gave the reason for {dec_id}: {text}")
+    return doc
+
+
+def pref_add(store: Store, text: str, said: Said, rule: bool = False, status: str = "adopted") -> tuple[Doc, str]:
+    said.check(store)
+    doc = store.project_doc
+    pid = store.next_numbered("RULE" if rule else "PREF", doc)
+    source = f"chat {said.session} {quote(said.quote)} {said.by}" if said.via != "app" else f"app {said.by}"
+    block = Block(pid, text, {"status": status, "source": source, "since": ids.now_iso()})
+    doc.put_block(block, section="Standing preferences", heading="Standing preferences and house rules")
+    doc.save()
+    register(store, said, "pref", pid, f"set a {'house rule' if rule else 'preference'}: {text}", was="retired")
+    return doc, pid
+
+
+def propose(store: Store, text: str, rule: bool, source: str, seen_in: str = "") -> tuple[Doc, str]:
+    """A preference or house rule the agent noticed (in code, docs or history); it waits for the owner to adopt it."""
+    if not source:
+        raise LaeError("Say where you saw it: --source \"code server/db.py\" (or docs <file>, history <range>).")
+    doc = store.project_doc
+    pid = store.next_numbered("RULE" if rule else "PREF", doc)
+    fields = {"status": "proposed", "source": source, "since": ids.now_iso()}
+    if seen_in:
+        fields["seen_in"] = seen_in
+    doc.put_block(Block(pid, text, fields), section="Standing preferences", heading="Standing preferences and house rules")
+    doc.save()
+    return doc, pid
+
+
+def pref_set(store: Store, pid: str, new_status: str, said: Said) -> Doc:
+    said.check(store)
+    doc, block = store.find_block(pid)
+    if new_status == "adopted" and block.get("conflicts"):
+        other = next((b for b in store.prefs() if b.id == block.get("conflicts")), None)
+        if other and other.get("status") == "adopted":
+            raise LaeError(f"{pid} conflicts with {other.id}. Retire {other.id} first.")
+    was = block.get("status") or "proposed"
+    block.fields["status"] = new_status
+    _history(block, new_status, note=f"by {said.by}")
+    doc.put_block(block)
+    doc.save()
+    register(store, said, "pref", pid, f"{new_status} {pid}: {block.title}", was=was)
+    return doc
+
+
+def must(store: Store, item_id: str, said: Said) -> Doc:
+    said.check(store)
+    if item_id.startswith("DEC-"):
+        doc = store.find_doc(item_id)
+        was = "true" if doc.meta.get("must") else ""
+        doc.meta["must"] = True
+        doc.save()
+    else:
+        doc, block = store.find_block(item_id)
+        was = block.get("must") or ""
+        block.fields["must"] = "true"
+        doc.put_block(block)
+        doc.save()
+    register(store, said, "must", item_id, f"marked {item_id} as must never break", was=was)
+    return doc
+
+
+def learned(store: Store, lid: str, state: str, note: str, said: Said) -> Doc:
+    if state not in ("right", "corrected", "adopted", "rejected"):
+        raise LaeError("State must be right, corrected, adopted or rejected.")
+    said.check(store)
+    doc, block = store.find_block(lid)
+    was = block.get("state") or "open"
+    block.fields["state"] = state
+    block.fields["reviewed"] = f"{ids.now_iso()} {said.by}" + (f" {quote(note)}" if note else "")
+    doc.put_block(block)
+    doc.save()
+    register(store, said, "learned", lid, f"reviewed {lid} ({state}): {block.title}" + (f" ({note})" if note else ""), was=was)
+    return doc
+
+
+def health_set(store: Store, hid: str, state: str) -> Doc:
+    if state not in ("open", "planned", "fixed", "accepted-risk"):
+        raise LaeError("State must be open, planned, fixed or accepted-risk.")
+    doc, block = store.find_block(hid)
+    block.fields["state"] = state
+    doc.put_block(block)
+    doc.save()
+    return doc
+
+
+# ----- agreed versions -----
+
+def _versions_dir(store: Store, key: str, kind: str):
+    if kind == "flow":
+        return store.lae / "map" / "flows" / "versions", key
+    if kind == "spec":
+        return store.feature(key).folder / "versions", "spec"
+    plan = store.plan(key)
+    return plan.path.parent / "versions", "plan"
+
+
+def _version(store: Store, key: str, kind: str, n: int) -> Doc:
+    folder, stem = _versions_dir(store, key, kind)
+    path = folder / f"{stem}-v{n}.md"
+    if not path.is_file():
+        raise LaeError(f"No version {n} of {key} {kind}.")
+    return load(path)
+
+
+def versions(store: Store, key: str, kind: str) -> list[Doc]:
+    folder, stem = _versions_dir(store, key, kind)
+    return sorted((load(p) for p in folder.glob(f"{stem}-v*.md")), key=lambda d: d.meta["version"])
+
+
+def freeze(store: Store, key: str, kind: str, said: Said) -> Doc:
+    said.check(store)
+    if kind == "flow":
+        source = load(store.lae / "map" / "flows" / f"{key}.md")
+        snapshot = "\n".join(source.lines)
+    elif kind == "spec":
+        feature = store.feature(key)
+        open_qs = [q for q in feature.questions() if q.get("status") in ("open", "assumed", "kept-open")]
+        for block in feature.reqs():
+            if block.get("agreement") in ("draft", "changed", "", None):
+                block.fields["agreement"] = "agreed"
+                _history(block, "agreed", f"{key} spec")
+                feature.doc.put_block(block)
+        feature.doc.save()
+        reqs = [b for b in load(feature.doc.path).blocks("What it should do") if b.get("agreement") != "dropped"]
+        snapshot = "\n".join("\n".join(b.render()) + "\n" for b in reqs)
+        if open_qs:
+            snapshot += "\n## Questions at the time\n" + "\n".join(f"- {q.id} · {q.title} ({q.get('status')})" for q in open_qs)
+    elif kind == "plan":
+        plan = store.plan(key)
+        snapshot = "\n".join(plan.lines)
+    else:
+        raise LaeError("Freeze a `spec`, a `plan` or a `flow`.")
+    existing = versions(store, key, kind)
+    n = (existing[-1].meta["version"] + 1) if existing else 1
+    folder, stem = _versions_dir(store, key, kind)
+    meta = {"kind": f"{kind}-version", "key": key, "version": n, "frozen_at": ids.now_iso(), "frozen_by": said.by,
+            "via": said.via}
+    if said.via != "app":
+        meta.update({"recorded": said.session, "quote": said.quote})
+    doc = Doc(folder / f"{stem}-v{n}.md", meta, snapshot.splitlines())
+    doc.meta["sha256"] = body_hash(doc)
+    doc.save()
+    what = {"spec": f"agreed {store.feature(key).title if kind == 'spec' else key}", "plan": f"approved the plan for {key}",
+            "flow": f"approved the flow {key}"}[kind]
+    register(store, said, "freeze", f"{key}:{kind}:{n}", f"{what}, version {n}")
+    return doc
+
+
+def unfreeze(store: Store, key: str, kind: str, n: int, said: Said) -> Doc:
+    said.check(store)
+    doc = _version(store, key, kind, n)
+    if doc.meta.get("withdrawn"):
+        raise LaeError(f"Version {n} is already withdrawn.")
+    frozen_at = str(doc.meta["frozen_at"])
+    feature_slug = store.feature(key).slug if kind == "spec" else None
+    # `>=`: times have one-second precision, and work started in the freeze's second still came after it.
+    acted = [d for d in store.log if str(d.meta.get("started", "")) >= frozen_at and
+             (feature_slug in (d.meta.get("features") or []) or key in " ".join(d.meta.get("steps") or []))]
+    if acted:
+        raise LaeError(f"Your agent has already started on version {n} ({acted[0].meta['id']}). Changing your mind now "
+                       "is a change request: say what should change instead.")
+    doc.meta["withdrawn"] = f"{ids.now_iso()} {said.by}"
+    doc.save()
+    if kind == "spec":
+        _agreement_follows_versions(store, key)
+    register(store, said, "unfreeze", f"{key}:{kind}:{n}", f"withdrew {key} {kind} version {n}")
+    return doc
+
+
+def body_hash(doc: Doc) -> str:
+    return hashlib.sha256("\n".join(doc.lines).strip("\n").encode()).hexdigest()
+
+
+def frozen_ok(doc: Doc) -> bool:
+    return body_hash(doc) == doc.meta.get("sha256")
+
+
+def diff(store: Store, key: str, kind: str, a: int | None, b: int | None) -> list[str]:
+    vs = versions(store, key, kind)
+    if not vs:
+        raise LaeError(f"{key} has no agreed {kind} yet.")
+
+    def reqs_of(doc: Doc) -> dict[str, str]:
+        return {blk.id: blk.title for blk in doc.blocks()}
+
+    old = _version(store, key, kind, a) if a else vs[-1]
+    if b:
+        new_reqs = reqs_of(_version(store, key, kind, b))
+    elif kind == "spec":
+        new_reqs = {blk.id: blk.title for blk in store.feature(key).reqs() if blk.get("agreement") != "dropped"}
+    else:
+        return ["Plans and flows are compared as text: `lae show " + key + " --version N`."]
+    old_reqs = reqs_of(old)
+    lines = []
+    for rid in sorted(set(old_reqs) | set(new_reqs), key=lambda x: (len(x), x)):
+        if rid not in old_reqs:
+            lines.append(f"+ {rid} · {new_reqs[rid]} (new)")
+        elif rid not in new_reqs:
+            lines.append(f"- {rid} · {old_reqs[rid]} (removed)")
+        elif old_reqs[rid] != new_reqs[rid]:
+            lines.append(f"~ {rid}: “{old_reqs[rid]}” → “{new_reqs[rid]}”")
+    return lines or ["No changes."]
+
+
+# ----- inbox -----
+
+def inbox_add(store: Store, request: str, text: str, by: str, ref: str = "") -> Doc:
+    doc = create_dated(store, "IN", "inbox", text[:60] or request,
+                       {"kind": "request", "request": request, "ref": ref, "by": by, "at": ids.now_iso(), "status": "open"},
+                       [])
+    doc.lines = [text]
+    doc.save()
+    return doc
+
+
+def inbox_done(store: Store, in_id: str) -> Doc:
+    doc = store.find_doc(in_id)
+    doc.meta["status"] = "done"
+    doc.meta["handled_at"] = ids.now_iso()
+    doc.save()
+    return doc

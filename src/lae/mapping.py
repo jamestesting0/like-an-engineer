@@ -1,0 +1,47 @@
+"""The map (model.md §11): parts and flows, their freshness against the code, and coverage."""
+
+from __future__ import annotations
+
+from . import gitops, ids
+from .paths import LaeError
+from .records import Doc
+from .store import Store
+
+
+def fingerprint(store: Store, part: Doc) -> str:
+    files = gitops.expand(store.p.root, part.meta.get("paths") or [])
+    return gitops.tree_hash(store.p.root, files)
+
+
+def stale(store: Store) -> list[tuple[Doc, str]]:
+    out = []
+    for part in store.parts:
+        reviewed = part.meta.get("reviewed") or {}
+        if not reviewed.get("fingerprint"):
+            out.append((part, "never reviewed against the code"))
+        elif reviewed["fingerprint"] != fingerprint(store, part):
+            out.append((part, "its code changed since the page was last reviewed"))
+    return out
+
+
+def stamp(store: Store, part_id: str | None) -> list[str]:
+    head = gitops.git(store.p.root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()[:12]
+    done = []
+    for part in store.parts:
+        if part_id and part.meta.get("id") != part_id:
+            continue
+        part.meta["reviewed"] = {"commit": head, "at": ids.now_iso(), "fingerprint": fingerprint(store, part)}
+        part.save()
+        done.append(part.meta["id"])
+    if part_id and not done:
+        raise LaeError(f"No part `{part_id}`.")
+    return done
+
+
+def coverage(store: Store) -> list[str]:
+    ignore = store.settings["map"]["ignore"]
+    covered = set()
+    for part in store.parts:
+        covered |= set(gitops.expand(store.p.root, part.meta.get("paths") or []))
+    return [f for f in gitops.tracked_files(store.p.root) if f not in covered and not gitops.matches(f, ignore)
+            and not f.startswith((".lae/", ".git"))]

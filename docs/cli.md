@@ -1,0 +1,169 @@
+# `lae` command reference
+
+The owner normally runs nothing here except, once, the setup sentence. Their agent runs these commands; the web app calls the same functions. The CLI does everything that must be exact: IDs, numbering, statuses, freezing, checks, commits, host setup. The agent writes the prose.
+
+Every command:
+- prints plain text by default and supports `--json` for structured output;
+- returns exit code 0 on success and non-zero on errors (hooks excepted: they always exit 0);
+- with `--dry-run` (where it writes), shows what would change without writing.
+
+**Conventions.**
+- People are named by their slug from `project.md` (`owner`, `dana`), never "you".
+- **Statements need their source.** Every command that records what a person said or decided (`--by <person>`: `answer`, `confirm`, `freeze`, `unfreeze`, `stage`, `drop`, `plan-changes`, `reason`, `pref`, `rule`, `learned`, `study adopt`) takes `--via <channel>`; from chat or a message it also requires `--session <id>` and `--quote "<their words>"`. The web app supplies these itself.
+- Channels on the command line are `chat`, `email`, `call`, `message` or `in-person` (`model.md` §4). `app` is recorded only by the web app, when the person clicks themselves; the CLI refuses it, so the agent can't record a click nobody made.
+- The **Phase** column says when each command arrives (`roadmap.md`).
+- **Permissions** (the last section) classifies every command for the optional allow rule (`harness.md` §5).
+
+## Machine and project setup
+
+| Command | Purpose | Phase |
+|---|---|---|
+| `lae setup [--host claude-code\|codex\|cursor\|antigravity\|all] [--allow-rule] [--dry-run] [--remove]` | Install or remove LAE's skills, hooks and (only with the owner's yes) the narrow allow rule for a host, with backups, receipts and rollback. Without `--host`, refreshes (or removes) the hosts set up before. Refuses a host that isn't installed (`all` skips those), and never overwrites a skill file someone edited. The allow rule exists for Claude Code; the other hosts keep their own approval rules. | 2 |
+| `lae doctor [--repo] [--host]` | Check the install against its receipts, the hook entries, the `lae` path, hidden instruction blocks, host versions and the project's `.lae/`. `--host` runs the capability check inside the current host (`harness.md` §5). | 2 |
+| `lae init [--dry-run] [--remove-block] [--name …] [--summary …] [--owner …]` | Create or repair `.lae/`, `lae.yaml`, the instruction block, a proposed `.gitignore` and the merge-driver registration, then commit what it wrote as an `LAE-Record` commit (never someone's own uncommitted edits to the same files). In a clone that already has records it **reconnects** (settings, merge driver, block) instead. | 1 (block: 2) |
+| `lae migrate [--dry-run]` | Move records to a newer format version, with a backup and a receipt. Until a second format exists, it only reports "up to date". | 1 |
+
+## Creating records
+
+| Command | Creates | Phase |
+|---|---|---|
+| `lae new feature "<name>" --key BK [--summary …] [--stage idea]` | `features/<slug>/feature.md` from the template | 1 |
+| `lae new source "<title>" --type call\|meeting\|email\|chat\|document\|other` | `sources/SRC-….md` | 1 |
+| `lae new plan --feature <slug>` · `lae new plan "<title>" --scope part\|project --key BU` | A feature plan, or a system plan in `plans/<slug>/` | 1 |
+| `lae new decision "<the choice>" [--why "<the reason as stated>" \| --reason unknown] [--feature <key>] [--summary …]` | `decisions/DEC-….md`, with the reason in **Why** | 1 |
+| `lae new log "<title>" --type … [--feature …] [--session <id>]` | `log/LOG-….md`; without `--session`, the current session as the session-start hook recorded it | 1 |
+| `lae log set <LOG-ID> [--outcome …] [--delivers IDs] [--checked IDs] [--evidence EV-IDs] [--steps IDs] [--decisions IDs] [--parts IDs] [--summary …]` | Fill in a log entry's fields; unknown IDs are refused | 1 |
+| `lae new part "<name>" [--parent <id>] [--role internal\|service\|planned]` · `lae new flow "<name>" [--procedure]` | Map pages (`map/parts/<slug>.md`, `map/flows/<slug>.md`) | 1 |
+| `lae new learned "<fact>" --type … --origin code\|history\|session\|docs --summary …` · `lae new health "<risk>" --level warn\|risk --plan "<fix>"` | A `LEARN-n` or `HEALTH-n` item in `adoption.md` | 2 |
+| `lae next <KEY> [--question\|--step\|--goal]` | Prints the next free ID (`BK-7`, `BK-Q3`, `BK-S4`, `BU-G2`) | 1 |
+
+## Recording what people say (`model.md` §16)
+
+The agent uses these whenever the owner or client answers, confirms, reports a problem or states a preference in chat, so the record looks exactly as if it had been done in the web app. Each makes a small `LAE-Record` commit (`model.md` §10).
+
+| Command | Records | Phase |
+|---|---|---|
+| `lae answer <Q-ID> "<answer>" --by <person> --via <channel> [--for <person>]` | A question's answer. `--for` when the owner answers on the client's behalf. | 1 |
+| `lae answer <Q-ID> --assumed` · `--keep-open` | "Go with your recommendation" (recorded as an agent assumption) · deliberately unresolved | 1 |
+| `lae confirm <REQ> works\|problem ["<note>"] --by <person> --via <channel> --on <place> [--session <id> --quote "<words>"] [--image <file>] [--local]` | A confirmation by the owner or a client, stamped with the requirement's current text hash and where it was tried. Recorded from chat or a message: `--session` and `--quote` are required. `--image` stores a screenshot in `attachments/` (`--local`: in local state instead). | 1 |
+| `lae confirm <REQ> --retract <time> --why "<why>" --by <person> --via <channel> …` | Take back a confirmation that was wrong; it stays in the history, marked retracted. A retraction is a statement too, so it needs its source. | 1 |
+| `lae ack <ST-ID> --by owner --via chat --session <id> --quote "<their words>"` | The owner confirms, in a later chat, a statement the agent recorded for them (`lae list statements` shows the waiting ones). Never valid from the session that recorded the statement, and never covered by the allow rule; the web app's **Right** button does the same. | 1 |
+| `lae stage <KEY> <stage>` · `lae drop <ID> "<why>"` | Move a feature to another stage (idea, paused…) · drop a requirement or a feature | 1 |
+| `lae plan-changes <KEY> "<text>" --by <person>` · `lae reason <DEC> "<text>" --by <person>` | Ask for changes to a plan · give a decision's reason (as the web app does) | 1 |
+| `lae pref add "<text>" --by <person> --via <channel>` · `lae pref adopt\|retire <PREF-ID> --by <person>` | A standing preference in `project.md`, or adopting a proposed one, or retiring one | 1 |
+| `lae pref propose "<text>" --source "<where>"` · `lae rule propose "<rule>" --source "code <file>" [--seen-in <files>]` | A preference or house rule the agent noticed; it stays `proposed` until a person adopts it | 1 |
+| `lae rule adopt\|retire <RULE-ID> --by <person>` · `lae rule must <REQ\|DEC> --by <person>` | Adopting or retiring a proposed house rule · marking a requirement or decision as must never break (`playbook.md`) | 1 |
+| `lae learned right\|corrected\|adopted\|rejected <LEARN-ID> ["<note>"] --by <person>` · `lae health set <HEALTH-ID> open\|planned\|fixed\|accepted-risk` | The owner's review of something LAE learned · the state of a health finding | 2 |
+
+## Agreement and versions
+
+| Command | Purpose | Phase |
+|---|---|---|
+| `lae freeze <KEY> spec\|plan --by <person> --via <channel>` · `lae freeze <flow> flow --by <person> --via <channel>` | Freeze the agreed spec, approved plan or approved flow as a numbered version | 1 |
+| `lae unfreeze <KEY\|flow> spec\|plan\|flow v<N> --by <person>` | Withdraw an agreement or approval the agent hasn't acted on yet. The file stays, marked withdrawn (`model.md` §7.1). | 1 |
+| `lae diff <KEY> spec\|plan [vA] [vB]` · `lae diff <flow> flow …` | What changed between versions or since the last one, in plain terms | 1 |
+| `lae show <KEY> --version <N>` | Any agreed version, as it was frozen | 1 |
+| `lae export <KEY> --for-client [--version <N>] [--out file.html]` | A standalone page of the feature's requirements, check steps and open questions, for a client to review | 1 |
+
+## Reading and status
+
+| Command | Purpose | Phase |
+|---|---|---|
+| `lae status [--feature <slug>]` | Plain-language status: what's live, being built, working, waiting for whom | 1 |
+| `lae list <features\|requirements\|questions\|plans\|decisions\|log\|sources\|prefs\|rules\|learned\|health\|studies\|inbox\|parts\|flows\|evidence\|statements> [filters]` | Filters include `--feature`, `--status`, `--agreement`, `--for <person>`, `--reason unknown,agent-draft`, `--since <date>`. `--sample <n> --seed <s>` picks a reproducible random sample, for audits. | 1 |
+| `lae show <ID\|feature-slug> [--agreed]` | One record; `--agreed` shows the latest frozen spec with any changes since | 1 |
+| `lae search "<text>"` | Search everything | 1 |
+| `lae context <path\|part\|ID\|text> [--max-chars N]` | A bounded bundle for the agent: the relevant map pages and their freshness, requirements implemented there, accepted decisions, preferences and house rules, recent log entries, active plans | 1 |
+| `lae trace <ID>` · `lae impact <ID>` | Where a requirement came from and what it touches · what needs revisiting if it changes (`model.md` §14) | 1 |
+| `lae questions [--for <person>] [--as-message]` | Open questions; `--as-message` formats them as an email or message ready to send | 1 |
+| `lae report [--for-client] [--since <date>\|--since-last] [--out file.html]` · `lae report --sent --to <person> --via <channel>` | A progress report: what's done and how strongly it was checked, what's being built, what needs the reader's answer, what's live. `--for-client` leaves out internal detail; `--since-last` covers what changed since the last report sent. `--sent` keeps the report as sent in `reports/`. | 1 |
+| `lae stats [--since <date>]` | The measures in `product.md` §4 that LAE can count: sessions recorded or missed, proof strength of working requirements, questions by audience, hook timings | 2 |
+
+## Work: checks, checkpoints, releases
+
+| Command | Purpose | Phase |
+|---|---|---|
+| `lae verify --covers <ID> [--steps 1,2,4] [--on <place>] … -- <command>` | Run a check, write a tracked evidence receipt (which check steps it covers, where it ran, the content of the files it tested) and keep the output locally (`model.md` §10). Only a recognised test runner that ran at least one test gives evidence. Exits 1 when the check fails. A passing run joins the one open log entry for that feature (its `evidence`, and the covered requirements in `checked`). | 1 |
+| `lae verify --recheck [--affected] [--allow-any]` | Re-run stored checks that aren't superseded: all of them, or only those whose requirements' files changed since. Prints the commands first and runs only recognised test runners unless `--allow-any`. | 1 |
+| `lae checkpoint <LOG-ID> [--adopt] [--no-commit]` | Stamp the log entry and commit the staged code plus the record as one operation, with `LAE-` trailers. Refuses secret-like, very large and ignored files. Pushes only when `workflow.push: true`. `--no-commit` stamps only (for `workflow.checkpoints: off`). New work (`type: feature`) must name what it `delivers`. Run again on an entry whose work is already saved, it makes a record commit instead of a second checkpoint. (`harness.md` §4) | 1 |
+| `lae allow-once <path> --by <person>` | Let the next checkpoint include one refused file; the commit records `LAE-Allowed: <path>` | 1 |
+| `lae checkpoint list` | Checkpoints (commits with an `LAE-Log` trailer), newest first | 1 |
+| `lae undo <LOG-ID> [--and-later] [--dry-run]` | Undo a checkpoint's code with `git revert`, keeping all records. Refuses on uncommitted changes, aborts cleanly on a conflict, warns about data, deployments and messages git can't undo (`harness.md` §4) | 1 |
+| `lae release <version> --place <place> [--verified-by <EV-ID>] [--log <LOG-ID>]` | Record that a version went live in a place: a `release` log entry and an annotated tag. With a receipt from a check against the place it's **Live (checked)**; otherwise **Reported live**. LAE doesn't deploy; it records what the agent deployed. | 1 |
+| `lae push` | Push checkpoints to the backup remote, checking its visibility first every time (`harness.md` §4) | 1 |
+| `lae incident new "<what happened>" --by <person> --via <channel> --on <place>` | Start an incident entry (`model.md` §10), from the owner's report or the agent's own finding | 1 |
+
+## Adopting an existing project (`adoption.md`)
+
+| Command | Purpose | Phase |
+|---|---|---|
+| `lae survey` | Inventory without a model: languages, frameworks, entry points, tests, CI, docs, git span and hot areas, past sessions for this project and their size, secret-like and very large files. Writes `survey.json`. | 1 |
+| `lae history git [--since <date>] [--episodes <n>]` · `lae history outside` | Git history grouped into a readable number of episodes (one per 15 commits by default, at most 40), split at release tags first, then merges, then the longest quiet gaps · commits on this branch made outside LAE, not yet written up | 1 |
+| `lae adopt plan\|status\|next\|done <step>` | The adoption plan (Quick, Standard or Deep, with reading estimates), progress against it, the next step, and marking a step finished. Progress and the reading tally are kept in `adoption.json`, so adoption resumes where it stopped. | 2 |
+| `lae guide [--export <file.md\|file.html>]` | The Project guide built from the records; `--export` writes it as a file to hand to someone | 2 |
+
+## Sessions, recording and hooks
+
+| Command | Purpose | Phase |
+|---|---|---|
+| `lae recording assisted\|on-request\|pause\|resume` | Change the standing recording mode. Pause keeps existing records; resume never backfills. | 2 |
+| `lae session list [--pending]` · `show <id> [--condensed] [--with-output]` · `mark <id> recorded\|skipped [--records …]` | Earlier sessions of this project, read-only (`harness.md` §6) | 2 |
+| `lae session other <id>` | Read one session from another folder, after the owner confirms | 2 |
+| `lae digest` | Print what the SessionStart hook would show; also the fallback when a host doesn't run hooks | 2 |
+| `lae hook session-start\|prompt\|session-end --host <host>` | Internal; called by the hooks | 2 |
+
+## Map
+
+| Command | Purpose | Phase |
+|---|---|---|
+| `lae map status` | Which pages may be out of date | 2 |
+| `lae map coverage` | Files that belong to no part | 2 |
+| `lae map stamp <id\|--all>` | Mark a page as reviewed against the current code | 2 |
+
+## Maintenance
+
+| Command | Purpose | Phase |
+|---|---|---|
+| `lae check [--fix]` | Validate everything (`model.md` §17), including records git would ignore and recorded quotes missing from their session's transcript | 1 |
+| `lae private export <folder>` | Copy the private material that exists only on this computer (client originals, condensed sessions, evidence output) to a folder the owner chooses, such as their own cloud drive | 2 |
+| `lae merge-driver %O %A %B` | Internal; git calls it to merge `.lae/` records block by block (`model.md` §18) | 1 |
+| `lae index` | Rebuild the local index | 1 |
+
+## Web app
+
+| Command | Purpose | Phase |
+|---|---|---|
+| `lae open [<route>] [--no-browser] [--new-token] [--launcher] [--stop]` | Open the web app at the project's stable local address, starting the background server if needed (it stops after 2 hours idle). The browser signs in through a one-time link that sets the project's cookie; `--no-browser` prints that link instead. `--launcher` creates a double-click file in the project folder (kept out of git, since it holds this computer's paths). `--stop` stops the server; `--new-token` signs out every browser. | 3 |
+| `lae inbox list\|done <id>` | Requests from the owner the agent hasn't handled yet ("Waiting for agent"), kept as tracked files (`model.md` §18) | 1 |
+
+## Studies (`studies.md`)
+
+| Command | Purpose | Phase |
+|---|---|---|
+| `lae new study "<question>" [--feature <slug>]` | Start a study | 2 |
+| `lae study ready\|adopt\|set-aside <id> …` | Mark ready for review · adopt (writes the decision) · set aside with a reason | 2 |
+| `lae study ask <id> "<question>" --step <n> --by <person> --via <channel> …` · `lae study answer <id> <n> "<answer>"` | A question on a step, and the agent's answer | 2 |
+
+## Project playbook (`playbook.md`)
+
+| Command | Purpose | Phase |
+|---|---|---|
+| `lae playbook status` | Stale rows, rules not yet in the playbook, lessons waiting, size against the budget | 2 |
+| `lae playbook draft` | Write a proposed first version, or proposed changes, from the records | 2 |
+| `lae playbook approve <id>` · `apply <id>` · `reject <id> "<why>"` | Record the owner's yes · apply an approved proposal (writes the files and commits) · decline it | 2 |
+| `lae playbook check` | Run the playbook's enforced checks through `lae verify` | 2 |
+
+## Permissions
+
+The optional allow rule (`harness.md` §5) covers only the first two groups. Commands whose flags all stay within the records are covered with any flags. `report`, `guide`, `doctor` and `open` have a flag that writes elsewhere or changes access, so they're covered only in their plain forms (`report [--for-client] [--since-last]`, `guide`, `doctor [--repo]`, `open [--no-browser]`): a prefix rule can't exclude a flag placed later. Flags can't be abbreviated. A documentation test fails if a command is missing from this table.
+
+| Group | Commands | Allow rule |
+|---|---|---|
+| **Read** | `status`, `list`, `show`, `search`, `context`, `trace`, `impact`, `questions`, `report` (plain forms only), `guide` (plain form only), `stats`, `digest`, `diff`, `check` (without `--fix`), `doctor` (plain forms only), `map status`, `map coverage`, `session list`, `session show`, `history`, `survey`, `adopt status`, `adopt plan`, `playbook status`, `inbox list`, `checkpoint list` | Covered |
+| **Write records** | `new`, `log set`, `study`, `next`, `answer`, `confirm`, `stage`, `drop`, `plan-changes`, `reason`, `pref`, `rule`, `learned`, `health set`, `freeze`, `unfreeze`, `map stamp`, `session mark`, `adopt next`, `adopt done`, `inbox done`, `recording`, `index`, `check --fix`, `incident new`, `playbook draft`, `playbook reject`, `open` (plain forms only) | Covered. Every statement the agent records for a person is shown to the owner to check (`model.md` §16). |
+| **Runs project code or other commands** | `verify`, `checkpoint` (runs the project's pre-commit hooks), `playbook check`, `doctor --host` | Never |
+| **Changes code or history, or uses the network** | `undo`, `allow-once`, `push`, `release` | Never |
+| **Changes the install or the instruction files, or writes outside `.lae/`** | `setup`, `init`, `migrate`, `playbook approve`, `playbook apply`, `private export`, `open --new-token`, `export`, `report --out`, `report --sent`, `guide --export` | Never |
+| **Confirms a statement for the owner** | `ack` | Never |
+| **Reads another project** | `session other` | Never |
+| **Internal** | `hook`, `merge-driver` | Run by the host or by git, not by the agent |

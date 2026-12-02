@@ -1,0 +1,51 @@
+# Like an Engineer: what never goes to the public repository.
+# docs/README.md ("Published and local") explains the split.
+
+# Local-only material: working notes, reviews, screenshots, research dumps,
+# client or personal material, anything not meant for the open-source repo.
+/local/
+
+# Secrets and environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Agent and tool local state (shared project instructions stay tracked)
+.claude/settings.local.json
+CLAUDE.local.md
+AGENTS.override.md
+# Design-tool working state (surface briefs, sidecar, review captures). DESIGN.md and PRODUCT.md are the published record.
+.impeccable/
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Logs and archives (attach archives to GitHub releases instead)
+*.log
+*.zip
+
+# Third-party skill installed for this project only (Apache-2.0, GoogleChrome/modern-web-guidance; updates itself through npx)
+/.agents/skills/modern-web-guidance/
+/.claude/skills/modern-web-guidance

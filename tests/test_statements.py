@@ -1,0 +1,216 @@
+"""Recording what people said (model.md §16), versions (§7) and the record merger (§18)."""
+
+import subprocess
+
+import pytest
+
+from conftest import SESSION
+
+
+def test_a_statement_from_chat_needs_the_session_and_their_words(repo):
+    out = repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--via", "chat", "--on", "local", ok=False)
+    assert "--session" in out and "--quote" in out
+
+
+def test_the_cli_never_records_a_click_in_the_app(repo):
+    """Only the web app, where the person clicks themselves, records `via app`."""
+    out = repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--via", "app", "--on", "local", ok=False)
+    assert "invalid choice" in out
+    out = repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "local", ok=False)
+    assert "--via" in out
+
+
+def test_only_declared_people_make_statements(repo):
+    out = repo.lae("confirm", "ORD-1", "works", "--by", "dana", "--on", "local", *SESSION, ok=False)
+    assert "isn't one of the people" in out
+
+
+def waiting(repo) -> list[dict]:
+    from lae.statements import unacknowledged
+    return unacknowledged(repo.store())
+
+
+def test_every_statement_the_agent_records_waits_for_the_owner(repo):
+    """Answers, confirmations, agreements, stage changes, drops, reasons, preferences: all of them."""
+    before = len(waiting(repo))  # the fixture's own agreement
+    repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "local", *SESSION)
+    repo.lae("stage", "ORD", "building", "--by", "owner", *SESSION)
+    repo.lae("drop", "ORD-2", "Not needed after all", "--by", "owner", *SESSION)
+    repo.lae("pref", "add", "Keep it short", "--by", "owner", *SESSION)
+    kinds = [w["kind"] for w in waiting(repo)][before:]
+    assert kinds == ["confirm", "stage", "drop", "pref"]
+    assert all(w["quote"] == "yes" and w["session"] == "claude-code:test-session" for w in waiting(repo))
+
+
+def test_the_agents_session_cannot_acknowledge_its_own_recording(repo):
+    repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "local", *SESSION)
+    st_id = waiting(repo)[-1]["id"]
+    out = repo.lae("ack", st_id, "--by", "owner", "--via", "chat", "--session", "test-session", "--quote", "yes", ok=False)
+    assert "later" in out, "the same session, written without its host prefix, is still the same session"
+    repo.lae("ack", st_id, "--by", "owner", "--via", "chat", "--session", "claude-code:a-later-session", "--quote", "yes I said that")
+    assert st_id not in [w["id"] for w in waiting(repo)]
+
+
+def test_the_owner_disputing_an_agreement_withdraws_it(repo):
+    from lae.statements import dispute
+    st_id = next(w["id"] for w in waiting(repo) if w["kind"] == "freeze")
+    dispute(repo.store(), st_id)
+    version = next((repo.root / ".lae/features/order-a-cake/versions").glob("spec-v1.md")).read_text()
+    assert "withdrawn:" in version
+    assert "wrong-statement" in repo.lae("inbox", "list")
+
+
+def test_a_retraction_needs_its_source_and_its_reason(repo):
+    repo.lae("confirm", "ORD-1", "problem", "It's blank", "--by", "owner", "--on", "local", *SESSION)
+    when = repo.store().feature("ORD").reqs()[0].items("confirmations")[-1].split(" ")[0]
+    assert "--by" in repo.lae("confirm", "ORD-1", "--retract", when, "--why", "fixed", ok=False)
+    assert "--why" in repo.lae("confirm", "ORD-1", "--retract", when, "--by", "owner", *SESSION, ok=False)
+    repo.lae("confirm", "ORD-1", "--retract", when, "--why", "it was my browser", "--by", "owner", *SESSION)
+    assert waiting(repo)[-1]["kind"] == "retract", "the owner sees the retraction like any other statement"
+
+
+def test_words_inside_a_quote_are_never_read_as_markers(repo):
+    repo.lae("confirm", "ORD-1", "problem", "the button retracted 2026 and I have seen it fail", "--by", "owner",
+             "--on", "local", *SESSION)
+    assert repo.status("ORD-1") == "problem"
+
+
+def test_a_multi_line_note_stays_one_record_line(repo):
+    note = "It broke.\n- step: one\n### ORD-9 · not a block\n## Not a section"
+    repo.lae("confirm", "ORD-1", "problem", note, "--by", "owner", "--on", "local", *SESSION)
+    assert "0 error(s)" in repo.lae("check")
+    assert repo.status("ORD-1") == "problem" and [b.id for b in repo.store().feature("ORD").reqs()] == ["ORD-1", "ORD-2"]
+
+
+def test_freeze_marks_agreed_and_keeps_a_version_check_catches_edits(repo):
+    versions = list((repo.root / ".lae/features/order-a-cake/versions").glob("spec-v*.md"))
+    assert len(versions) == 1
+    assert all(b.get("agreement") == "agreed" for b in repo.store().feature("ORD").reqs())
+    assert "0 error(s)" in repo.lae("check")
+    versions[0].write_text(versions[0].read_text().replace("A customer can pick a cake", "Something else"))
+    out = repo.lae("check", ok=False)
+    assert "ERROR" in out and "spec-v1" in out
+
+
+def test_withdrawing_an_agreement_after_work_started_is_refused(repo):
+    from conftest import deliver
+    deliver(repo)
+    out = repo.lae("unfreeze", "ORD", "spec", "v1", "--by", "owner", *SESSION, ok=False)
+    assert "already started" in out
+
+
+def test_diff_shows_what_changed_between_versions(repo):
+    feature = repo.root / ".lae/features/order-a-cake/feature.md"
+    feature.write_text(feature.read_text().replace("The bakery gets an email", "The bakery gets an email within a minute"))
+    repo.lae("freeze", "ORD", "spec", "--by", "owner", *SESSION)
+    out = repo.lae("diff", "ORD", "spec", "1", "2")
+    assert "ORD-2" in out and "within a minute" in out and "ORD-1" not in out
+
+
+def test_answer_records_who_and_how(repo):
+    feature = repo.root / ".lae/features/order-a-cake/feature.md"
+    feature.write_text(feature.read_text().replace("## Open questions\n", "## Open questions\n### ORD-Q1 · How many days ahead?\n"
+                                                   "- for: owner\n- status: open\n- options:\n    - 1 day | Fast.\n    - 2 days | Safer. | recommended\n"))
+    repo.lae("answer", "ORD-Q1", "2 days", "--by", "owner", *SESSION)
+    q = repo.store().feature("ORD").questions()[0]
+    assert q.get("status") == "answered" and q.get("answer") == "2 days"
+    assert "owner via chat" in q.get("answered") and "quote" in q.get("answered")
+
+
+def test_merge_driver_keeps_statements_from_both_sides(repo):
+    """Two branches each record a confirmation on the same requirement; the merge keeps both."""
+    repo.git("checkout", "-q", "-b", "other")
+    repo.lae("confirm", "ORD-1", "works", "Tried on my phone", "--by", "owner", "--on", "local", *SESSION)
+    repo.git("checkout", "-q", "main")
+    repo.lae("confirm", "ORD-2", "problem", "No email", "--by", "owner", "--on", "local", *SESSION)
+    repo.lae("confirm", "ORD-1", "problem", "Wrong cake", "--by", "owner", "--on", "live", *SESSION)
+    result = subprocess.run(["git", "merge", "-q", "--no-edit", "other"], cwd=repo.root, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    text = (repo.root / ".lae/features/order-a-cake/feature.md").read_text()
+    assert "Tried on my phone" in text and "Wrong cake" in text and "No email" in text
+    assert "<<<<<<<" not in text
+    assert "0 error(s)" in repo.lae("check")
+
+
+def test_a_retraction_survives_a_merge_with_a_branch_that_still_has_the_old_line(repo):
+    repo.lae("confirm", "ORD-1", "works", "Fine", "--by", "owner", "--on", "local", *SESSION)
+    when = repo.store().feature("ORD").reqs()[0].items("confirmations")[-1].split(" ")[0]
+    repo.git("checkout", "-q", "-b", "other")
+    repo.lae("confirm", "ORD-2", "problem", "No email", "--by", "owner", "--on", "local", *SESSION)
+    repo.git("checkout", "-q", "main")
+    repo.lae("confirm", "ORD-1", "--retract", when, "--why", "tried the wrong page", "--by", "owner", *SESSION)
+    result = subprocess.run(["git", "merge", "-q", "--no-edit", "other"], cwd=repo.root, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = repo.store().feature("ORD").reqs()[0].items("confirmations")
+    assert len(lines) == 1 and " retracted " in lines[0]
+    assert repo.status("ORD-1") != "confirmed"
+
+
+def test_check_warns_when_a_recorded_quote_is_not_in_its_session(repo):
+    import json
+    import os
+    from pathlib import Path
+    from lae.sessions import encode
+    folder = Path(os.environ["LAE_HOME"]) / ".claude" / "projects" / encode(repo.root)
+    folder.mkdir(parents=True)
+    (folder / "s-real.jsonl").write_text(json.dumps({"cwd": str(repo.root), "message": {"role": "user", "content": "Yes, it works on my phone."}}) + "\n")
+    repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "local", "--via", "chat", "--session", "claude-code:s-real",
+             "--quote", "yes, it works on my phone")
+    assert "isn't in session" not in repo.lae("check")
+    repo.lae("confirm", "ORD-2", "works", "--by", "owner", "--on", "local", "--via", "chat", "--session", "claude-code:s-real",
+             "--quote", "the email arrived")
+    assert "the email arrived" in repo.lae("check")
+
+
+def test_the_owner_disputing_a_retraction_restores_the_confirmation(repo):
+    repo.lae("confirm", "ORD-1", "problem", "Blank page", "--by", "owner", "--on", "local", "--via", "chat",
+             "--session", "claude-code:first", "--quote", "it's blank")
+    when = repo.store().feature("ORD").reqs()[0].items("confirmations")[-1].split(" ")[0]
+    repo.lae("confirm", "ORD-1", "--retract", when, "--why", "fixed", "--by", "owner", *SESSION)
+    from lae.statements import dispute
+    st_id = next(w["id"] for w in waiting(repo) if w["kind"] == "retract")
+    dispute(repo.store(), st_id)
+    assert repo.status("ORD-1") == "problem"
+    assert "already checked" in str(pytest.raises(Exception, dispute, repo.store(), st_id).value)
+
+
+def test_disputing_an_old_answer_keeps_the_owners_newer_one(repo):
+    from lae.statements import Said, answer, dispute
+    feature = repo.root / ".lae/features/order-a-cake/feature.md"
+    feature.write_text(feature.read_text().replace("## Open questions\n", "## Open questions\n### ORD-Q1 · How many days?\n"
+                                                   "- for: owner\n- status: open\n"))
+    repo.lae("answer", "ORD-Q1", "2 days", "--by", "owner", *SESSION)
+    answer(repo.store(), "ORD-Q1", "1 day", Said(by="owner", via="app"))
+    dispute(repo.store(), next(w["id"] for w in waiting(repo) if w["kind"] == "answer"))
+    q = repo.store().feature("ORD").questions()[0]
+    assert q.get("answer") == "1 day" and q.get("status") == "answered"
+
+
+def test_disputing_a_stage_change_puts_the_stage_back(repo):
+    from lae.statements import dispute
+    repo.lae("stage", "ORD", "paused", "--by", "owner", *SESSION)
+    dispute(repo.store(), next(w["id"] for w in waiting(repo) if w["kind"] == "stage"))
+    assert repo.store().feature("ORD").stage == "defining"
+
+
+def test_web_app_is_not_a_session_the_agent_can_claim(repo):
+    out = repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "local", "--via", "chat", "--session", "web-app",
+                   "--quote", "yes", ok=False)
+    assert "reserved" in out
+
+
+def test_a_place_with_spaces_is_refused_rather_than_written_unreadably(repo):
+    assert "one word" in repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "my phone", *SESSION, ok=False)
+
+
+def test_a_reason_written_in_the_wrong_field_is_reported_and_fixable(repo):
+    import json
+    out = repo.lae("new", "decision", "Use SQLite", "--reason", "given", "--json")
+    path = repo.store().find_doc(json.loads(out)["id"]).path
+    path.write_text(path.read_text().replace("origin: given", "origin: One file is enough for one shop"))
+    assert "reason.origin" in repo.lae("check", ok=False)
+    from lae.web.state import build
+    decision = next(d for d in build(repo.store())["decisions"] if d["title"] == "Use SQLite")
+    assert decision["reason"] == "given" and decision["why"] == "One file is enough for one shop"
+    repo.lae("check", "--fix")
+    assert "0 error(s)" in repo.lae("check")

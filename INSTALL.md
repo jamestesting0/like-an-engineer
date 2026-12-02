@@ -1,0 +1,54 @@
+# Installing Like an Engineer (for AI agents)
+
+You're an AI coding agent, and the person you work for asked you to set up Like an Engineer (LAE). Follow these steps once per computer. Explain each step to them in one plain line. If a step fails, stop and say plainly what went wrong; don't improvise another way to install.
+
+LAE is pre-release (version 0.1). It works with **Claude Code**, **Codex**, **Cursor** and **Antigravity**. It needs Python 3.11 or newer and git; `uv` takes care of Python.
+
+## 1. Check for uv
+
+Run `uv --version`. If it's missing, install it with the official installer, saying "uv installs and updates Python programs; LAE uses it":
+
+- macOS and Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+- Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+
+Then open a new terminal, or follow the installer's note about `PATH`.
+
+## 2. Install the `lae` command
+
+```bash
+uv tool install git+https://github.com/jamestesting0/like-an-engineer
+```
+
+From a local copy of this repository instead: `uv tool install /path/to/like-an-engineer`.
+
+Check it: `lae --version`.
+
+## 3. Connect LAE to the agent you're running in
+
+```bash
+lae setup --host claude-code     # or: --host codex, --host cursor, --host antigravity
+```
+
+This installs LAE's three skills (`lae-init`, `lae-draft`, `lae-record`) and its three hooks, after backing up the host's settings file. `lae setup --host claude-code --dry-run` shows what it would change first.
+
+Optional for Claude Code, only if the person says yes: `--allow-rule` lets LAE's own record-keeping commands run without a permission prompt each time. Saving checkpoints, undoing, releasing and pushing still ask.
+
+## 4. Start a new session
+
+Ask the person to start a new session in the same folder, so the agent sees the skills and hooks. In Codex, they also approve the LAE hooks once with `/hooks`; Codex's sandbox keeps the git folder read-only, so `lae doctor --host codex` shows the one setting that lets LAE save checkpoints without asking each time. In Cursor, a new chat picks up the hooks.
+
+## 5. Check it works
+
+In the new session, run:
+
+```bash
+lae doctor
+lae doctor --host claude-code    # or codex, cursor, antigravity: confirms the hooks ran
+```
+
+Then say "Set up LAE for this project" (or the person says it). The `lae-init` skill takes it from there: it sets up a new project, or learns an existing one.
+
+## Updating and removing
+
+- Update: `uv tool upgrade like-an-engineer`, then `lae setup` and, in each project, `lae init`.
+- Remove from this computer: `lae setup --remove` puts the host's settings back as they were. `uv tool uninstall like-an-engineer` removes the program. Each project's `.lae/` records stay, as plain Markdown.

@@ -1,0 +1,36 @@
+---
+name: lae-init
+description: Set up, reconnect, repair, upgrade or remove Like an Engineer (LAE) in the current project, including the project playbook that teaches every agent the codebase's conventions. For a new project, write the brief with the owner and choose settings. For an existing project, learn it first - survey the code, map how it works, distill git history and past agent sessions into requirements, decisions, history and house rules, check what works, and list risks - all honestly labelled. Use when the user asks to set up, add, adopt, reconnect, repair, update or remove LAE (Like an Engineer), opens an LAE project on a new computer, or wants LAE to understand an existing project.
+---
+
+# LAE setup
+
+Read `references/shared-rules.md` first. Pick the mode:
+
+| The owner wants | Mode | Read |
+|---|---|---|
+| LAE in a project (new or existing) | setup, then adopt if there's existing work | this file, then `references/adopt.md` |
+| LAE on a new computer, or records already here | reconnect | step 3 below |
+| "Update LAE", "Remove LAE" | lifecycle | `references/lifecycle.md` |
+
+## Setup
+
+1. **Tools.** Run `lae doctor --repo`. If `lae` isn't found, follow the repository's `INSTALL.md` (the one-time bootstrap); if that fails, stop and say so plainly.
+2. **Git.** Checkpoints are git commits.
+   - git missing: say so in one line and install it for the owner's system, or stop.
+   - Not a repository: explain version history in one sentence and ask to turn it on (`git init`).
+   - No name or email for commits: ask once and set them for this repository only (`git config user.name …`).
+   - More than one author on this branch: propose a branch of their own and let the owner choose.
+3. **Records already here?** If `.lae/` exists, run `lae init` (it reconnects: settings, merge driver, working agreement) and `lae doctor --repo`, tell the owner sessions and test output from the old computer aren't available here, and finish.
+4. **Create the structure.** Run `lae init --dry-run`, summarise what it will create or change in plain words, then `lae init --name "<name>" --summary "<one sentence>" --owner "<their name>"`. It keeps existing instruction files and adds only its own block.
+5. **Project brief.** Ask at most five questions in one message, skipping what the repository already answers: what they're building (one sentence); who will use it; for themselves or a client (if a client, who decides what it should do: add them to `people:` in `.lae/project.md` with a slug); what it must do first; limits (budget, deadline, devices). Fill in `.lae/project.md`, including **How to run it** and, once an outside service is involved, **Accounts and costs** (where a key lives and who owns it, never the key itself).
+6. **Settings** (`.lae/lae.yaml`), explained in plain words:
+   - Recording: `assisted` (default; you record at natural handoffs), `on-request`, or `paused` → `lae recording <mode>`.
+   - Checkpoints: save after each finished piece of work (`auto`, default), `ask` first, or `off` → `workflow.checkpoints`.
+   - Fewer permission prompts: offer `lae setup --allow-rule` (LAE's own record-keeping commands run without asking; `checkpoint`, `undo`, `release`, `push` and `allow-once` still ask). Only on a yes.
+7. **Existing code, history or sessions?** Run `lae survey`. If it finds any, adopt the project: read `references/adopt.md`.
+8. **New project with code: first map and playbook.** Create 4–12 parts with `lae new part "<name>" --parent <id> --role <role>`, set each part's `paths:` and `depends_on:`, then `lae map stamp --all`. Draft a short playbook with `lae playbook draft` and show it for approval (`references/adopt.md` § Playbook).
+9. **Backup.** Offer once to connect a private GitHub repository and push after each checkpoint (`workflow.push: true`). If the remote is public, say plainly that names and quotes in `.lae/` would be published, and offer `privacy.raw_sources: local`.
+10. **Finish.** `lae check`, then `lae open` (Project guide for an adopted project, Home for a new one). Tell the owner in three lines what exists now and how to carry on: talk to you as usual; open the web app to see progress and answer questions.
+
+**Done when** `lae check` passes, `lae digest` prints, the brief is filled in, and every top-level folder belongs to a part or `map.ignore`. For an adopted project also: `lae adopt status` shows every step done or deferred, `.lae/adoption.md` lists what was learned, and the baseline checkpoint exists.

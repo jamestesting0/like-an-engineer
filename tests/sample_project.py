@@ -1,0 +1,239 @@
+"""A realistic small project, built the way an agent would build it: `lae` commands plus prose in the files.
+
+Used by the tests and for trying the web app by hand:  python tests/sample_project.py /tmp/corner-bakery
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+LAE = [sys.executable, "-m", "lae"]
+SESSION = "claude-code:5f1c2d3e-sample"
+
+
+def sh(root: Path, *args: str, check: bool = True) -> str:
+    env = {**os.environ, "GIT_AUTHOR_DATE": "", "GIT_COMMITTER_DATE": ""}
+    env = {k: v for k, v in env.items() if v}
+    result = subprocess.run(list(args), cwd=root, capture_output=True, text=True, env=env)
+    if check and result.returncode != 0:
+        raise RuntimeError(f"{' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
+    return result.stdout
+
+
+def lae(root: Path, *args: str, check: bool = True) -> str:
+    return sh(root, *LAE, *args, check=check)
+
+
+def edit(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text, (path, old)
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+def set_meta(path: Path, **fields) -> None:
+    import yaml
+    text = path.read_text(encoding="utf-8")
+    _, front, body = text.split("---\n", 2)
+    meta = yaml.safe_load(front)
+    meta.update(fields)
+    path.write_text("---\n" + yaml.safe_dump(meta, sort_keys=False, allow_unicode=True) + "---\n" + body, encoding="utf-8")
+
+
+def write(root: Path, rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def new_id(output: str) -> str:
+    return json.loads(output)["id"]
+
+
+def finish_log(root: Path, log_id: str, **fields) -> Path:
+    path = next((root / ".lae" / "log").rglob(f"{log_id}*.md"))
+    sections = {k: fields.pop(k) for k in list(fields) if k.startswith("_")}
+    set_meta(path, **fields)
+    for key, text in sections.items():
+        heading = {"_changed": "What changed", "_try": "Try it yourself", "_how": "How it was checked",
+                   "_details": "Technical details"}[key]
+        edit(path, f"## {heading}\n", f"## {heading}\n{text}\n")
+    return path
+
+
+def build(root: Path) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    sh(root, "git", "init", "-q", "-b", "main")
+    sh(root, "git", "config", "user.name", "Sam Owner")
+    sh(root, "git", "config", "user.email", "sam@example.com")
+    write(root, "README.md", "# Corner Bakery orders\n")
+    write(root, ".gitignore", "__pycache__/\n.pytest_cache/\n")
+    sh(root, "git", "add", ".")
+    sh(root, "git", "commit", "-qm", "Start the project")
+
+    lae(root, "init", "--name", "Corner Bakery orders", "--summary",
+        "Customers order cakes online and pick them up at the shop.", "--owner", "Sam")
+    brief = root / ".lae" / "project.md"
+    import yaml
+    text = brief.read_text(encoding="utf-8")
+    _, front, body = text.split("---\n", 2)
+    meta = yaml.safe_load(front)
+    meta["built_for"] = "client"
+    meta["people"].append({"id": "lena", "name": "Lena Brandt", "role": "client", "org": "Corner Bakery",
+                           "approves": ["requirements"]})
+    brief.write_text("---\n" + yaml.safe_dump(meta, sort_keys=False, allow_unicode=True) + "---\n" + body, encoding="utf-8")
+    edit(brief, "## How to run it\n", "## How to run it\nAsk your agent: “Start the order site on my computer.” "
+         "It opens at http://localhost:8000.\n\n`uv run python -m shop.app`\n")
+    edit(brief, "## Words we use\n", "## Words we use\n- **Pickup day**: the day the customer collects the cake.\n"
+         "- **Checkpoint**: a saved point in the project's history. Each one can be undone.\n")
+    edit(brief, "## Accounts and costs\n", "## Accounts and costs\n| What | Purpose | Owner | Cost | Renews |\n|---|---|---|---|---|\n"
+         "| Domain | cornerbakery.example, the site's address | Lena's account | €12 a year | 2027-03-01 |\n")
+    lae(root, "pref", "add", "Everything customers read is friendly and short", "--by", "owner", "--via", "chat",
+        "--session", SESSION, "--quote", "keep everything customers read friendly and short")
+    lae(root, "rule", "propose", "Prices are stored in cents", "--source", "code shop/orders.py", "--seen-in", "shop/orders.py")
+
+    # A client note, a feature with requirements and questions, agreed.
+    src = new_id(lae(root, "new", "source", "Kick-off call with Lena", "--type", "call",
+                     "--summary", "Lena wants online cake orders with a pickup day, and an email for each order.", "--json"))
+    src_path = next((root / ".lae" / "sources").rglob(f"{src}*.md"))
+    set_meta(src_path, people=["lena", "owner"])
+    edit(src_path, "## What was said\n", "## What was said\n- \"People should pick a cake and a day, that's it.\" (Lena) → ORD-1\n"
+         "- \"I need an email for every order, or I'll miss them.\" (Lena) → ORD-2\n")
+    lae(root, "new", "feature", "Order a cake", "--key", "ORD", "--summary", "Customers choose a cake and a pickup day online.")
+    feature = root / ".lae" / "features" / "order-a-cake" / "feature.md"
+    edit(feature, "## Why\n", "## Why\nLena takes orders by phone and writes them on paper, so some get lost.\n")
+    edit(feature, "## How people will use it\n", "## How people will use it\n- Mia picks a lemon tart for Saturday on her phone and gets a confirmation.\n")
+    edit(feature, "## What it should do\n", f"""## What it should do
+### ORD-1 · A customer can pick a cake and a pickup day
+- agreement: draft
+- priority: must
+- source: note {src} "People should pick a cake and a day, that's it." lena
+- check:
+    1. Open the order page.
+    2. Pick a cake and a pickup day.
+    3. See the order summary with both.
+### ORD-2 · The bakery gets an email for each new order
+- agreement: draft
+- priority: must
+- source: note {src} "I need an email for every order, or I'll miss them." lena
+- check:
+    1. Place an order.
+    2. See the email arrive in the bakery's inbox.
+### ORD-3 · Orders can't be placed for a day the shop is closed
+- agreement: draft
+- priority: should
+- source: agent
+- check:
+    1. Try to order for a Monday.
+    2. See "We're closed that day".
+""")
+    edit(feature, "## Not included\n", "## Not included\n- Paying online (that's a later feature)\n")
+    edit(feature, "## Open questions\n", """## Open questions
+### ORD-Q1 · How many days ahead must people order?
+- for: lena
+- status: open
+- affects: ORD-1
+- options:
+    - 1 day | Fast for customers; a busy day may be too much for the kitchen.
+    - 2 days | Enough time to bake; customers plan a little ahead. | recommended
+- asked: 2026-11-28T10:00:00+01:00 email
+""")
+    lae(root, "freeze", "ORD", "spec", "--by", "lena", "--via", "email", "--session", SESSION, "--quote", "Yes, that's what I want.")
+    lae(root, "stage", "ORD", "building", "--by", "owner", "--via", "chat", "--session", SESSION, "--quote", "go ahead")
+
+    # A plan, approved.
+    lae(root, "new", "plan", "--feature", "ORD")
+    plan = root / ".lae" / "features" / "order-a-cake" / "plan.md"
+    set_meta(plan, summary="An order page, an order list for the bakery, and an email for each order.")
+    edit(plan, "## In short\n", "## In short\nA page where customers pick a cake and a day. Each order is saved and emailed to the bakery.\n")
+    edit(plan, "## Cost\n", "## Cost\nNone.\n")
+    edit(plan, "## Steps\n", "## Steps\n### ORD-S1 · Order page\n- covers: ORD-1, ORD-3\n- size: small\n"
+         "### ORD-S2 · Order email\n- covers: ORD-2\n- size: small\n")
+    edit(plan, "## Risks\n", "## Risks\n- Emails can land in spam until the sending address is set up.\n")
+    lae(root, "freeze", "ORD", "plan", "--by", "owner", "--via", "chat", "--session", SESSION, "--quote", "Looks good, go ahead.")
+
+    dec = new_id(lae(root, "new", "decision", "Keep orders in one database file (SQLite)", "--by", "agent", "--reason", "given",
+                     "--feature", "order-a-cake", "--summary", "All orders are saved in a single file on the server.", "--json"))
+    dec_path = next((root / ".lae" / "decisions").rglob(f"{dec}*.md"))
+    set_meta(dec_path, for_you="No database bill. Plenty for one shop.")
+    edit(dec_path, "## Why\n", "## Why\nOne shop takes a few hundred orders a month at most; a file is free and easy to back up.\n")
+    edit(dec_path, "## Options we considered\n", "## Options we considered\n- A hosted database (monthly cost)\n- A spreadsheet (easy to break)\n")
+    lae(root, "new", "decision", "Host the site on Render", "--by", "agent", "--reason", "unknown",
+        "--summary", "The site runs on Render, a hosting service.")
+
+    # The map.
+    lae(root, "new", "part", "Order pages", "--role", "internal", "--summary", "What customers see: the order form and the summary.")
+    lae(root, "new", "part", "Order server", "--role", "internal", "--summary", "Checks and saves orders, and asks for the email.")
+    lae(root, "new", "part", "Email sender", "--role", "service", "--summary", "Sends the order email to the bakery.")
+    parts = root / ".lae" / "map" / "parts"
+    set_meta(parts / "order-pages.md", paths=["shop/templates/**"], depends_on=["order-server"])
+    set_meta(parts / "order-server.md", paths=["shop/orders.py", "shop/app.py"], depends_on=["email-sender"])
+    set_meta(parts / "email-sender.md", paths=["shop/email.py"], service="Resend")
+    lae(root, "new", "flow", "Someone orders a cake")
+    flow = root / ".lae" / "map" / "flows" / "someone-orders-a-cake.md"
+    set_meta(flow, parts=["order-pages", "order-server", "email-sender"])
+    edit(flow, "## Steps\n", "## Steps\n1. [order-pages] Picks a cake and a pickup day.\n"
+         "2. [order-server] Checks the shop is open that day.\n   - if the shop is closed → [order-pages] Shows \"We're closed that day\".\n"
+         "3. [order-server] Saves the order.\n4. [email-sender] Emails the bakery.\n")
+
+    # Work: the order page, checked with evidence, checkpointed, confirmed.
+    write(root, "shop/__init__.py", "")
+    write(root, "shop/orders.py", "CLOSED = {'Monday'}\n\n\ndef summary(cake, day):\n    if day in CLOSED:\n"
+          "        raise ValueError(\"We're closed that day\")\n    return f\"{cake} for pickup on {day}\"\n")
+    write(root, "shop/templates/order.html", "<form><select name=cake></select><input name=day></form>\n")
+    write(root, "tests/test_orders.py", "import pytest\nfrom shop.orders import summary\n\n\ndef test_summary():\n"
+          "    assert summary('Lemon tart', 'Saturday') == 'Lemon tart for pickup on Saturday'\n\n\ndef test_closed():\n"
+          "    with pytest.raises(ValueError):\n        summary('Lemon tart', 'Monday')\n")
+    log1 = new_id(lae(root, "new", "log", "Order page", "--type", "feature", "--feature", "ORD", "--session", SESSION, "--json"))
+    ev1 = lae(root, "verify", "--covers", "ORD-1", "--covers", "ORD-3", "--steps", "1,2,3", "--", sys.executable, "-m", "pytest", "-q", "tests")
+    ev1 = ev1.split(":")[0]
+    finish_log(root, log1, outcome="done", summary="Customers can pick a cake and a pickup day; closed days are refused.",
+               delivers=["ORD-1", "ORD-3"], checked=["ORD-1", "ORD-3"], evidence=[ev1], steps=["ORD-S1"], parts=["order-pages", "order-server"],
+               _changed="The order page lets customers pick a cake and a day, and shows a summary.",
+               _try="1. Open the order page.\n2. Pick a cake and Saturday.\n3. See the summary.",
+               _how="2 automated tests passed.\n\nNot checked: how it looks on a phone.")
+    sh(root, "git", "add", "shop", "tests")
+    lae(root, "checkpoint", log1)
+    lae(root, "confirm", "ORD-1", "works", "Ordered a tart for Saturday", "--by", "owner", "--via", "chat", "--on", "local",
+        "--session", SESSION, "--quote", "I just ordered a tart for Saturday, works!")
+
+    # Work in progress on the email.
+    write(root, "shop/email.py", "def order_email(order):\n    return {'subject': 'New order'}\n")
+    log2 = new_id(lae(root, "new", "log", "Order email", "--type", "feature", "--feature", "ORD", "--session", SESSION, "--json"))
+    finish_log(root, log2, outcome="in-progress", summary="The bakery will get an email for each order.", delivers=["ORD-2"],
+               steps=["ORD-S2"], parts=["email-sender"])
+
+    # An idea saved in the app, a study, and a playbook proposal.
+    lae(root, "new", "feature", "Pickup reminders", "--key", "REM", "--stage", "idea", "--summary", "Remind people the day before pickup.")
+    st_out = lae(root, "new", "study", "How should the bakery get new orders?", "--feature", "ORD", "--json")
+    study = Path(json.loads(st_out)["path"])
+    set_meta(study, short="Send each order by email right away; it needs no new app and works on Lena's phone.")
+    edit(study, "## Walkthrough\n", "## Walkthrough\n### Step 1 · Someone orders\n- picture: flow someone-orders-a-cake step 1\n"
+         "A customer picks a cake and a day.\n\n### Step 2 · The order is saved\n- picture: flow someone-orders-a-cake step 3\n"
+         "The server keeps the order so nothing is lost.\n\nSaved in SQLite in the same transaction as the checks.\n"
+         "### Step 3 · Lena gets an email\n- picture: flow someone-orders-a-cake step 4\nThe email arrives within a minute.\n")
+    edit(study, "## Options\n", "## Options\n### Email · Email each order\n- for_you: Works on any phone; nothing new to learn.\n"
+         "- cost: None\n- effort: Half a day\n- risk: Low\n- recommended: true\n### Screen · An order screen in the shop\n"
+         "- for_you: Orders show on a tablet; needs a tablet in the shop.\n- cost: A tablet\n- effort: Two days\n- risk: Medium\n")
+    edit(study, "## Evidence\n", "## Evidence\n### E1 · Resend sends an email as soon as it's asked\n- kind: checked\n"
+         "- source: Resend documentation\n- url: https://resend.com/docs\n")
+    write(root, str(study.parent.relative_to(root) / "demo.html"),
+          "<!doctype html><meta charset=utf-8><body><label>Orders a day <input id=n type=range min=1 max=50 value=10></label>"
+          "<p id=o></p><script>const n=document.getElementById('n'),o=document.getElementById('o');"
+          "const u=()=>o.textContent=n.value+' emails a day';n.oninput=u;u();</script></body>")
+    lae(root, "study", "ready", study.parent.name)
+    lae(root, "rule", "adopt", "RULE-1", "--by", "owner", "--via", "chat", "--session", SESSION, "--quote", "yes, always cents")
+    lae(root, "playbook", "draft")
+    return root
+
+
+if __name__ == "__main__":
+    target = Path(sys.argv[1]).resolve()
+    if target.exists() and any(target.iterdir()):
+        sys.exit(f"{target} isn't empty.")
+    build(target)
+    print(f"Built {target}")

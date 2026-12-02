@@ -1,0 +1,251 @@
+"""What the owner's clicks and forms in the web app do: each calls the same core as the CLI, as `via app`."""
+
+from __future__ import annotations
+
+import base64
+import re
+from datetime import datetime
+
+from .. import ids, playbook, statements as st, studies
+from ..paths import LaeError, read_json, write_json
+from ..statements import Said
+from ..status import parse_confirmation
+from ..store import Store, create_feature
+from ..work import record_commit
+
+CHANNELS = {"email", "call", "message", "in-person", "chat"}
+
+
+def owner() -> Said:
+    return Said(by="owner", via="app")
+
+
+def person_said(store: Store, who: str, via: str, words: str) -> Said:
+    """A statement the owner enters for someone. Their own click is `via app`; a client's answer relayed by the
+    owner names its channel and is marked as entered in the web app, so it needs no separate check."""
+    if who in ("owner", "you", ""):
+        return owner()
+    if who not in store.people():
+        raise LaeError(f"`{who}` isn't one of the people in the project brief.")
+    if via == "self":
+        return Said(by="owner", via="app", on_behalf=who)
+    if via not in CHANNELS:
+        raise LaeError("Say how they told you: email, call, message or in person.")
+    return Said(by=who, via=via, session="web-app", quote=words)
+
+
+def unchanged(path, seen: str | None) -> None:
+    from .state import rev
+    if seen and rev(path) != seen:
+        raise LaeError("This changed since you opened it, so nothing was saved. The page now shows the latest version; "
+                       "check it and try again.")
+
+
+def run(store: Store, data: dict) -> str:
+    """Do one action and return the plain message for the page. Raises LaeError with a plain reason."""
+    a = data.get("action")
+    if data.get("rev"):
+        unchanged(target_file(store, data), data["rev"])
+    msg = "Saved"
+    queued = "Saved · waiting for agent"
+    if a == "answer":
+        qid, text = data["id"], data.get("answer", "").strip()
+        if not text:
+            raise LaeError("Choose an answer first.")
+        said = person_said(store, data.get("who", "owner"), data.get("via", ""), text)
+        st.answer(store, qid, text, said)
+        st.inbox_add(store, "answer", f"{qid} answered: {text}", said.by, qid)
+        msg = queued
+    elif a == "keep-open":
+        st.answer(store, data["id"], "", None, keep_open=True)
+        msg = "Kept open"
+    elif a == "confirm":
+        said = person_said(store, data.get("who", "owner"), data.get("via", ""), data.get("note") or "it works")
+        st.confirm(store, data["id"], True, data.get("note", ""), said, data.get("on") or "local")
+    elif a == "problem":
+        image = save_image(store, data["id"], data.get("image"))
+        st.confirm(store, data["id"], False, data["text"], owner(), data.get("on") or "local", image)
+        st.inbox_add(store, "problem", f"{data['id']}: {data['text']}", "owner", data["id"])
+        msg = queued
+    elif a == "takeback":
+        _doc, block = store.find_block(data["id"])
+        live = [x for x in block.items("confirmations") if (c := parse_confirmation(x)) and not c.retracted]
+        if not live:
+            raise LaeError("There's nothing to take back.")
+        st.retract(store, data["id"], live[-1].split(" ")[0], data.get("why") or "taken back in the web app", owner())
+    elif a == "ack":
+        st.ack(store, data["id"], owner())
+    elif a == "ack-wrong":
+        st.dispute(store, data["id"])
+        msg = queued
+    elif a == "agree":
+        said = person_said(store, data.get("who", "owner"), data.get("via", ""), "agreed")
+        doc = st.freeze(store, data["key"], "spec", said)
+        st.inbox_add(store, "agreed", f"Version {doc.meta['version']} of {data['key']} agreed", said.by, data["key"])
+        msg = queued
+    elif a == "withdraw-agree":
+        n = st.versions(store, data["key"], "spec")[-1].meta["version"]
+        st.unfreeze(store, data["key"], "spec", n, owner())
+        msg = "Agreement withdrawn"
+    elif a == "approve-plan":
+        doc = st.freeze(store, data["key"], "plan", owner())
+        st.inbox_add(store, "plan-approved", f"You approved the {data['key']} plan (version {doc.meta['version']})", "owner", data["key"])
+        msg = queued
+    elif a == "withdraw-plan":
+        n = st.versions(store, data["key"], "plan")[-1].meta["version"]
+        st.unfreeze(store, data["key"], "plan", n, owner())
+        msg = "Approval withdrawn"
+    elif a == "plan-changes":
+        st.plan_changes(store, data["key"], data["text"], owner())
+        st.inbox_add(store, "plan-changes", data["text"], "owner", data["key"])
+        msg = queued
+    elif a == "approve-flow":
+        doc = st.freeze(store, data["id"], "flow", owner())
+        st.inbox_add(store, "flow-approved", f"You approved the flow {data['id']} (version {doc.meta['version']})", "owner", data["id"])
+        msg = queued
+    elif a == "withdraw-flow":
+        n = st.versions(store, data["id"], "flow")[-1].meta["version"]
+        st.unfreeze(store, data["id"], "flow", n, owner())
+        msg = "Approval withdrawn"
+    elif a == "undo-request":
+        st.inbox_add(store, "undo", f"Undo “{data.get('title') or data['id']}”", "owner", data["id"])
+        msg = queued
+    elif a == "reasons":
+        n = 0
+        for dec_id, text in (data.get("reasons") or {}).items():
+            if text.strip():
+                st.reason(store, dec_id, text.strip(), owner())
+                n += 1
+        if not n:
+            raise LaeError("Nothing to save yet.")
+    elif a == "draft-reasons":
+        st.inbox_add(store, "draft-reasons", "Draft the missing reasons for the decisions", "owner")
+        msg = queued
+    elif a == "pref":
+        st.pref_set(store, data["id"], data["to"], owner())
+    elif a == "learn":
+        st.learned(store, data["id"], data["to"], data.get("note", ""), owner())
+        if data["to"] == "corrected":
+            st.inbox_add(store, "learned-corrected", f"{data['id']} isn't quite right", "owner", data["id"])
+            msg = queued
+    elif a == "playbook":
+        playbook.set_status(store, data["id"], "approved" if data["to"] == "approved" else "later")
+        if data["to"] == "approved":
+            st.inbox_add(store, "playbook-approved", f"You approved the playbook change {data['id']}", "owner", data["id"])
+            msg = queued
+    elif a == "study-adopt":
+        studies.adopt(store, data["id"], owner())
+        st.inbox_add(store, "study-adopted", "You adopted a study", "owner", data["id"])
+        msg = queued
+    elif a == "study-aside":
+        studies.set_aside(store, data["id"], data.get("why", ""))
+    elif a == "study-ask":
+        studies.ask(store, data["id"], int(data.get("step") or 1), data["text"], owner())
+        st.inbox_add(store, "study-question", data["text"], "owner", data["id"])
+        msg = queued
+    elif a == "idea":
+        text = data["text"].strip()
+        title = text if len(text) <= 60 else text[:58].rsplit(" ", 1)[0] + "…"
+        feature = create_feature(store, title, free_key(store, title), text, stage="idea", source="app owner")
+        feature.doc.set_section("Why", "The owner's idea, saved in the web app.")
+        feature.doc.save()
+        st.inbox_add(store, "idea", title, "owner", feature.key)
+        msg = queued
+    elif a == "incident":
+        from ..store import LOG_SECTIONS, create_dated
+        doc = create_dated(store, "LOG", "log", data["text"][:80],
+                           {"kind": "log", "type": ["incident"], "outcome": "in-progress", "origin": "work", "summary": data["text"],
+                            "features": [], "delivers": [], "checked": [], "evidence": [], "reported_by": "owner",
+                            "on": data.get("on") or "live", "started": ids.now_iso()}, LOG_SECTIONS, monthly=True)
+        doc.set_section("What happened", data["text"])
+        doc.save()
+        st.inbox_add(store, "problem", data["text"], "owner", doc.meta["id"])
+        msg = queued
+    elif a == "report-sent":
+        from ..records import Doc
+        from ..views import report_text
+        rep = ids.dated("REP")
+        Doc(store.lae / "reports" / f"{rep}.md", {"id": rep, "kind": "report", "sent": ids.now_iso(),
+                                                  "to": data.get("to") or store_client(store), "via": data.get("via") or "email"},
+            report_text(store, True, None).splitlines()).save()
+    elif a == "settings":
+        settings = store.settings
+        name, value = data["name"], data["value"]
+        if name == "recording" and value in ("assisted", "on-request", "paused"):
+            settings["recording"]["mode"] = value
+            write_json(store.p.local / "mode.json", {"mode": value})
+        elif name == "checkpoints" and value in ("auto", "ask", "off"):
+            settings["workflow"]["checkpoints"] = value
+        elif name == "planFor" and value in ("small", "medium", "large"):
+            settings["workflow"]["plan_for"] = value
+        elif name == "backup" and value in ("on", "off"):
+            settings["workflow"]["push"] = value == "on"
+        elif name == "originals" and value in ("local", "project"):
+            settings["privacy"]["raw_sources"] = value
+        else:
+            raise LaeError(f"Unknown setting {name}.")
+        store.save_settings(settings)
+    elif a == "seen":
+        web = read_json(store.p.local / "web.json", {})
+        web["lastSeen"] = ids.now_iso()
+        write_json(store.p.local / "web.json", web)
+        return "Marked as seen"
+    else:
+        raise LaeError(f"Unknown action `{a}`.")
+    record_commit(store, [store.lae], f"web app: {a} {data.get('id') or data.get('key') or ''}".strip())
+    return msg
+
+
+def target_file(store: Store, data: dict):
+    """The record an approval or answer is about, so its revision can be compared with what the page showed."""
+    a = data["action"]
+    if a in ("answer", "agree", "keep-open"):
+        return (store.feature_of(data["id"]) if a != "agree" else store.feature(data["key"])).doc.path
+    if a == "approve-plan":
+        return store.plan(data["key"]).path
+    if a == "approve-flow":
+        return store.lae / "map" / "flows" / f"{data['id']}.md"
+    if a == "study-adopt":
+        return studies.find(store, data["id"]).path
+    if a == "playbook":
+        return next(d.path for d in playbook.proposals(store) if d.meta["id"] == data["id"])
+    raise LaeError(f"`{a}` doesn't take a revision.")
+
+
+def store_client(store: Store) -> str:
+    return next((pid for pid, p in store.people().items() if p.get("role") == "client"), "owner")
+
+
+def free_key(store: Store, title: str) -> str:
+    """A feature key from the title's initials (Reminder emails → RE), made unique."""
+    words = [w for w in re.findall(r"[A-Za-z]+", title.upper()) if w not in ("A", "AN", "THE", "AND", "OF", "FOR", "TO")]
+    base = ("".join(w[0] for w in words[:3]) or "ID")
+    if len(base) < 2:
+        base = (words[0][:2] if words and len(words[0]) > 1 else "ID")
+    used = {f.key for f in store.features} | {d.meta.get("key") for d in store.system_plans()}
+    if base not in used:
+        return base
+    for n in range(2, 100):
+        key = (base[:3] + str(n))[:4]
+        if re.fullmatch(r"[A-Z]{2,4}", key) and key not in used:
+            return key
+    for a in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+        if base[:3] + a not in used:
+            return base[:3] + a
+    raise LaeError("Couldn't find a free key for this idea.")
+
+
+def save_image(store: Store, rid: str, data_url: str | None) -> str:
+    if not data_url:
+        return ""
+    m = re.match(r"data:image/(png|jpeg|gif|webp);base64,(.+)$", data_url, re.S)
+    if not m:
+        raise LaeError("The screenshot must be a PNG, JPEG, GIF or WebP image.")
+    raw = base64.b64decode(m.group(2))
+    if len(raw) > 5_000_000:
+        raise LaeError("The screenshot is larger than 5 MB.")
+    folder = store.lae / "attachments"
+    folder.mkdir(exist_ok=True)
+    name = f"{rid}-{datetime.now():%y%m%d-%H%M%S}.{'jpg' if m.group(1) == 'jpeg' else m.group(1)}"
+    (folder / name).write_bytes(raw)
+    return name
