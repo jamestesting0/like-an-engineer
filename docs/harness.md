@@ -245,7 +245,8 @@ Removal takes out only the rules setup inserted; a rule the person had before LA
 - instruction files that hide the block: a `CLAUDE.md` or `CLAUDE.local.md` here or above (Claude Code then skips `AGENTS.md`), or `AGENTS.override.md` (Codex);
 - where Claude Code is connected, a version older than 2.1.277, which reads `AGENTS.md` only when it's imported from `CLAUDE.md`;
 - hooks that are missing, a settings file it can't read (not valid JSON, or not in the app's format), and hooks that are installed but not trusted or not firing;
-- errors the hooks logged in `hook-errors.log`.
+- errors the hooks logged in `hook-errors.log`;
+- a skill of the person's own with the same name as one of the project's installed workflows (`workflows.md` §7).
 
 It exits 1 only when something needs fixing (`FIX`, each line saying how). What the owner can't clear by fixing something is a warning (`warn`) that doesn't fail and says how to clear it: an old `hook-errors.log` (`doctor --host` shows whether hooks still fail; deleting the file clears it), and an old Claude Code where the project's `CLAUDE.md` already imports `AGENTS.md` (updating Claude Code clears it). The project's checks apply once it has `.lae/`, so before `lae init` a healthy install passes.
 
@@ -254,7 +255,8 @@ It exits 1 only when something needs fixing (`FIX`, each line saying how). What 
 - a SessionStart digest arrived;
 - a UserPromptSubmit line arrived;
 - a SessionEnd entry was written;
-- a harmless `lae status` ran without a prompt (if the allow rule is on).
+- a harmless `lae status` ran without a prompt (if the allow rule is on);
+- once the project has a workflow in use, each one is in the folder this host reads (`workflows.md` §12).
 
 Each row is **pass** (seen working), **not yet** (no evidence either way), **FAIL** (not installed, or seen failing: the hook's latest run logged an error, or the latest session start took over 1.5 s) or **n/a** (an event the host doesn't have, like Antigravity's prompt). The latest run decides, so a row recovers once the hook works again. Each FAIL comes with a fix, and only a FAIL makes the command exit 1. The session rows need a project with LAE: until `lae init`, the hooks record nothing there, so the rows aren't shown.
 

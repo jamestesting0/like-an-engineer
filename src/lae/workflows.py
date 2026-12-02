@@ -31,7 +31,8 @@ SKILL_SECTIONS = ["When this applies", "Steps", "Check", "Watch out for", "When 
 STATUSES = ("draft", "proposed", "in-use", "retired", "declined")
 # Fields LAE writes itself. They aren't part of what the owner reads and approves, so the content fingerprint
 # leaves them out: a workflow set aside and proposed again is the same workflow.
-MANAGED = ("status", "installed", "proposed", "approvals", "aside", "declined", "retired", "edit_taken", "adopted_from")
+MANAGED = ("status", "installed", "proposed", "approvals", "aside", "declined", "retired", "edit_taken", "adopted_from",
+           "started")
 NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 SKILL_FIELDS = {"name", "description", "metadata", "disable-model-invocation"}
 # Commands coding apps answer themselves; a skill with the same name would hide or replace one.
@@ -50,15 +51,21 @@ MAX_WAITING = 3
 DESCRIPTION_BUDGET = 4000  # about half of Codex's default 8,000-character skill list, leaving room for other skills
 
 # A command that publishes, deploys, sends or deletes (workflows.md §3): it must sit under a step marked `does:`.
+# These forms read as a command even in a sentence ("then git push --force"); PROSE finds them outside code.
+COMMAND_FORMS = (r"\b(git\s+push|lae\s+push|docker\s+push|npm\s+publish|cargo\s+publish|twine\s+upload"
+                 r"|gh\s+(release\s+create|pr\s+merge|repo\s+delete)|netlify\s+deploy|firebase\s+deploy|vercel\s+(deploy|--prod)"
+                 r"|kubectl\s+(apply|delete|rollout)|terraform\s+(apply|destroy)|helm\s+(install|upgrade|uninstall)"
+                 r"|aws\s+s3\s+(cp|sync|rm|mv)|gsutil\s+(cp|rsync|rm)|git\s+clean\s+-\w*f|git\s+branch\s+-D|git\s+reset\s+--hard)\b"
+                 r"|\brm\s+(-\w*[rR]\w*|--recursive)\b|\bcurl\b[^\n]*?(\s-X\s*(POST|PUT|PATCH|DELETE)|--request\s+(POST|PUT|PATCH|DELETE))\b"
+                 r"|(?-i:\b(DROP\s+(TABLE|DATABASE)|DELETE\s+FROM|TRUNCATE\s+TABLE)\b)")
 CONSEQUENTIAL = re.compile(
-    r"\b(git\s+push|lae\s+push|docker\s+push|npm\s+publish|cargo\s+publish|twine\s+upload|gh\s+release\s+create"
-    r"|vercel|netlify\s+deploy|firebase\s+deploy|heroku|kubectl\s+(apply|delete|rollout)|terraform\s+(apply|destroy)"
-    r"|helm\s+(install|upgrade|uninstall)|aws\s+s3\s+(cp|sync|rm|mv)|gsutil\s+(cp|rsync|rm)|rsync|scp|sftp"
-    r"|sendmail|git\s+clean\s+-\w*f|git\s+branch\s+-D|git\s+reset\s+--hard)\b"
-    r"|\bdeploy\b|\bpublish\b|\bupload\b"
-    r"|\bcurl\b.*(\s-X\s*(POST|PUT|PATCH|DELETE)|--request\s+(POST|PUT|PATCH|DELETE)|\s(-d|--data\S*|-F|--form|-T|--upload-file)\s)"
-    r"|\bhttp\s+(POST|PUT|PATCH|DELETE)\b|\brm\s+(-\w*[rR]\w*|--recursive)\b|\b(drop\s+(table|database)|delete\s+from|truncate\s+table)\b",
+    COMMAND_FORMS + r"|\b(vercel|heroku|rsync|scp|sftp|sendmail)\b|\bdeploy\b|\bpublish\b|\bupload\b"
+    r"|\bcurl\b.*\s(-d|--data\S*|-F|--form|-T|--upload-file)\s"
+    r"|\bhttp\s+(POST|PUT|PATCH|DELETE)\b|\b(drop\s+(table|database)|delete\s+from|truncate\s+table)\b",
     re.I)
+PROSE = re.compile(COMMAND_FORMS, re.I)
+# Names Claude Code reserves for its maker's own skills.
+RESERVED_WORDS = re.compile(r"claude|anthropic")
 SHELL_WORDS = {"cd", "echo", "export", "set", "source", ".", "test", "[", "true", "false", "exit", "if", "then", "fi",
                "for", "do", "done", "while", "read", "printf", "pwd", "unset", "alias", "eval", "exec", "wait", "lae",
                "else", "elif", "case", "esac", "sudo", "env", "time", "command"}
@@ -131,8 +138,18 @@ class Workflow:
         return self.folder / "versions" / f"v{n}"
 
     def versions(self) -> list[int]:
-        found = [int(p.name[1:]) for p in (self.folder / "versions").glob("v*") if p.name[1:].isdigit()]
+        """The frozen versions: folders holding both files (a folder an interrupted install left is not one)."""
+        found = [int(p.name[1:]) for p in (self.folder / "versions").glob("v*") if p.name[1:].isdigit()
+                 and (p / "workflow.md").is_file() and (p / "SKILL.md").is_file()]
         return sorted(found)
+
+    def approved_versions(self) -> list[int]:
+        return sorted({int(a["version"]) for a in self.approvals() if str(a.get("version", "")).isdigit()})
+
+    @property
+    def started(self) -> str:
+        """How it started (workflows.md §2): asked, offered, history, procedure or adopted."""
+        return str(self.meta.get("started") or "")
 
     def version_meta(self, n: int) -> dict:
         path = self.version_dir(n) / "workflow.md"
@@ -313,6 +330,15 @@ def commands_in(text: str) -> list[str]:
             words = span.split()
             if len(words) > 1 and re.match(r"^[a-z.][\w.+/-]*$", words[0]) and not span.startswith("--"):
                 found.append(span.strip())
+    return found
+
+
+def prose_commands(text: str) -> list[str]:
+    """Consequential commands written into a sentence rather than as code ("then git push --force")."""
+    found = []
+    for line, lang in _fenced(text.splitlines()):
+        if lang is None:
+            found += [m.group(0) for m in PROSE.finditer(re.sub(r"`[^`\n]+`", " ", line))]
     return found
 
 
@@ -534,10 +560,14 @@ def _description_problems(desc: str) -> tuple[list[str], list[str]]:
     # A path has a slash plus a dot, a second slash or a trailing slash ("and/or" isn't one), or a file's extension.
     if "`" in desc or any(("/" in w and ("." in w or w.count("/") > 1 or w.endswith("/"))) or FILE_LIKE.match(w) for w in words):
         errors.append("The description names a file or path; keep paths in the body.")
-    if re.search(r"\b(e\.g\.|for example|for instance)\b", desc, re.I) or re.search(r"[\"“][^\"”]{3,}[\"”]", desc):
-        warnings.append("The description gives examples; keep it to what, when and when not.")
+    if re.search(r"[<>]", desc):
+        errors.append("The description has angle brackets (`<…>`); coding apps can read them as tags. Say it in words.")
+    if re.search(r"\b(e\.g\.|for example|for instance)", desc, re.I):
+        errors.append("The description gives examples; keep it to what, when and when not.")
+    elif re.search(r"[\"“][^\"”]{3,}[\"”]", desc):
+        warnings.append("The description quotes something; if it's an example, take it out (what, when and when not only).")
     if len(re.findall(r"\b(first|then|after that|finally|step \d)\b", desc, re.I)) >= 2:
-        warnings.append("The description reads like a summary of the steps; agents that read one skip the body.")
+        errors.append("The description reads like a summary of the steps; agents that read one skip the body.")
     return errors, warnings
 
 
@@ -632,6 +662,8 @@ def check(store: Store, ref: str) -> tuple[list[str], list[str]]:
         errors.append(f"The name `{wf.skill}` must be lowercase letters and digits joined by single hyphens, at most 64 characters.")
     if wf.skill.startswith("lae-"):
         errors.append("A workflow's name can't start with `lae-` (LAE's own skills do).")
+    if RESERVED_WORDS.search(wf.skill):
+        errors.append("A skill's name can't contain `claude` or `anthropic` (Claude Code reserves them); choose another.")
     if fields and name != wf.skill:
         errors.append(f"SKILL.md's `name` must be `{wf.skill}`, the folder it's installed in (workflow.md's `skill`).")
     errors += name_collisions(store, wf)
@@ -686,18 +718,16 @@ def check(store: Store, ref: str) -> tuple[list[str], list[str]]:
             if "back_to" in b and not re.search(rf"\b(back|return)\s+to\s+step\s+{b['back_to']}\b", low):
                 errors.append(f"workflow.md's step {s['n']} goes back to step {b['back_to']}; SKILL.md's step {s['n']} "
                               f"must say so (`… go back to step {b['back_to']}`).")
-        for command in commands_in(item):
-            if CONSEQUENTIAL.search(command):
-                if not s["does"]:
-                    errors.append(f"SKILL.md's step {s['n']} runs `{command[:60]}`, which leaves this computer; "
-                                  f"workflow.md's step {s['n']} must say so with `- does:` and `- stop:`.")
-                elif not stops or low.index("stop and ask") > low.find(command.lower()) >= 0:
-                    errors.append(f"SKILL.md's step {s['n']} runs `{command[:60]}` before its stop-and-ask point.")
-    in_steps = {c for item in items for c in commands_in(item)}
-    for command in commands_in(body):
-        if CONSEQUENTIAL.search(command) and command not in in_steps:
-            errors.append(f"SKILL.md runs `{command[:60]}` outside its steps; a command that publishes, deploys, sends "
-                          "or deletes belongs in the step marked `does:`.")
+        for command in [c for c in commands_in(item) if CONSEQUENTIAL.search(c)] + prose_commands(item):
+            if not s["does"]:
+                errors.append(f"SKILL.md's step {s['n']} runs `{command[:60]}`, which leaves this computer; "
+                              f"workflow.md's step {s['n']} must say so with `- does:` and `- stop:`.")
+            elif not stops or low.index("stop and ask") > low.find(command.lower()) >= 0:
+                errors.append(f"SKILL.md's step {s['n']} runs `{command[:60]}` before its stop-and-ask point.")
+    outside = re.sub(r"(?msi)^## Steps[ \t]*$.*?(?=^## |\Z)", "", body)
+    for command in [c for c in commands_in(outside) if CONSEQUENTIAL.search(c)] + prose_commands(outside):
+        errors.append(f"SKILL.md runs `{command[:60]}` outside its steps; a command that publishes, deploys, sends "
+                      "or deletes belongs in the step marked `does:`.")
     # Nothing private or copied, in what the agent wrote (LAE's own fields keep the owner's recorded approval words)
     written = {k: v for k, v in meta.items() if k not in MANAGED}
     texts = {"workflow.md": yaml.safe_dump(written, allow_unicode=True) + "\n".join(wf.doc.lines), "SKILL.md": text}
@@ -756,9 +786,11 @@ metadata:
 
 
 def create(store: Store, title: str, when: str, skill: str = "", on_request: bool = False, sources: str = "",
-           from_flow: str = "") -> Workflow:
+           from_flow: str = "", asked: bool = False) -> Workflow:
     """Start a workflow: both files, ready for the agent to write (`--from` names the runs or candidate jobs it was
-    learned from; `--from-flow` starts its steps from a documented procedure, which stays as it is)."""
+    learned from; `--from-flow` starts its steps from a documented procedure, which stays as it is). `asked` says the
+    owner asked for it; otherwise it was offered, or came from the history report or a procedure (`started`). A job
+    the owner declined is started again only with clearly new evidence or when they ask."""
     if not title.strip() or not when.strip():
         raise LaeError('Give the job and when it applies: `lae workflows new "<the job>" --when "<when it applies>"`.')
     name = skill or ids.slugify(title, "workflow")
@@ -776,6 +808,11 @@ def create(store: Store, title: str, when: str, skill: str = "", on_request: boo
             jobs.append(ref)
         else:
             raise LaeError(f"`--from` takes log entries (LOG-…) and jobs from `lae workflows candidates` (job-…), not `{ref}`.")
+    held_back = [] if asked else _declined_without_new_evidence(store, jobs)
+    if held_back:
+        raise LaeError(f"The owner declined {', '.join(held_back)} and there's no clearly new evidence since "
+                       "(`lae workflows candidates` lists a job again once there is). Start it only if they ask for it "
+                       "again: add `--asked`.")
     steps = ""
     if from_flow:
         flow_path = store.lae / "map" / "flows" / f"{from_flow}.md"
@@ -791,7 +828,8 @@ def create(store: Store, title: str, when: str, skill: str = "", on_request: boo
         meta["jobs"] = jobs
     if from_flow:
         meta["from_flow"] = from_flow
-    meta.update({"status": "draft", "installed": None, "created": ids.now_iso()})
+    started = "asked" if asked else "history" if jobs else "procedure" if from_flow else "offered"
+    meta.update({"status": "draft", "installed": None, "started": started, "created": ids.now_iso()})
     doc = new_doc(folder / "workflow.md", meta, WORKFLOW_SECTIONS)
     if steps:
         doc.set_section("Steps", steps)
@@ -809,9 +847,33 @@ def next_version(wf: Workflow) -> int:
     return (wf.versions()[-1] + 1) if wf.versions() else 1
 
 
-def propose(store: Store, ref: str) -> dict:
-    """Check it and put it in front of the owner: at most three wait at a time."""
+def _declined_jobs(store: Store) -> set[str]:
+    return {key for wf in all_workflows(store.lae) for entry in wf.meta.get("declined") or []
+            for key in entry.get("jobs") or {}}
+
+
+def _declined_without_new_evidence(store: Store, jobs: list[str]) -> list[str]:
+    """Of these job keys, the ones the owner declined that the history report doesn't list again: it lists a declined
+    job only once there is clearly new evidence."""
+    held = [key for key in jobs if key in _declined_jobs(store)]
+    if not held:
+        return []
+    from .candidates import saved_report
+    again = {c["key"] for c in (saved_report(store) or {}).get("candidates", []) if c.get("new_evidence")}
+    return [key for key in held if key not in again]
+
+
+def propose(store: Store, ref: str, asked: bool = False) -> dict:
+    """Check it and put it in front of the owner: at most three wait at a time. A workflow the owner declined comes
+    back only when they ask for it (`asked`), or when the history report shows clearly new evidence for its jobs."""
     wf = find(store, ref)
+    if wf.status == "declined" and not asked:
+        last = (wf.meta.get("declined") or [{}])[-1]
+        jobs = list(last.get("jobs") or {})
+        if not jobs or _declined_without_new_evidence(store, jobs):
+            raise LaeError(f"The owner declined this workflow on {str(last.get('at') or '')[:10]}, so it isn't put in "
+                           "front of them again unless they ask for it (then add `--asked`) or `lae workflows "
+                           "candidates` shows clearly new evidence for its job.")
     errors, warnings = check(store, ref)
     if errors:
         raise LaeError("Fix these first (`lae workflows check " + wf.id + "`):\n" + "\n".join(f"- {e}" for e in errors))
@@ -826,6 +888,8 @@ def propose(store: Store, ref: str) -> dict:
         raise LaeError(f"This is the version in use (version {inst['version']}); change it before proposing a new one.")
     wf.meta["proposed"] = {"version": next_version(wf), **fp, "at": ids.now_iso()}
     wf.meta.pop("aside", None)
+    if asked:
+        wf.meta["started"] = "asked"
     if wf.status != "in-use":
         wf.meta["status"] = "proposed"
     wf.doc.save()
@@ -846,22 +910,24 @@ def not_now(store: Store, ref: str) -> Workflow:
 
 
 def decline(store: Store, ref: str, said: Said) -> Workflow:
-    """The owner says no. A new workflow is closed; a waiting change goes back to the version in use. The jobs it was
-    learned from are remembered with how much evidence there was, so neither the agent nor `lae workflows
-    candidates` suggests them again until there is clearly more (twice the runs, or a new correction)."""
+    """The owner says no. A new workflow is closed; a waiting change goes back to the version in use. The jobs it came
+    from are remembered with the evidence for each as it stands now: the `job-…` keys it was started from, and the
+    owner's requests and routines seen in the sessions of the runs it cites (an offer has no key). Neither the agent
+    nor `lae workflows candidates` suggests them again until there is clearly more (twice the runs, or a new
+    correction). Declining a change to a workflow in use declines that change, not the job."""
     said.check(store)
     wf = find(store, ref)
     if not wf.meta.get("proposed") and wf.status not in ("draft", "proposed"):
         raise LaeError("Only a workflow waiting for the owner (or still being written) can be declined.")
-    from .candidates import saved_report
-    report = {c["key"]: c for c in (saved_report(store) or {}).get("candidates", [])}
-    jobs = {key: {"sessions": report.get(key, {}).get("sessions", len(listed(wf.meta.get("evidence")))),
-                  "corrections": report.get(key, {}).get("corrections", 0)} for key in listed(wf.meta.get("jobs"))}
+    inst = wf.installed()
+    jobs = {}
+    if not inst:
+        from .candidates import job_evidence
+        jobs = job_evidence(store, listed(wf.meta.get("jobs")), listed(wf.meta.get("evidence")))
     entry = {"at": ids.now_iso(), "by": said.by, "via": said.via, "jobs": jobs,
              "version": (wf.meta.get("proposed") or {}).get("version")}
     wf.meta["declined"] = list(wf.meta.get("declined") or []) + [entry]
     wf.meta.pop("proposed", None)
-    inst = wf.installed()
     if inst:
         _restore_draft(wf, int(inst["version"]))
     else:
@@ -908,9 +974,9 @@ class _Writes:
     def write(self, rel: str, text: str) -> None:
         self.keep(rel)
         path = self.root / rel
-        missing = [p for p in [path.parent, *path.parent.parents] if not p.exists()]
+        # Noted before they're made, so a folder made just before a failure is removed too.
+        self.made += reversed([p for p in [path.parent, *path.parent.parents] if not p.exists()])
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.made += reversed(missing)
         path.write_bytes(text.encode("utf-8"))
 
     def remove(self, rel: str) -> None:
@@ -923,17 +989,44 @@ class _Writes:
                 break
             parent.rmdir()
 
-    def undo(self) -> None:
+    def undo(self) -> list[str]:
+        """Put every file back and remove the folders this made. It never stops at a file it can't put back (one
+        whose folder turned out to be a file, say): it carries on, and returns those paths."""
+        failed = []
         for rel, data in self.before.items():
             path = self.root / rel
-            if data is None:
-                path.unlink(missing_ok=True)
-            else:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(data)
+            try:
+                if data is None:
+                    if path.is_file() or path.is_symlink():
+                        path.unlink()
+                else:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(data)
+            except OSError:
+                failed.append(rel)
         for folder in reversed(self.made):
-            if folder.is_dir() and not any(folder.iterdir()):
-                folder.rmdir()
+            try:
+                if folder.is_dir() and not any(folder.iterdir()):
+                    folder.rmdir()
+            except OSError:
+                failed.append(folder.relative_to(self.root).as_posix() + "/")
+        return failed
+
+
+def _rolled_back(writes: _Writes, error: BaseException) -> LaeError | None:
+    """After a failed operation: put back what it wrote, and the plain error to show instead of `error` (None to show
+    `error` itself). A file LAE couldn't write is a plain message, not a traceback; so is anything left over."""
+    left = writes.undo()
+    if not isinstance(error, (LaeError, OSError)) or (isinstance(error, LaeError) and not left):
+        return None  # an interruption stays one; LAE's own message is already plain
+    what = str(error)
+    if isinstance(error, OSError):
+        name = Path(str(error.filename or "a file"))
+        shown = name.relative_to(writes.root).as_posix() if name.is_relative_to(writes.root) else str(name)
+        what = f"LAE couldn't write {shown} ({error.strerror or error})."
+    if left:
+        return LaeError(f"{what}\nLAE couldn't put back {', '.join(left)} as they were; `git status` shows them.")
+    return LaeError(f"{what} Nothing was changed.")
 
 
 def _guard_folder(store: Store, wf: Workflow, skill: str, allowed: set[str]) -> None:
@@ -946,6 +1039,9 @@ def _guard_folder(store: Store, wf: Workflow, skill: str, allowed: set[str]) -> 
         for part in (base.split("/")[0], base, rel_dir, f"{rel_dir}/agents"):
             if _linked(root / part):
                 raise LaeError(f"`{part}` is a link to another folder; LAE writes workflows only into real folders.")
+            if (root / part).exists() and not (root / part).is_dir():
+                raise LaeError(f"`{part}` is a file where the workflow's folder belongs. Move or rename that file, then "
+                               "try again.")
         if _ignored(root, f"{rel_dir}/SKILL.md"):
             raise LaeError(f"Git ignores `{rel_dir}`, so the workflow would never be saved there. Remove that rule "
                            "from .gitignore, or choose another name.")
@@ -967,7 +1063,9 @@ def _guard_folder(store: Store, wf: Workflow, skill: str, allowed: set[str]) -> 
 def _commit(store: Store, writes: _Writes, index: list[str], message: str, verify: list[str]) -> str:
     """Commit exactly what this operation wrote, plus the index lines (applied to the committed versions of
     AGENTS.md and CLAUDE.md, never to someone's unsaved edits there). The files on disk must agree with the
-    commit afterwards."""
+    commit, which is checked before HEAD moves. An instruction file that is a link (often CLAUDE.md, linking to
+    AGENTS.md) is left alone: it shows the index of the file it links to, and writing through it or replacing it
+    would break it."""
     root = store.p.root
     changes = {}
     for rel in writes.before:
@@ -976,7 +1074,8 @@ def _commit(store: Store, writes: _Writes, index: list[str], message: str, verif
         changes[rel] = (lambda _old, new=new: new)
     for name in ("AGENTS.md", "CLAUDE.md"):
         path = root / name
-        if not path.is_file():
+        committed_as_link = git(root, "ls-tree", "HEAD", "--", name, check=False).startswith("120000")
+        if not path.is_file() or _linked(path) or committed_as_link:
             continue
         text = path.read_bytes().decode("utf-8")
         updated = with_index(text, index)
@@ -985,14 +1084,11 @@ def _commit(store: Store, writes: _Writes, index: list[str], message: str, verif
             path.write_bytes(updated.encode("utf-8"))
         if BEGIN.search(text) or gitops.git(root, "ls-files", "--", name).strip():
             changes[name] = lambda old: None if old is None else with_index(old, index)
-    head = git(root, "rev-parse", "HEAD").strip()
-    sha = gitops.commit_files(root, changes, message)
-    if not _agrees(root, sha, verify):
-        if git(root, "rev-parse", "HEAD").strip() == sha:
-            git(root, "update-ref", "HEAD", head, sha)
-            git(root, "reset", "-q", head, "--", *changes)
-        raise LaeError("The installed files changed while LAE was saving them, so nothing was installed. Try again.")
-    return sha
+
+    def agrees(sha: str) -> None:
+        if not _agrees(root, sha, verify):
+            raise LaeError("The installed files changed while LAE was saving them, so nothing was installed. Try again.")
+    return gitops.commit_files(root, changes, message, check=agrees)
 
 
 def _agrees(root: Path, sha: str, paths: list[str]) -> bool:
@@ -1002,10 +1098,14 @@ def _agrees(root: Path, sha: str, paths: list[str]) -> bool:
 
 def _preflight(store: Store) -> None:
     """What would make the commit fail after files were written: a read-only git folder (a sandbox), no identity,
-    no first commit, or a merge or rebase in progress. Refused before anything is written."""
+    no first commit, a merge or rebase in progress, or another git command holding the index. Refused before
+    anything is written."""
     root = store.p.root
     if not store.p.git_writable:
         raise LaeError(READ_ONLY_GIT)
+    if (root / git(root, "rev-parse", "--git-path", "index.lock").strip()).exists():
+        raise LaeError("Another git command is working in this project (git's index is locked). Try again in a moment; "
+                       "if it still says this, a git command may have stopped halfway: delete .git/index.lock.")
     problem = gitops.identity_problem(root)
     if problem:
         raise LaeError(problem)
@@ -1038,11 +1138,12 @@ def _previous_install(wf: Workflow) -> dict | None:
 
 
 def _allowed_copies(wf: Workflow) -> set[str]:
-    """SKILL.md texts LAE itself put in this workflow's folders: its approved versions, and the skill it adopted."""
+    """SKILL.md texts LAE may replace in this workflow's folders: its approved versions, the skill it adopted, and a
+    hand edit already taken into the draft (`take-edit` saved it there, so replacing the copy loses nothing)."""
     allowed = {fingerprint(wf.version_skill(n)) for n in wf.versions()}
-    adopted = wf.meta.get("adopted_from") or {}
-    if adopted.get("sha256"):
-        allowed.add(adopted["sha256"])
+    for kept in (wf.meta.get("adopted_from") or {}, wf.meta.get("edit_taken") or {}):
+        if kept.get("sha256"):
+            allowed.add(kept["sha256"])
     return allowed
 
 
@@ -1109,8 +1210,10 @@ def approve(store: Store, ref: str, said: Said, seen: Seen | None = None) -> dic
         register(store, said, "workflow-approve", f"{wf.id}@v{n}", f"approved version {n} of the workflow “{wf.title}”")
         sha = _commit(store, writes, index_lines(store.lae), f"Workflow: {wf.title} (version {n})\n\nLAE-Workflow: {wf.id}@v{n}",
                       copies)
-    except BaseException:
-        writes.undo()
+    except BaseException as e:
+        plain = _rolled_back(writes, e)
+        if plain:
+            raise plain from e
         raise
     return {"version": n, "commit": sha, "installed": [p for p in copies if (root / p).is_file()]}
 
@@ -1142,8 +1245,10 @@ def retire(store: Store, ref: str, why: str, said: Said) -> dict:
         register(store, said, "workflow-retire", f"{wf.id}@v{previous['version']}", f"retired the workflow “{wf.title}”: {why}")
         sha = _commit(store, writes, index_lines(store.lae),
                       f"Retire workflow: {wf.title}\n\n{why}\n\nLAE-Workflow: {wf.id}@v{previous['version']}", paths)
-    except BaseException:
-        writes.undo()
+    except BaseException as e:
+        plain = _rolled_back(writes, e)
+        if plain:
+            raise plain from e
         raise
     return {"commit": sha, "removed": paths}
 
@@ -1199,10 +1304,10 @@ def approval_disputed(store: Store, ref: str) -> str:
         paths = sorted((set(current.values()) | set(back_paths.values())) - set(edited))
         _commit(store, writes, index_lines(store.lae),
                 f"Workflow: {wf.title} (approval of version {n} withdrawn)\n\nLAE-Workflow: {wf.id}@v{n}", paths)
-    except LaeError as e:
-        writes.undo()
+    except (LaeError, OSError) as e:
+        problem = _rolled_back(writes, e) or e
         withdrawn().doc.save()
-        return f"LAE couldn't put the earlier version back ({e}); put it right. {note}"
+        return f"LAE couldn't put the earlier version back ({problem}); put it right. {note}"
     kept = f" Kept {', '.join(edited)}, which someone edited by hand." if edited else ""
     return f"{done}{kept} {note}"
 
@@ -1226,8 +1331,13 @@ def take_edit(store: Store, ref: str) -> Workflow:
     if len(set(edits.values())) > 1:
         raise LaeError(f"Both copies were edited, differently ({', '.join(edits)}). Make them the same, then run this again.")
     rel, text = next(iter(edits.items()))
+    if fingerprint(wf.skill_text()) not in (approved, fingerprint(text)):
+        frozen = store.p.rel(wf.version_dir(previous["version"]) / "SKILL.md")
+        raise LaeError(f"The draft ({store.p.rel(wf.skill_file)}) has changes of its own that aren't installed, and "
+                       f"taking the edit in would replace them. Keep a copy of those changes, put the draft back to the "
+                       f"installed version ({frozen}), run this again, then make your changes again on top of the edit.")
     wf.skill_file.write_bytes(text.encode("utf-8"))
-    wf.meta["edit_taken"] = {"from": rel, "at": ids.now_iso()}
+    wf.meta["edit_taken"] = {"from": rel, "sha256": fingerprint(text), "at": ids.now_iso()}
     wf.meta.pop("proposed", None)
     wf.doc.save()
     return wf
@@ -1259,6 +1369,7 @@ def adopt(store: Store, folder: str) -> Workflow:
                 str((meta or {}).get("description") or "").split(". ")[0] or "(write when it applies)", skill=name)
     wf.skill_file.write_bytes(text.encode("utf-8"))
     wf.meta["adopted_from"] = {"path": rel, "origin": row["origin"], "sha256": fingerprint(text), "at": ids.now_iso()}
+    wf.meta["started"] = "adopted"
     wf.doc.save()
     return wf
 
@@ -1271,8 +1382,9 @@ def cite(store: Store, ref: str) -> str:
     if not m:
         raise LaeError("Cite a workflow as `<id>@v<n>`, like `release-the-site@v1`.")
     wf = find(store, m.group(1))
-    if int(m.group(2)) not in wf.versions():
-        raise LaeError(f"`{wf.id}` has no approved version {m.group(2)} (versions: {', '.join(map(str, wf.versions())) or 'none yet'}).")
+    approved = [n for n in wf.approved_versions() if n in wf.versions()]
+    if int(m.group(2)) not in approved:
+        raise LaeError(f"`{wf.id}` has no approved version {m.group(2)} (versions: {', '.join(map(str, approved)) or 'none yet'}).")
     return f"{wf.id}@v{m.group(2)}"
 
 
@@ -1314,6 +1426,12 @@ def tried(store: Store, wf: Workflow) -> bool:
     return False
 
 
+def requested_not_tried(store: Store, wf: Workflow) -> bool:
+    """*Requested by you · not tried here yet*: the owner asked for it, and no run of it has verifiably worked here.
+    A workflow the agent offered, adopted or took from the history report never says the owner requested it."""
+    return wf.started == "asked" and not tried(store, wf)
+
+
 def status_words(wf: Workflow) -> str:
     inst = wf.installed()
     if wf.status == "in-use" and inst:
@@ -1340,12 +1458,14 @@ def _row(store: Store, wf: Workflow) -> dict:
             "status_words": status_words(wf), "people": people_in(wf), "uses": n_uses, "uses_words": uses_words(n_uses),
             "only_when_asked": wf.on_request, "installed_version": int(inst["version"]) if inst else None,
             "waiting_version": (wf.meta.get("proposed") or {}).get("version"), "aside": bool(wf.meta.get("aside")),
-            "not_tried": not tried(store, wf)}
+            "started": wf.started, "not_tried": requested_not_tried(store, wf)}
 
 
 def overview(store: Store) -> dict:
     """The Workflows list (workflows.md §8): waiting, in use, being written, documented procedures, retired and
-    declined, and the project's other skills."""
+    declined, and the project's other skills. A history report past its 90 days is deleted on the way."""
+    from .candidates import expire
+    expire(store)
     rows = [_row(store, wf) for wf in all_workflows(store.lae)]
     procedures = [{"id": f.meta.get("id"), "title": f.meta.get("title"), "path": store.p.rel(f.path)}
                   for f in store.flows if f.meta.get("type") == "procedure"]
@@ -1424,7 +1544,8 @@ def page(store: Store, ref: str) -> dict:
     in_use = workflow_steps(load(wf.version_dir(int(inst["version"])) / "workflow.md").section("Steps"))[0] if inst else []
     return {"id": wf.id, "title": wf.title, "when": wf.meta.get("when") or "", "skill": wf.skill, "sentence": sentence,
             "run": wf.meta.get("run"), "status": wf.status, "status_words": status_words(wf),
-            "not_tried": not tried(store, wf), "learned_from": wf.meta.get("learned_from") or "", "checked": checked,
+            "started": wf.started, "not_tried": requested_not_tried(store, wf),
+            "learned_from": wf.meta.get("learned_from") or "", "checked": checked,
             "installed": ({**inst, **{k: approvals.get(int(inst["version"]), {}).get(k) for k in ("by", "via")}}
                           if inst else None),
             "waiting": wf.meta.get("proposed"), "aside": wf.meta.get("aside"),
@@ -1487,7 +1608,9 @@ def _depends_changed(store: Store, wf: Workflow, approval: dict) -> list[str]:
 
 def status_report(store: Store) -> dict:
     """`lae workflows status` (workflows.md §6): per workflow, what needs attention; then the project's index and the
-    size and overlap of the descriptions every session pays for."""
+    size and overlap of the descriptions every session pays for. A history report past its 90 days is deleted."""
+    from .candidates import expire
+    expire(store)
     root = store.p.root
     now = ids.parse_time(ids.now_iso())
     rows = []
@@ -1607,6 +1730,41 @@ def overview_text(data: dict) -> str:
         out += [f"  {r['path']:<40} {r['scope']} · {r['origin']}" + (" · git ignores it" if r["ignored"] else "")
                 for r in data["other_skills"]]
     return "\n".join(out) or "No workflows yet. Ask your agent to remember how a job was done here."
+
+
+# Where each coding app reads a project's skills (workflows.md §12); Cursor reads either folder.
+HOST_FOLDERS = {"claude-code": (".claude/skills",), "codex": (".agents/skills",),
+                "cursor": (".agents/skills", ".claude/skills"), "antigravity": (".agents/skills",)}
+
+
+def _in_use(store: Store) -> list[tuple[Workflow, dict]]:
+    """Each installed workflow with its installed version's name and run mode."""
+    return [(wf, prev) for wf in all_workflows(store.lae) if wf.status == "in-use" and (prev := _previous_install(wf))]
+
+
+def personal_collisions(store: Store) -> list[str]:
+    """`lae doctor` on any computer: an installed workflow whose name one of the person's own skills also uses. In
+    Claude Code the personal one wins, so the workflow is never used there."""
+    names = {prev["name"] for _wf, prev in _in_use(store)}
+    return [f"Your own skill {row['path']} has the same name as this project's workflow `{row['name']}`, so Claude Code "
+            "uses yours instead (and other coding apps may pick either). Rename one of them."
+            for row in inventory(store) if row["scope"] == "personal" and row["name"] in names]
+
+
+def host_missing(store: Store, host: str) -> tuple[int, list[str]]:
+    """`lae doctor --host`: how many workflows are in use, and the files this coding app reads for them that aren't
+    there (for Codex, an on-request workflow's policy file too)."""
+    root = store.p.root
+    installed = _in_use(store)
+    missing = []
+    for _wf, prev in installed:
+        copies = [f"{base}/{prev['name']}/SKILL.md" for base in HOST_FOLDERS[host]]
+        if not any((root / rel).is_file() for rel in copies):
+            missing.append(copies[0])
+        policy = install_paths(prev["name"], True)["policy"]
+        if host == "codex" and prev["on_request"] and not (root / policy).is_file():
+            missing.append(policy)
+    return len(installed), missing
 
 
 def own_paths(store: Store) -> set[str]:

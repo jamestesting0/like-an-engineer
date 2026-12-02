@@ -416,6 +416,10 @@ def doctor(root: Path | None) -> tuple[list[str], list[str], list[str]]:
     for name in ("CLAUDE.local.md", "AGENTS.override.md"):
         if (root / name).is_file():
             problems.append(f"{name} exists and may hide the working agreement from the agent.")
+    # Skills in the person's own folders differ from computer to computer, so the names are checked here too.
+    from .store import Store
+    from .workflows import personal_collisions
+    problems += personal_collisions(Store(Project(root)))
     local = Project(root).local
     log = local / "hook-errors.log"
     if log.is_file() and log.stat().st_size:
@@ -508,4 +512,14 @@ def capability(root: Path | None, host: str) -> tuple[list[tuple[str, str]], lis
         fixes.append(f"LAE's session start took {starts[-1]['ms'] / 1000:.1f} s the last time (the limit is 1.5 s). Run "
                      "this again after the next session; if it stays slow, `lae stats` shows the timings to report.")
     rows.append((budget, "hooks within budget (session start under 1.5 s)"))
+    from .store import Store
+    from .workflows import HOST_FOLDERS, host_missing
+    count, missing = host_missing(Store(Project(root)), host)
+    if count:
+        rows.append(("FAIL" if missing else "pass",
+                     f"the project's workflows are in {' or '.join(HOST_FOLDERS[host])}, where {NAMES[host]} reads them"))
+        if missing:
+            fixes.append(f"{NAMES[host]} can't see every workflow: {', '.join(missing)} "
+                         f"{'is' if len(missing) == 1 else 'are'} missing. `git checkout HEAD -- {' '.join(missing)}` "
+                         "puts the committed copies back; `lae workflows status` shows anything else.")
     return rows, fixes

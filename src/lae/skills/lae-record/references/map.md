@@ -21,7 +21,7 @@ A flow page (how an action moves through the system): frontmatter `id`, `title`,
 ## Check-up ("how is the project doing?", or offered by the digest after a long gap)
 Look at, and report in plain words:
 - `lae status`, and requirements that are *Worked before later changes*, *Check now fails* or only *Reported*;
-- `lae map status`, `lae playbook status`;
+- `lae map status`, `lae playbook status`, `lae workflows status` (workflows edited outside LAE, out of date or not used lately, and index problems);
 - old confirmations, decisions with unknown reasons (`lae list decisions --reason unknown`), open health items (`lae list health`);
 - dependency age, backups (`workflow.push`, the remote), renewals in **Accounts and costs**;
 - unmerged branches holding the owner's statements.

@@ -563,7 +563,7 @@ Local overrides (for example `me`, the web-app port) live in local state, not he
 | `stats.jsonl` | Hook timings and counters for `lae stats` |
 | `web/` | The web app's port, token, launcher and built data |
 | `hook-errors.log` | Hook failures: the time, hook and host, then the traceback. It only grows; `lae doctor` warns while it holds any and says how to clear it (`lae doctor --host` shows whether the hooks still fail; deleting the file clears the warning) |
-| `workflow-candidates.json` | The last `lae workflows candidates` report: counts, `job-…` keys and evidence pointers, no copied text; deleted after 90 days or by `--forget` (§21) |
+| `workflow-candidates.json` | The last `lae workflows candidates` report: counts, `job-…` keys, command shapes, file names and evidence pointers, never the owner's words; deleted once 90 days old (checked when LAE reads or writes it, and by `lae workflows` and `lae workflows status`) or by `--forget` (§21) |
 
 ## 14. Trace and impact
 
@@ -766,6 +766,7 @@ evidence: [LOG-261103-4KQA]    # runs it was learned from
 jobs: [job-3f9a12c0]           # `lae workflows candidates` keys it was learned from, if any
 from_flow: release-steps       # the documented procedure it started from, if any
 # Written by LAE, never by hand:
+started: asked                 # asked (the owner asked: `new --asked`) | offered | history | procedure | adopted
 status: in-use                 # draft | proposed | in-use | retired | declined
 installed: {version: 1, sha256: "sha256:…", at: …}     # the installed SKILL.md's fingerprint
 proposed: {version: 2, workflow: "sha256:…", skill: "sha256:…", at: …}   # a version waiting for the owner
@@ -773,9 +774,9 @@ aside: 2026-12-02T10:00+01:00  # set aside with Not now
 approvals:                     # one per approved version
   - {version: 1, by: owner, via: chat, session: …, quote: …, at: …, branch: main, head: <commit it was approved on>,
      workflow: "sha256:…", skill: "sha256:…", name: release-the-site, on_request: false, withdrawn: <time, if disputed>}
-declined: [{at: …, by: owner, via: app, version: 1, jobs: {job-3f9a12c0: {sessions: 4, corrections: 0}}}]
+declined: [{at: …, by: owner, via: app, version: 1, jobs: {job-3f9a12c0: {sessions: 4, runs: 5, corrections: 0}}}]
 retired: {at: …, by: owner, why: "…", version: 1}
-edit_taken: {from: .claude/skills/release-the-site/SKILL.md, at: …}
+edit_taken: {from: .claude/skills/release-the-site/SKILL.md, sha256: "sha256:…", at: …}
 adopted_from: {path: .agents/skills/brand-voice, origin: hand-written, sha256: "sha256:…", at: …}
 ---
 ## Steps
@@ -792,6 +793,10 @@ adopted_from: {path: .agents/skills/brand-voice, origin: hand-written, sha256: "
 
 - **Fingerprints.** A file's fingerprint is the SHA-256 of its text with Windows line endings read as Unix ones, so it's the same on every computer. `workflow.md`'s fingerprint covers what the owner reads (its own fields and its text), not the fields LAE writes, so setting a workflow aside and proposing it again doesn't change it.
 - **What an approval binds.** `proposed` keeps the fingerprints of both files as proposed, and `lae workflows approve` refuses if either changed since. An approval from the web app also sends the checkout, branch, commit and fingerprints its page showed, and LAE refuses under its write lock if any of them differs.
-- **Installed files.** `.agents/skills/<skill>/SKILL.md` and `.claude/skills/<skill>/SKILL.md`, both identical to `versions/v<n>/SKILL.md`, plus `.agents/skills/<skill>/agents/openai.yaml` (`policy: {allow_implicit_invocation: false}`) for an on-request workflow. They go into one commit with the trailer `LAE-Workflow: <id>@v<n>`, together with the records and the index lines in `AGENTS.md` and `CLAUDE.md`; `lae coverage` and the map count those exact paths as LAE's own work.
-- **Recorded uses** are log entries with `workflow: <id>@v<n>` (`lae log set <LOG-ID> --workflow <id>@v<n>`; a version that was never approved is refused).
+- **Installed files.** `.agents/skills/<skill>/SKILL.md` and `.claude/skills/<skill>/SKILL.md`, both identical to `versions/v<n>/SKILL.md`, plus `.agents/skills/<skill>/agents/openai.yaml` (`policy: {allow_implicit_invocation: false}`) for an on-request workflow. They go into one commit with the trailer `LAE-Workflow: <id>@v<n>`, together with the records and the index lines in `AGENTS.md` and `CLAUDE.md` (a `CLAUDE.md` that is a link stays a link and shows the index of the file it links to); `lae coverage`, the map, adoption's survey and `lae history outside` count those exact paths, on a commit with that trailer and nothing else, as LAE's own work.
+- **Versions.** A version is a `versions/v<n>/` folder holding both files; a folder an interrupted install left isn't one.
+- **Recorded uses** are log entries with `workflow: <id>@v<n>` (`lae log set <LOG-ID> --workflow <id>@v<n>`; a version without an approval in `approvals` is refused).
+- **How it started.** `started` says whether the owner asked for it; only then does its page say *Requested by you · not tried here yet* until a run of it verifiably worked.
+- **What a decline remembers.** `declined[].jobs` holds each job it closes with the evidence it had then, read from the history at that moment (not from a saved report): the `jobs` keys, and for an offer the requests and routines seen in the sessions of the runs in `evidence`. Declining a change to a workflow in use records no jobs. The history report brings a job back only with clearly new evidence against the latest decline: twice the sessions (commits, for files that change together) it had, or a correction made since.
+- **A hand edit taken in.** `edit_taken.sha256` is the edit's fingerprint: once it is in the draft, approving the next version may replace that copy.
 - **The history report** (`lae workflows candidates`) lives only in local state (§13).

@@ -228,24 +228,29 @@ def _git_bytes(root: Path, *args: str, input: bytes | None = None, env: dict | N
     return result.stdout
 
 
-def _entry(root: Path, rev_or_index: str, rel: str, env: dict | None = None) -> str | None:
-    """A path's blob in a commit (`HEAD`) or in the index (`:`), or None where it has none."""
+def _entry(root: Path, rev_or_index: str, rel: str) -> tuple[str, str] | None:
+    """A path's (mode, blob) in a commit (`HEAD`) or in the index (`:`), or None where it has none."""
     if rev_or_index == ":":
-        out = git(root, "ls-files", "-s", "--", rel, env=env).split()
-        return out[1] if out else None
+        out = git(root, "ls-files", "-s", "--", rel).split()
+        return (out[0], out[1]) if out else None
     out = git(root, "ls-tree", rev_or_index, "--", rel, check=False).split()
-    return out[2] if len(out) > 2 else None
+    return (out[0], out[2]) if len(out) > 2 else None
 
 
-def commit_files(root: Path, changes: dict, message: str) -> str:
+def commit_files(root: Path, changes: dict, message: str, check=None) -> str:
     """Commit LAE's own change to exactly these files, computed from HEAD, and nothing else.
 
     `changes` maps each path to its change: a function from the file's content (text, or None when absent) to its
     new content (None removes it). The commit is HEAD's tree with each change applied to HEAD's version of the
-    file, so an edit someone made to the same file and hasn't saved stays unsaved. The index follows for these
-    paths only: where nothing was staged it takes the committed content; where something was staged, the same
-    change is applied to what was staged. The working tree is the caller's to write. HEAD moves only if it is still
-    the commit this was built on. Returns the new commit (HEAD itself when nothing changed).
+    file, so an edit someone made to the same file and hasn't saved stays unsaved. A file keeps its mode (a script
+    stays executable); a symbolic link is never rewritten, since its content is where it points. The index follows
+    for these paths only: where nothing was staged it takes the committed content; where something was staged, the
+    same change is applied to what was staged. The working tree is the caller's to write. Returns the new commit
+    (HEAD itself when nothing changed).
+
+    Everything that can fail happens before HEAD moves: building the commit, `check(sha)` (the caller's last look at
+    it), then the index for these paths in one write (it fails while another git command holds the index). HEAD moves
+    last, and only if it is still the commit this was built on; if it can't, the index is put back.
     """
     problem = identity_problem(root)
     if problem:
@@ -254,39 +259,48 @@ def commit_files(root: Path, changes: dict, message: str) -> str:
     if not head:
         raise LaeError("This repository has no commits yet. Save a first commit, then try again.")
 
-    def blob_text(blob: str | None) -> str | None:
-        return None if blob is None else _git_bytes(root, "cat-file", "blob", blob).decode("utf-8")
+    def blob_text(blob: str) -> str:
+        return _git_bytes(root, "cat-file", "blob", blob).decode("utf-8")
 
-    def stored(rel: str, text: str) -> str:
+    def changed(rel: str, entry: tuple[str, str] | None, change) -> tuple[str, str] | None:
+        """The path's new (mode, blob), from its current entry."""
+        mode = entry[0] if entry else "100644"
+        old = blob_text(entry[1]) if entry else None
+        new = change(old)
+        if mode in ("120000", "160000"):  # a symbolic link, or another repository inside this one
+            if new != old:
+                raise LaeError(f"`{rel}` is a link, which LAE never rewrites.")
+            return entry
+        if new is None:
+            return None
         # --path applies the file's own conversions (line endings), exactly as `git add` would.
-        return _git_bytes(root, "hash-object", "-w", "--stdin", f"--path={rel}", input=text.encode("utf-8")).decode().strip()
+        blob = _git_bytes(root, "hash-object", "-w", "--stdin", f"--path={rel}", input=new.encode("utf-8")).decode().strip()
+        return mode, blob
 
-    def put(rel: str, text: str | None, env: dict | None = None) -> None:
-        if text is None:
-            git(root, "update-index", "--force-remove", "--", rel, env=env)
-        else:
-            git(root, "update-index", "--add", "--cacheinfo", f"100644,{stored(rel, text)},{rel}", env=env)
+    def index_info(entries: dict) -> str:
+        # Mode 0 removes the path; one `update-index` call writes them all at once, or none.
+        return "".join(f"{e[0]} {e[1]}\t{rel}\0" if e else f"0 {'0' * len(head)}\t{rel}\0" for rel, e in entries.items())
 
+    committed = {rel: changed(rel, _entry(root, head, rel), change) for rel, change in changes.items()}
     with tempfile.TemporaryDirectory() as tmp:
         env = {"GIT_INDEX_FILE": os.path.join(tmp, "index")}
         git(root, "read-tree", head, env=env)
-        for rel, change in changes.items():
-            put(rel, change(blob_text(_entry(root, head, rel))), env)
+        git(root, "update-index", "-z", "--index-info", input=index_info(committed), env=env)
         tree = git(root, "write-tree", env=env).strip()
     if tree == git(root, "rev-parse", "HEAD^{tree}").strip():
         return head
     sha = git(root, "commit-tree", tree, "-p", head, "-F", "-", input=message).strip()
-    git(root, "update-ref", "HEAD", sha, head)
-    for rel, change in changes.items():
-        staged, before = _entry(root, ":", rel), _entry(root, head, rel)
-        if staged == before:
-            committed = _entry(root, sha, rel)
-            if committed is None:
-                git(root, "update-index", "--force-remove", "--", rel)
-            else:
-                git(root, "update-index", "--add", "--cacheinfo", f"100644,{committed},{rel}")
-        else:
-            put(rel, change(blob_text(staged)))
+    if check:
+        check(sha)
+    staged = {rel: _entry(root, ":", rel) for rel in changes}
+    index = {rel: committed[rel] if staged[rel] == _entry(root, head, rel) else changed(rel, staged[rel], change)
+             for rel, change in changes.items()}
+    git(root, "update-index", "-z", "--index-info", input=index_info(index))
+    try:
+        git(root, "update-ref", "HEAD", sha, head)
+    except LaeError:
+        git(root, "update-index", "-z", "--index-info", input=index_info(staged), check=False)
+        raise LaeError("Something else saved to git at the same moment, so LAE's commit wasn't made. Try again.") from None
     return sha
 
 

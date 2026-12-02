@@ -111,9 +111,11 @@ def survey(proj: Project) -> dict:
     frameworks = [fw for fw in FRAMEWORKS
                   if re.search(rf'(^|["\'\s])@?{re.escape(fw)}(\[[^\]]*\])?\s*(["\']\s*:|[<>=~!;,"\']|$)', text, re.M)]
     tests = [f for f in files if re.search(r"(^|/)(tests?|__tests__|spec)/|(_test|\.test|\.spec|test_)\w*\.\w+$", f)]
-    # LAE's record commits (`lae init`'s among them) keep only its own records, so they aren't the project's history.
-    # Checkpoints save the project's work and count, as do merges and the owner's own commits, whatever they touch.
-    commits = [c for c in gitops.history(root) if not c.trailers("LAE-Record")]
+    # LAE's record commits (`lae init`'s among them) keep only its own records, and its workflow installs only those
+    # and the installed copies, so they aren't the project's history. Checkpoints save the project's work and count,
+    # as do merges and the owner's own commits, whatever they touch.
+    lae_workflow = workflow_commits(proj)
+    commits = [c for c in gitops.history(root) if not c.trailers("LAE-Record") and not lae_workflow(c)]
     code_files = {f for f in files if Path(f).suffix in LANGS}
     top = Counter(p.split("/")[0] for c in commits for p in c.files if "/" in p and not p.startswith(".lae/"))
     # Past sessions are those last written before LAE joined; `lae coverage` accounts for every later one. The setup
@@ -240,7 +242,20 @@ def episodes(root: Path, since: str | None = None, target: int | None = None) ->
 
 
 # Every commit an LAE command makes carries one of these (checkpoints, record commits, adoption, undo, playbook).
+# A workflow's install carries `LAE-Workflow` and counts as LAE's only when it holds nothing else (`workflow_commits`).
 LAE_TRAILERS = ("LAE-Log", "LAE-Record", "LAE-Adopt", "LAE-Reverts", "LAE-Playbook")
+
+
+def workflow_commits(proj: Project):
+    """Whether a commit is one LAE made to install, retire or put back a workflow: its `LAE-Workflow` trailer, and only
+    records, installed copies and the instruction files' index in it (workflows.md §7)."""
+    if not proj.exists():
+        return lambda _c: False
+    from .store import Store
+    from .workflows import own_commit, own_paths
+    store = Store(proj)
+    installed = own_paths(store)
+    return lambda c: own_commit(store, c, installed)
 
 
 def outside(root: Path) -> list[gitops.Commit]:
@@ -249,11 +264,12 @@ def outside(root: Path) -> list[gitops.Commit]:
     joined = next((c for c in reversed(commits) if any(f.startswith(".lae/") for f in c.files)), None)
     if not joined:
         return []
+    lae_workflow = workflow_commits(Project(root))
     out = []
     for c in commits:
         if c.sha == joined.sha:
             break
-        if not any(c.trailers(t) for t in LAE_TRAILERS):
+        if not any(c.trailers(t) for t in LAE_TRAILERS) and not lae_workflow(c):
             if not all(f.startswith(".lae/") for f in c.files):
                 out.append(c)
     return out

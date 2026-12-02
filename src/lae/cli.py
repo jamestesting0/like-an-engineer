@@ -1006,13 +1006,13 @@ def cmd_workflows(args):
         out(args, data, wfs.status_text(data))
     elif action == "new":
         wf = wfs.create(store, args.title, args.when or "", args.skill or "", args.on_request, args.from_ or "",
-                        args.from_flow or "")
+                        args.from_flow or "", args.asked)
         committed(store, [store.lae], f"workflow {wf.id} started")
         out(args, {"id": wf.id, "workflow": str(wf.folder / "workflow.md"), "skill": str(wf.skill_file)},
             f"Created the workflow `{wf.id}`: write {store.p.rel(wf.folder / 'workflow.md')} and "
             f"{store.p.rel(wf.skill_file)}, then `lae workflows check {wf.id}`.")
     elif action == "propose":
-        result = wfs.propose(store, args.id)
+        result = wfs.propose(store, args.id, args.asked)
         committed(store, [store.lae], f"workflow {args.id} proposed")
         lines = [f"Version {result['version']} of `{args.id}` is waiting for the owner on the Workflows page."]
         lines += [f"warn  {w}" for w in result["warnings"]]
@@ -1387,7 +1387,10 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--on-request", action="store_true", help="used only when the owner asks for it by name")
     c.add_argument("--from", dest="from_", help="log entries (LOG-…) and candidate jobs (job-…) it was learned from")
     c.add_argument("--from-flow", help="start its steps from this documented procedure, which stays as it is")
-    wp("propose", "Check a workflow and put it in front of the owner for their yes.").add_argument("id")
+    c.add_argument("--asked", action="store_true", help="the owner asked for this workflow (not offered by you)")
+    c = wp("propose", "Check a workflow and put it in front of the owner for their yes.")
+    c.add_argument("id")
+    c.add_argument("--asked", action="store_true", help="the owner asked for it again after declining it")
     c = wp("approve", "Record the owner's yes and install the workflow for every coding app.")
     c.add_argument("id")
     add_said(c)

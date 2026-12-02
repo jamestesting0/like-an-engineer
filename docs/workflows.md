@@ -94,7 +94,9 @@ The strongest evidence is the owner saying it works (`lae confirm … works`). F
 
 The agent offers at most one new workflow per conversation, and LAE shows at most three waiting for the owner at a time.
 
-**The owner can say no.** *Not now* sets a proposal aside; **Decline** closes it, and LAE remembers the job's key so neither the agent nor the history report suggests it again until there is clearly new evidence (twice as many runs, or a new correction) or the owner asks. A workflow the owner asked for that has no verified run yet says so on its page: *Requested by you · not tried here yet*.
+**The owner can say no.** *Not now* sets a proposal aside; **Decline** closes it, and LAE remembers the job so neither the agent nor the history report suggests it again until there is clearly new evidence (twice as many runs as it had when declined, or a new correction since) or the owner asks. It remembers each `job-…` key the workflow was started from and, for an offer (which has no key), the requests and routines the history report finds in the sessions of the runs it cites, with how much evidence each had; the latest decline of a job counts. A declined workflow isn't proposed again unless the owner asks for it (`lae workflows propose <id> --asked`) or the report shows clearly new evidence for its job.
+
+LAE records how each workflow started (`started`): the owner asked (`lae workflows new … --asked`), the agent offered, the history report, a documented procedure, or an adopted skill. Only a workflow the owner asked for that has no verified run yet says so on its page: *Requested by you · not tried here yet*.
 
 ### Noticing jobs in the history
 
@@ -104,14 +106,14 @@ The agent offers at most one new workflow per conversation, and LAE shows at mos
 - the work log and its evidence;
 - git history (files that always change together).
 
-It reports, with evidence pointers but no quotes:
+It reports, with evidence pointers and no words from the owner's messages:
 - **jobs the owner keeps asking for**, with the steps that usually followed;
 - **routines the agent keeps re-deriving**: the same consequential commands across sessions, especially with failed attempts on the way;
 - **corrections the owner repeated**;
 - **files that always change together**;
 - **check commands** run before saving.
 
-It marks what's already covered by the project's instructions or skills. It reads only this project's sessions, only the periods recording was on (never a paused period or a session the owner chose to skip), and only as far back as adoption read; it counts a run as successful only when the outcome was checked (above), and leaves out sessions whose author is unclear and sessions that are cut off. Below a floor of 10 sessions with commands, 30 owner messages and 50 commits it says *not enough history yet*: a new project gets its workflows from requests and offers. The report is the agent's input, not a proposal: the agent judges each item with the owner's context. It is kept in local state for 90 days, never committed, with evidence as pointers (session, line, commit) and no copied text; `lae workflows candidates --forget` deletes it.
+It marks what's already covered by the project's instructions or skills. It reads only this project's sessions, only the periods recording was on (never a paused period or a session the owner chose to skip), and only as far back as adoption read; it counts a run as successful only when the outcome was checked (above), and leaves out sessions whose author is unclear and sessions that are cut off. Below a floor of 10 sessions with commands, 30 owner messages and 50 commits it says *not enough history yet*: a new project gets its workflows from requests and offers. The report is the agent's input, not a proposal: the agent judges each item with the owner's context. Each job has a key (`job-…`) that is the same on every run and every computer. A routine or check is named by its command's shape (`git push`), files that change together by a file's name; a request or a correction has no name, only the steps that followed and its pointers, and the agent describes it after reading the evidence. The report is kept in local state, never committed, with evidence as pointers (session, line, commit) and no copied text. It is deleted once it is 90 days old (checked whenever LAE reads or writes it, and whenever `lae workflows` or `lae workflows status` runs); `lae workflows candidates --forget` deletes it at once.
 
 ## 3. What the agent writes
 
@@ -145,13 +147,13 @@ metadata:
 ```
 
 Rules LAE checks (`lae workflows check`, and `lae check`):
-- **Name:** `[a-z0-9]` words joined by single hyphens, at most 64 characters, equal to the folder; not starting with `lae-`; not the name of LAE's skills, a coding app's built-in command (`help`, `doctor`, `review`, `init`…), or another skill installed in the project or for the person.
-- **Description:** at most 1,024 characters (aim for 600); says what it does, then *Use when …* in the owner's words, then *Don't use for …*. No file paths, no examples, no step summary (a summary in the description makes agents skip the body).
+- **Name:** `[a-z0-9]` words joined by single hyphens, at most 64 characters, equal to the folder; not starting with `lae-`; not containing `claude` or `anthropic` (Claude Code reserves them); not the name of LAE's skills, a coding app's built-in command (`help`, `doctor`, `review`, `init`…), or another skill installed in the project or for the person.
+- **Description:** at most 1,024 characters (aim for 600); says what it does, then *Use when …* in the owner's words, then *Don't use for …*. No file paths, no angle brackets (apps can read them as tags), no examples, no step summary (a summary in the description makes agents skip the body).
 - **Only these fields:** `name`, `description`, `metadata` (strings), and `disable-model-invocation: true` for an on-request workflow. No `allowed-tools`, hooks, `context`, `model`, or shell-command injection in any form a coding app supports (Claude Code runs `` !`…` `` inline and a fenced block opened with ```` ```! ```` before the agent even reads the skill): a workflow is instructions only.
 - **Only these files:** the installed folder holds `SKILL.md` and, for an on-request workflow on Codex, `agents/openai.yaml`. Nothing else is installed.
 - **Body:** the sections above; under 500 lines; every command and path it names exists in the project; no README or changelog (history lives in `.lae/`).
 - **Nothing private:** no names, email addresses, client details, home-folder paths, secrets, or text copied from session transcripts, client notes or web pages. Hidden characters, HTML comments and encoded blobs are rejected.
-- **Agrees with the steps:** the same steps in the same order, with the same stop-and-ask points, and every consequential step (`does:`) present with its stop point. A command in the instructions that publishes, deploys, sends or deletes (for example `git push`, a deploy command, `curl -X POST`, `rm -r`) must sit under a step marked `does:`.
+- **Agrees with the steps:** the same steps in the same order, with the same stop-and-ask points, and every consequential step (`does:`) present with its stop point. A command in the instructions that publishes, deploys, sends or deletes (for example `git push`, `gh pr merge`, a deploy command, `curl -X POST`, `rm -r`) must sit under a step marked `does:`, whether it is written as code or in a sentence ("then git push --force").
 - **Commands are observations.** A command copied from a past run is what worked then; the agent checks it still exists and still does that before it goes in.
 
 ### Checking it before approval
@@ -174,9 +176,9 @@ Approval:
    - `.claude/skills/<skill>/SKILL.md` (Claude Code);
    - for an on-request workflow, also `.agents/skills/<skill>/agents/openai.yaml` with `policy: {allow_implicit_invocation: false}` (Codex's switch);
 3. adds the workflow to the project's workflow index in LAE's instruction block (`AGENTS.md`, mirrored into `CLAUDE.md`), so every agent sees "Before putting a new version live, use the project's `release-the-site` workflow";
-4. commits only LAE's own changes with an `LAE-Workflow: <id>@v<n>` trailer: the new skill folders and the index lines, built from the committed versions of those files. Anything else the owner or an agent changed in `AGENTS.md` or `CLAUDE.md` and hasn't saved stays as it was, uncommitted. The page says *Installed* only after the commit and the files on disk agree; if a step fails, LAE removes what it wrote and nothing is installed.
+4. commits only LAE's own changes with an `LAE-Workflow: <id>@v<n>` trailer: the new skill folders and the index lines, built from the committed versions of those files. Anything else the owner or an agent changed in `AGENTS.md` or `CLAUDE.md` and hasn't saved stays as it was, uncommitted. A `CLAUDE.md` that links to `AGENTS.md` stays a link: the index goes into `AGENTS.md`, which it shows. The page says *Installed* only after the commit and the files on disk agree. Every check and every write that can fail happens before the commit becomes the branch's latest; if a step fails, LAE removes what it wrote, the branch stays where it was, and nothing is installed.
 
-Copies, not links: Git on Windows checks symbolic links out as text files. LAE refuses to write into a skill folder that git ignores, or one that holds a skill LAE didn't write.
+Copies, not links: Git on Windows checks symbolic links out as text files. LAE refuses to write into a skill folder that git ignores, one that holds a skill LAE didn't write, or a place where a file sits instead of the folder. It refuses while another git command holds git's index (`.git/index.lock`).
 
 **Only when you ask** is honoured by Claude Code and Cursor (`disable-model-invocation`) and by Codex (its policy file). Antigravity has no documented switch, so in an Antigravity project the page says "Antigravity may still use it on its own", and the index line for an on-request workflow says "use it only when the owner asks for it by name", never "use it when…".
 
@@ -193,7 +195,7 @@ Copies, not links: Git on Windows checks symbolic links out as text files. LAE r
 ## 6. Keeping it true
 
 `lae workflows status` (and the check-up) reports, for each workflow:
-- **Changed outside LAE:** an installed copy no longer matches the approved one. LAE never overwrites it; `lae workflows take-edit <id>` turns the edit into a draft of the next version for the owner to approve.
+- **Changed outside LAE:** an installed copy no longer matches the approved one. LAE never overwrites it; `lae workflows take-edit <id>` turns the edit into a draft of the next version for the owner to approve. It refuses while the draft has changes of its own that aren't installed, rather than replace them: the agent puts the draft back to the installed version, takes the edit in, and makes its changes again on top. Once taken in, the edit is part of the draft, so approving the next version may replace that copy.
 - **Copies differ:** the two installed copies, or Codex's policy file, don't match what was approved.
 - **May be out of date:** a command or path it names no longer exists, or a file it depends on changed a lot since approval.
 - **Not used lately**, and **corrected or undone** runs.
@@ -203,9 +205,9 @@ Copies, not links: Git on Windows checks symbolic links out as text files. LAE r
 
 A project may already have skills: written by hand, made by a coding app's own command (Claude Code's skill generator, Antigravity's `/learn`), or installed by a package manager (for example `npx skills`, with a `skills-lock.json`). LAE keeps an inventory by path, scope (project or personal) and origin, and:
 - lists them as **Your other skills**, and never changes or removes them;
-- checks every workflow name against them, on this computer at install time and again in `lae doctor` on any other computer (a personal skill with the same name wins in Claude Code);
+- checks every workflow name against them, on this computer at install time and again in `lae doctor` on any other computer, against the person's own skills there (a personal skill with the same name wins in Claude Code);
 - adopts a hand-written or app-made one as a workflow when the owner asks: it becomes a draft with the existing text. A package-managed skill is never edited; adapting it means a separately named workflow, after checking its licence;
-- leaves skills in git-ignored folders out of the map's coverage, and counts its own installed copies (recognised by their exact paths and the `LAE-Workflow` trailer) as LAE's work, not unrecorded changes.
+- leaves skills in git-ignored folders out of the map's coverage, and counts its own installed copies (recognised by their exact paths and the `LAE-Workflow` trailer, on a commit holding nothing else) as LAE's work, not unrecorded changes: in `lae coverage`, the map, adoption's survey and `lae history outside`.
 
 **Who owns what.** `lae setup` and `lae uninstall` own LAE's six skills in the coding apps' user folders, never a project's workflows. Workflows belong to the project: `lae update` rebuilds the index lines from the approved records, `lae init --remove-block` removes the index with the block but leaves the installed workflows, and retiring is the only way LAE removes one.
 
@@ -235,9 +237,9 @@ Procedures written as flows before this feature (`type: procedure` in `map/flows
 |---|---|
 | `lae workflows` | The project's workflows and their status, and the other skills in the project |
 | `lae workflows candidates [--json] [--forget]` | Jobs that recur in this project's history, with evidence, for the agent to judge; `--forget` deletes the report |
-| `lae workflows new "<title>" --when "<…>" [--skill <name>] [--on-request] [--from <ids>] [--from-flow <id>]` | Start a workflow: both files, ready for the agent to write. `--from` takes the log entries of the runs it was learned from and the `job-…` keys of the history report's jobs, so a later decline is remembered against them |
+| `lae workflows new "<title>" --when "<…>" [--skill <name>] [--on-request] [--from <ids>] [--from-flow <id>] [--asked]` | Start a workflow: both files, ready for the agent to write. `--from` takes the log entries of the runs it was learned from and the `job-…` keys of the history report's jobs, so a later decline is remembered against them; a job the owner declined is refused without clearly new evidence. `--asked`: the owner asked for it |
 | `lae workflows check <id>` | The rules in §3 |
-| `lae workflows propose <id>` | Check it and put it in front of the owner |
+| `lae workflows propose <id> [--asked]` | Check it and put it in front of the owner; a declined workflow only when the owner asks again (`--asked`) or there is clearly new evidence |
 | `lae workflows approve <id> --by <person> --via <channel> [--session … --quote …]` | Approve and install (§4) |
 | `lae workflows decline <id> --by <person> --via <channel> …` · `not-now <id>` | Close a proposal and remember it · set it aside |
 | `lae workflows retire <id> --why "<…>" --by <person> --via <channel> …` | Remove the installed copies; keep the record |
@@ -263,7 +265,7 @@ Procedures written as flows before this feature (`type: procedure` in `map/flows
 | Cursor | `.agents/skills/`, also `.claude/skills/` | `disable-model-invocation: true` | `/name` |
 | Antigravity | `.agents/skills/<name>/` | not documented | `/name` |
 
-Cursor reads both folders; how it shows a skill found in both hasn't been checked yet. The capability check (`lae doctor --host`) confirms that a project's workflows are listed in each coding app.
+Cursor reads both folders; how it shows a skill found in both hasn't been checked yet. The capability check (`lae doctor --host <app>`) confirms that each workflow in use is in the folder that coding app reads (for Codex, an on-request workflow's policy file too), and `lae doctor` names any of the person's own skills that share a workflow's name. Whether the app then lists it is seen only in the app itself.
 
 ## 13. How it's measured
 

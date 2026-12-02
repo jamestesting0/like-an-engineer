@@ -635,3 +635,49 @@ def test_lae_s_change_that_changes_nothing_makes_no_commit(repo):
     from lae import gitops
     before = repo.git("rev-parse", "HEAD").strip()
     assert gitops.commit_files(repo.root, {"README.md": lambda old: old}, "nothing") == before
+
+
+def test_lae_s_commit_keeps_each_file_s_mode_and_never_rewrites_a_link(repo):
+    """Approving a workflow turned a CLAUDE.md that links to AGENTS.md into a 9-byte file reading "AGENTS.md": LAE's
+    commit stored every path as a plain file. An executable script it changes must stay executable too."""
+    from lae import gitops
+    from lae.paths import LaeError
+    try:
+        os.symlink("README.md", repo.root / "LINK.md")
+    except OSError:
+        pytest.skip("this computer can't make symbolic links")
+    repo.write("run.sh", "echo hi\n")
+    repo.git("add", "LINK.md", "run.sh")
+    repo.git("update-index", "--chmod=+x", "run.sh")
+    repo.git("commit", "-qm", "a link and a script")
+    sha = gitops.commit_files(repo.root, {"LINK.md": lambda old: old, "run.sh": lambda old: old + "echo bye\n"}, "LAE")
+    assert repo.git("ls-tree", sha, "LINK.md").split()[0] == "120000"
+    assert repo.git("ls-tree", sha, "run.sh").split()[0] == "100755"
+    assert repo.git("ls-files", "-s", "run.sh").split()[0] == "100755", "the index keeps the mode too"
+    with pytest.raises(LaeError, match="link"):
+        gitops.commit_files(repo.root, {"LINK.md": lambda old: old + "more\n"}, "LAE")
+    assert head(repo) == sha
+
+
+def test_lae_s_commit_never_moves_head_when_a_later_step_fails(repo):
+    """With git's index locked (an editor's background `git status`), the commit moved HEAD, then failed to update the
+    index: the install was reported as failed and its files rolled back, while HEAD kept it."""
+    from lae import gitops
+    from lae.paths import LaeError
+    before = head(repo)
+    lock = repo.root / ".git" / "index.lock"
+    lock.write_text("", encoding="utf-8")
+    with pytest.raises(LaeError):
+        gitops.commit_files(repo.root, {"new.md": lambda _old: "x\n"}, "LAE")
+    lock.unlink()
+    assert head(repo) == before and repo.git("ls-files", "--", "new.md").strip() == ""
+
+    seen = []
+
+    def refuse(sha: str) -> None:
+        seen.append(repo.git("show", f"{sha}:new.md"))
+        raise LaeError("the files changed meanwhile")
+    with pytest.raises(LaeError, match="changed meanwhile"):
+        gitops.commit_files(repo.root, {"new.md": lambda _old: "x\n"}, "LAE", check=refuse)
+    assert seen == ["x\n"], "the caller's last check sees the new commit"
+    assert head(repo) == before and repo.git("ls-files", "--", "new.md").strip() == ""

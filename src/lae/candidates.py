@@ -4,8 +4,9 @@ history, counted without a model, for the agent to judge.
 It reads, on this computer only, this project's coding-app sessions (the owner's own messages, with what the app
 injected removed, and the commands the agent ran with whether they worked), the work log and its receipts, and git
 history. It reads only periods when recording was on, only as far back as adoption read, and leaves out skipped,
-cut-off, still-running and unclearly-authored sessions. The report holds evidence pointers (session and line,
-commit), never copied text; it stays in local state for 90 days and is never committed.
+cut-off, still-running and unclearly-authored sessions. The report holds job keys, counts, command shapes, file names
+and evidence pointers (session and line, commit), never the owner's words; it stays in local state for 90 days and is
+never committed.
 """
 
 from __future__ import annotations
@@ -408,13 +409,28 @@ def _steps(s: Session) -> list[dict]:
     return out
 
 
-def _key(kind: str, label: str) -> str:
-    return "job-" + hashlib.sha1(f"{kind}:{label}".encode()).hexdigest()[:8]
+def _key(kind: str, ident: str) -> str:
+    """A job's key: the same on every run and every computer for the same job (never from set or dict order)."""
+    return "job-" + hashlib.sha1(f"{kind}:{ident}".encode()).hexdigest()[:8]
 
 
-def _day(s: Session, line: int | None = None) -> str:
-    when = max(s.times) if s.times else datetime.fromtimestamp(s.path.stat().st_mtime).astimezone()
-    return when.date().isoformat()
+def _last_time(s: Session) -> datetime:
+    return max(s.times) if s.times else datetime.fromtimestamp(s.path.stat().st_mtime).astimezone()
+
+
+def _day(s: Session) -> str:
+    return _last_time(s).date().isoformat()
+
+
+def _time_at(s: Session, line: int) -> datetime:
+    """When what's on this line of the session happened (the session's last moment when the line has no time)."""
+    for turn_line, _text, when in s.turns:
+        if turn_line == line and when:
+            return when
+    for c in s.commands:
+        if c["line"] == line and c["time"]:
+            return c["time"]
+    return _last_time(s)
 
 
 def _ordered(occurrences: list[list[str]], minimum: float = 0.5) -> list[str]:
@@ -477,19 +493,25 @@ def _evidence(occ: list[tuple[Session, int]]) -> list[dict]:
     return [{"session": s.ref, "line": line} for s, line in sorted(occ, key=lambda x: x[0].ref)[:6]]
 
 
-def _candidate(kind: str, label: str, occ: list[tuple[Session, int]], store, reverted, steps=(), failed=0,
-               corrections=0) -> dict:
+def _candidate(kind: str, ident: str, occ: list[tuple[Session, int]], store, reverted, steps=(), failed=0,
+               corrections=0, label: str | None = None, terms: list[str] | None = None) -> dict:
+    """One job. `ident` makes its key; the label shown is a command's shape or a file's name (`ident` itself), or
+    nothing for a request or a correction, whose words are the owner's. Fields starting with `_` stay in memory: the
+    sessions it was seen in, when (once per session), and the words that find it in the instructions."""
     by_session = {}
     for s, line in occ:
         by_session.setdefault(s.ref, (s, line))
     days = {_day(s) for s, _l in by_session.values()}
     last = max(days) if days else ""
-    return {"key": _key(kind, label), "kind": kind, "label": label, "sessions": len(by_session), "days": len(days),
-            "last_seen": last, "runs": len(occ),
+    return {"key": _key(kind, ident), "kind": kind, "label": ident if label is None else label, "sessions": len(by_session),
+            "days": len(days), "last_seen": last, "runs": len(occ),
             "runs_verified": sum(_verified(store, s, line, reverted) for s, line in by_session.values()) if kind in ("routine", "request") else 0,
             "failed": failed, "corrections": corrections, "steps": list(steps), "evidence": _evidence(list(by_session.values())),
             "hint": {"check": "a check (the playbook's Checking a change)", "co-change": "a convention, or a step in a workflow",
-                     "correction": "a convention, or a Watch out for line"}.get(kind, "a workflow")}
+                     "correction": "a convention, or a Watch out for line"}.get(kind, "a workflow"),
+            "_sessions": {ref.split(":")[-1] for ref in by_session},
+            "_when": [_time_at(s, line) for s, line in by_session.values()],
+            "_terms": [ident] if terms is None else terms}
 
 
 def _recent(c: dict, today: str) -> bool:
@@ -497,7 +519,8 @@ def _recent(c: dict, today: str) -> bool:
 
 
 def report(store: Store) -> dict:
-    """Read the history and save the report in local state (replacing the previous one)."""
+    """Read the history and save the report in local state (replacing the previous one). It holds job keys, counts,
+    command shapes, file names and pointers: nothing the owner typed."""
     root = store.p.root
     readable, left = readable_sessions(store)
     commits = gitops.history(root)
@@ -512,9 +535,52 @@ def report(store: Store) -> dict:
 
 
 def _mine(store: Store, readable: list[Session], commits) -> tuple[list[dict], int]:
+    """The jobs worth listing: recurring often enough and lately, marked (`_mark`), without the in-memory fields."""
+    today = ids.now_iso()[:10]
+    kept = []
+    for c in _jobs(store, readable, commits):
+        if c["kind"] == "co-change":
+            ok = True
+        elif c["kind"] == "correction":
+            ok = c["runs"] >= 2 and c["sessions"] >= 2
+        elif c["kind"] == "request":
+            ok = c["sessions"] >= 3 or (c["sessions"] >= 2 and c["agrees"])
+        else:
+            ok = c["sessions"] >= 3 and c["days"] >= 2
+        if ok and (c["kind"] == "co-change" or _recent(c, today)):
+            kept.append(c)
+    shown, hidden = _mark(store, kept)
+    return [{k: v for k, v in c.items() if not k.startswith("_")} for c in shown], hidden
+
+
+def job_evidence(store: Store, keys: list[str], log_ids: list[str]) -> dict[str, dict]:
+    """What a declined workflow's jobs rest on now, for `decline` to remember: each `job-…` key it was started from,
+    and the owner's requests and routines seen in the sessions of the runs it cites (an offer has no key), each with
+    its sessions, runs and corrections. Read fresh, so it never depends on a saved report."""
+    readable, _left = readable_sessions(store)
+    found = {c["key"]: c for c in _jobs(store, readable, gitops.history(store.p.root))}
+    runs = _log_sessions(store, log_ids)
+    wanted = list(keys) + [c["key"] for c in found.values() if c["kind"] in ("request", "routine") and c["_sessions"] & runs]
+    return {key: {k: (found[key][k] if key in found else 0) for k in ("sessions", "runs", "corrections")}
+            for key in dict.fromkeys(wanted)}
+
+
+def _log_sessions(store: Store, log_ids: list[str]) -> set[str]:
+    """The sessions (by ID) the log entries name."""
+    out = set()
+    for log_id in log_ids:
+        try:
+            doc = store.find_doc(log_id)
+        except LaeError:
+            continue
+        out |= {str(ref).split(":")[-1] for ref in listed(doc.meta.get("sessions"))}
+    return out
+
+
+def _jobs(store: Store, readable: list[Session], commits) -> list[dict]:
+    """Every job the history shows, before any threshold."""
     from .status import effective_reverts
     reverted = effective_reverts(commits)
-    today = ids.now_iso()[:10]
     steps_of = {s.ref: _steps(s) for s in readable}
     found: list[dict] = []
     # Check commands run before saving.
@@ -551,19 +617,22 @@ def _mine(store: Store, readable: list[Session], commits) -> tuple[list[dict], i
     for s in readable:
         turns = sorted(s.turns)
         for i, (line, text, _when) in enumerate(turns):
-            label = request_key(text)
-            if not label:
+            words = request_key(text)
+            if not words:
                 continue
-            asks[label].append((s, line))
+            asks[words].append((s, line))
             end = turns[i + 1][0] if i + 1 < len(turns) else 10 ** 9
-            follows[label].append([st["shape"] for st in steps_of[s.ref] if line < st["line"] < end])
+            follows[words].append([st["shape"] for st in steps_of[s.ref] if line < st["line"] < end])
     routine_anchors = {c["label"] for c in found if c["kind"] == "routine"}
-    for label, occ in asks.items():
-        c = _candidate("request", label, occ, store, reverted, _ordered(follows[label]))
+    for words, occ in asks.items():
+        # The key comes from the request's words; the report shows only the steps that followed.
+        c = _candidate("request", words, occ, store, reverted, _ordered(follows[words]), label="", terms=words.split())
         c["agrees"] = bool(set(c["steps"]) & routine_anchors)
         found.append(c)
-    # Corrections the owner repeated.
-    corrections = [(s, line, _content(text)) for s in readable for line, text, _w in s.turns if CORRECTION.match(text)]
+    # Corrections the owner repeated, grouped in the order they were made: the earliest of a group names it, so its
+    # key stays the same as later corrections join.
+    corrections = sorted(((s, line, _content(text)) for s in readable for line, text, _w in s.turns if CORRECTION.match(text)),
+                         key=lambda c: (_time_at(c[0], c[1]).timestamp(), c[0].ref, c[1]))
     clusters: list[list] = []
     for item in corrections:
         for cl in clusters:
@@ -574,28 +643,17 @@ def _mine(store: Store, readable: list[Session], commits) -> tuple[list[dict], i
         else:
             clusters.append([item])
     for cl in clusters:
-        words = Counter(w for _s, _l, ws in cl for w in ws)
-        label = " ".join(sorted(w for w, _n in words.most_common(3)))
-        found.append(_candidate("correction", label, [(s, line) for s, line, _w in cl], store, reverted, corrections=len(cl)))
+        counted = Counter(w for _s, _l, ws in cl for w in ws)
+        terms = [w for w, _n in sorted(counted.items(), key=lambda wn: (-wn[1], wn[0]))[:2]]
+        found.append(_candidate("correction", " ".join(sorted(cl[0][2])), [(s, line) for s, line, _w in cl], store,
+                                reverted, corrections=len(cl), label="", terms=terms))
     # Files that always change together.
-    found += _co_change(commits)
-    kept = []
-    for c in found:
-        if c["kind"] == "co-change":
-            ok = True
-        elif c["kind"] == "correction":
-            ok = c["runs"] >= 2 and c["sessions"] >= 2
-        elif c["kind"] == "request":
-            ok = c["sessions"] >= 3 or (c["sessions"] >= 2 and c["agrees"])
-        else:
-            ok = c["sessions"] >= 3 and c["days"] >= 2
-        if ok and (c["kind"] == "co-change" or _recent(c, today)):
-            kept.append(c)
-    return _mark(store, kept)
+    return found + _co_change(commits)
 
 
 def request_key(text: str) -> str:
-    """A request's job as two words, a verb from the workflow vocabulary and what it acts on ("release site")."""
+    """A request's job as two words, a verb from the workflow vocabulary and what it acts on ("release site"). Kept
+    in memory to group requests and make their key; never saved or shown."""
     words = re.findall(r"[a-z]+", text.lower().replace("set up", "setup").replace("back up", "backup"))
     for i, w in enumerate(words[:12]):
         if w in VERBS:
@@ -629,51 +687,76 @@ def _co_change(commits) -> list[dict]:
                     "last_seen": max(days) if days else "", "runs": len(with_hub), "runs_verified": 0, "failed": 0,
                     "corrections": 0, "steps": sorted(partners)[:8],
                     "evidence": [{"commit": c.sha[:7]} for c in with_hub[:6]],
-                    "hint": "a convention, or a step in a workflow"})
+                    "hint": "a convention, or a step in a workflow",
+                    "_sessions": set(), "_when": [c.time for c in with_hub], "_terms": [hub]})
     return out
 
 
 def _mark(store: Store, found: list[dict]) -> tuple[list[dict], int]:
     """Mark what's already covered (instructions, skills, a workflow) and hide what the owner declined, unless there
-    is clearly new evidence: twice the sessions, or a new correction."""
+    is clearly new evidence: twice the sessions (commits, for files that change together) the job had when it was
+    declined, or a new correction since. The latest decline of a job counts. What it had then is the larger of what
+    the decline recorded and what this computer sees from before it, so a decline recorded where these sessions
+    weren't readable doesn't bring the job straight back."""
     from .workflows import all_workflows
     guidance = _guidance(store)
-    workflows = {}
-    declined = {}
+    workflows: dict[str, str] = {}
+    runs_of: dict[str, set[str]] = {}
+    declined: dict[str, tuple[datetime | None, dict]] = {}
     for wf in all_workflows(store.lae):
-        for key in listed(wf.meta.get("jobs")):
-            if wf.status != "declined":
-                workflows[key] = wf.id
+        if wf.status != "declined":
+            workflows.update({key: wf.id for key in listed(wf.meta.get("jobs"))})
+            runs_of[wf.id] = _log_sessions(store, listed(wf.meta.get("evidence")))
         for entry in wf.meta.get("declined") or []:
+            at = _when(entry.get("at"))
             for key, counts in (entry.get("jobs") or {}).items():
-                declined[key] = counts
+                latest = declined.get(key)
+                if latest is None or (at and (latest[0] is None or at > latest[0])):
+                    declined[key] = (at, counts if isinstance(counts, dict) else {})
     out, hidden = [], 0
-    for c in sorted(found, key=lambda c: (-c["sessions"] - c["runs"], c["label"])):
-        terms = c["label"].split() if c["kind"] in ("request", "correction") else [c["label"]]
-        c["covered_by"] = _covered(guidance, terms[:2])
-        c["workflow"] = workflows.get(c["key"])
-        before = declined.get(c["key"])
+    for c in sorted(found, key=lambda c: (-c["sessions"] - c["runs"], c["kind"], c["label"], c["key"])):
+        c["covered_by"] = _covered(guidance, c["_terms"][:2])
+        c["workflow"] = workflows.get(c["key"]) or next(
+            (wf_id for wf_id, runs in runs_of.items() if c["kind"] in ("request", "routine") and c["_sessions"] & runs), None)
         c["new_evidence"] = False
-        if before is not None:
-            if c["sessions"] >= 2 * max(int(before.get("sessions") or 0), 1) or c["corrections"] > int(before.get("corrections") or 0):
-                c["new_evidence"] = True
-            else:
+        if c["key"] in declined:
+            at, counts = declined[c["key"]]
+            measure = "runs" if c["kind"] == "co-change" else "sessions"
+            seen_before = sum(1 for t in c["_when"] if at is None or t <= at)
+            then = max(int(counts.get(measure) or 0), seen_before, 1)
+            new_correction = c["kind"] == "correction" and at is not None and any(t > at for t in c["_when"])
+            if c[measure] < 2 * then and not new_correction:
                 hidden += 1
                 continue
+            c["new_evidence"] = True
         out.append(c)
     return out, hidden
 
 
+def _expired(data: dict) -> bool:
+    try:
+        made = ids.parse_time(str(data["generated"]))
+    except (KeyError, ValueError, TypeError):
+        return True  # a report that doesn't say when it was made can't show it is under 90 days old
+    return made < ids.parse_time(ids.now_iso()) - timedelta(days=KEEP_DAYS)
+
+
+def expire(store: Store) -> None:
+    """Delete the report once it is 90 days old (workflows.md §2). Run whenever LAE reads the report, and by `lae
+    workflows` and `lae workflows status`, so a report nobody reruns doesn't stay; writing one replaces it."""
+    path = store.p.local / REPORT
+    try:
+        data = read_json(path, None)
+    except ValueError:  # cut off or not JSON: it can be made again, and `lae workflows` mustn't fail on it
+        data = "unreadable"
+    if data is not None and (not isinstance(data, dict) or _expired(data)):
+        path.unlink(missing_ok=True)
+
+
 def saved_report(store: Store) -> dict | None:
     """The last report, while it is under 90 days old; an older one is deleted."""
-    path = store.p.local / REPORT
-    data = read_json(path, None)
-    if not data:
-        return None
-    if ids.parse_time(data["generated"]) < ids.parse_time(ids.now_iso()) - timedelta(days=KEEP_DAYS):
-        path.unlink(missing_ok=True)
-        return None
-    return data
+    expire(store)
+    return read_json(store.p.local / REPORT, None)
 
 
 def forget(store: Store) -> bool:
@@ -688,7 +771,8 @@ def text(data: dict) -> str:
     if not data["enough"]:
         return ("Not enough history yet: " + ", ".join(f"{c[k]} of {v} {k.replace('_', ' ')}" for k, v in FLOOR.items())
                 + ". A new project gets its workflows from the owner's requests and from offers after a job that worked.")
-    lines = ["Jobs that recur in this project's history. This is evidence for you to judge, not a list to propose:"]
+    lines = ["Jobs that recur in this project's history. This is evidence for you to judge, not a list to propose. "
+             "Requests and corrections carry no words from the owner: read their evidence to see what they are."]
     for x in data["candidates"]:
         facts = [f"{x['sessions']} sessions on {x['days']} days" if x["sessions"] else f"{x['runs']} commits on {x['days']} days",
                  f"last {x['last_seen']}"]
@@ -696,7 +780,8 @@ def text(data: dict) -> str:
             facts.append(f"{x['runs_verified']} verified")
         if x["failed"]:
             facts.append(f"{x['failed']} failed attempts")
-        lines.append(f"- [{x['kind']}] {x['label']} · " + " · ".join(facts) + f" · {x['key']} · likely {x['hint']}")
+        named = [x["label"]] if x["label"] else []
+        lines.append(f"- [{x['kind']}] " + " · ".join(named + [x["key"]] + facts) + f" · likely {x['hint']}")
         if x["steps"]:
             lines.append("    steps: " + " → ".join(x["steps"]))
         lines.append("    evidence: " + ", ".join(f"{e['session']} line {e['line']}" if "session" in e else f"commit {e['commit']}"
