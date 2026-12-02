@@ -64,6 +64,14 @@ for (const route of routes) {
         const crosses = (h, v) => h[2] === h[4] && v[1] === v[3] && inside(v[1], h[1], h[3]) && inside(h[2], v[2], v[4]);
         const along = (a, b) => (a[2] === a[4] && b[2] === b[4] && a[2] === b[2] && shared(a[1], a[3], b[1], b[3]))
           || (a[1] === a[3] && b[1] === b[3] && a[1] === b[1] && shared(a[2], a[4], b[2], b[4]));
+        // A box right beside a branch box, in the same row, is never entered from that side: the branch would seem
+        // to lead into it.
+        const besideBranch = [...svg.querySelectorAll('.fstep.branch rect')].map(r => ['x', 'y', 'width'].map(k => +r.getAttribute(k)))
+          .flatMap(([bx, by, bw]) => boxes.filter(([x, y]) => y === by && x > bx + bw && x - (bx + bw) <= 24));
+        for (const path of svg.querySelectorAll('path.edge')) {
+          const [ex, ey] = path.getAttribute('d').split(' L').at(-1).trim().replace(/^M/, '').split(/\\s+/).map(Number);
+          if (besideBranch.some(([x, y, w, h]) => Math.abs(ex - x) < 1 && ey > y && ey < y + h)) out.push('an arrow enters the box beside a branch at ' + ex + ',' + ey);
+        }
         for (const a of segs) for (const b of segs) {
           if (b[0] <= a[0]) continue;
           if (crosses(a, b) || crosses(b, a)) out.push('two arrows cross near ' + a[1] + ',' + a[2]);
