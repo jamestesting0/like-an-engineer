@@ -518,16 +518,23 @@ def freeze(store: Store, key: str, kind: str, said: Said) -> Doc:
     return doc
 
 
+def acted_on(store: Store, key: str, kind: str, version: Doc) -> list[Doc]:
+    """The work the agent started on an approved or agreed version; once there is any, it can't be withdrawn (W1)."""
+    frozen_at = str(version.meta["frozen_at"])
+    feature_slug = store.feature(key).slug if kind == "spec" else None
+    # `>=`: times have one-second precision, and work started in the freeze's second still came after it. A flow is
+    # acted on by work that names it (`flow: <id>@v<n>`).
+    return [d for d in store.log if str(d.meta.get("started", "")) >= frozen_at and
+            (feature_slug in listed(d.meta.get("features")) or key in " ".join(d.meta.get("steps") or [])
+             or (kind == "flow" and str(d.meta.get("flow") or "").startswith(key + "@")))]
+
+
 def unfreeze(store: Store, key: str, kind: str, n: int, said: Said) -> Doc:
     said.check(store)
     doc = _version(store, key, kind, n)
     if doc.meta.get("withdrawn"):
         raise LaeError(f"Version {n} is already withdrawn.")
-    frozen_at = str(doc.meta["frozen_at"])
-    feature_slug = store.feature(key).slug if kind == "spec" else None
-    # `>=`: times have one-second precision, and work started in the freeze's second still came after it.
-    acted = [d for d in store.log if str(d.meta.get("started", "")) >= frozen_at and
-             (feature_slug in listed(d.meta.get("features")) or key in " ".join(d.meta.get("steps") or []))]
+    acted = acted_on(store, key, kind, doc)
     if acted:
         raise LaeError(f"Your agent has already started on version {n} ({acted[0].meta['id']}). Changing your mind now "
                        "is a change request: say what should change instead.")

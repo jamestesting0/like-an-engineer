@@ -181,7 +181,11 @@ def parse_block(block_id: str, title: str, lines: list[str], path: Path, lineno:
 
 
 def load(path: Path) -> Doc:
-    text = path.read_text(encoding="utf-8")
+    return parse(path, path.read_text(encoding="utf-8"))
+
+
+def parse(path: Path, text: str) -> Doc:
+    """A record from its text: a file, or the file as it was at an earlier commit."""
     if not text.startswith("---\n"):
         return Doc(path, {}, text.splitlines())
     end = text.find("\n---", 4)

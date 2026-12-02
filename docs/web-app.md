@@ -63,7 +63,7 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 - **Title:** project name, one-sentence summary and who it's built for. **Add an idea** and **Report a problem** sit beside it. Report a problem takes plain words, an optional screenshot (kept with the record and shown on it) and where it happened (Not sure, the live site or my computer; Not sure until the owner says); it starts an incident or a problem report the agent sorts out, so the owner never has to find the right requirement first.
 - **Live line**, when anything has been released: "Live: version 0.3.0 at lotus-bookings.onrender.com · since 1 Dec · 3 newer changes not live yet", linked to the release entry, with **checked** or **reported** saying whether the agent checked the live site after releasing. One line per place when there are several. Otherwise nothing.
 - **Needs you:** the first four cards from the Needs you page, in the same order, with "See all n".
-- **Since you last looked** (only when something changed): up to five lines such as "Dana answered BK-Q1 (email)", "Cancelling up to 12 hours before class was built and checked", "A problem was reported on BK-6". **Mark as seen** clears it. The last visit is kept per person in local state.
+- **Since you last looked** (only when something changed): up to five lines such as "Dana answered BK-Q1 (email)", "Cancelling up to 12 hours before class was built and checked", "A problem was reported on BK-6", or "New plan waiting for you" from when a plan became ready to approve. Opening Home records the visit; the panel shows what changed since the visit before, and stays for as long as this visit lasts. **Mark as seen** hides it now. The last visit is kept per person in local state.
 - **Where things stand:** per feature, a status chip, a segmented progress bar (§5) and a line that keeps the proof strengths apart, e.g. "1 confirmed · 2 checked · 1 reported · 1 being built · 1 not checked". The chip says **Done** only when every agreed requirement is confirmed or checked with evidence. Otherwise it says **Built · n only reported**, or the most serious status. **Update for Dana** opens the progress report.
 - **Latest work:** the last three pieces of work.
 - **Housekeeping line:** what's waiting for the agent (unrecorded sessions, map pages to refresh, decisions without a reason).
@@ -91,7 +91,7 @@ The page to read first, and the one to hand to anyone new (`adoption.md` §5). I
 ### Needs you
 The count in the sidebar, the top-bar badge on phones, and the number of cards on this page are always the same number.
 
-**Most urgent first.** Cards are ordered by what blocks your agent or the next release, then by how long they've waited; a card shows its wait only from three days ("waiting 2 weeks"). Cards that don't block anything can be put off with **Not now** until the next release; they leave the count until then. On this page they're grouped by kind. Cards, in this order:
+**Grouped by kind, most urgent first within each kind.** The kinds come in the order below. Within a kind, cards are ordered by what blocks your agent or the next release, then by how long they've waited; a plan waits from when it became ready to approve, not from when its empty template was made. A card shows its wait only from three days ("waiting 2 weeks"). Home shows this page's first four cards in the same order. Cards that don't block anything can be put off with **Not now** until the next release; they leave the count until then. Cards, in this order:
 1. **Questions for the owner.** Each is a card with:
    - who it's for and what it affects;
    - options as large choices, each with its plain consequence, the recommendation labelled and pre-selected;
@@ -103,7 +103,7 @@ The count in the sidebar, the top-bar badge on phones, and the number of cards o
 5. **Try these:** requirements that are built and checked or reported, waiting for a person. With many, the card offers **Try these 5 first**: the ones that go live next, or that only a person can judge.
 6. **Only you can check:** checks the agent couldn't run, with the reason and plain steps (for example "Run the evaluation on the cluster and tell your agent the score").
 7. **To review**, none of which holds up work: step-by-step diagrams waiting for approval (one card, "Check 4 step-by-step diagrams", when there are several); **What LAE learned:** one card, "12 things to check", linking to the guide.
-7a. **Check what your agent recorded for you:** one card listing statements the agent recorded from chat or messages (your "it works", Dana's agreement by email), each with the quoted words, **Right** or **I didn't say that** (`model.md` §16).
+7a. **Check what your agent recorded for you:** one card listing statements the agent recorded from chat or messages (your "it works", Dana's agreement by email), each with the quoted words, **Right** or **That's not right** (`model.md` §16). On an agreement or approval, **That's not right** first asks "Withdraw the agreement to Order a cake, version 1?", because it withdraws that version.
 7b. **Playbook changes:** one card, "Your agent suggests 3 changes to how it works on this project" (`playbook.md` §5).
 8. **Decisions without a reason:** one card with **Add reasons**.
 
@@ -132,7 +132,7 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
   - **Proof:** always with its age and where it was seen ("Confirmed by Dana · 3 weeks ago · on the live site"); confirmed by whom, when and how, marked **Recorded by your agent** when the agent recorded it from chat; or checked with evidence, with the check steps the tests cover and those they don't; with an **Evidence** disclosure showing the command, output, exit code and checkpoint; or reported by the agent, quoted with "No output was captured"; or "tested before the last edits"; or why it isn't checked; or the reported problem with its screenshot;
   - **Live:** "Live since v0.3" or "Not live yet";
   - **Linked:** plan step, pieces of work, parts of the system;
-  - actions when ready: **It works** (asks who tried it and where: you, or Dana by email, call, message or in person; on the live site or your computer) · **Something's wrong** (inline text, an optional screenshot, where, **Report problem**) · **Take back** on a confirmation that was wrong.
+  - actions when ready: **It works** (asks who tried it and where: you, or Dana by email, call, message or in person; on your computer, or the live site, which is the default once something has been released) · **Something's wrong** (inline text, an optional screenshot, where, **Report problem**) · **Take back** on a confirmation that was wrong.
 - **Feature menu:** **Pause** or **Drop** the feature, or delete an idea, each with a short reason (`lae stage`, `lae drop`).
 - **Versions tab:**
   - every agreed version with date, who agreed and how, **View** (the version exactly as agreed) and **Export for Dana** (`lae export`);
@@ -145,7 +145,7 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
 ### Plans
 - **List,** grouped into Waiting for you · Being written · In progress · Done. Each row says **Feature plan** or **System plan**, the part it touches, and "n of m steps done".
 - **Plan page:**
-  - **The version row sits at the top:** "Version 1 · written 1 Dec by your agent · not approved yet · Cost: about €5 a month", with **Ask for changes** and **Approve version 1** on the same row. A plan without what it does, its steps or its cost shows "Being written · your agent still has to add …" and no approval button. Approval is attached to the version it approves (§5.6 of the standard). Approved plans show "Version n · approved <date> by <person>", plus **Withdraw approval** until the agent has started.
+  - **The version row sits at the top:** "Version 1 · written 1 Dec by your agent · not approved yet · Cost: about €5 a month", with **Ask for changes** and **Approve version 1** on the same row. The cost is its whole first line, and the number is the one the approval will get: a withdrawn version still counts, so after withdrawing version 1 the row offers **Approve version 2**. **Ask for changes** opens a field; once saved, the field closes and the row shows "You asked for changes: …" until the agent takes it up. A plan without what it does, its steps or its cost shows "Being written · your agent still has to add …" and no approval button; a plan approved earlier and changed since keeps "Version n · approved <date> by <person>" and says what the agent still has to add before the change can be approved. Approval is attached to the version it approves (§5.6 of the standard). Approved plans show "Version n · approved <date> by <person>", plus **Withdraw approval** until the agent has started. The row says each fact once: no separate "Approved" chip, and on the feature's own page the header leaves the plan's state to this row.
   - The plan in plain words; What will change for people using the site; **Cost**; **Steps** with derived status and covered requirements; Goals (system plans); Decisions in this plan (plain "what it means for you"); Risks; **Technical approach** (disclosure).
   - With Archify installed, it links "What this plan changes", a before/after diagram.
 
@@ -189,7 +189,7 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
 Decisions has two local tabs (`UI-CLARITY-REQUIREMENTS.md` §3.1, §5.4): **Decisions** and **Preferences and house rules**.
 - Rows in aligned columns: the preference or rule, where it came from, status.
 - Adopted ones use quiet text. **Proposed** and **Proposed · conflicting** stay conspicuous.
-- Preferences have **Adopt** or **Retire**; house rules **Adopt** or **Not a rule**.
+- Preferences have **Adopt** or **Retire**, and a retired one **Adopt again**; house rules **Adopt** or **Not a rule**.
 - One line explains why they're here: "Your agent follows these in every session, whichever agent you use."
 
 ### How it works (map)
@@ -219,14 +219,14 @@ The map follows `UI-CLARITY-REQUIREMENTS.md` §6.
 - **Flows:**
   - a **flow selector** above the canvas lists every flow ("Someone books a class", "Someone cancels", …), each with its kind (system or procedure) and version;
   - each flow is a **visual flow map**: lanes for parts, numbered steps, arrows, and a branch as a dashed amber box with its condition above it. A box shows its step in up to two lines, ending with “…” when there's more; hovering shows the whole step. Arrows never pass through a box. A **Steps** alternative lists them as readable text, branch included;
-  - the **version row** works like a plan's: "Version 2 · approved 28 Nov by Maya", or "Draft version 3 · not approved yet" with **Approve version 3**; older versions open read-only, drawn as they were approved; steps new or reworded since the version before are marked **New or reworded in this version**; pieces of work that used a version link to it.
+  - the **version row** works like a plan's: "Version 2 · approved 28 Nov by Maya", or "Draft version 3 · not approved yet" with **Approve version 3** (withdrawn versions count, as for plans), and **Withdraw approval** on a just-approved version until the agent has used it; older versions open read-only, drawn as they were approved; steps new or reworded since the version before are marked **New or reworded in this version**; pieces of work that used a version link to it.
 - **Archify:** a shareable or export view when the agent's Archify skill is installed. The workspace map above is always LAE's own.
 
 ### Client notes
 List and detail. The detail shows each quote, followed by the requirement it became ("BK-1 · Book a spot…") and that requirement's current status.
 
 ### Progress report (`#/report`)
-"Update for Dana" from Home. A plain report built from the records (`lae report --for-client --since-last`), starting "Hi Dana,": what's live and where ("Live now: version 0.3.0 at lotus-bookings.onrender.com, since 1 Dec"); what works **on the live site** and what is **ready for the next release**, each with how strongly it was checked; what's being built; known problems; and Dana's own questions (the five oldest, then "and n more"). A requirement is listed when its status, or whether it works on the live site, changed since the last report sent (`model.md` §10). Over 15 items, each feature gets one line per section, counting the proof of exactly that line's items ("Gift cards: 3 of 6 working (1 tried by a person, 1 checked by automated tests, 1 reported by the agent)"). Internal detail and dropped requirements are left out. Known problems are always listed, however old: an update never hides one. The page, **Copy as a message**, **Save as a file** and the record **Mark as sent** keeps are one text, built once on the server; what's kept is exactly what was copied (`model.md` §10). Earlier reports are listed below, so "what did I tell Dana?" always has an answer. Nothing is sent by the app.
+"Update for Dana" from Home. A plain report built from the records (`lae report --for-client --since-last`), starting "Hi Dana,": what's live and where ("Live now: version 0.3.0 at lotus-bookings.onrender.com, since 1 Dec"); what works **on the live site** and what is **ready for the next release**, each with how strongly it was checked; what's being built; known problems; and Dana's own questions (the five oldest, then "and n more"). A requirement is listed when its status, or whether it works on the live site, changed since the last report sent (`model.md` §10). Over 15 items, each feature gets one line per section, counting the proof of exactly that line's items ("Gift cards: 3 of 6 working (1 tried by a person, 1 checked by automated tests, 1 reported by the agent)"). Internal detail and dropped requirements are left out. Known problems are always listed, however old: an update never hides one. The page, **Copy as a message**, **Save as a file** and the record **Mark as sent** keeps are one text, built once on the server. **Mark as sent** keeps exactly the text last copied or saved, even if the records changed since (the page then says so, with "copy or save it again to send the new one"); if nothing was copied or saved, it keeps the text on the page (`model.md` §10). Earlier reports are listed below, so "what did I tell Dana?" always has an answer. Nothing is sent by the app.
 
 ### Settings
 Grouped controls, each saving immediately with a short "Saved", each option with one line on what it means:
@@ -272,7 +272,7 @@ The agent sees events at its next session start (digest) or, during a session, w
 | Report a problem | `lae incident new …` | Incident entry (in progress) and inbox item |
 | Change answer | `lae answer` again | New answer; the earlier one stays in the history |
 | Take back a confirmation | `lae confirm --retract` | The confirmation is marked retracted |
-| Right / I didn't say that (agent-recorded statement) | the owner's `ack` · `lae confirm --retract` | `seen` or `retracted` on the statement |
+| Right / That's not right (agent-recorded statement) | the owner's `ack` · `lae confirm --retract` | `seen` or `retracted` on the statement |
 | Pause, drop, delete an idea | `lae stage` · `lae drop` | Feature `stage`, history line |
 | Approve / Not now (playbook change) | `lae playbook apply` (run by the agent) · `reject` | Inbox item; the agent applies it |
 | Not now (a Needs-you card) | n/a | Deferred until the next release, in local state per person |
@@ -360,7 +360,8 @@ All interface text lives in one `strings.en.json`.
 | Evidence output missing | "Evidence recorded · output not on this computer" (another clone, or expired) |
 | Tested before the last edits | "Tested before the last edits · ask your agent to re-run" |
 | Unreadable record file | An inline error on that item naming the file and line, with "Ask your agent to run `lae check`"; everything else keeps working |
-| Files changed while open | A slim "Your agent updated the project. Refresh" bar; refreshing keeps the current view |
+| Files changed while open | The page updates itself, keeping the view, typed text and focus. While the owner types, or a form holds input not saved yet, it doesn't redraw: a slim "Your agent updated the project. Refresh" bar shows instead. The owner's own saves never show the bar |
+| Saving | The button says "Saving…" at once and takes no second click until the save is done |
 | Save conflict | The latest version is shown and the owner's text is kept below |
 | Server not running | The launcher starts it; a bookmark to a stopped server shows the browser's error, so the guide tells the owner to use the launcher |
 | Map page out of date | Amber chip and reason; "Waiting for agent to review it" |
@@ -396,10 +397,10 @@ All interface text lives in one `strings.en.json`.
 |---|---|
 | `GET /login?t=<token>&r=<route>` | Signs the browser in: sets the project's cookie (`HttpOnly`, `SameSite=Strict`) and redirects to the route. `lae open` opens this link. |
 | `GET /api/state` | The one state document (D33): every record shaped for the page, with statuses computed by the same engine as `lae status`, each approvable record's revision, and recent evidence output |
-| `GET /api/version` | A fingerprint of `.lae/` and `HEAD`. The page asks every 4 seconds and reloads the state when it changes (keeping anything typed in a form). |
+| `GET /api/version` | A fingerprint of `.lae/` and `HEAD`. The page asks every 4 seconds and reloads the state when it changes, unless the owner is typing or holds unsaved input; then it shows the refresh bar instead (§8). |
 | `POST /api/act` | Every owner action, as `{action, …}`: `answer`, `keep-open`, `confirm`, `problem` (optional screenshot), `takeback`, `ack` and `ack-wrong` (by statement ID, from the register), `agree`, `withdraw-agree`, `approve-plan`, `withdraw-plan`, `plan-changes`, `approve-flow`, `withdraw-flow`, `undo-request`, `reasons`, `draft-reasons`, `pref`, `learn`, `playbook`, `study-adopt`, `study-aside`, `study-ask`, `idea`, `incident`, `report-sent`, `settings`, `seen`. Each calls the same core as the CLI, `via app`, under the write lock, and makes its record commit. |
 | `GET /api/demo/<study>` | A study's demonstration, with `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; …` |
-| `GET /api/attachment/<name>` · `/api/export/<KEY>?v=N` · `/api/report.html` · `/api/guide.html` | A screenshot · downloads for the client and for the owner |
+| `GET /api/attachment/<name>` · `/api/export/<KEY>?v=N` · `/api/report.html` · `/api/guide.html` | A screenshot (two in the same second never share a file) · downloads for the client and for the owner. The page saves the client update itself, from the text it shows, in the same format as `/api/report.html` |
 
 **Protection:**
 - a per-project token, stored in local state (readable only by the owner's user account) and kept in an `HttpOnly` cookie after the sign-in link; required on **every** request, reads included, because the records hold client quotes and test output. `lae open --new-token` replaces it and signs every browser out;

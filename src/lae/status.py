@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-import subprocess
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -123,6 +122,7 @@ class Engine:
         self.pending_works = {a["ref"] for a in unacknowledged(store) if a["kind"] == "confirm" and a["person"] == "owner"} - checked
         self._blob_cache: dict[tuple, dict] = {}
         self._recorded: dict[tuple, gitops.Commit | None] = {}
+        self._released: dict[str, set[str]] = {}
         self._live = self._live_commits()
 
     # ----- helpers -----
@@ -201,8 +201,10 @@ class Engine:
         rel = self._live.get(place)
         if not rel:
             return False
-        result = subprocess.run(["git", "merge-base", "--is-ancestor", sha, rel["sha"]], cwd=self.root, capture_output=True)
-        return result.returncode == 0
+        # Everything the release contains, listed once: asking git per requirement made the state slow to build.
+        if rel["sha"] not in self._released:
+            self._released[rel["sha"]] = set(gitops.git(self.root, "rev-list", rel["sha"], check=False).split())
+        return sha in self._released[rel["sha"]]
 
     # ----- the table -----
     def status(self, feature: Feature, req: Block) -> Result:

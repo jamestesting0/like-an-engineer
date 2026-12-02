@@ -84,16 +84,14 @@ def run(store: Store, data: dict) -> str:
         st.inbox_add(store, "agreed", f"Version {doc.meta['version']} of {data['key']} agreed", said.by, data["key"])
         msg = queued
     elif a == "withdraw-agree":
-        n = st.versions(store, data["key"], "spec")[-1].meta["version"]
-        st.unfreeze(store, data["key"], "spec", n, owner())
+        st.unfreeze(store, data["key"], "spec", shown_version(store, data["key"], "spec", data), owner())
         msg = "Agreement withdrawn"
     elif a == "approve-plan":
         doc = st.freeze(store, data["key"], "plan", owner())
         st.inbox_add(store, "plan-approved", f"You approved the {data['key']} plan (version {doc.meta['version']})", "owner", data["key"])
         msg = queued
     elif a == "withdraw-plan":
-        n = st.versions(store, data["key"], "plan")[-1].meta["version"]
-        st.unfreeze(store, data["key"], "plan", n, owner())
+        st.unfreeze(store, data["key"], "plan", shown_version(store, data["key"], "plan", data), owner())
         msg = "Approval withdrawn"
     elif a == "plan-changes":
         st.plan_changes(store, data["key"], data["text"], owner())
@@ -104,8 +102,7 @@ def run(store: Store, data: dict) -> str:
         st.inbox_add(store, "flow-approved", f"You approved the flow {data['id']} (version {doc.meta['version']})", "owner", data["id"])
         msg = queued
     elif a == "withdraw-flow":
-        n = st.versions(store, data["id"], "flow")[-1].meta["version"]
-        st.unfreeze(store, data["id"], "flow", n, owner())
+        st.unfreeze(store, data["id"], "flow", shown_version(store, data["id"], "flow", data), owner())
         msg = "Approval withdrawn"
     elif a == "undo-request":
         st.inbox_add(store, "undo", f"Undo “{data.get('title') or data['id']}”", "owner", data["id"])
@@ -210,6 +207,16 @@ def target_file(store: Store, data: dict):
     raise LaeError(f"`{a}` doesn't take a revision.")
 
 
+def shown_version(store: Store, key: str, kind: str, data: dict) -> int:
+    """The version the page offered to withdraw, else the latest one still standing (not one withdrawn before)."""
+    if data.get("v"):
+        return int(data["v"])
+    standing = [v for v in st.versions(store, key, kind) if not v.meta.get("withdrawn")]
+    if not standing:
+        raise LaeError("There's nothing to withdraw.")
+    return standing[-1].meta["version"]
+
+
 def store_client(store: Store) -> str:
     return next((pid for pid, p in store.people().items() if p.get("role") == "client"), "owner")
 
@@ -244,6 +251,14 @@ def save_image(store: Store, rid: str, data_url: str | None) -> str:
         raise LaeError("The screenshot is larger than 5 MB.")
     folder = store.lae / "attachments"
     folder.mkdir(exist_ok=True)
-    name = f"{rid}-{datetime.now():%y%m%d-%H%M%S}.{'jpg' if m.group(1) == 'jpeg' else m.group(1)}"
-    (folder / name).write_bytes(raw)
-    return name
+    stem, ext = f"{rid}-{datetime.now():%y%m%d-%H%M%S}", "jpg" if m.group(1) == "jpeg" else m.group(1)
+    # Two screenshots in the same second (two reports from two tabs) each keep their own file; none is overwritten.
+    for n in range(1, 1000):
+        name = f"{stem}.{ext}" if n == 1 else f"{stem}-{n}.{ext}"
+        try:
+            with open(folder / name, "xb") as f:
+                f.write(raw)
+            return name
+        except FileExistsError:
+            continue
+    raise LaeError("Couldn't find a free name for the screenshot.")

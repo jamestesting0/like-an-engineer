@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -19,7 +20,26 @@ class LaeError(Exception):
     """An error the CLI reports to the agent in plain words, with exit code 1."""
 
 
+# Inside `git_snapshot()` each git read runs once and its answer is reused. For building one picture of the project
+# (the web app's state), which asks git the same questions dozens of times and writes nothing. Per thread: another
+# request, such as a save, never sees these answers.
+_SNAPSHOT: ContextVar[dict | None] = ContextVar("git_snapshot", default=None)
+
+
+@contextmanager
+def git_snapshot():
+    token = _SNAPSHOT.set({})
+    try:
+        yield
+    finally:
+        _SNAPSHOT.reset(token)
+
+
 def git(root: Path, *args: str, input: str | None = None, env: dict | None = None, check: bool = True) -> str:
+    cache = _SNAPSHOT.get()
+    key = (str(root), args, input, check) if cache is not None and env is None else None
+    if key in (cache or {}):
+        return cache[key]
     # core.quotePath=false: file names with non-ASCII letters come back as they are, not as "pr\303\274f.py".
     result = subprocess.run(
         ["git", "-c", "core.quotePath=false", *args], cwd=root, input=input, capture_output=True, text=True,
@@ -27,6 +47,8 @@ def git(root: Path, *args: str, input: str | None = None, env: dict | None = Non
     )
     if check and result.returncode != 0:
         raise LaeError(f"git {' '.join(args[:2])} failed: {result.stderr.strip() or result.stdout.strip()}")
+    if key is not None:
+        cache[key] = result.stdout
     return result.stdout
 
 

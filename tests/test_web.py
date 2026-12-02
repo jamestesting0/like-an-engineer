@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import SESSION, check_cmd, deliver
+from conftest import SESSION, check_cmd, deliver, new_log
 
 
 @pytest.fixture
@@ -173,6 +173,160 @@ def test_a_plan_with_nothing_in_it_waits_for_the_agent_and_cannot_be_approved(se
     assert status == 409 and "isn't finished" in json.loads(body)["error"]
 
 
+PLAN = "## In short\nAn order page.\n", "## Cost\n{cost}\n", "## Steps\n### ORD-S1 · Order page\n- covers: ORD-1\n- size: small\n"
+
+
+def fill_plan(path: Path, cost="None.") -> Path:
+    """The agent fills in a plan template, so it can be approved."""
+    text = path.read_text(encoding="utf-8")
+    for section in PLAN:
+        text = text.replace(section.split("\n", 1)[0] + "\n", section.format(cost=cost), 1)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def ready_plan(repo, cost="None.") -> Path:
+    repo.lae("new", "plan", "--feature", "ORD")
+    return fill_plan(repo.root / ".lae/features/order-a-cake/plan.md", cost)
+
+
+def plan_of(repo, key="ORD") -> dict:
+    from lae.web.state import build
+    return next(p for p in build(repo.store())["plans"] if p["key"] == key)
+
+
+def act(repo, **data) -> str:
+    from lae.web.actions import run
+    return run(repo.store(), data)
+
+
+def test_a_just_approved_plan_offers_withdraw_and_approve_names_the_version_freeze_writes(repo):
+    """Withdraw approval never showed (the page waited for a flag the state never sent), and after a withdrawal the
+    button said "Approve version 1" while the click wrote version 2."""
+    ready_plan(repo)
+    act(repo, action="approve-plan", key="ORD")
+    assert plan_of(repo)["justApproved"] == 1
+    act(repo, action="withdraw-plan", key="ORD", v=1)
+    plan = plan_of(repo)
+    assert plan["status"] == "waiting" and plan["next"] == 2 and plan["justApproved"] is None
+    act(repo, action="approve-plan", key="ORD")
+    assert plan_of(repo)["version"] == 2
+    # Without a version named, withdrawing takes the latest one still standing, not the one withdrawn before.
+    act(repo, action="withdraw-plan", key="ORD")
+    assert plan_of(repo)["next"] == 3
+
+
+def test_withdraw_is_offered_only_until_the_agent_starts_on_it(repo):
+    from lae.web.state import build
+    feature = next(f for f in build(repo.store())["features"] if f["key"] == "ORD")
+    assert feature["justAgreed"] == 1 and feature["nextVersion"] == 2
+    ready_plan(repo)
+    act(repo, action="approve-plan", key="ORD")
+    log = new_log(repo, "Order page", steps=["ORD-S1"])
+    assert log and plan_of(repo)["justApproved"] is None
+    assert next(f for f in build(repo.store())["features"] if f["key"] == "ORD")["justAgreed"] is None
+
+
+def test_a_withdrawn_flow_approval_numbers_the_next_draft_as_freeze_will(repo):
+    from lae.web.state import build
+    repo.lae("new", "flow", "Someone orders")
+    flow = repo.root / ".lae/map/flows/someone-orders.md"
+    flow.write_text(flow.read_text(encoding="utf-8").replace("## Steps\n", "## Steps\n1. Picks a cake.\n2. Pays.\n"), encoding="utf-8")
+    act(repo, action="approve-flow", id="someone-orders")
+    assert build(repo.store())["flows"][0]["justApproved"] == 1
+    act(repo, action="withdraw-flow", id="someone-orders", v=1)
+    shown = build(repo.store())["flows"][0]
+    assert shown["draft"]["v"] == 2 and shown["justApproved"] is None
+    act(repo, action="approve-flow", id="someone-orders")
+    assert build(repo.store())["flows"][0]["versions"][0]["v"] == 2
+    new_log(repo, "Order page", flow="someone-orders@v2")  # the agent works from it: too late to withdraw
+    assert build(repo.store())["flows"][0]["justApproved"] is None
+
+
+def test_a_plan_waits_from_when_it_became_ready_not_from_its_empty_template(repo):
+    """A template left for days and filled in today used to show "waiting 3 days" at once, and never appeared under
+    "Since you last looked" for an owner who looked in between."""
+    import os
+    from datetime import datetime, timedelta
+    import yaml
+    repo.lae("new", "plan", "--feature", "ORD")
+    path = repo.root / ".lae/features/order-a-cake/plan.md"
+    days_ago = (datetime.now().astimezone() - timedelta(days=3)).isoformat(timespec="seconds")
+    _, front, body = path.read_text(encoding="utf-8").split("---\n", 2)
+    path.write_text("---\n" + yaml.safe_dump({**yaml.safe_load(front), "created": days_ago}, sort_keys=False) + "---\n" + body,
+                    encoding="utf-8")
+    repo.git("add", ".lae")
+    subprocess.run(["git", "commit", "-qm", "the empty template"], cwd=repo.root, check=True, capture_output=True,
+                   env={**os.environ, "GIT_AUTHOR_DATE": days_ago, "GIT_COMMITTER_DATE": days_ago})
+    today = datetime.now().strftime("%Y-%m-%d")
+    fill_plan(path)  # today, not committed yet
+    plan = plan_of(repo)
+    assert plan["status"] == "waiting" and plan["draftedAt"].startswith(today), plan["draftedAt"]
+    repo.git("add", ".lae")
+    repo.git("commit", "-qm", "the plan")
+    assert plan_of(repo)["draftedAt"].startswith(today)
+
+
+def test_the_plan_cost_on_the_approval_row_is_the_whole_line(repo):
+    ready_plan(repo, cost="About €15 a month plus 1.5 % per order.\n\nThe payment service bills monthly.")
+    assert plan_of(repo)["costShort"] == "About €15 a month plus 1.5 % per order."
+
+
+def test_asking_for_changes_shows_on_the_plan_until_the_agent_takes_it_up(repo):
+    ready_plan(repo)
+    act(repo, action="plan-changes", key="ORD", text="Keep a copy for 30 days, not 7")
+    assert plan_of(repo)["asked"] == ["Keep a copy for 30 days, not 7"]
+    request = next(d for d in repo.store().inbox if d.meta.get("request") == "plan-changes")
+    repo.lae("inbox", "done", request.meta["id"])
+    assert plan_of(repo)["asked"] == []
+
+
+def test_two_screenshots_in_the_same_second_keep_their_own_files(repo, monkeypatch):
+    """Every incident screenshot was named after the second it arrived, so a second report overwrote the first one's."""
+    import base64
+    from datetime import datetime
+    import lae.web.actions as actions
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 2, 15, 12, 20)
+    monkeypatch.setattr(actions, "datetime", Frozen)
+    red, blue = b"red-png-bytes", b"blue-png-bytes"
+    for title, raw in (("Red banner on checkout", red), ("Blue page on login", blue)):
+        act(repo, action="incident", text=title, image="data:image/png;base64," + base64.b64encode(raw).decode())
+    shots = {d.meta["title"]: d.meta["image"] for d in repo.store().log if d.meta.get("image")}
+    folder = repo.root / ".lae/attachments"
+    assert (folder / shots["Red banner on checkout"]).read_bytes() == red
+    assert (folder / shots["Blue page on login"]).read_bytes() == blue
+
+
+def test_the_saved_update_file_is_built_from_the_text_the_page_shows(server):
+    repo, port, token = server
+    brief = repo.root / ".lae/project.md"
+    brief.write_text(brief.read_text(encoding="utf-8").replace("  - requirements\n", "  - requirements\n- id: dana\n  name: Dana Weber\n  role: client\n", 1), encoding="utf-8")
+    from lae.views import to_html
+    report = json.loads(request(port, "GET", "/api/state", headers=auth(port, token))[1])["report"]
+    assert report["html"] == to_html("Progress report", report["text"])
+
+
+def test_a_state_build_asks_git_each_question_once(repo, monkeypatch):
+    """A save on a busy project took over two seconds: the build asked git the same questions over 160 times."""
+    deliver(repo)
+    from lae.web.state import build
+    calls = []
+    real = subprocess.run
+
+    def counting(args, *a, **k):
+        if args and args[0] == "git":
+            calls.append(tuple(args))
+        return real(args, *a, **k)
+    monkeypatch.setattr(subprocess, "run", counting)
+    build(repo.store())
+    repeated = {c for c in calls if calls.count(c) > 1}
+    assert not repeated, repeated
+
+
 def test_study_demo_is_served_sandboxed(server):
     repo, port, token = server
     folder = repo.root / ".lae/studies/how-it-works"
@@ -198,6 +352,23 @@ def busy_map(root):
         page.write_text(page.read_text(encoding="utf-8").replace("depends_on: []", "depends_on:\n" + "".join(f"- {e}\n" for e in existing[:2])), encoding="utf-8")
 
 
+def more_to_do(root):
+    """An owner question that holds nothing up (so the Needs page and a by-urgency order would differ) and a system
+    plan waiting for approval, for the browser's plan steps."""
+    import sys
+    feature = root / ".lae/features/pickup-reminders/feature.md"
+    feature.write_text(feature.read_text(encoding="utf-8").replace("## Open questions\n", "## Open questions\n### REM-Q1 · Remind by text or by email?\n"
+                       "- for: owner\n- status: open\n- options:\n    - Email | Free. | recommended\n    - Text message | A few cents each.\n"), encoding="utf-8")
+    subprocess.run([sys.executable, "-m", "lae", "new", "plan", "Back up the orders every night", "--key", "BU", "--scope", "project"],
+                   cwd=root, capture_output=True, check=True)
+    plan = root / ".lae/plans/back-up-the-orders-every-night/plan.md"
+    text = plan.read_text(encoding="utf-8")
+    for old, new in (("## In short\n", "## In short\nA copy of the orders is saved somewhere else each night.\n"),
+                     ("## Cost\n", "## Cost\nAbout €1 a month plus 0.5 % of storage.\n"), ("## Steps\n", "## Steps\n### BU-S1 · Nightly copy\n- size: small\n")):
+        text = text.replace(old, new, 1)
+    plan.write_text(text, encoding="utf-8")
+
+
 @pytest.mark.browser
 @pytest.mark.skipif(not shutil.which("node"), reason="node isn't installed")
 def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_path, monkeypatch):
@@ -206,6 +377,7 @@ def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_p
     from sample_project import build
     monkeypatch.setenv("LAE_HOME", str(tmp_path / "home"))
     root = build(tmp_path / "corner")
+    more_to_do(root)
     out = subprocess.run([sys.executable, "-m", "lae", "open", "--no-browser"], cwd=root, capture_output=True, text=True, encoding="utf-8")
     url = out.stdout.split()[-1]
     try:
@@ -225,7 +397,7 @@ def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_p
         if "SKIP" in smoke.stdout:
             pytest.skip("Chrome isn't installed")
         assert smoke.returncode == 0, smoke.stdout + smoke.stderr
-        actions = subprocess.run(["node", str(BROWSER_TESTS / "app_actions.mjs"), url], capture_output=True, text=True, timeout=300, encoding="utf-8")
+        actions = subprocess.run(["node", str(BROWSER_TESTS / "app_actions.mjs"), url, str(root)], capture_output=True, text=True, timeout=300, encoding="utf-8")
         assert actions.returncode == 0, actions.stdout + actions.stderr
         # Real mouse input on the map and a flow. A busy map (more than 8 connections) redraws when a part is
         # selected, which once left dragging, zoom and Fit moving a detached copy.

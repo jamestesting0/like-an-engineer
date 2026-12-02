@@ -593,6 +593,9 @@ const BY = {agent:'Agent decided', found:'Found in the code', you:'You decided',
 /* ===== Needs-you model ===== */
 /* One item per card on the Needs you page, in the order of web-app.md §3. The sidebar count is items.length. */
 const needKey = it => it.kind + ':' + (it.q?.id || it.p?.key || it.fl?.id || it.f?.slug || it.r?.id || '');
+// The page's groups, in its order. Within a group the most urgent card leads, so Home's first four cards are the
+// page's first four, in the same order.
+const NEED_GROUP = {question:0, client:1, plan:2, agree:2, study:2, retry:3, try:3, trygroup:3, blocked:3, flow:4, flows:4, ack:4, playbook:4, learned:4, reasons:4};
 const blocks = it => it.kind === 'question' ? it.q.affects.some(id => { const r = findReq(id); return r && ['building','planned'].includes(delivery(r)); }) || it.f.status === 'building' : it.kind === 'client' ? it.qs.some(x => blocks({kind:'question', ...x})) : it.kind === 'plan';
 function needSince(it){ return it.kind === 'question' ? it.q.asked : it.kind === 'plan' ? it.p.draftedAt : it.kind === 'flow' ? it.fl.draft.writtenAt : it.kind === 'flows' ? it.list.map(fl => fl.draft.writtenAt).sort()[0] : it.kind === 'client' ? it.qs.map(x => x.q.asked).filter(Boolean).sort()[0] : ['retry','try','blocked'].includes(it.kind) ? D.log.filter(l => l.delivers.includes(it.r.id)).map(l => l.date).sort().at(-1) : it.kind === 'playbook' ? it.since : it.kind === 'study' ? it.st.written : it.kind === 'learned' ? (D.adoption && D.adoption.joinedIso) : null; }
 function needs(){
@@ -611,7 +614,8 @@ function needs(){
   const ack = D.acks || []; if (ack.length) items.push({kind:'ack', list:ack, since:ack[0].at});
   const pb = D.playbook ? D.playbook.proposals.filter(p => p.state === 'open') : []; if (pb.length) items.push({kind:'playbook', n:pb.length, since:pb[0].when});
   if (missingReasons().length) items.push({kind:'reasons', n:missingReasons().length});
-  return items.filter(it => !UI.deferred.has(needKey(it))).map((it, i) => ({it, i, b:blocks(it) ? 0 : 1, t:needSince(it) || '9999'})).sort((x, y) => x.b - y.b || (x.t < y.t ? -1 : x.t > y.t ? 1 : 0) || x.i - y.i).map(x => x.it);
+  return items.filter(it => !UI.deferred.has(needKey(it))).map((it, i) => ({it, i, g:NEED_GROUP[it.kind], b:blocks(it) ? 0 : 1, t:needSince(it) || '9999'}))
+    .sort((x, y) => x.g - y.g || x.b - y.b || (x.t < y.t ? -1 : x.t > y.t ? 1 : 0) || x.i - y.i).map(x => x.it);
 }
 const missingReasons = () => D.decisions.filter(d => d.reason === 'unknown');
 
@@ -623,12 +627,39 @@ const UI = {
     decisions:{q:'', sort:'date', dir:'desc', reason:'all', by:'all', feature:'all'},
     reqs:{q:'', sort:'id', dir:'asc', status:'all', feature:'all', agreement:'all'}
   },
-  cam:{}, mapSel:{}, flowView:matchMedia('(max-width: 700px)').matches ? 'steps' : 'map', mapView:matchMedia('(max-width: 700px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
+  since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, flowView:matchMedia('(max-width: 700px)').matches ? 'steps' : 'map', mapView:matchMedia('(max-width: 700px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
   openQ:new Set(), openGroups:{}, reqFilter:{}, reqLimit:{}, actLimit:20, allLimit:50, decLimit:30, noteLimit:30, showReplaced:false, showRetired:false, learnedAll:false
 };
-function formKey(f){ return f.dataset.q ? 'q:' + f.dataset.q : f.dataset.problem ? 'p:' + f.dataset.problem : f.dataset.changesForm ? 'c:' + f.dataset.changesForm : f.id ? 'id:' + f.id : null; }
-function saveDrafts(){ document.querySelectorAll('#main form').forEach(f => { const k = formKey(f); if (!k) return; const v = {}; f.querySelectorAll('input:not([type=file]),textarea,select').forEach((el, i) => { v[i] = el.type === 'radio' || el.type === 'checkbox' ? el.checked : el.value; }); v.hidden = f.hidden; UI.drafts[k] = v; }); }
-function restoreDrafts(){ document.querySelectorAll('#main form').forEach(f => { const v = UI.drafts[formKey(f)]; if (!v) return; f.querySelectorAll('input:not([type=file]),textarea,select').forEach((el, i) => { if (!(i in v)) return; if (el.type === 'radio' || el.type === 'checkbox') el.checked = v[i]; else el.value = v[i]; }); if (f.dataset.problem || f.dataset.changesForm) f.hidden = v.hidden; }); }
+function formKey(f){ return f.dataset.q ? 'q:' + f.dataset.q : f.dataset.problem ? 'p:' + f.dataset.problem : f.dataset.changesForm ? 'c:' + f.dataset.changesForm : f.dataset.worksForm ? 'w:' + f.dataset.worksForm : f.dataset.agree ? 'a:' + f.dataset.agree : f.id ? 'id:' + f.id : null; }
+// A form just saved (`data-saved`) starts fresh: its text is in the records now, and an open one closes.
+function saveDrafts(){ document.querySelectorAll('#main form').forEach(f => { const k = formKey(f); if (!k || f.dataset.saved) return; const v = {}; f.querySelectorAll('input:not([type=file]),textarea,select').forEach((el, i) => { v[i] = el.type === 'radio' || el.type === 'checkbox' ? el.checked : el.value; }); v.hidden = f.hidden; UI.drafts[k] = v; }); }
+function restoreDrafts(){ document.querySelectorAll('#main form').forEach(f => { const v = UI.drafts[formKey(f)]; if (!v) return; f.querySelectorAll('input:not([type=file]),textarea,select').forEach((el, i) => { if (!(i in v)) return; if (el.type === 'radio' || el.type === 'checkbox') el.checked = v[i]; else el.value = v[i]; }); if (f.dataset.problem || f.dataset.changesForm || f.dataset.worksForm) f.hidden = v.hidden;
+  if (f.dataset.worksForm) document.querySelector(`[data-works="${f.dataset.worksForm}"]`)?.setAttribute('aria-expanded', !f.hidden); }); }
+// The owner is in the middle of something: a field has focus, or a form holds input that isn't saved yet.
+function editing(){
+  const a = document.activeElement;
+  if (a && a.closest('#main') && a.matches('input,textarea,select')) return true;
+  return [...document.querySelectorAll('#main form')].some(f => [...f.elements].some(el => el.type === 'file' ? el.files.length > 0
+    : el.type === 'radio' || el.type === 'checkbox' ? el.checked !== el.defaultChecked
+    : el.tagName === 'SELECT' ? [...el.options].some(o => o.selected !== o.defaultSelected)
+    : ['INPUT','TEXTAREA'].includes(el.tagName) && el.value !== el.defaultValue));
+}
+// Where the focus is, so a redraw can put it back: a field by its id or its place in its form, a button by its data.
+function focusOf(){
+  const el = document.activeElement;
+  if (!el || !el.closest('#main') || el.id === 'main') return null;
+  const form = el.closest('form'), data = Object.keys(el.dataset)[0];
+  return {id:el.id, form:form && formKey(form), i:form ? [...form.elements].indexOf(el) : -1, start:el.selectionStart, end:el.selectionEnd,
+    sel:data ? `${el.tagName}[data-${data.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(el.dataset[data])}"]` : null};
+}
+function refocus(f){
+  if (!f) return;
+  const form = f.form && [...document.querySelectorAll('#main form')].find(x => formKey(x) === f.form);
+  const el = (f.id && document.getElementById(f.id)) || (form && form.elements[f.i]) || (f.sel && document.querySelector('#main ' + f.sel));
+  if (!el || el.disabled || el.closest('[hidden]')) return;
+  el.focus({preventScroll:true});
+  if (f.start != null) try { el.setSelectionRange(f.start, f.end); } catch {}
+}
 let COLL;
 function buildColl(){ COLL = {
   activity:{sorts:[['date','Date'],['type','Type'],['title','Title']], filters:[['type','Type',[['all','All types'],...[...new Set(D.log.map(l => l.type))].sort().map(t => [t, t])]],['month','Month',[['all','All months'],...[...new Set(D.log.map(l => l.date.slice(0, 7)))].sort().reverse().map(m => [m, monthName(m)])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'activity', noun:['piece of work','pieces of work']},
@@ -692,16 +723,24 @@ function liveLine(){
   const newer = D.log.filter(l => l.checkpoint && l.status === 'done' && l.date > L.since).length;
   return `<p class="small soft" style="margin-top:8px">Live since ${fmtShort(L.since)}: <a href="#/activity/${L.log}">version ${esc(L.version)}</a>${L.verified ? '' : ' · reported, not checked'}${newer ? ` · ${plural(newer,'newer change')} not live yet` : ''}</p>`;
 }
+// Opening Home records the visit; the panel shows what changed since the visit before, for as long as this one lasts.
+function visitHome(){
+  UI.since = D.lastSeen || null;
+  D.lastSeen = new Date().toISOString();
+  markSeen();
+}
+const markSeen = () => fetch('/api/act', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'seen'})}).catch(() => {});
 function sinceItems(){
-  if (!D.lastSeen) return [];
-  const out = [];
-  D.log.filter(l => l.date > D.lastSeen).forEach(l => {
+  // Exact times (`at`, `readyAt`, `raw`), not the minutes shown: a change in the same minute as the visit is placed right.
+  const since = UI.since && Date.parse(UI.since); if (!since) return [];
+  const after = t => !!t && Date.parse(t) > since, out = [];
+  D.log.filter(l => after(l.at)).forEach(l => {
     const verb = l.status === 'in-progress' ? 'Started' : l.type === 'Bug fix' ? 'Fixed' : 'Built';
     const proof = l.status === 'in-progress' ? '' : l.evidence.length ? ' and checked' : l.how ? ' (reported working)' : ' (not checked)';
     out.push({at:l.date, text:`${verb}${proof}${l.status === 'done' && !l.checkpoint ? ', not saved yet' : ''}: ${l.title}`, href:`#/activity/${l.id}`, when:fmtShort(l.date)});
   });
-  D.plans.filter(p => p.status === 'waiting' && p.draftedAt > D.lastSeen).forEach(p => out.push({at:p.draftedAt, text:`New plan waiting for you: ${p.title}`, href:`#/plans/${p.key}`, when:p.drafted}));
-  allReqs().filter(r => r.confirmed && r.confirmed.date > D.lastSeen).forEach(r => out.push({at:r.confirmed.date, text:`${r.confirmed.problem ? 'Problem reported' : 'Confirmed'}: ${r.id} ${r.text}`, href:`#/features/${r.feature.slug}/req/${r.id}`, when:fmtShort(r.confirmed.date)}));
+  D.plans.filter(p => p.status === 'waiting' && after(p.readyAt)).forEach(p => out.push({at:p.draftedAt, text:`New plan waiting for you: ${p.title}`, href:`#/plans/${p.key}`, when:p.drafted}));
+  allReqs().filter(r => r.confirmed && after(r.confirmed.raw)).forEach(r => out.push({at:r.confirmed.date, text:`${r.confirmed.problem ? 'Problem reported' : 'Confirmed'}: ${r.id} ${r.text}`, href:`#/features/${r.feature.slug}/req/${r.id}`, when:fmtShort(r.confirmed.date)}));
   return out.sort((a,b) => a.at < b.at ? 1 : -1);
 }
 function standLine(f){
@@ -723,32 +762,40 @@ function standLine(f){
 function needRow(it){
   const blk = blocks(it), defer = !blk && ['try','trygroup','learned','reasons'].includes(it.kind) ? ` <button class="linkbtn small" type="button" data-defer="${needKey(it)}">Not now</button>` : '';
   const row = (ic, href, title, why) => { const note = [why, waitText(needSince(it)).replace(/^ · /, '')].filter(Boolean).join(' · ');
-    return `<li data-need="${it.kind}"><div class="need">${icon(ic)}<div><a class="rowlink" href="${href}"><span class="t">${title}</span></a><p class="why">${note}${defer && note ? ' ·' : ''}${defer}</p></div></div></li>`; };
+    return `<li data-need="${it.kind}" data-card="${esc(needKey(it))}"><div class="need">${icon(ic)}<div><a class="rowlink" href="${href}"><span class="t">${title}</span></a><p class="why">${note}${defer && note ? ' ·' : ''}${defer}</p></div></div></li>`; };
   if (it.kind === 'question') { const q = it.q; return row('q', `#/needs/${q.id}`, esc(q.text), esc(it.f.title)); }
   if (it.kind === 'plan') return row('plan', `#/plans/${it.p.key}`, `Approve: ${esc(it.p.title)}`, it.p.costShort ? `Cost: ${esc(it.p.costShort)}` : esc(feat(it.p.feature)?.title || it.p.scope || ''));
   if (it.kind === 'study') return row('study', `#/studies/${it.st.slug}`, `Review: ${esc(it.st.question)}`, 'A study to read and try');
   if (it.kind === 'flows') return row('map', `#/map/flows/${it.list[0].id}`, `Check ${it.list.length} step-by-step diagrams`, it.list.map(fl => esc(fl.title)).join(' · '));
   if (it.kind === 'flow') return row('map', `#/map/flows/${it.fl.id}`, `Approve the steps: ${esc(it.fl.title)}`, `How it works step by step (version ${it.fl.draft.v}), separate from the plan${it.fl.draft.note ? ' · ' + esc(it.fl.draft.note) : ''}`);
-  if (it.kind === 'agree') return row('feature', `#/features/${it.f.slug}/versions`, `Agree: ${esc(it.f.title)}, draft version ${(it.f.versions[0]?.v || 0) + 1}`, esc(it.f.draftChanges));
+  if (it.kind === 'agree') return row('feature', `#/features/${it.f.slug}/versions`, `Agree: ${esc(it.f.title)}, draft version ${it.f.nextVersion}`, esc(it.f.draftChanges));
   if (it.kind === 'retry') return row('try', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Try again: ${esc(it.r.text)}`, 'Fixed after your report');
   if (it.kind === 'try') return row('try', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Try it: ${esc(it.r.text)}`, `${ST[delivery(it.r)].label} · nobody has tried it yet`);
   if (it.kind === 'trygroup') return row('try', `#/features/${it.f.slug}/reqs/try`, `Try ${it.n} things in ${esc(it.f.title)}`, 'Checked by your agent');
   if (it.kind === 'blocked') return row('alert', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Only you can unblock: ${esc(it.r.text)}`, esc(it.r.blockedBy));
   if (it.kind === 'client') return row('note', '#/needs/client', `${plural(it.qs.length,'question')} for ${esc(D.project.client)}`, `Copy ${it.qs.length > 1 ? 'them' : 'it'} into a message to ${esc(D.project.client)}, then record the ${it.qs.length > 1 ? 'answers' : 'answer'} here`);
-  if (it.kind === 'ack') return `<li data-need="ack"><div class="need">${icon('check')}<div><span class="t">Check what your agent recorded for you</span>
-    ${it.list.map(x => `<div class="ackrow"><span>${esc(x.who)} ${esc(x.text)}${x.quote ? `, in ${x.who === 'You' ? 'your' : 'their'} words: “${esc(x.quote)}”` : ''} <span class="small muted">(${esc(x.how)})</span></span><span class="actions"><button class="btn small" type="button" data-ackyes="${esc(x.id)}">Right</button><button class="btn quiet small" type="button" data-ackno="${esc(x.id)}">That’s not right</button></span></div>`).join('')}</div></div></li>`;
+  if (it.kind === 'ack') return `<li data-need="ack" data-card="ack:"><div class="need">${icon('check')}<div><span class="t">Check what your agent recorded for you</span>
+    ${it.list.map(x => `<div class="ackrow"><span>${esc(x.who)} ${esc(x.text)}${x.quote ? `, in ${x.who === 'You' ? 'your' : 'their'} words: “${esc(x.quote)}”` : ''} <span class="small muted">(${esc(x.how)})</span></span><span class="actions">${UI.ackConfirm === x.id
+      ? `<span class="small">${esc(withdrawQuestion(x))}</span><button class="btn small" type="button" data-ackno-sure="${esc(x.id)}">Withdraw</button><button class="btn quiet small" type="button" data-ackno-cancel="1">Cancel</button>`
+      : `<button class="btn small" type="button" data-ackyes="${esc(x.id)}">Right</button><button class="btn quiet small" type="button" data-ackno="${esc(x.id)}">That’s not right</button>`}</span></div>`).join('')}</div></div></li>`;
   if (it.kind === 'playbook') return row('guide', '#/guide/playbook', `${plural(it.n, 'suggested change')} to how your agent works`, '');
   if (it.kind === 'learned') return row('guide', '#/guide/learned', `Check ${plural(it.n,'thing')} LAE learned about your project`, '');
   return row('decision', '#/decisions/review', `${plural(it.n,'decision')} without a reason`, 'Optional');
 }
+// Saying a recorded agreement or approval wasn't given withdraws that version, so the page asks first.
+function withdrawQuestion(x){
+  const [key, kind, n] = (x.ref || '').split(':'), f = D.features.find(y => y.key === key), p = D.plans.find(y => y.key === key), fl = D.flows.find(y => y.id === key);
+  if (kind === 'spec') return `Withdraw the agreement to ${f ? f.title : key}, version ${n}?`;
+  return `Withdraw the approval of ${kind === 'plan' ? (p && p.feature ? `the plan for ${feat(p.feature).title}` : p ? p.title : key) : fl ? fl.title : key}, version ${n}?`;
+}
 function qCard({q, f}, need, compact){
-  if (compact && q.status === 'open' && !UI.openQ.has(q.id)) return `<article class="qcard qrow" id="${q.id}" ${need ? 'data-need="question"' : ''}><button type="button" class="qtoggle" data-openq="${q.id}" aria-expanded="false"><span class="id">${esc(q.id)}</span><span class="t">${esc(q.text)}</span><span class="small muted">${esc(f.title)}</span>${icon('chev','i chev')}</button></article>`;
+  if (compact && q.status === 'open' && !UI.openQ.has(q.id)) return `<article class="qcard qrow" id="${q.id}" ${need ? `data-need="question" data-card="question:${q.id}"` : ''}><button type="button" class="qtoggle" data-openq="${q.id}" aria-expanded="false"><span class="id">${esc(q.id)}</span><span class="t">${esc(q.text)}</span><span class="small muted">${esc(f.title)}</span>${icon('chev','i chev')}</button></article>`;
   const head = `<div class="qhead"><span class="id">${esc(q.id)}</span><span class="kind">${q.for==='client' ? 'For ' + esc(D.project.client) : 'For you'}</span><span class="small muted">${esc(f.title)} · affects ${q.affects.map(reqLink).join(', ')}</span></div><h3 style="font-size:16px">${esc(q.text)}</h3>`;
   if (q.status !== 'open') {
     const label = q.status === 'kept-open' ? 'Kept open on purpose' : q.for === 'client' ? (q.via === 'self' ? `You answered for ${esc(D.project.client)}` : `${esc(D.project.client)}’s answer (${esc(q.via)})`) : 'Your answer';
     return `<article class="qcard" id="${q.id}">${head}<p class="done-note">${icon(q.status==='kept-open' ? 'q' : 'check')}<span><strong>${label}</strong>${q.answer ? `: ${esc(q.answer)}` : ''}<br><span class="small soft">Waiting for agent</span></span></p></article>`;
   }
-  return `<article class="qcard" id="${q.id}" ${need ? 'data-need="question"' : ''}>${head}
+  return `<article class="qcard" id="${q.id}" ${need ? `data-need="question" data-card="question:${q.id}"` : ''}>${head}
     ${q.conflictShown ? `<p class="note-amber" style="display:block;margin:10px 0" role="status">This changed since you opened it: ${esc(q.latest)}. Your answer is kept below; save again to use it.</p>` : ''}
     <form data-q="${q.id}"><fieldset style="border:0;padding:0;margin:0"><legend class="sr">${q.for==='client' ? `${esc(D.project.client)}’s answer` : 'Your answer'}</legend>
       <div class="opts">${q.options.map(o => `<label class="opt"><input type="radio" name="a-${q.id}" value="${esc(o.v)}" ${o.rec && q.for !== 'client' ? 'checked' : ''}><span><b>${esc(o.v)}</b>${o.rec ? '<span class="small muted rec">· recommended</span>' : ''}<span class="c">${esc(o.c)}</span></span></label>`).join('')}
@@ -768,7 +815,7 @@ function vNeeds(){
   return `<div class="page"><div class="head"><h1>Needs you</h1></div>
   ${UI.deferred.size ? `<p class="small soft" style="margin:-8px 0 16px">${plural(UI.deferred.size, 'thing')} put off until the next release · <button class="linkbtn" type="button" data-undefer="1">Show again</button></p>` : ''}<div class="stack">
     ${own.length ? `<section aria-labelledby="h-q"><h2 id="h-q" style="margin-bottom:12px">Questions for you</h2>${own.map((x, i) => qCard(x, true, own.length > 3 && i >= 3)).join('')}</section>` : ''}
-    ${client ? `<section aria-labelledby="h-c" id="client" data-need="client"><div class="panel-h" style="padding:0 0 12px"><h2 id="h-c">Questions for ${esc(D.project.client)}</h2><span class="small soft" style="margin-right:auto">Ask them, then record their answers here</span><button class="btn small" type="button" data-copy-client="1">${icon('copy')}Copy all as one message</button></div>${client.qs.map((x, i) => qCard(x, false, client.qs.length > 3 && i >= 3)).join('')}</section>` : ''}
+    ${client ? `<section aria-labelledby="h-c" id="client" data-need="client" data-card="client:"><div class="panel-h" style="padding:0 0 12px"><h2 id="h-c">Questions for ${esc(D.project.client)}</h2><span class="small soft" style="margin-right:auto">Ask them, then record their answers here</span><button class="btn small" type="button" data-copy-client="1">${icon('copy')}Copy all as one message</button></div>${client.qs.map((x, i) => qCard(x, false, client.qs.length > 3 && i >= 3)).join('')}</section>` : ''}
     ${panel('h-p', 'Waiting for your go-ahead', appr)}
     ${panel('h-t', 'Try these', tries)}
     ${panel('h-r', 'To review', review)}
@@ -847,7 +894,7 @@ function vFeature(slug, tab, focus, vnum, sub){
   return `<div class="page">
   <a class="crumb" href="#/features">${icon('back')}Features</a>
   <div class="head"><div><h1>${esc(f.title)} <span class="id" style="font-size:14px;vertical-align:middle">${f.key}</span></h1><p class="lede">${esc(f.summary)}</p>
-    <div class="meta" style="margin-top:12px">${fchip(f)}<span>${f.versions.length ? `Agreed version ${f.versions[0].v} (${f.versions[0].date}, ${esc(f.versions[0].by)})` : f.learned && !f.draftChanges ? `Already built when LAE started${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''} · described by your agent` : 'Not agreed yet'}${f.draftChanges ? ` · <a href="#/features/${f.slug}/versions">draft waiting for agreement</a>` : ''}</span>${plan ? `<span>${plan.status==='approved' ? `Plan approved ${esc(plan.approved)}` : plan.status === 'drafting' ? 'Plan being written' : 'Plan waiting for you'}</span>` : ['built','done'].includes(f.status) ? '' : '<span>No plan yet</span>'}</div>
+    <div class="meta" style="margin-top:12px">${fchip(f)}<span>${f.versions.length ? `Agreed version ${f.versions[0].v} (${f.versions[0].date}, ${esc(f.versions[0].by)})` : f.learned && !f.draftChanges ? `Already built when LAE started${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''} · described by your agent` : 'Not agreed yet'}${f.draftChanges ? ` · <a href="#/features/${f.slug}/versions">draft waiting for agreement</a>` : ''}</span>${tab === 'plan' ? '' : plan ? `<span>${plan.status==='approved' ? `Plan approved ${esc(plan.approved)}` : plan.status === 'drafting' ? (plan.changedSince ? `Plan approved ${esc(plan.approved)} · being changed` : 'Plan being written') : 'Plan waiting for you'}</span>` : ['built','done'].includes(f.status) ? '' : '<span>No plan yet</span>'}</div>
     <details class="more"><summary>Why and how people will use it</summary><p>${md(f.why)}</p>${f.usage.length ? `<ul style="margin:6px 0 0;padding-left:18px">${f.usage.map(u => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}</details></div></div>
   ${Object.values(counts(f)).filter(Boolean).length > 1 ? `<div style="max-width:560px;margin:-4px 0 22px">${seg(f)}<p class="small soft" style="margin-top:6px">${legend(f)}</p></div>` : ''}
   <nav class="tabs" aria-label="${esc(f.title)}">${tabs.map(([k,l,n]) => `<a href="#/features/${slug}/${k}" ${tab===k?'aria-current="page"':''}>${l}${n!=='' ? `<span class="n">${n}</span>` : ''}</a>`).join('')}</nav>
@@ -855,14 +902,14 @@ function vFeature(slug, tab, focus, vnum, sub){
 }
 function agreeRow(f){
   if (!f.draftChanges && !f.learned) return '';
-  const n = (f.versions[0]?.v || 0) + 1;
+  const n = f.nextVersion;
   if (!f.draftChanges) return `<div class="verrow"><span class="soft">Built before LAE${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''}. Nothing has been agreed or changed since.</span></div>`;
   const what = `<strong>Draft version ${n}</strong> <span class="soft">· not agreed yet · ${esc(f.draftChanges)}</span>`;
   return `<div class="verrow"><span>${what}</span>
     <form class="actions" data-agree="${f.slug}"><label class="sr" for="agree-${f.slug}">Who agreed, and how</label><select id="agree-${f.slug}" name="how"><option value="">Who agreed, and how?</option>${D.project.client ? `<option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · in-person">${esc(D.project.client)}, in person</option>` : ''}<option value="you">I agreed it myself</option></select><button class="btn primary" type="submit">${icon('check')}Agree version ${n}</button></form></div>`;
 }
 function versionsBody(f){
-  const row = v => `<div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${esc(v.note)}</span></span><span class="actions">${v === f.versions[0] ? '<span class="small muted">Current</span>' : ''}<a class="btn small" href="#/features/${f.slug}/versions/${v.v}">View</a><button class="btn small quiet" type="button" data-export-version="${f.slug}:${v.v}">Export for ${esc(D.project.client)}</button>${f.justAgreed === v.v ? `<button class="btn small" type="button" data-withdraw-agree="${f.slug}">${icon('undo')}Withdraw</button>` : ''}</span></div>
+  const row = v => `<div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${esc(v.note)}</span></span><span class="actions">${v === f.versions[0] ? '<span class="small muted">Current</span>' : ''}<a class="btn small" href="#/features/${f.slug}/versions/${v.v}">View</a><button class="btn small quiet" type="button" data-export-version="${f.slug}:${v.v}">Export for ${esc(D.project.client)}</button>${f.justAgreed === v.v ? `<button class="btn small" type="button" data-withdraw-agree="${f.slug}" data-v="${v.v}">${icon('undo')}Withdraw</button>` : ''}</span></div>
     ${v.changes && v.changes.length ? `<div style="padding:14px 20px" class="diff"><h3 style="font-size:13.5px;color:var(--ink3);margin-bottom:8px">Changes from version ${v.v - 1}</h3>${v.changes.map(c => `<p style="margin-top:8px"><span class="id">${c.id}</span> <del>${esc(c.from)}</del> <ins>${esc(c.to)}</ins></p>${c.src || c.srcText ? `<p class="small soft" style="margin-top:4px">From ${c.src ? `<a href="#/notes/${c.src}">${esc(D.sources.find(s => s.id === c.src).title)}</a>` : esc(c.srcText)}</p>` : ''}`).join('')}</div>` : ''}`;
   const older = f.versions.slice(3), key = 'ver:' + f.slug;
   const rows = f.versions.slice(0, 3).map(row).join('') + (older.length ? `<details class="group" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary class="panel-h"><span>Older versions <span class="small muted">${older.length}</span></span>${icon('chev','i chev')}</summary>${older.map(row).join('')}</details>` : '');
@@ -926,25 +973,28 @@ function reqItem(r, open){
       </dl>
       ${['evidence','reported','built','recheck','stale','unsaved'].includes(k) ? `<div class="actions" style="margin-top:16px"><button class="btn primary small" type="button" data-works="${r.id}" aria-expanded="false">${icon('check')}It works</button><button class="btn small" type="button" data-wrong="${r.id}">${icon('alert')}Something’s wrong</button></div>
       <form data-works-form="${r.id}" hidden style="margin-top:12px;max-width:640px"><div class="actions"><label class="lbl" for="ww-${r.id}" style="margin:0">Who tried it?</label><select id="ww-${r.id}" name="who"><option value="you">I did</option>${D.project.client ? `<option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · message">${esc(D.project.client)}, by message</option><option value="client · in-person">${esc(D.project.client)}, in person</option>` : ''}</select>
-        <label class="lbl" for="wo-${r.id}" style="margin:0">Where?</label><select id="wo-${r.id}" name="on"><option value="live">On the live site</option><option value="local">On my computer</option></select><button class="btn primary small" type="submit">Save</button></div></form>
+        <label class="lbl" for="wo-${r.id}" style="margin:0">Where?</label><select id="wo-${r.id}" name="on">${[['live','On the live site'],['local','On my computer']].map(([v, l]) => `<option value="${v}" ${v === (D.live ? 'live' : 'local') ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn primary small" type="submit">Save</button></div></form>
       <form data-problem="${r.id}" hidden style="margin-top:12px;max-width:640px"><label class="lbl" for="p-${r.id}">What happened?</label><textarea id="p-${r.id}" rows="3" placeholder="e.g. I pressed Cancel but the booking is still there" required></textarea><label class="lbl" for="pi-${r.id}" style="margin-top:10px">Screenshot (optional)</label><input type="file" id="pi-${r.id}" accept="image/png,image/jpeg"><div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Report problem</button></div></form>` : ''}
     </div></div>`;
 }
 function planBody(p, top){
   const decs = (p.decisions||[]).map(id => D.decisions.find(d => d.id === id));
-  const next = p.version + 1;
+  // One version row says each fact once: which version, its state, and the action on it (web-app.md, Plans).
+  const withdraw = p.justApproved && p.justApproved === p.version ? `<button class="btn small" type="button" data-withdraw-plan="${p.key}" data-v="${p.version}">${icon('undo')}Withdraw approval</button>` : '';
+  const asked = (p.asked || []).map(t => `<p class="small" style="flex-basis:100%">You asked for changes: “${esc(t)}” <span class="soft">· Waiting for agent</span></p>`).join('');
   const ver = p.status === 'drafting'
-    ? `<div class="verrow"><span><strong>Being written</strong> <span class="soft">· your agent still has to add ${esc(p.missing.join(', '))}</span></span><span class="chip">Waiting for agent</span></div>`
+    ? `<div class="verrow"><span>${p.changedSince ? `<strong>Version ${p.version}</strong> <span class="soft">· approved ${esc(p.approved)} · changed since; before you can approve the change, your agent still has to add ${esc(p.missing.join(', '))}</span>` : `<strong>Being written</strong> <span class="soft">· your agent still has to add ${esc(p.missing.join(', '))}</span>`}</span><span class="actions">${withdraw}<span class="chip">Waiting for agent</span></span>${asked}</div>`
     : p.status === 'waiting'
-    ? `<div class="verrow"><span><strong>Version ${next}</strong> <span class="soft">· written ${esc(p.drafted)} by your agent · not approved yet${p.costShort ? ` · Cost: ${esc(p.costShort)}` : ''}</span></span><span class="actions"><button class="btn" type="button" data-changes="${p.key}">Ask for changes</button><button class="btn primary" type="button" data-approve="${p.key}">${icon('check')}Approve version ${next}</button></span>
+    ? `<div class="verrow"><span><strong>Version ${p.next}</strong> <span class="soft">· ${p.changedSince ? `changed since version ${p.changedSince}, approved ${esc(p.approved)}` : `written ${esc(p.drafted)} by your agent`} · not approved yet${p.costShort ? ` · Cost: ${esc(p.costShort)}` : ''}</span></span><span class="actions"><button class="btn" type="button" data-changes="${p.key}">Ask for changes</button><button class="btn primary" type="button" data-approve="${p.key}">${icon('check')}Approve version ${p.next}</button></span>${asked}
        <form data-changes-form="${p.key}" hidden style="flex-basis:100%;max-width:640px"><label class="lbl" for="c-${p.key}">What should change?</label><textarea id="c-${p.key}" rows="3" required></textarea><div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Save request</button></div></form></div>`
-    : `<div class="verrow"><span><strong>Version ${p.version}</strong> <span class="soft">· approved ${esc(p.approved)}</span></span><span class="actions"><span class="chip">Approved</span>${p.justApproved ? `<button class="btn small" type="button" data-withdraw-plan="${p.key}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`;
+    : `<div class="verrow"><span><strong>Version ${p.version}</strong> <span class="soft">· approved ${esc(p.approved)}</span></span>${withdraw ? `<span class="actions">${withdraw}</span>` : ''}${asked}</div>`;
+  // On the feature's own page the feature needs no naming; the Plans page links to it. A kind is muted text, not a pill.
+  const kind = !top ? '' : p.system ? `<p class="kind">System plan · ${p.comp ? `<a href="#/map/root/${p.comp}">${esc(p.scope)}</a>` : esc(p.scope)}</p>` : `<p class="kind">Feature plan · <a href="#/features/${p.feature}">${esc(feat(p.feature).title)}</a></p>`;
   return `<section class="panel">${ver}<div class="detail">
-      <div class="meta">${p.system ? `<span class="chip">System plan · <a href="#/map/root/${p.comp}">${esc(p.scope)}</a></span>` : `<span class="chip accent">Feature plan · ${esc(feat(p.feature).title)}</span>`}</div>
-      ${top ? '' : `<h2>${esc(p.title)}</h2>`}
+      ${kind}${top ? '' : `<h2 style="margin-top:0">${esc(p.title)}</h2>`}
       <section style="margin-top:8px"><p style="max-width:70ch">${esc(p.inShort || p.summary)}</p></section>
       ${p.users.length ? `<section><h3>What will change for people using the site</h3><ul style="margin:0;padding-left:18px">${p.users.map(u => `<li>${esc(u)}</li>`).join('')}</ul></section>` : ''}
-      ${p.cost ? `<section><h3>Cost</h3><p>${esc(p.cost)}</p></section>` : ''}
+      ${p.cost && !(p.status === 'waiting' && p.cost === p.costShort) ? `<section><h3>Cost</h3><p>${esc(p.cost)}</p></section>` : ''}
       <section><h3>Steps</h3><ol class="steps">${p.steps.map(s => { const [l,t] = stepStatus(s); return `<li><span><strong style="font-weight:600">${esc(s.title)}</strong><br><span class="small soft">${s.covers.length ? 'Covers ' + s.covers.map(reqLink).join(', ') : 'Preparation'}</span></span><span class="chip ${t}">${l}</span></li>`; }).join('')}</ol></section>
       ${decs.length ? `<section><h3>Decisions in this plan</h3><ul class="list flat">${decs.map(d => `<li><a class="rowlink" href="#/decisions/${d.id}"><span class="t" style="font-weight:600">${esc(d.title)}</span>${d.status==='proposed' ? ' <span class="chip warn">Proposed</span>' : ''}<p class="small soft">${esc(d.forYou)}</p></a></li>`).join('')}</ul></section>` : ''}
       ${p.risks.length ? `<section><h3>Risks and how they’re handled</h3><ul style="margin:0;padding-left:18px">${p.risks.map(r => `<li>${esc(r)}</li>`).join('')}</ul></section>` : ''}
@@ -1033,7 +1083,7 @@ function vPrefs(){
   const ps = many ? D.prefs.filter(p => UI.showRetired || p.status !== 'retired').slice().sort((a, b) => ORDP[a.status] - ORDP[b.status]) : D.prefs;
   return `<div class="page"><div class="head"><h1>Decisions</h1></div>${decTabs('p')}
   <section class="panel"><table class="reqs"><thead><tr><th>ID</th><th>Preference or house rule</th><th>Source</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
-  ${ps.map(p => { const [l,tn] = PSTAT[p.status]; return `<tr><td><span class="id">${esc(p.id)}</span></td><td>${esc(p.text)}${p.rule ? ' <span class="chip">House rule</span>' : ''}${p.conflict ? `<br><span class="small t-bad">Conflicts with ${p.conflict}</span>` : ''}</td><td class="small soft">${esc(p.source)}</td><td>${tn==='muted' ? `<span class="small soft">${l}</span>` : `<span class="chip ${tn}">${l}</span>`}</td><td>${p.status === 'adopted' ? `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="retired">Retire</button>` : p.status !== 'retired' ? `<button class="btn small" type="button" data-pref="${p.id}" data-to="adopted">Adopt</button>` : ''}</td></tr>`; }).join('')}
+  ${ps.map(p => { const [l,tn] = PSTAT[p.status]; return `<tr><td><span class="id">${esc(p.id)}</span></td><td>${esc(p.text)}${p.rule ? ' <span class="chip">House rule</span>' : ''}${p.conflict ? `<br><span class="small t-bad">Conflicts with ${p.conflict}</span>` : ''}</td><td class="small soft">${esc(p.source)}</td><td>${tn==='muted' ? `<span class="small soft">${l}</span>` : `<span class="chip ${tn}">${l}</span>`}</td><td>${p.status === 'adopted' ? `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="retired">Retire</button>` : p.status !== 'retired' ? `<button class="btn small" type="button" data-pref="${p.id}" data-to="adopted">Adopt</button>` : `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="adopted">Adopt again</button>`}</td></tr>`; }).join('')}
   </tbody></table>${many && retired ? `<p class="small" style="padding:12px 18px"><button class="linkbtn" type="button" data-retired="1">${UI.showRetired ? 'Hide' : 'Show'} retired (${retired})</button></p>` : ''}</section></div>`;
 }
 function vDecisions(id){
@@ -1228,7 +1278,7 @@ function vFlows(id, vtag){
   else {
     if (fl.learned) rows += `<div class="verrow"><span class="soft">How it works today, read from the code by your agent${fl.learned !== 'now' ? ` when LAE started (${fmtShort(fl.learned)})` : ''}. If a step is wrong, tell your agent.</span></div>`;
     if (fl.draft) rows += `<div class="verrow"><span><strong>Draft version ${fl.draft.v}</strong> <span class="soft">· written ${fl.draft.written ? esc(fl.draft.written) + ' ' : ''}by your agent · not approved yet${fl.draft.note ? ' · ' + esc(fl.draft.note) : ''}</span></span>${fl.steps.length ? `<span class="actions"><button class="btn primary" type="button" data-approve-flow="${fl.id}">${icon('check')}Approve version ${fl.draft.v}</button></span>` : ''}</div>`;
-    rows += fl.versions.map((x, i) => `<div class="verrow"><span><strong>Version ${x.v}</strong> <span class="soft">· approved ${esc(x.approved)}${x.note ? ' · ' + esc(x.note) : ''}${i === 0 && used.length ? ` · used by ${used.map(l => `<a href="#/activity/${l.id}">${esc(l.title)}</a>`).join(', ')}` : ''}</span></span><span class="actions">${i === 0 && !fl.draft ? '<span class="small muted">Current</span>' : `<a class="btn small quiet" href="#/map/flows/${fl.id}/v${x.v}">View</a>`}${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
+    rows += fl.versions.map((x, i) => `<div class="verrow"><span><strong>Version ${x.v}</strong> <span class="soft">· approved ${esc(x.approved)}${x.note ? ' · ' + esc(x.note) : ''}${i === 0 && used.length ? ` · used by ${used.map(l => `<a href="#/activity/${l.id}">${esc(l.title)}</a>`).join(', ')}` : ''}</span></span><span class="actions">${i === 0 && !fl.draft ? '<span class="small muted">Current</span>' : `<a class="btn small quiet" href="#/map/flows/${fl.id}/v${x.v}">View</a>`}${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
   }
   const here = `#/map/flows/${fl.id}${old ? '/v' + old.v : ''}`;
   return head + picker + `<section class="panel" aria-labelledby="fl-h"><div class="panel-h"><div><h2 id="fl-h">${esc(fl.title)}</h2><p class="small soft" style="margin-top:2px">${esc(fl.kind)}${old ? ` · showing version ${shownV}` : ''}</p></div>
@@ -1430,6 +1480,7 @@ function vReport(){
     <span class="actions"><button class="btn primary" type="button" data-copy-report="1">${icon('copy')}Copy as a message</button><button class="btn" type="button" data-save-report="1">Save as a file</button></span></div>
   <section class="panel detail report" style="max-width:760px">${R.live ? `<section><h3>Live now</h3><p>${esc(R.live)}.</p></section>` : ''}
     ${R.sections.map(s => `<section><h3>${esc(s.title === 'Waiting for you' ? `Waiting for you, ${D.project.client}` : s.title)}</h3><ul>${s.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>`).join('') || '<p class="soft">Nothing new since the last update.</p>'}</section>
+  ${UI.sent && UI.sent.text !== R.text ? `<p class="small soft" style="margin-top:14px;max-width:760px">The update changed after you ${UI.sent.how} it. Mark as sent keeps the text you ${UI.sent.how}; copy or save it again to send the new one.</p>` : ''}
   <form class="actions" id="sent-form" style="margin-top:14px"><label class="lbl" for="sent-via" style="margin:0">Sent it?</label><select id="sent-via"><option value="email">By email</option><option value="message">By message</option><option value="in person">In person</option></select><button class="btn small" type="submit">Mark as sent</button></form>
   ${(D.reports || []).length ? `<section class="panel" style="margin-top:22px;max-width:760px"><div class="panel-h"><h2>Earlier updates</h2></div><ul class="list">${D.reports.map(x => `<li>${fmtShort(x.date)} · to ${esc(x.to)} by ${esc(x.via)}${x.version !== '—' ? ` · version ${esc(x.version)} was live` : ''}</li>`).join('')}</ul></section>` : ''}</div>`;
 }
@@ -1517,11 +1568,15 @@ function shell(route){
   document.getElementById('top-title').textContent = D.project.name || 'Like an Engineer';
 }
 let lastRoute = '';
+const BAR = '<div class="refreshbar" role="status">Your agent updated the project.<button class="btn small" type="button" data-refresh="1">Refresh</button></div>';
+// The bar alone, without redrawing the page under the owner's hands.
+function showBar(){ const page = document.querySelector('#main .page'); if (page && !page.querySelector(':scope > .refreshbar')) page.insertAdjacentHTML('afterbegin', BAR); }
 function render(keep){
   DC = new Map();
   const [r, a, b, c] = location.hash.replace(/^#\/?/, '').split('/');
   const route = r || 'home';
   let html;
+  if (route === 'home' && !keep) visitHome();
   if (route === 'home') html = vHome();
   else if (route === 'needs') html = vNeeds();
   else if (route === 'guide') html = a === 'playbook' ? vPlaybook() : vGuide(a);
@@ -1537,8 +1592,8 @@ function render(keep){
   else if (route === 'notes') html = vNotes(a);
   else if (route === 'settings') html = vSettings();
   else html = notFound();
-  if (D.errors.updated) html = html.replace('<div class="page">', '<div class="page"><div class="refreshbar" role="status">Your agent updated the project.<button class="btn small" type="button" data-refresh="1">Refresh</button></div>');
-  const y = window.scrollY;
+  if (D.errors.updated) html = html.replace('<div class="page">', '<div class="page">' + BAR);
+  const y = window.scrollY, focus = keep ? focusOf() : null;
   if (keep) saveDrafts();
   shell(route);
   const main = document.getElementById('main');
@@ -1560,7 +1615,7 @@ function render(keep){
   const hb = document.querySelector('.flowwrap .fstep.hi rect'); if (hb) { const w = hb.closest('.flowwrap'), x = +hb.getAttribute('x') + (+hb.getAttribute('width')) / 2; w.scrollLeft = Math.max(0, x - w.clientWidth / 2); }
   document.getElementById('side').classList.remove('open');
   document.getElementById('menu').setAttribute('aria-expanded','false');
-  if (keep) { window.scrollTo(0, y); return; }
+  if (keep) { window.scrollTo(0, y); refocus(focus); return; }
   const anchor = (b === 'req' && c) ? document.getElementById('req-' + c) : (['activity','needs','guide'].includes(route) && a) ? document.getElementById(a) : null;
   if (anchor) anchor.scrollIntoView({block:'center'}); else if (route !== lastRoute || !['map'].includes(route)) window.scrollTo(0, 0);
   lastRoute = route;
@@ -1571,27 +1626,34 @@ function render(keep){
 /* ===== Actions ===== */
 let toastTimer;
 function toast(msg){ const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600); }
-async function act(payload, okMsg){
-  // While a change is being saved the page says so (for screen readers, and for anything waiting on the result).
+async function act(payload, okMsg, btn){
+  // While a change is being saved the page says so (for screen readers, and for anything waiting on the result), and
+  // the button that saves it says "Saving…" at once and takes no second click.
   const main = document.getElementById('main'); main.setAttribute('aria-busy', 'true');
+  const label = btn && btn.innerHTML;
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; } else toast('Saving…');
   try {
     const res = await fetch('/api/act', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
     const out = await res.json().catch(() => ({error:'LAE sent something unexpected. Reload the page.'}));
     if (!res.ok || out.error) { if (res.status === 409) await reload(); toast(out.error || 'Couldn’t save. Try again.'); return false; }
+    const form = btn && btn.form, k = form && formKey(form);
+    if (k) { delete UI.drafts[k]; form.dataset.saved = '1'; }
     await reload(); toast(okMsg || out.message || 'Saved'); return true;
   } catch { toast('LAE isn’t running. Ask your agent to run “lae open”.'); return false; }
-  finally { main.removeAttribute('aria-busy'); }
+  finally { main.removeAttribute('aria-busy'); if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; } }
 }
 function fileData(input){ const f = input?.files?.[0]; if (!f) return Promise.resolve(null); return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }); }
 const download = url => { location.href = url; };
 
-async function copy(text, msg){ try { await navigator.clipboard.writeText(text); toast(msg); } catch { toast('Couldn’t copy. Your browser blocked the clipboard.'); } }
+async function copy(text, msg){ try { await navigator.clipboard.writeText(text); toast(msg); return true; } catch { toast('Couldn’t copy. Your browser blocked the clipboard.'); return false; } }
+// A file built from text the page already holds, so what's saved is exactly what's shown.
+function saveFile(text, name){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/html'})); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
 document.addEventListener('click', e => {
   const t = e.target.closest('button, g.node, [data-flowview], [data-mapview]'); if (!t) return;
   if (t.dataset.flowview) { e.preventDefault(); UI.flowView = t.dataset.flowview; render(true); return; }
   if (t.dataset.jump) { document.getElementById(t.dataset.jump)?.scrollIntoView({block:'start'}); return; }
   if (t.dataset.stepgo) { const [sl, d] = t.dataset.stepgo.split(':'); UI.studyStep[sl] = Math.max(0, (UI.studyStep[sl] || 0) + Number(d)); render(true); document.querySelector(`[data-stepgo="${sl}:${d}"]:not([disabled])`)?.focus(); return; }
-  if (t.dataset.studyAdopt || t.dataset.studyAside) { const st = D.studies.find(x => x.slug === (t.dataset.studyAdopt || t.dataset.studyAside)); act(t.dataset.studyAdopt ? {action:'study-adopt', id:st.id, rev:st.rev} : {action:'study-aside', id:st.id}, t.dataset.studyAdopt ? null : 'Set aside'); return; }
+  if (t.dataset.studyAdopt || t.dataset.studyAside) { const st = D.studies.find(x => x.slug === (t.dataset.studyAdopt || t.dataset.studyAside)); act(t.dataset.studyAdopt ? {action:'study-adopt', id:st.id, rev:st.rev} : {action:'study-aside', id:st.id}, t.dataset.studyAdopt ? null : 'Set aside', t); return; }
   if (t.dataset.mapview) { e.preventDefault(); UI.mapView = t.dataset.mapview; render(true); return; }
   if (t.dataset.node) { if (UI.dragged) return; selectNode(t.dataset.node); return; }
   if (t.dataset.openq) { const id = t.dataset.openq; UI.openQ.add(id); render(true); document.querySelector(`form[data-q="${id}"] input`)?.focus(); return; }
@@ -1605,34 +1667,37 @@ document.addEventListener('click', e => {
   if (t.dataset.retired) { UI.showRetired = !UI.showRetired; render(true); return; }
   if (t.dataset.toggleReq) { const id = t.dataset.toggleReq, el = document.getElementById('req-' + id), open = !el.classList.contains('open'); el.classList.toggle('open', open); t.setAttribute('aria-expanded', open); if (open) UI.openReqs.add(id); else UI.openReqs.delete(id); return; }
   if (t.dataset.works) { const f = document.querySelector(`[data-works-form="${t.dataset.works}"]`); f.hidden = !f.hidden; t.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.querySelector('select').focus(); return; }
-  if (t.dataset.takeback) { act({action:'takeback', id:t.dataset.takeback}, 'Taken back'); return; }
+  if (t.dataset.takeback) { act({action:'takeback', id:t.dataset.takeback}, 'Taken back', t); return; }
   if (t.dataset.defer) { UI.deferred.add(t.dataset.defer); render(true); toast('Put off until the next release'); return; }
   if (t.dataset.undefer) { UI.deferred.clear(); render(true); return; }
-  if (t.dataset.ackyes || t.dataset.ackno) { act({action: t.dataset.ackyes ? 'ack' : 'ack-wrong', id: t.dataset.ackyes || t.dataset.ackno}); return; }
-  if (t.dataset.pb) { act({action:'playbook', id:t.dataset.pb, to:t.dataset.to, rev:D.playbook.proposals.find(p => p.id === t.dataset.pb)?.rev}); return; }
+  if (t.dataset.ackno && (D.acks || []).find(x => x.id === t.dataset.ackno)?.kind === 'freeze') { const id = t.dataset.ackno; UI.ackConfirm = id; render(true); document.querySelector(`[data-ackno-sure="${CSS.escape(id)}"]`)?.focus(); return; }
+  if (t.dataset.acknoCancel) { const id = UI.ackConfirm; UI.ackConfirm = null; render(true); document.querySelector(`[data-ackno="${CSS.escape(id)}"]`)?.focus(); return; }
+  if (t.dataset.ackyes || t.dataset.ackno || t.dataset.acknoSure) { UI.ackConfirm = null; act({action: t.dataset.ackyes ? 'ack' : 'ack-wrong', id: t.dataset.ackyes || t.dataset.ackno || t.dataset.acknoSure}, null, t); return; }
+  if (t.dataset.pb) { act({action:'playbook', id:t.dataset.pb, to:t.dataset.to, rev:D.playbook.proposals.find(p => p.id === t.dataset.pb)?.rev}, null, t); return; }
   
   if (t.dataset.wrong) { const f = document.querySelector(`[data-problem="${t.dataset.wrong}"]`); f.hidden = false; f.querySelector('textarea').focus(); return; }
-  if (t.dataset.approve) { act({action:'approve-plan', key:t.dataset.approve, rev:D.plans.find(p => p.key === t.dataset.approve)?.rev}); return; }
-  if (t.dataset.withdrawPlan) { act({action:'withdraw-plan', key:t.dataset.withdrawPlan}); return; }
-  if (t.dataset.approveFlow) { act({action:'approve-flow', id:t.dataset.approveFlow, rev:D.flows.find(x => x.id === t.dataset.approveFlow)?.rev}); return; }
-  if (t.dataset.withdrawFlow) { act({action:'withdraw-flow', id:t.dataset.withdrawFlow}); return; }
-  if (t.dataset.withdrawAgree) { act({action:'withdraw-agree', key:feat(t.dataset.withdrawAgree).key}); return; }
+  if (t.dataset.approve) { act({action:'approve-plan', key:t.dataset.approve, rev:D.plans.find(p => p.key === t.dataset.approve)?.rev}, null, t); return; }
+  if (t.dataset.withdrawPlan) { act({action:'withdraw-plan', key:t.dataset.withdrawPlan, v:+t.dataset.v}, null, t); return; }
+  if (t.dataset.approveFlow) { act({action:'approve-flow', id:t.dataset.approveFlow, rev:D.flows.find(x => x.id === t.dataset.approveFlow)?.rev}, null, t); return; }
+  if (t.dataset.withdrawFlow) { act({action:'withdraw-flow', id:t.dataset.withdrawFlow, v:+t.dataset.v}, null, t); return; }
+  if (t.dataset.withdrawAgree) { act({action:'withdraw-agree', key:feat(t.dataset.withdrawAgree).key, v:+t.dataset.v}, null, t); return; }
   if (t.dataset.undo) { UI.undoOpen = UI.undoOpen === t.dataset.undo ? null : t.dataset.undo; const id = t.dataset.undo; render(true); document.querySelector(`[data-undo="${id}"]`)?.focus(); return; }
   if (t.dataset.undoCancel) { const id = UI.undoOpen; UI.undoOpen = null; render(true); document.querySelector(`[data-undo="${id}"]`)?.focus(); return; }
-  if (t.dataset.undoAsk) { const l = D.log.find(x => x.id === t.dataset.undoAsk); UI.undoOpen = null; act({action:'undo-request', id:l.id, title:l.title}); return; }
-  if (t.dataset.seen) { act({action:'seen'}, 'Marked as seen'); return; }
+  if (t.dataset.undoAsk) { const l = D.log.find(x => x.id === t.dataset.undoAsk); UI.undoOpen = null; act({action:'undo-request', id:l.id, title:l.title}, null, t); return; }
+  if (t.dataset.seen) { UI.since = null; markSeen(); render(true); return; }
   if (t.dataset.copyClient) { const qs = openQs().filter(x => x.q.for === 'client').map(x => x.q); copy(`Hi ${D.project.client},\n\nA few quick questions about ${D.project.name}:\n\n${qs.map((q, i) => `${i+1}. ${q.text}\n${q.options.map(o => `   - ${o.v}: ${o.c}`).join('\n')}\n   My suggestion: ${q.options.find(o => o.rec).v}.`).join('\n\n')}\n\nThanks!`, `Copied. Paste it into a message to ${D.project.client}.`); return; }
   if (t.dataset.exportVersion) { const [slug, v] = t.dataset.exportVersion.split(':'); download(`/api/export/${feat(slug)?.key || slug}?v=${v}`); return; }
-  if (t.dataset.copyReport) { copy(D.report.text, `Copied. Paste it into a message to ${D.project.client}.`); return; }
-  if (t.dataset.saveReport) { download('/api/report.html'); return; }
+  // Mark as sent keeps the text the owner last copied or saved, even if the records change before they send it.
+  if (t.dataset.copyReport) { const r = D.report; copy(r.text, `Copied. Paste it into a message to ${D.project.client}.`).then(ok => { if (ok) UI.sent = {text:r.text, how:'copied'}; }); return; }
+  if (t.dataset.saveReport) { const r = D.report; saveFile(r.html, 'progress-report.html'); UI.sent = {text:r.text, how:'saved'}; return; }
   if (t.dataset.refresh) { reload().then(() => toast('Up to date')); return; }
   if (t.dataset.changes) { const f = document.querySelector(`[data-changes-form="${t.dataset.changes}"]`); f.hidden = false; f.querySelector('textarea').focus(); return; }
-  if (t.dataset.keepOpen) { act({action:'keep-open', id:t.dataset.keepOpen}, 'Kept open'); return; }
+  if (t.dataset.keepOpen) { act({action:'keep-open', id:t.dataset.keepOpen}, 'Kept open', t); return; }
   if (t.dataset.copyQ) { const q = openQs().find(x => x.q.id === t.dataset.copyQ).q; copy(`Hi ${D.project.client},\n\nA quick question about ${D.project.name}: ${q.text}\n\n${q.options.map(o => `- ${o.v}: ${o.c}`).join('\n')}\n\nMy suggestion: ${q.options.find(o => o.rec).v}.\n\nThanks!`, `Copied. Paste it into a message to ${D.project.client}.`); return; }
-  if (t.dataset.draftRest) { act({action:'draft-reasons'}); return; }
-  if (t.dataset.learn) { act({action:'learn', id:t.dataset.learn, to:t.dataset.to}); return; }
+  if (t.dataset.draftRest) { act({action:'draft-reasons'}, null, t); return; }
+  if (t.dataset.learn) { act({action:'learn', id:t.dataset.learn, to:t.dataset.to}, null, t); return; }
   if (t.dataset.exportGuide) { download('/api/guide.html'); return; }
-  if (t.dataset.pref) { act({action:'pref', id:t.dataset.pref, to:t.dataset.to}); return; }
+  if (t.dataset.pref) { act({action:'pref', id:t.dataset.pref, to:t.dataset.to}, null, t); return; }
   if (t.dataset.collDir) { const s = UI.coll[t.dataset.collDir]; s.dir = s.dir === 'asc' ? 'desc' : 'asc'; render(true); document.querySelector(`[data-coll-dir="${t.dataset.collDir}"]`)?.focus(); return; }
   if (t.dataset.collClear) { const k = t.dataset.collClear, s = UI.coll[k]; s.q = ''; COLL[k].filters.forEach(([f]) => s[f] = 'all'); resetLimits(k); render(true); document.getElementById('q-' + k)?.focus(); return; }
   if (t.id === 'copy-ai') { copy('Please check Like an Engineer for my updates and handle them.', 'Copied. Paste it into the chat with your agent.'); return; }
@@ -1661,33 +1726,35 @@ document.addEventListener('submit', async e => {
   const f = e.target; e.preventDefault();
   if (f.id === 'gsearch') { const v = f.querySelector('input').value.trim(); if (v) location.hash = '#/search/' + encodeURIComponent(v); return; }
   const who = how => !how || how === 'you' ? {who:'owner', via:''} : {who:D.project.clientSlug, via:how.split(' · ')[1]};
+  const by = e.submitter || f.querySelector('[type=submit]');  // the button that says "Saving…"
   if (f.dataset.q) { const q = D.features.flatMap(x => x.questions || []).find(x => x.id === f.dataset.q);
     const pick = f.querySelector('input[type=radio]:checked')?.value, own = f.querySelector('input[type=text]').value.trim();
     const answer = pick === '__own' ? own : pick;
     if (!answer) { toast(pick === '__own' ? 'Write the answer first.' : 'Choose an answer first.'); (pick === '__own' ? f.querySelector('input[type=text]') : f.querySelector('input[type=radio]')).focus(); return; }
     const via = q.for === 'client' ? f.querySelector('select[name=via]').value : '';
     if (q.for === 'client' && !via) { toast(`Say how ${D.project.client} answered, or that you’re answering for them.`); f.querySelector('select[name=via]').focus(); return; }
-    if (await act({action:'answer', id:q.id, answer, who: q.for === 'client' ? q.forSlug : 'owner', via, rev:featOfId(q.id)?.rev})) delete UI.drafts['q:' + q.id]; return; }
+    act({action:'answer', id:q.id, answer, who: q.for === 'client' ? q.forSlug : 'owner', via, rev:featOfId(q.id)?.rev}, null, by); return; }
   if (f.dataset.problem) { const text = f.querySelector('textarea').value.trim(); if (!text) return; let image = null;
     try { image = await fileData(f.querySelector('input[type=file]')); } catch { toast('Couldn’t read that picture.'); return; }
-    if (await act({action:'problem', id:f.dataset.problem, text, image, on:f.querySelector('[name=on]')?.value || 'local'})) delete UI.drafts['p:' + f.dataset.problem]; return; }
+    act({action:'problem', id:f.dataset.problem, text, image, on:f.querySelector('[name=on]')?.value || 'local'}, null, by); return; }
   if (f.dataset.changesForm) { const text = f.querySelector('textarea').value.trim(); if (!text) return; const p = D.plans.find(x => x.feature === f.dataset.changesForm || x.key === f.dataset.changesForm);
-    act({action:'plan-changes', key:p ? p.key : f.dataset.changesForm, text}); return; }
+    act({action:'plan-changes', key:p ? p.key : f.dataset.changesForm, text}, null, by); return; }
   if (f.id === 'review-form') { const reasons = {}; f.querySelectorAll('[data-review]').forEach(ta => { const v = ta.value.trim(); if (v) reasons[ta.dataset.review] = v; });
     if (!Object.keys(reasons).length) { toast('Nothing to save yet.'); return; }
-    if (await act({action:'reasons', reasons}) && !missingReasons().length) location.hash = '#/decisions'; return; }
+    if (await act({action:'reasons', reasons}, null, by) && !missingReasons().length) location.hash = '#/decisions'; return; }
   if (f.dataset.agree) { const how = f.querySelector('select').value; if (!how) { toast('Choose who agreed, and how.'); f.querySelector('select').focus(); return; }
-    act({action:'agree', key:feat(f.dataset.agree).key, rev:feat(f.dataset.agree).rev, ...who(how)}); return; }
+    act({action:'agree', key:feat(f.dataset.agree).key, rev:feat(f.dataset.agree).rev, ...who(how)}, null, by); return; }
   if (f.dataset.worksForm) { const how = f.querySelector('[name=who]').value, on = f.querySelector('[name=on]').value;
-    act({action:'confirm', id:f.dataset.worksForm, on, ...who(how)}); return; }
+    act({action:'confirm', id:f.dataset.worksForm, on, ...who(how)}, null, by); return; }
   if (f.id === 'problem-form') { const text = f.querySelector('textarea').value.trim(); if (!text) return; let image = null;
     try { image = await fileData(f.querySelector('#pr-img')); } catch { toast('Couldn’t read that picture.'); return; }
-    if (await act({action:'incident', text, image, on:f.querySelector('#pr-where').value})) location.hash = '#/activity'; return; }
+    if (await act({action:'incident', text, image, on:f.querySelector('#pr-where').value}, null, by)) location.hash = '#/activity'; return; }
   if (f.id === 'study-ask') { const text = f.querySelector('input').value.trim(); if (!text) return; const st = D.studies.find(x => x.slug === f.dataset.study);
-    act({action:'study-ask', id:st.id, step:+f.dataset.step, text}); return; }
-  if (f.id === 'sent-form') { act({action:'report-sent', via:f.querySelector('select').value, to:D.project.clientSlug, text:D.report.text}); return; }
+    act({action:'study-ask', id:st.id, step:+f.dataset.step, text}, null, by); return; }
+  if (f.id === 'sent-form') { const sent = UI.sent; UI.sent = null;
+    if (!await act({action:'report-sent', via:f.querySelector('select').value, to:D.project.clientSlug, text:(sent || D.report).text}, null, by)) { UI.sent = sent; render(true); } return; }
   if (f.id === 'idea-form') { const text = f.querySelector('textarea').value.trim(); if (!text) return;
-    if (await act({action:'idea', text})) location.hash = '#/features'; }
+    if (await act({action:'idea', text}, null, by)) location.hash = '#/features'; }
 });
 function setTheme(v){
   if (v === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v;
@@ -1703,21 +1770,24 @@ function hydrate(){ NOW = Date.now(); D.errors = D.errors || {}; D.features.forE
 function fatal(s){ document.querySelectorAll('#nav [aria-current]').forEach(a => a.removeAttribute('aria-current')); document.getElementById('main').innerHTML = `<h1>LAE couldn’t read the records</h1><p>${esc(s.fatal)}</p><p class="small soft">Ask your agent: “Run lae check and fix what it reports.” This page updates by itself once it’s fixed.</p>`; }
 let version = null, firstLoad = true;
 async function reload(){
+  // The version this state answers to, read first: the owner's own save then never reads as "Your agent updated the
+  // project", and a change that lands while the state loads still shows at the next check.
+  const v = await fetch('/api/version', {cache:'no-store'}).then(r => r.json()).then(x => x.v).catch(() => null);
   const res = await fetch('/api/state', {cache:'no-store'});
   if (res.status === 401) { location.reload(); return; }
   const s = res.ok ? await res.json() : {fatal: `LAE couldn’t load the records (the server answered ${res.status}). The details are in the terminal where lae open runs.`};
   FATAL = s.fatal ? s : null;
   if (FATAL) { fatal(FATAL); return; }
-  D = s; hydrate(); render(!firstLoad); firstLoad = false;
+  D = s; if (v) version = v; hydrate(); render(!firstLoad); firstLoad = false;
 }
 async function poll(){
   try {
     const v = (await (await fetch('/api/version', {cache:'no-store'})).json()).v;
-    if (version && v !== version) {
-      const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#main form') && document.activeElement.matches('input,textarea,select');
-      if (typing) { D.errors.updated = true; saveDrafts(); render(true); } else { saveDrafts(); await reload(); }
-    }
-    version = v;
+    if (!version) version = v;
+    if (v === version) return;
+    // Never redraw under the owner's hands: while they type or hold unsaved input, only the bar shows.
+    if (editing()) { D.errors.updated = true; showBar(); return; }
+    await reload();
   } catch {}
 }
 reload().then(() => { poll(); setInterval(poll, 4000); });

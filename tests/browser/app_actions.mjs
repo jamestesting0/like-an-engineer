@@ -1,11 +1,12 @@
-// Uses the real web app like the owner would - clicks and forms - then checks the records through /api/state.
-// Built for the sample project in tests/sample_project.py.  Usage: node app_actions.mjs <login-url>
+// Uses the real web app like the owner would - clicks, forms and typing - then checks the records through /api/state.
+// Built for the sample project in tests/sample_project.py, with test_web.more_to_do's additions.
+// Usage: node app_actions.mjs <login-url> <project-folder>
 import { spawn } from 'node:child_process';
-import { mkdtempSync, existsSync } from 'node:fs';
+import { mkdtempSync, existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const [login] = process.argv.slice(2);
+const [login, root] = process.argv.slice(2);
 const CHROME = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome',
   '/usr/bin/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
 if (!CHROME) { console.log('SKIP no Chrome'); process.exit(0); }
@@ -31,7 +32,9 @@ const run = async expr => {
   if (res.result?.exceptionDetails) throw new Error(res.result.exceptionDetails.exception?.description || 'evaluate failed');
   return res.result?.result?.value;
 };
+const downloads = mkdtempSync(join(tmpdir(), 'lae-downloads-'));
 await send('Runtime.enable'); await send('Page.enable');
+await send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
 await send('Page.navigate', { url: login });
 for (let i = 0; i < 300; i++) { await sleep(100); if (await run(`typeof D !== 'undefined' && D !== null && !!document.querySelector('#main h1')`)) break; }
 
@@ -39,6 +42,8 @@ const state = () => run(`fetch('/api/state').then(r => r.json())`);
 const go = async hash => { await run(`location.hash = ${JSON.stringify(hash)}`); await sleep(200); };
 // An action is done when the page stops saving (`aria-busy`) and has re-rendered; a slow machine just takes longer.
 const settle = async () => { await sleep(300); for (let i = 0; i < 100; i++) { if (!await run(`document.getElementById('main').hasAttribute('aria-busy')`)) break; await sleep(100); } await sleep(300); };
+// The agent writes a record, as it would in its own session: the page notices at its next check (every 4 s).
+const agentWrites = async () => { const t = new Date(); utimesSync(join(root, '.lae', 'project.md'), t, t); await sleep(5000); };
 let fail = 0;
 async function step(name, action, check) {
   errors.length = 0;
@@ -57,7 +62,21 @@ const waitFor = async sel => { for (let i = 0; i < 50; i++) { if (await run(`!!d
 const click = async sel => { await waitFor(sel); await run(`document.querySelector(${q(sel)}).click()`); };
 const fill = async (sel, value) => { await waitFor(sel); await run(`(() => { const el = document.querySelector(${q(sel)}); el.value = ${q(value)}; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); })()`); };
 const submit = async sel => { await waitFor(sel); await run(`document.querySelector(${q(sel)}).requestSubmit()`); };
+// Real typing into whatever has focus, one character at a time.
+const type = async text => { for (const ch of text) { await send('Input.insertText', { text: ch }); await sleep(20); } };
+const text = sel => run(`document.querySelector(${q(sel)})?.textContent ?? null`);
 const feature = s => s.features.find(f => f.slug === 'order-a-cake');
+const plan = (s, key) => s.plans.find(p => p.key === key);
+const cards = () => run(`[...document.querySelectorAll('#main [data-need]')].map(x => x.dataset.card || x.dataset.need)`);
+
+await step('Home shows the Needs page’s first four cards, in the same order', async () => {}, async () => {
+  await go('#/home'); await waitFor('#h-needs');
+  const home = await cards();
+  await go('#/needs'); await waitFor('[data-need]');
+  const page = (await cards()).slice(0, 4);
+  // The owner's own question holds nothing up and Lena's does; both pages still lead with the owner's.
+  return home.length === 4 && home.join() === page.join() && home[0] === 'question:REM-Q1' && home[1] === 'client:' || console.log(home, page);
+});
 
 await step('answer a client question (by email)', async () => {
   await go('#/needs');
@@ -73,17 +92,108 @@ await step('acknowledge what the agent recorded', async () => {
   await click('[data-ackyes]');
 }, s => s.acks.length === waitingBefore - 1);
 
-await step('say a recorded agreement is not right, which withdraws it', async () => {
-  const agreement = (await state()).acks.find(a => a.kind === 'freeze' && a.text.startsWith('agreed '));
+let agreement;
+await step('“That’s not right” on a recorded agreement asks first, and withdrawing changes nothing until confirmed', async () => {
+  agreement = (await state()).acks.find(a => a.kind === 'freeze' && a.text.startsWith('agreed '));
   if (!agreement) throw new Error('no recorded agreement to dispute');
   await go('#/needs');
   await click(`[data-ackno="${agreement.id}"]`);
+}, async s => s.acks.some(a => a.id === agreement.id) && (await text(`[data-ackno-sure="${agreement.id}"]`)) === 'Withdraw'
+  && (await run('document.activeElement.dataset.acknoSure')) === agreement.id);
+
+await step('…and confirming withdraws it', async () => {
+  await click(`[data-ackno-sure="${agreement.id}"]`);
 }, s => !s.acks.some(a => a.kind === 'freeze' && a.text.startsWith('agreed ')) && s.pending.some(p => p.request === 'wrong-statement'));
+
+await step('agreeing again names the version freeze writes (a withdrawn one counts), and can be withdrawn', async () => {
+  await go('#/features/order-a-cake/versions');
+  await waitFor('form[data-agree="order-a-cake"]');
+  if (!(await text('form[data-agree="order-a-cake"] button')).endsWith('Agree version 2')) throw new Error('says ' + await text('form[data-agree="order-a-cake"] button'));
+  await fill('form[data-agree="order-a-cake"] select', 'you');
+  await submit('form[data-agree="order-a-cake"]');
+  await settle();
+  if (feature(await state()).versions[0]?.v !== 2) throw new Error('version 2 was not agreed');
+  await click('[data-withdraw-agree="order-a-cake"]');
+}, async s => !feature(s).versions.length && (await text('form[data-agree="order-a-cake"] button')).endsWith('Agree version 3'));
 
 await step('approve a flow', async () => {
   await go('#/map/flows/someone-orders-a-cake');
   await click('[data-approve-flow="someone-orders-a-cake"]');
 }, s => s.flows[0].versions.length === 1 && !s.flows[0].draft);
+
+await step('withdraw the flow’s approval while the agent hasn’t used it; the next one is version 2', async () => {
+  await click('[data-withdraw-flow="someone-orders-a-cake"]');
+  await settle();
+  if (!(await text('[data-approve-flow="someone-orders-a-cake"]')).endsWith('Approve version 2')) throw new Error('says ' + await text('[data-approve-flow="someone-orders-a-cake"]'));
+  await click('[data-approve-flow="someone-orders-a-cake"]');
+}, s => s.flows[0].versions[0]?.v === 2 && !s.flows[0].draft);
+
+await step('ask for changes to a plan: the field closes and the plan shows the request', async () => {
+  await go('#/plans/BU');
+  if (!(await text('.verrow')).includes('Cost: About €1 a month plus 0.5 % of storage.')) throw new Error('cost line: ' + await text('.verrow'));
+  await click('[data-changes="BU"]');
+  await fill('[data-changes-form="BU"] textarea', 'Keep a copy for 30 days, not 7');
+  await submit('[data-changes-form="BU"]');
+}, async s => plan(s, 'BU').asked.includes('Keep a copy for 30 days, not 7') && await run(`document.querySelector('[data-changes-form="BU"]').hidden`)
+  && (await text('.verrow')).includes('You asked for changes: “Keep a copy for 30 days, not 7”'));
+
+await step('typing after your own save: no “agent updated” bar, and nothing typed is lost', async () => {
+  await click('[data-changes="BU"]');
+  await fill('[data-changes-form="BU"] textarea', 'Say what a night costs');
+  await submit('[data-changes-form="BU"]');
+  await settle();
+  await click('[data-changes="BU"]');
+  await type('Also keep one copy');
+  await sleep(5000);  // the page's next check, which sees the records the save just changed
+}, async () => !(await run(`!!document.querySelector('.refreshbar')`)) && await run(`document.activeElement.id`) === 'c-BU'
+  && await run(`document.getElementById('c-BU').value`) === 'Also keep one copy');
+
+await step('typing while the agent updates the project: only the bar shows, and typing carries on', async () => {
+  await type(' off the computer');
+  await agentWrites();
+  await type(', please');
+}, async () => await run(`!!document.querySelector('.refreshbar')`) && await run(`document.activeElement.id`) === 'c-BU'
+  && await run(`document.getElementById('c-BU').value`) === 'Also keep one copy off the computer, please');
+
+await step('a redraw that does happen puts the focus and the caret back', async () => {
+  await run(`document.getElementById('c-BU').setSelectionRange(5, 5)`);
+  await run('reload()');  // as after a save made elsewhere on the page
+}, async () => await run(`document.activeElement.id`) === 'c-BU' && await run(`document.getElementById('c-BU').selectionStart`) === 5
+  && await run(`document.getElementById('c-BU').value`) === 'Also keep one copy off the computer, please');
+
+await step('approve a plan: the button says “Saving…” at once, then Withdraw approval shows', async () => {
+  const now = await run(`(() => { const b = document.querySelector('[data-approve="BU"]'); b.click(); return [b.disabled, b.textContent]; })()`);
+  if (!now[0] || now[1] !== 'Saving…') throw new Error('while saving: ' + now);
+}, async s => plan(s, 'BU').status === 'approved' && plan(s, 'BU').version === 1 && await run(`!!document.querySelector('[data-withdraw-plan="BU"]')`));
+
+await step('withdraw the plan’s approval; approving again writes the version the button names', async () => {
+  await click('[data-withdraw-plan="BU"]');
+  await settle();
+  if (!(await text('[data-approve="BU"]')).endsWith('Approve version 2')) throw new Error('says ' + await text('[data-approve="BU"]'));
+  await click('[data-approve="BU"]');
+}, s => plan(s, 'BU').status === 'approved' && plan(s, 'BU').version === 2);
+
+await step('a feature’s plan says once that it’s approved: no extra chip, pill or header line', async () => {
+  await go('#/features/order-a-cake/plan');
+  await waitFor('.verrow');
+}, async () => { const words = await text('#main');
+  return (words.match(/approved/gi) || []).length === 1 && !words.includes('Feature plan') && (await text('.verrow')).startsWith('Version 1 · approved'); });
+
+await step('a plan approved before and changed since, still unfinished, keeps showing its approved version', async () => {
+  const path = join(root, '.lae', 'features', 'order-a-cake', 'plan.md');
+  writeFileSync(path, readFileSync(path, 'utf8').replace('## Cost\nNone.\n', '## Cost\n'));
+  await run('reload()');
+  await go('#/plans/ORD');
+}, async s => { const row = await text('.verrow'), ok = plan(s, 'ORD').status === 'drafting' && row.startsWith('Version 1 · approved')
+  && row.includes('changed since; before you can approve the change, your agent still has to add what it costs');
+  const path = join(root, '.lae', 'features', 'order-a-cake', 'plan.md');
+  writeFileSync(path, readFileSync(path, 'utf8').replace('## Cost\n', '## Cost\nNone.\n'));
+  return ok || console.log(row); });
+
+await step('“It works” asks where, starting from your computer while nothing is live', async () => {
+  await go('#/features/order-a-cake/req/ORD-3');
+  await click('[data-works="ORD-3"]');
+}, async s => !s.live && await run(`document.querySelector('[data-works-form="ORD-3"] [name=on]').value`) === 'local');
 
 await step('report a problem on a requirement', async () => {
   await go('#/features/order-a-cake/req/ORD-3');
@@ -91,6 +201,12 @@ await step('report a problem on a requirement', async () => {
   await fill('[data-problem="ORD-3"] textarea', 'It let me order for Monday');
   await submit('[data-problem="ORD-3"]');
 }, s => feature(s).reqs.find(r => r.id === 'ORD-3').status === 'problem' && s.pending.some(p => p.request === 'problem'));
+
+await step('Home shows what changed since the last visit, and keeps showing it while you look', async () => {
+  await go('#/home');
+  await waitFor('#h-since');
+  await agentWrites();
+}, async () => (await text('.since')).includes('Problem reported: ORD-3') && !!(await run(`document.querySelector('#h-since') !== null`)));
 
 await step('report a project problem with a screenshot', async () => {
   await go('#/problem');
@@ -102,13 +218,15 @@ await step('report a project problem with a screenshot', async () => {
   await submit('#problem-form');
 }, s => s.log.some(l => l.type === 'Incident' && l.summary === 'The order page is blank on my phone' && l.image));
 
-await step('copy the client update, which names every known problem, and keep it as sent', async () => {
+await step('copy and save the client update, which name every known problem', async () => {
   await go('#/report');
   await run(`navigator.clipboard.writeText = t => { window.copied = t; return Promise.resolve(); }`);
   await click('[data-copy-report]');
-  await submit('#sent-form');
+  await click('[data-save-report]');
+  for (let i = 0; i < 50 && !existsSync(join(downloads, 'progress-report.html')); i++) await sleep(100);
 }, async s => { const problem = feature(s).reqs.find(r => r.id === 'ORD-3').text, copied = await run('window.copied');
-  return copied && copied.split('Known problems, being fixed:')[1]?.includes(problem) && s.reports.length === 1; });
+  const saved = existsSync(join(downloads, 'progress-report.html')) ? readFileSync(join(downloads, 'progress-report.html'), 'utf8') : '';
+  return copied && copied.split('Known problems, being fixed:')[1]?.includes(problem) && saved === s.report.html; });
 
 await step('add an idea', async () => {
   await go('#/features/new');
@@ -137,10 +255,31 @@ await step('change a setting', async () => {
   await click('#settings input[name=recording][value="on-request"]');
 }, s => s.settings.recording === 'on-request');
 
+await step('retire a house rule, then adopt it again', async () => {
+  await go('#/decisions/preferences');
+  await click('[data-pref="RULE-1"][data-to="retired"]');
+  await settle();
+  if ((await state()).prefs.find(p => p.id === 'RULE-1').status !== 'retired') throw new Error('not retired');
+  await click('[data-pref="RULE-1"][data-to="adopted"]');
+}, s => s.prefs.find(p => p.id === 'RULE-1').status === 'adopted');
+
 await step('take back a confirmation', async () => {
   await go('#/features/order-a-cake/req/ORD-1');
   await click('[data-takeback="ORD-1"]');
 }, s => !feature(s).reqs.find(r => r.id === 'ORD-1').confirmed);
+
+let noted;
+await step('Mark as sent keeps the text that was copied and saved, though the update changed since', async () => {
+  await click('[data-wrong="ORD-1"]');  // a new known problem: the update now reads differently
+  await fill('[data-problem="ORD-1"] textarea', 'The cake list is empty');
+  await submit('[data-problem="ORD-1"]');
+  await settle();
+  await go('#/report');
+  noted = (await text('#main')).includes('The update changed after you saved it.');
+  await run(`(() => { const real = window.fetch; window.fetch = (url, opts) => { if (url === '/api/act') window.posted = JSON.parse(opts.body); return real(url, opts); }; })()`);
+  await submit('#sent-form');
+}, async s => { const posted = await run('window.posted'), copied = await run('window.copied');
+  return noted && posted?.action === 'report-sent' && posted.text === copied && s.report.text !== copied && s.reports.length === 1; });
 
 console.log(`DONE ${fail ? fail + ' fail' : 'all pass'}`);
 ws.close(); chrome.kill();

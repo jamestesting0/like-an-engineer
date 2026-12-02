@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 
 from .. import gitops, ids
-from ..paths import LaeError, read_json, read_jsonl
+from ..paths import LaeError, git_snapshot, read_json, read_jsonl
 from ..records import Block, Doc, unquote_all
 from ..status import Engine, parse_confirmation
 from ..store import Store, listed
@@ -24,6 +24,11 @@ def local(value) -> str | None:
         return None
     t = ids.parse_time(str(value))
     return t.astimezone().strftime("%Y-%m-%dT%H:%M")
+
+
+def exact(value) -> str | None:
+    """A time to the second, with its offset: "Since you last looked" compares these with the owner's last visit."""
+    return ids.parse_time(str(value)).astimezone().isoformat(timespec="seconds") if value else None
 
 
 def short(value) -> str:
@@ -115,8 +120,7 @@ def confirmation(block: Block, people: People) -> tuple[dict | None, dict | None
     return (shape(live[-1]) if live else None), (shape(gone[-1]) if gone else None)
 
 
-def requirement(store: Store, engine: Engine, feature, block: Block, people: People) -> dict:
-    result = engine.status(feature, block)
+def requirement(store: Store, feature, block: Block, people: People, result) -> dict:
     confirmed, retracted = confirmation(block, people)
     changed = next((h.split(" ")[0] for h in reversed(block.items("history")) if " changed" in h), None)
     detail = result.detail
@@ -152,10 +156,25 @@ def question(block: Block, people: People) -> dict:
             "via": (answered.split(" via ")[1].split(" ")[0] if " via " in answered else None)}
 
 
-def versions_of(store: Store, feature, people: People) -> list[dict]:
+def standing(every: list[Doc]) -> list[Doc]:
+    """The versions that still count: a withdrawn version's file stays, marked withdrawn (model.md §7.1)."""
+    return [v for v in every if not v.meta.get("withdrawn")]
+
+
+def next_version(every: list[Doc]) -> int:
+    """The number the next approval or agreement gets: `lae freeze` counts withdrawn versions too."""
+    return every[-1].meta["version"] + 1 if every else 1
+
+
+def withdrawable(store: Store, key: str, kind: str, vs: list[Doc]) -> int | None:
+    """The latest standing version, while the owner can still withdraw it: until the agent acts on it (W1)."""
+    from ..statements import acted_on
+    return vs[-1].meta["version"] if vs and not acted_on(store, key, kind, vs[-1]) else None
+
+
+def versions_of(store: Store, feature, people: People, vs: list[Doc]) -> list[dict]:
     from ..statements import diff
     out = []
-    vs = [v for v in feature.versions("spec") if not v.meta.get("withdrawn")]
     for i, v in enumerate(vs):
         changes = []
         if i:
@@ -209,9 +228,11 @@ class Baseline:
         return at_base.get(rel) is not None and at_base.get(rel) == now.get(rel)
 
 
-def feature_state(store: Store, engine: Engine, feature, people: People, baseline: Baseline) -> dict:
+def feature_state(store: Store, feature, people: People, baseline: Baseline, statuses: list[tuple[Block, object]]) -> dict:
+    """`statuses`: each requirement with its status, worked out once per build."""
     doc = feature.doc
-    reqs = [requirement(store, engine, feature, b, people) for b in feature.reqs() if b.get("agreement") != "dropped"]
+    current = [(b, res) for b, res in statuses if b.get("agreement") != "dropped"]
+    reqs = [requirement(store, feature, b, people, res) for b, res in current]
     for r in reqs:
         # A description of existing behaviour, not yet confirmed by the owner: not a proposal waiting for agreement.
         if r["agreement"] == "draft" and r["id"] in baseline.reqs:
@@ -220,24 +241,63 @@ def feature_state(store: Store, engine: Engine, feature, people: People, baselin
     learned = [r for r in reqs if r["agreement"] == "learned"]
     # The same calculation as `lae status` (model.md §6): Done needs a person's confirmation, not only tests.
     from ..status import feature_chip
-    results = [engine.status(feature, b) for b in feature.reqs() if b.get("agreement") != "dropped"]
-    chip = feature_chip(feature, results)[0]
+    chip = feature_chip(feature, [res for _b, res in current])[0]
     status = "done" if chip == "Done" else "built" if chip.startswith("Built") and feature.stage != "building" else feature.stage
+    every = feature.versions("spec")
+    agreed = standing(every)
     return {"slug": feature.slug, "key": feature.key, "title": feature.title, "status": status, "rev": rev(doc.path),
             "summary": doc.meta.get("summary") or "", "why": first(doc.section("Why")) or None,
             "usage": bullets(doc.section("How people will use it")), "notIncluded": bullets(doc.section("Not included")),
-            "versions": versions_of(store, feature, people),
+            "versions": versions_of(store, feature, people, agreed), "nextVersion": next_version(every),
+            "justAgreed": withdrawable(store, feature.key, "spec", agreed),
             "draftChanges": (f"{len(drafts)} requirement{'s' if len(drafts) != 1 else ''} not agreed yet") if drafts and status != "idea" else None,
             "learned": len(learned), "learnedSince": baseline.when,
             "reqs": reqs, "questions": [question(q, people) for q in feature.questions()]}
 
 
+_WAITING: dict[tuple, str | None] = {}
+
+
+def waiting_since(store: Store, engine: Engine, doc: Doc, approved: Doc | None) -> str | None:
+    """When a plan started waiting for the owner. Not when it was created: `lae new plan` leaves an empty template,
+    which can't be approved until the agent fills it in, maybe days later. Git shows the versions since which it has
+    been complete (and not its approved version); it was ready by the oldest of those commits, or by its last change
+    if that came first (the file is often committed later, with other records), and not before the last version that
+    wasn't ready."""
+    rel = store.p.rel(doc.path)
+    stat = doc.path.stat()
+    key = (rel, engine.commits[0].sha if engine.commits else "", stat.st_mtime_ns, stat.st_size, approved and approved.path.name)
+    if key not in _WAITING:
+        from ..records import parse
+        from ..statements import plan_gaps
+        since = not_ready = None
+        for c in (c for c in engine.commits if rel in c.files):  # newest first
+            text = gitops.git(store.p.root, "show", f"{c.sha}:{rel}", check=False)
+            try:
+                then = parse(doc.path, text) if text else None
+            except LaeError:
+                then = None
+            if not then or plan_gaps(then) or (approved and then.lines == approved.lines):
+                not_ready = c.time
+                break
+            since = c.time
+        changed = datetime.fromtimestamp(stat.st_mtime).astimezone()
+        since = min(since, changed) if since else changed
+        if not_ready and since < not_ready:
+            since = not_ready
+        if len(_WAITING) > 256:
+            _WAITING.clear()
+        _WAITING[key] = exact(since.isoformat())
+    return _WAITING[key]
+
+
 def plan_state(store: Store, engine: Engine, doc: Doc, people: People) -> dict:
-    from ..statements import body_hash, plan_gaps, versions
+    from ..statements import plan_gaps, versions
     key = doc.meta.get("key")
     scope = doc.meta.get("scope") or "feature"
     feature = next((f for f in store.features if f.key == key), None) if scope == "feature" else None
-    vs = [v for v in versions(store, key, "plan") if not v.meta.get("withdrawn")]
+    every = versions(store, key, "plan")
+    vs = standing(every)
     current = vs[-1] if vs else None
     approved_now = current and current.lines == doc.lines
     steps = []
@@ -248,17 +308,26 @@ def plan_state(store: Store, engine: Engine, doc: Doc, people: People) -> dict:
                       "skipped": str(b.get("status") or "").startswith("skipped"),
                       "state": "doing" if b.id in doing else "done" if b.id in done_steps else "todo"})
     cost = first(doc.section("Cost"))
+    missing = plan_gaps(doc)
+    status = "approved" if approved_now else "drafting" if missing else "waiting"
+    # A waiting plan counts from when it became ready to approve, for its wait and for "Since you last looked".
+    drafted = waiting_since(store, engine, doc, current) if status == "waiting" else exact(doc.meta.get("created"))
     out = {"key": key, "feature": feature.slug if feature else None, "title": doc.meta.get("title"), "rev": rev(doc.path),
-           "status": "approved" if approved_now else "drafting" if plan_gaps(doc) else "waiting",
-           "missing": plan_gaps(doc), "version": current.meta["version"] if current else 0,
+           "status": status, "missing": missing, "version": current.meta["version"] if current else 0,
+           "next": next_version(every), "justApproved": withdrawable(store, key, "plan", vs),
            "approved": f"{short(current.meta.get('frozen_at'))} by {people.name(current.meta.get('frozen_by'))}" if current else None,
-           "drafted": short(doc.meta.get("created")), "draftedAt": local(doc.meta.get("created")),
+           "drafted": short(drafted), "draftedAt": local(drafted), "readyAt": drafted,
            "summary": doc.meta.get("summary") or first(doc.section("In short")), "inShort": doc.section("In short").strip() or None,
            "users": bullets(doc.section("What will change for users")), "cost": cost or None,
-           "costShort": doc.meta.get("cost_short") or (cost.split(".")[0] if cost else None), "steps": steps,
+           # The whole first line: cutting at the first full stop turned "plus 1.5 % per order" into "plus 1".
+           "costShort": doc.meta.get("cost_short") or (re.sub(r"^(?:[-*]|\d+\.)\s+", "", cost.splitlines()[0]) if cost else None),
+           "steps": steps,
            "decisions": [d.meta["id"] for d in store.decisions if key in (d.meta.get("plans") or [])] +
                         re.findall(r"DEC-\d{6}-[0-9A-Z]{4}", doc.section("Decisions in this plan")),
-           "risks": bullets(doc.section("Risks"))}
+           "risks": bullets(doc.section("Risks")),
+           # Changes the owner asked for that the agent hasn't taken up yet.
+           "asked": ["\n".join(d.lines).strip() for d in store.inbox if d.meta.get("status") == "open"
+                     and d.meta.get("request") == "plan-changes" and d.meta.get("ref") == key]}
     if current and not approved_now:
         out["changedSince"] = current.meta["version"]
     if scope != "feature":
@@ -266,7 +335,6 @@ def plan_state(store: Store, engine: Engine, doc: Doc, people: People) -> dict:
         out["scope"] = (doc.meta.get("parts") or ["Whole project"])[0] if scope == "part" else "Whole project"
         out["comp"] = (doc.meta.get("parts") or [None])[0]
         out["goals"] = [{"id": b.id, "title": b.title, "check": b.items("check")} for b in doc.blocks("Goals")]
-    del body_hash
     return out
 
 
@@ -324,13 +392,13 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str]) -> dict:
     not_checked = next((p for p in paragraphs if NOT_CHECKED.match(p)), None)
     # Automated results come from the receipts; "how" is what the agent checked by hand.
     how = "\n\n".join(p for p in paragraphs if p != not_checked and "automated test" not in p.lower())
-    date = local(m.get("started"))
+    started = m.get("started")
     if m.get("origin") == "history":
         not_checked = None  # history is never counted as checked; the row says it's from before LAE
         span = re.search(r"\b[0-9a-f]{7,40}\.\.([0-9a-f]{7,40})\b", doc.section("Technical details") + " " + str(m.get("source") or ""))
         when = gitops.git(store.p.root, "show", "-s", "--format=%cI", span.group(1), check=False).strip() if span else ""
-        date = local(when) if when else date
-    out = {"id": m["id"], "date": date, "title": m.get("title"),
+        started = when or started
+    out = {"id": m["id"], "date": local(started), "at": exact(started), "title": m.get("title"),
            "type": ", ".join(TYPE_LABELS.get(t, t.removeprefix("x-").replace("-", " ").capitalize()) for t in (m.get("type") or ["feature"])),
            "status": m.get("outcome"), "feature": known_feature(m, slugs) if len(listed(m.get("features"))) < 2 else None,
            "delivers": m.get("delivers") or [],
@@ -480,12 +548,13 @@ def flow_drawing(doc: Doc) -> dict:
 def flow_state(store: Store, doc: Doc, baseline: Baseline) -> dict:
     from ..statements import versions
     m = doc.meta
-    vs = [v for v in versions(store, m["id"], "flow") if not v.meta.get("withdrawn")]
+    every = versions(store, m["id"], "flow")
+    vs = standing(every)
     current = vs[-1] if vs else None
     draft = None
     learned = not vs and baseline.flow(doc, store.p.rel(doc.path))
     if not learned and (not current or current.lines != doc.lines):
-        draft = {"v": (current.meta["version"] + 1) if current else 1, "written": short(m.get("updated") or m.get("created")),
+        draft = {"v": next_version(every), "written": short(m.get("updated") or m.get("created")),
                  "writtenAt": local(m.get("updated") or m.get("created")), "note": m.get("summary") or ""}
     now = flow_drawing(doc)
     # "New in this version": steps the shown version (the draft, else the latest) adds to the version before it.
@@ -500,7 +569,7 @@ def flow_state(store: Store, doc: Doc, baseline: Baseline) -> dict:
             "versions": [{"v": v.meta["version"], **flow_drawing(v),
                           "approved": f"{short(v.meta.get('frozen_at'))} by {'you' if v.meta.get('frozen_by') == 'owner' else v.meta.get('frozen_by')}"}
                          for v in reversed(vs)], "usedBy": used, **now, "draft": draft,
-            "learned": (baseline.when or "now") if learned else None}
+            "justApproved": withdrawable(store, m["id"], "flow", vs), "learned": (baseline.when or "now") if learned else None}
 
 
 def study_state(store: Store, doc: Doc, flows: dict) -> dict:
@@ -684,13 +753,21 @@ def health(store: Store, engine: Engine, results: dict, decisions: list[dict]) -
 
 
 def build(store: Store) -> dict:
+    # One snapshot of git for the whole document: the engines, the report and the coverage count ask git the same
+    # questions many times, and a save waits for this build before the page shows its result.
+    with git_snapshot():
+        return _build(store)
+
+
+def _build(store: Store) -> dict:
     engine = Engine(store)
     people = People(store)
     project = store.project_doc.meta
     client = store.people().get(people.client) if people.client else None
     settings = store.settings
     baseline = Baseline(store)
-    features = [feature_state(store, engine, f, people, baseline) for f in store.features]
+    statuses = {f.slug: [(b, engine.status(f, b)) for b in f.reqs()] for f in store.features}
+    features = [feature_state(store, f, people, baseline, statuses[f.slug]) for f in store.features]
     slugs = {f.slug for f in store.features}
     decisions = [decision_state(d, people, baseline, slugs) for d in store.decisions]
     log = sorted((log_state(store, engine, d, slugs) for d in store.log), key=lambda x: x["date"] or "", reverse=True)
@@ -703,9 +780,9 @@ def build(store: Store) -> dict:
                 "since": rel["date"], "log": rel["id"], "verified": rel["release"]["verified"]}
     flows = {d.meta["id"]: flow_state(store, d, baseline) for d in store.flows}
     comps, scopes = map_state(store, engine)
-    results = engine.all()
+    results = {b.id: res for pairs in statuses.values() for b, res in pairs}  # as engine.all() gives them
     sessions = read_jsonl(store.p.local / "sessions.jsonl")
-    from ..views import client_report, pending_sessions
+    from ..views import pending_sessions
     from .. import coverage
     cov = coverage.report(store)
     outside_commits = cov["commits"]["not_written_up"]
@@ -725,7 +802,7 @@ def build(store: Store) -> dict:
         "live": live,
         "reports": [{"date": local(d.meta.get("sent")), "to": people.name(d.meta.get("to")).capitalize(), "via": d.meta.get("via"),
                      "version": d.meta.get("version") or "—"} for d in store.reports],
-        "report": client_report(store) if any(p.get("role") == "client" for p in store.people().values()) else None,
+        "report": report_state(store) if any(p.get("role") == "client" for p in store.people().values()) else None,
         "studies": [study_state(store, d, flows) for d in store.studies],
         "playbook": playbook_state(store, people),
         "lastSeen": web.get("lastSeen"),
@@ -749,7 +826,7 @@ def build(store: Store) -> dict:
         "prefs": [{"id": b.id, "text": b.title, "status": b.get("status") or "proposed", "rule": b.id.startswith("RULE-"),
                    "source": describe_source(b.get("source") or "", people), "conflict": b.get("conflicts") or None}
                   for b in store.prefs()],
-        "acks": [{"id": a["id"], "text": a["text"], "quote": a["quote"], "at": local(a["at"]), "kind": a["kind"],
+        "acks": [{"id": a["id"], "text": a["text"], "quote": a["quote"], "at": local(a["at"]), "kind": a["kind"], "ref": a["ref"],
                   "who": people.name(a["person"]).capitalize() if a["person"] != "owner" else "You",
                   "how": f"{a['via']}, {short(a['at'])}"} for a in people.acks],
         "pending": [{"what": d.meta.get("title"), "ref": d.meta.get("ref"), "id": d.meta["id"], "request": d.meta.get("request")}
@@ -759,6 +836,14 @@ def build(store: Store) -> dict:
     }
     state["guide"] = guide_state(store, engine, health(store, engine, results, decisions))
     return state
+
+
+def report_state(store: Store) -> dict:
+    """The client update, with the file Save as a file downloads, built from the same text: the page keeps the text
+    the owner copied or saved, so Mark as sent archives what the client got even if the records change meanwhile."""
+    from ..views import client_report, to_html
+    report = client_report(store)
+    return {**report, "html": to_html("Progress report", report["text"])}
 
 
 def describe_source(src: str, people: People) -> str:
