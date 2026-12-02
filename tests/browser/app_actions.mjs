@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const [login, root] = process.argv.slice(2);
+// A record's text with \n line endings: LAE writes \r\n on Windows, and the steps below edit records by their text.
+const readRecord = path => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const CHROME = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome',
   '/usr/bin/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
 if (!CHROME) { console.log('SKIP no Chrome'); process.exit(0); }
@@ -208,18 +210,18 @@ await step('a feature’s plan says once that it’s approved: no extra chip, pi
 
 await step('a plan approved before and changed since, still unfinished, keeps showing its approved version', async () => {
   const path = join(root, '.lae', 'features', 'order-a-cake', 'plan.md');
-  writeFileSync(path, readFileSync(path, 'utf8').replace('## Cost\nNone.\n', '## Cost\n'));
+  writeFileSync(path, readRecord(path).replace('## Cost\nNone.\n', '## Cost\n'));
   await run('reload()');
   await go('#/plans/ORD');
 }, async s => { const row = await text('.verrow'), ok = plan(s, 'ORD').status === 'drafting' && row.startsWith('Version 1 · approved')
   && row.includes('changed since; before you can approve the change, your agent still has to add what it costs');
   const path = join(root, '.lae', 'features', 'order-a-cake', 'plan.md');
-  writeFileSync(path, readFileSync(path, 'utf8').replace('## Cost\n', '## Cost\nNone.\n'));
+  writeFileSync(path, readRecord(path).replace('## Cost\n', '## Cost\nNone.\n'));
   return ok || console.log(row); });
 
 let filed;
 await step('the Plans list files a plan being changed where its approved version is, and says so', async () => {
-  const path = join(root, '.lae', 'features', 'order-a-cake', 'plan.md'), was = readFileSync(path, 'utf8');
+  const path = join(root, '.lae', 'features', 'order-a-cake', 'plan.md'), was = readRecord(path);
   // The agent rewrites the steps: until it's done the plan has none, while the approved version is still being built.
   writeFileSync(path, was.replace(/## Steps\n[\s\S]*?(?=\n## )/, '## Steps\n'));
   await run('reload()');
