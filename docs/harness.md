@@ -246,7 +246,7 @@ Removal takes out only the rules setup inserted; a rule the person had before LA
 - where Claude Code is connected, a version older than 2.1.277, which reads `AGENTS.md` only when it's imported from `CLAUDE.md`;
 - hooks that are missing, a settings file it can't read (not valid JSON, or not in the app's format), and hooks that are installed but not trusted or not firing;
 - errors the hooks logged in `hook-errors.log`;
-- a skill of the person's own with the same name as one of the project's installed workflows (`workflows.md` §7).
+- a skill of the person's own with the same name as one of the project's installed workflows, naming the coding apps that read its folder (the table above) (`workflows.md` §7).
 
 It exits 1 only when something needs fixing (`FIX`, each line saying how). What the owner can't clear by fixing something is a warning (`warn`) that doesn't fail and says how to clear it: an old `hook-errors.log` (`doctor --host` shows whether hooks still fail; deleting the file clears it), and an old Claude Code where the project's `CLAUDE.md` already imports `AGENTS.md` (updating Claude Code clears it). The project's checks apply once it has `.lae/`, so before `lae init` a healthy install passes.
 

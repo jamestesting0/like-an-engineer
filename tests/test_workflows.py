@@ -153,12 +153,27 @@ GOOD = SKILL.format(extra="")
     (broken(GOOD, "## Check\n", "## Check\nIf it fails, then git push --force.\n"), "outside its steps"),
     (broken(GOOD, "## Check\n", "## Check\nThen `gh pr merge 12`.\n"), "outside its steps"),
     (broken(GOOD, "stop if anything is wrong.", "stop if anything is wrong, then git push the tag."), "must say so with `- does:`"),
+    (broken(GOOD, "## Check\n", "## Check\nDon't forget to git push afterwards.\n"), "outside its steps"),
 ])
 def test_each_rule_in_section_3_is_checked(repo, skill, expected):
     """Each case breaks one rule of workflows.md §3; without the rule, the bad workflow would install."""
     new_workflow(repo)
     write_workflow(repo, skill=skill)
     assert any(expected in e for e in errors_of(repo)), errors_of(repo)
+
+
+@pytest.mark.parametrize("old, new", [
+    ("Clear the build cache first, or the old pages go live.", "Never git push --force to main; it rewrites history others rely on."),
+    ("Clear the build cache first,", "Don't run `git push --force`. Clear the build cache first,"),
+    ("Clear the build cache first,", "Careful: git push --force rewrites history. Clear the build cache first,"),
+    ("stop if anything is wrong.", "stop if anything is wrong; don't git push yet."),
+])
+def test_a_warning_or_a_negation_is_not_a_command_the_skill_runs(repo, old, new):
+    """A caution in *Watch out for* ("never git push --force"), which writing.md asks for, was refused as running
+    `git push` outside the steps, and "don't git push yet" in a step as a push without `does:`."""
+    new_workflow(repo)
+    write_workflow(repo, skill=broken(GOOD, old, new))
+    assert errors_of(repo) == []
 
 
 @pytest.mark.parametrize("steps, expected", [
@@ -796,16 +811,23 @@ def test_survey_and_work_outside_lae_count_workflow_commits_as_lae_s_own(repo):
     assert "Sneaky" in [c.subject for c in outside(repo.root)], "the trailer alone doesn't make code LAE's work"
 
 
-def test_doctor_names_a_personal_skill_that_hides_an_installed_workflow(repo):
+@pytest.mark.parametrize("folder, apps", [
+    (".claude/skills", "Claude Code and Cursor read that folder: Claude Code uses yours instead"),
+    (".agents/skills", "Codex and Cursor read that folder: they may use yours instead"),
+    (".gemini/config/skills", "Antigravity reads that folder: it may use yours instead")])
+def test_doctor_names_a_personal_skill_that_hides_an_installed_workflow_and_the_apps_it_affects(repo, folder, apps):
     """On another computer, a personal skill with the workflow's name wins in Claude Code: the workflow is never used
-    there, and nothing said so."""
+    there, and nothing said so. A skill in Codex's folder was blamed on Claude Code, which never reads it."""
     approved(repo)
     assert WF not in repo.lae("doctor")
-    personal = Path(os.environ["LAE_HOME"]) / ".claude" / "skills" / WF
+    personal = Path(os.environ["LAE_HOME"]) / folder / WF
     personal.mkdir(parents=True)
     (personal / "SKILL.md").write_text("---\nname: release-the-site\ndescription: mine\n---\n", encoding="utf-8")
-    out = repo.lae("doctor", ok=False)
-    assert f"~/.claude/skills/{WF}" in out and "same name" in out
+    from lae.workflows import personal_collisions
+    [problem] = personal_collisions(repo.store())
+    assert f"~/{folder}/{WF}" in problem and "same name" in problem and apps in problem
+    assert ("Claude Code" in problem) == (folder == ".claude/skills")
+    assert problem in " ".join(repo.lae("doctor", ok=False).split())
 
 
 def test_doctor_host_checks_the_workflow_copies_each_coding_app_reads(repo):
@@ -1102,6 +1124,80 @@ def test_a_declined_offer_keeps_its_jobs_out_of_the_history_report(repo):
     data = json.loads(repo.lae("workflows", "candidates", "--json"))
     assert not [c for c in data["candidates"] if c["kind"] in ("request", "routine")], data["candidates"]
     assert data["declined_hidden"] >= 2
+
+
+SUMMARY_SKILL = """---
+name: send-weekly-summary
+description: Send the weekly order summary to the bakery. Use when the owner asks for the weekly summary. Don't use for a single order.
+metadata:
+  lae-id: send-weekly-summary
+---
+# Send the weekly order summary
+
+## When this applies
+The owner asks for the weekly summary.
+
+## Steps
+1. Make the summary with `python3 scripts/summary.py`.
+2. Stop and ask the owner to check it, then send it with `mail-merge send` and save it with `git push origin main`.
+
+## Check
+The bakery has the summary.
+
+## Watch out for
+Nothing yet.
+
+## When not to use this
+A single order.
+"""
+
+
+def test_declining_an_offer_hides_only_the_job_it_was_about(repo):
+    """A session holds several jobs. Declining an offer for one of them recorded every request and routine in its runs'
+    sessions, so the project's release job vanished from the report on every computer and `--from` it was refused;
+    while the offer was only a draft, the report said the release job was "already the workflow" of the summary."""
+    start = enough_history(repo)
+    when = start + timedelta(days=10, hours=1)
+    transcript(repo, "w01", [typed("please release the site", when), *ran("npm run build", when, "w01-1"),
+                             *ran("git push origin main", when, "w01-2"),
+                             typed("send the weekly order summary", when + timedelta(minutes=10)),
+                             *ran("python3 scripts/summary.py", when + timedelta(minutes=11), "w01-3"),
+                             *ran("mail-merge send", when + timedelta(minutes=12), "w01-4"),
+                             *ran("git push origin main", when + timedelta(minutes=13), "w01-5")])
+    log = new_log(repo, "Sent the weekly order summary", sessions=["claude-code:w01"])
+    repo.lae("workflows", "new", "Send the weekly order summary", "--when", "You ask for the weekly summary",
+             "--skill", "send-weekly-summary", "--from", log)
+    (repo.root / ".lae/workflows/send-weekly-summary/SKILL.md").write_text(SUMMARY_SKILL, encoding="utf-8")
+    data = json.loads(repo.lae("workflows", "candidates", "--json"))
+    release = {c["key"]: c for c in data["candidates"] if c["kind"] in ("request", "routine")}
+    assert {c["kind"] for c in release.values()} == {"request", "routine"}
+    assert not [c["workflow"] for c in release.values() if c["workflow"]]
+    repo.lae("workflows", "decline", "send-weekly-summary", "--by", "owner", *SESSION)
+    from lae.workflows import find
+    [summary_job] = find(repo.store(), "send-weekly-summary").meta["declined"][0]["jobs"]
+    assert summary_job not in release
+    again = json.loads(repo.lae("workflows", "candidates", "--json"))
+    assert set(release) <= {c["key"] for c in again["candidates"]} and again["declined_hidden"] == 0
+    request = next(key for key, c in release.items() if c["kind"] == "request")
+    repo.lae("workflows", "new", "Release the site", "--when", "You ask to release", "--from", request)
+
+
+def test_a_declined_correction_stays_declined_when_its_earliest_correction_can_t_be_read(repo):
+    """A correction job is keyed by its earliest correction. Once that session was gone (deleted by the coding app, or
+    not on this computer), the job came back under a new key as if the owner had never declined it."""
+    start = enough_history(repo)
+    correction_session(repo, "c1", start + timedelta(hours=3))
+    correction_session(repo, "c2", start + timedelta(days=1, hours=3), "no, clear the cache first before deploying the site")
+    correction_session(repo, "c3", start + timedelta(days=2, hours=3), "you forgot the cache again, clear it before deploying")
+    [job] = [c["key"] for c in json.loads(repo.lae("workflows", "candidates", "--json"))["candidates"]
+             if c["kind"] == "correction"]
+    new_workflow(repo, "--from", job)
+    repo.lae("workflows", "decline", WF, "--by", "owner", *SESSION)
+    next((Path(os.environ["LAE_HOME"]) / ".claude" / "projects").rglob("c1.jsonl")).unlink()
+    again = json.loads(repo.lae("workflows", "candidates", "--json"))
+    assert not [c for c in again["candidates"] if c["kind"] == "correction"], again["candidates"]
+    assert again["declined_hidden"] >= 1
+    assert "declined" in repo.lae("workflows", "new", "Clear the cache", "--when", "You deploy", "--from", job, ok=False)
 
 
 def test_a_declined_co_change_job_comes_back_at_twice_the_commits(repo, monkeypatch):

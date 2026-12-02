@@ -553,16 +553,59 @@ def _mine(store: Store, readable: list[Session], commits) -> tuple[list[dict], i
     return [{k: v for k, v in c.items() if not k.startswith("_")} for c in shown], hidden
 
 
-def job_evidence(store: Store, keys: list[str], log_ids: list[str]) -> dict[str, dict]:
+def job_evidence(store: Store, wf) -> dict[str, dict]:
     """What a declined workflow's jobs rest on now, for `decline` to remember: each `job-…` key it was started from,
-    and the owner's requests and routines seen in the sessions of the runs it cites (an offer has no key), each with
-    its sessions, runs and corrections. Read fresh, so it never depends on a saved report."""
+    and, as an offer has no key, the job it is about among those seen in the sessions of the runs it cites
+    (`_is_about`), each with its sessions, runs and corrections, and for a correction the keys of its corrections.
+    Read fresh, so it never depends on a saved report."""
     readable, _left = readable_sessions(store)
     found = {c["key"]: c for c in _jobs(store, readable, gitops.history(store.p.root))}
-    runs = _log_sessions(store, log_ids)
-    wanted = list(keys) + [c["key"] for c in found.values() if c["kind"] in ("request", "routine") and c["_sessions"] & runs]
-    return {key: {k: (found[key][k] if key in found else 0) for k in ("sessions", "runs", "corrections")}
-            for key in dict.fromkeys(wanted)}
+    captured = _captured(store, wf)
+    wanted = listed(wf.meta.get("jobs")) + [c["key"] for c in found.values() if _is_about(c, captured)]
+    out = {}
+    for key in dict.fromkeys(wanted):
+        c = found.get(key, {})
+        out[key] = {k: c.get(k, 0) for k in ("sessions", "runs", "corrections")}
+        if c.get("_aliases"):
+            out[key]["aliases"] = c["_aliases"]
+    return out
+
+
+def _captured(store: Store, wf) -> tuple[set[str], set[str], str]:
+    """What a workflow captured, to tell which job it is about: the sessions of the runs it cites, the shapes of the
+    commands its instructions run (looking around left out), and the key of the request its title names."""
+    from .workflows import run_commands, simple_commands
+    shapes = set()
+    for command in run_commands(wf.skill_text()):
+        for simple in simple_commands(command):
+            sh = shape(simple)
+            if category(simple, sh) != "explore":
+                shapes.add(sh)
+    words = request_key(wf.title)
+    return _log_sessions(store, listed(wf.meta.get("evidence"))), shapes, _key("request", words) if words else ""
+
+
+def _is_about(c: dict, captured: tuple[set[str], set[str], str]) -> bool:
+    """Whether a request or routine seen in the sessions of a workflow's runs is the job that workflow is about: the
+    request its title names, or a job whose usual steps and the workflow's commands are at least half the same. A
+    session holds other jobs too, and a `git push` in nearly every one, so sharing a session isn't enough."""
+    runs, shapes, titled = captured
+    if c["kind"] not in ("request", "routine") or not c["_sessions"] & runs:
+        return False
+    steps = set(c["steps"])
+    return c["key"] == titled or (bool(steps & shapes) and 2 * len(steps & shapes) >= len(steps | shapes))
+
+
+def _correction_aliases(store: Store) -> dict[str, str]:
+    """The key of each correction a decline recorded, mapped to the correction job it belonged to."""
+    from .workflows import all_workflows
+    out: dict[str, str] = {}
+    for wf in all_workflows(store.lae):
+        for entry in wf.meta.get("declined") or []:
+            for key, counts in (entry.get("jobs") or {}).items():
+                for alias in listed(counts.get("aliases")) if isinstance(counts, dict) else []:
+                    out.setdefault(alias, key)
+    return out
 
 
 def _log_sessions(store: Store, log_ids: list[str]) -> set[str]:
@@ -630,23 +673,31 @@ def _jobs(store: Store, readable: list[Session], commits) -> list[dict]:
         c["agrees"] = bool(set(c["steps"]) & routine_anchors)
         found.append(c)
     # Corrections the owner repeated, grouped in the order they were made: the earliest of a group names it, so its
-    # key stays the same as later corrections join.
+    # key stays the same as later corrections join. Each correction also has a key of its own; a decline records
+    # those of all its corrections, so the job keeps its key when its earliest one can no longer be read here.
+    known = _correction_aliases(store)
     corrections = sorted(((s, line, _content(text)) for s in readable for line, text, _w in s.turns if CORRECTION.match(text)),
                          key=lambda c: (_time_at(c[0], c[1]).timestamp(), c[0].ref, c[1]))
-    clusters: list[list] = []
-    for item in corrections:
-        for cl in clusters:
-            words = cl[0][2]
-            if item[2] and words and len(item[2] & words) / len(item[2] | words) >= 0.5:
-                cl.append(item)
-                break
+    clusters: list[dict] = []
+    for s, line, words in corrections:
+        own = _key("correction", " ".join(sorted(words)))
+        if own in known:
+            cl = next((cl for cl in clusters if cl["key"] == known[own]), None)
         else:
-            clusters.append([item])
+            cl = next((cl for cl in clusters if words and cl["words"]
+                       and len(words & cl["words"]) / len(words | cl["words"]) >= 0.5), None)
+        if cl is None:
+            cl = {"key": known.get(own, own), "words": words, "items": []}
+            clusters.append(cl)
+        cl["items"].append((s, line, words, own))
     for cl in clusters:
-        counted = Counter(w for _s, _l, ws in cl for w in ws)
+        counted = Counter(w for _s, _l, ws, _k in cl["items"] for w in ws)
         terms = [w for w, _n in sorted(counted.items(), key=lambda wn: (-wn[1], wn[0]))[:2]]
-        found.append(_candidate("correction", " ".join(sorted(cl[0][2])), [(s, line) for s, line, _w in cl], store,
-                                reverted, corrections=len(cl), label="", terms=terms))
+        c = _candidate("correction", "", [(s, line) for s, line, _w, _k in cl["items"]], store, reverted,
+                       corrections=len(cl["items"]), label="", terms=terms)
+        c["key"] = cl["key"]
+        c["_aliases"] = sorted({own for _s, _l, _w, own in cl["items"]})
+        found.append(c)
     # Files that always change together.
     return found + _co_change(commits)
 
@@ -701,12 +752,12 @@ def _mark(store: Store, found: list[dict]) -> tuple[list[dict], int]:
     from .workflows import all_workflows
     guidance = _guidance(store)
     workflows: dict[str, str] = {}
-    runs_of: dict[str, set[str]] = {}
+    captured: dict[str, tuple[set[str], set[str], str]] = {}
     declined: dict[str, tuple[datetime | None, dict]] = {}
     for wf in all_workflows(store.lae):
         if wf.status != "declined":
             workflows.update({key: wf.id for key in listed(wf.meta.get("jobs"))})
-            runs_of[wf.id] = _log_sessions(store, listed(wf.meta.get("evidence")))
+            captured[wf.id] = _captured(store, wf)
         for entry in wf.meta.get("declined") or []:
             at = _when(entry.get("at"))
             for key, counts in (entry.get("jobs") or {}).items():
@@ -717,7 +768,7 @@ def _mark(store: Store, found: list[dict]) -> tuple[list[dict], int]:
     for c in sorted(found, key=lambda c: (-c["sessions"] - c["runs"], c["kind"], c["label"], c["key"])):
         c["covered_by"] = _covered(guidance, c["_terms"][:2])
         c["workflow"] = workflows.get(c["key"]) or next(
-            (wf_id for wf_id, runs in runs_of.items() if c["kind"] in ("request", "routine") and c["_sessions"] & runs), None)
+            (wf_id for wf_id, cap in captured.items() if _is_about(c, cap)), None)
         c["new_evidence"] = False
         if c["key"] in declined:
             at, counts = declined[c["key"]]

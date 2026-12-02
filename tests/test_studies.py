@@ -309,7 +309,8 @@ def test_softer_rules_warn_without_stopping_ready(shop):
 @pytest.mark.parametrize("money", [
     "None.", "None: it runs on the computer you already have.", "Free: open source (MIT licence).", "€200 once.",
     "A tablet, about €200 once.", "€20 a month at any volume.", "€5 a month for up to 2 GB.",
-    "No monthly fee; 1.5 % + 25 c per order (about €9 a month at 40 orders)."])
+    "No monthly fee; 1.5 % + 25 c per order (about €9 a month at 40 orders).", "€9 monthly at 40 orders.",
+    "€120 yearly at any volume."])
 def test_money_with_its_period_and_volume_passes(money):
     from lae.studies import money_problem
     assert money_problem(money) is None
@@ -318,9 +319,12 @@ def test_money_with_its_period_and_volume_passes(money):
 @pytest.mark.parametrize("money, missing", [
     ("No monthly fee; 2 % per order.", "volume"), ("€20 a month.", "volume"), ("€30 once, plus 1.4 % per order.", "volume"),
     ("Free for now, paid later.", "period"), ("Free, then €9.", "period"),
-    ("Nothing extra.", "period"), ("About €9 at 40 orders.", "period")])
+    ("Nothing extra.", "period"), ("About €9 at 40 orders.", "period"), ("€9 monthly.", "volume"),
+    ("€120 yearly.", "volume"), ("$5 weekly.", "volume"), ("€2 daily.", "volume"), ("€100 annually.", "volume"),
+    ("€15 monthly fee.", "volume"), ("€9 monthly, billed yearly.", "volume"), ("€9 per month.", "volume")])
 def test_money_without_its_period_or_volume_is_refused(money, missing):
-    """Options must compare at the owner's volume (studies.md §4); "None" or "Free" with a cost after it isn't free."""
+    """Options must compare at the owner's volume (studies.md §4); "None" or "Free" with a cost after it isn't free.
+    "€9 monthly" passed as if "monthly" were what the 9 counts."""
     from lae.studies import money_problem
     problem = money_problem(money) or ""
     assert ("its period" if missing == "period" else "the volume it assumes") in problem, problem
@@ -382,6 +386,18 @@ def test_a_docs_source_must_be_a_file_inside_the_project(shop, tmp_path):
     assert "Ready for the owner" in ready(shop)
 
 
+def test_only_a_language_s_root_is_a_home_page_not_any_short_path(repo):
+    """Every two-letter path segment counted as a language, so Go's docs for `os` and `io` were refused as home
+    pages."""
+    from lae.studies import _deep_link_or_file
+    deep = ["https://pkg.go.dev/os", "https://pkg.go.dev/io", "https://example.com/pkg/os", "https://stripe.com/en-de/pricing",
+            "https://example.com/de/preise"]
+    home = ["https://stripe.com/", "https://stripe.com/en-de", "https://stripe.com/en-de/", "https://example.com/de",
+            "https://example.com/de_DE/", "https://example.com/en/index.html", "https://example.com/home"]
+    assert [link for link in deep if not _deep_link_or_file(repo.store(), link)] == []
+    assert [link for link in home if _deep_link_or_file(repo.store(), link)] == []
+
+
 # ----- measured evidence -----
 
 def experiment(repo, title: str = "Timed the order page", kind: str = "experiment") -> str:
@@ -397,9 +413,11 @@ def passing_receipt(repo) -> str:
 
 
 def test_measured_reads_measured_only_for_the_claim_its_own_receipt_tests(shop):
-    """A passing receipt that the log entry cites, for other requirements, used to make any claim "Measured"."""
+    """A passing receipt made any claim "Measured": first one its log entry cited, then any named in `receipt:`, such
+    as a run for ORD-1 under "Customers prefer to pay ahead". The item must name what it rests on (`tests:`), and the
+    receipt must have covered it: the requirement it ran for, or a test its command ran."""
     from lae import studies
-    receipt = passing_receipt(shop)
+    receipt = passing_receipt(shop)  # covers ORD-1; runs the folder tests_shop
     log = experiment(shop)
     from conftest import set_log
     set_log(shop, log, evidence=[receipt])
@@ -407,11 +425,24 @@ def test_measured_reads_measured_only_for_the_claim_its_own_receipt_tests(shop):
     s["Evidence"] = EVIDENCE.replace("- kind: reasoning", f"- kind: measured\n- log: {log}")
     write_study(shop, s)
     assert "Ready for the owner" in ready(shop)
-    item = studies.parse(study_doc(shop)).evidence[1]
-    assert studies.evidence_label(shop.store(), item) == "Measured · reported"
+
+    def label() -> str:
+        return studies.evidence_label(shop.store(), studies.parse(study_doc(shop)).evidence[1])
+    assert label() == "Measured · reported"
     edit_body(shop, f"- log: {log}", f"- receipt: {receipt}")
-    item = studies.parse(study_doc(shop)).evidence[1]
-    assert studies.evidence_label(shop.store(), item) == "Measured"
+    assert label() == "Measured · reported"
+    assert "E2 reads “Measured · reported”: name the requirement or test it rests on" in ready(shop)
+    tests = {"ORD-2": "Measured · reported", "tests_shop/test_cart.py::test_total": "Measured · reported",
+             "ORD-1": "Measured", "tests_shop/test_orders.py::test_summary": "Measured", "tests_shop": "Measured",
+             "ORD-1, ORD-2": "Measured · reported"}
+    edit_body(shop, f"- receipt: {receipt}", f"- receipt: {receipt}\n- tests: none")
+    previous = "none"
+    for named, expected in tests.items():
+        edit_body(shop, f"- tests: {previous}", f"- tests: {named}")
+        previous = named
+        assert label() == expected, named
+    edit_body(shop, f"- tests: {previous}", "- tests: ORD-2")
+    assert f"E2 reads “Measured · reported”: its receipt {receipt} didn't test ORD-2." in ready(shop)
 
 
 def test_a_measurement_points_to_an_experiment_or_a_test_receipt(shop):
@@ -886,20 +917,25 @@ def test_disputing_a_read_puts_the_study_back_in_front_of_the_owner(shop):
     assert meta["status"] == "ready" and "read" not in meta
 
 
-def test_disputing_an_adoption_keeps_a_decision_someone_said_to_keep_later(shop):
-    """Lena adopted; later she said to keep the decision when closing the study. The owner's "I didn't say that" on
-    the adoption withdrew it anyway."""
+def adopted_then_kept_by_lena(shop) -> str:
+    """Lena adopts the study, then sets it aside saying to keep its decision, both by email. Returns the decision."""
     from lae.records import load
-    from lae.statements import dispute, unacknowledged
     project = load(shop.root / ".lae/project.md")
     project.meta["people"].append({"id": "lena", "name": "Lena Brandt", "role": "client"})
     project.save()
     write_study(shop, parts())
     ready(shop)
     shop.lae("study", "adopt", SLUG, "--by", "lena", "--via", "email", "--session", "mail:1", "--quote", "Stripe it is")
-    dec_id = decisions(shop)[0].meta["id"]
     shop.lae("study", "set-aside", SLUG, "--why", "Done.", "--decision", "keep", "--by", "lena", "--via", "email",
              "--session", "mail:2", "--quote", "keep Stripe, close it")
+    return decisions(shop)[0].meta["id"]
+
+
+def test_disputing_an_adoption_keeps_a_decision_someone_said_to_keep_later(shop):
+    """Lena adopted; later she said to keep the decision when closing the study. The owner's "I didn't say that" on
+    the adoption withdrew it anyway."""
+    from lae.statements import dispute, unacknowledged
+    dec_id = adopted_then_kept_by_lena(shop)
     [st] = [w for w in unacknowledged(shop.store()) if w["kind"] == "study-adopt"]
     dispute(shop.store(), st["id"])
     assert shop.store().find_doc(dec_id).meta["status"] == "accepted"
@@ -909,9 +945,43 @@ def test_disputing_an_adoption_keeps_a_decision_someone_said_to_keep_later(shop)
     assert [d.meta["title"] for d in shop.store().inbox if d.meta.get("request") == "decision-conflict"] == ["Choose whether “Stripe” stands"]
 
 
+def test_disputing_the_adoption_and_the_later_keep_withdraws_the_decision(shop):
+    """With both of Lena's statements denied, nobody's undisputed word supports the decision, yet disputing the keep put
+    the study back to adopted with the decision standing, and the owner was still asked to choose because "Lena Brandt
+    later said to keep it"."""
+    from lae.statements import dispute, unacknowledged
+    dec_id = adopted_then_kept_by_lena(shop)
+    said = {w["kind"]: w["id"] for w in unacknowledged(shop.store())}
+    dispute(shop.store(), said["study-adopt"])
+    dispute(shop.store(), said["study-set-aside"])
+    assert shop.store().find_doc(dec_id).meta["status"] == "withdrawn"
+    meta = study_doc(shop).meta
+    assert meta["status"] == "ready" and not meta.get("decision")
+    assert [d.meta["status"] for d in shop.store().inbox if d.meta.get("request") == "decision-conflict"] == ["done"]
+
+
+@pytest.mark.parametrize("dispute_read_too, status", [(False, "read"), (True, "ready")])
+def test_disputing_the_set_aside_of_a_read_study_puts_it_back_to_read(shop, dispute_read_too, status):
+    """A read explain study set aside came back as `ready` with its read stamp still on it: the record contradicted
+    itself, and the owner's read was undone without anyone asking. If the read is denied too, it's back to ready."""
+    from lae.statements import dispute, unacknowledged
+    write_study(shop, parts("explain"), "explain")
+    ready(shop)
+    shop.lae("study", "read", SLUG, "--by", "owner", *SESSION)
+    shop.lae("study", "set-aside", SLUG, "--why", "Not needed.", "--by", "owner", *SESSION)
+    said = {w["kind"]: w["id"] for w in unacknowledged(shop.store())}
+    if dispute_read_too:
+        dispute(shop.store(), said["study-read"])
+    dispute(shop.store(), said["study-set-aside"])
+    meta = study_doc(shop).meta
+    assert meta["status"] == status and bool(meta.get("read")) == (status == "read")
+
+
 @pytest.mark.parametrize("demo", [
     '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><rect width="4" height="4"/></svg>',
-    "<script>document.createElementNS('http://www.w3.org/2000/svg', 'rect')</script>"], ids=["inline-svg", "drawn-svg"])
+    "<script>document.createElementNS('http://www.w3.org/2000/svg', 'rect')</script>",
+    "<script>const NS = `http://www.w3.org/2000/svg`; document.createElementNS(NS, 'rect')</script>"],
+    ids=["inline-svg", "drawn-svg", "template-literal"])
 def test_check_accepts_a_demonstration_that_names_the_svg_namespace(shop, demo):
     """The namespace is a name, never loaded; `lae check` called such a demonstration not self-contained."""
     write_study(shop, parts())

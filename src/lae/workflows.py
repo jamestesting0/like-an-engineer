@@ -64,6 +64,12 @@ CONSEQUENTIAL = re.compile(
     r"|\bhttp\s+(POST|PUT|PATCH|DELETE)\b|\b(drop\s+(table|database)|delete\s+from|truncate\s+table)\b",
     re.I)
 PROSE = re.compile(COMMAND_FORMS, re.I)
+# A command named after one of these is a caution, not a step: "never git push --force", "careful: rm -r …".
+NEGATION = re.compile(r"\b(never|not|no|don't|doesn't|didn't|won't|can't|cannot|shouldn't|mustn't|avoid|avoiding|"
+                      r"without|instead of|rather than|beware|careful|caution|warning)\b", re.I)
+# Words that turn a negated command back into an instruction ("don't forget to …", "don't stop until …").
+UNDOES = {"forget", "forgetting", "skip", "skipping", "miss", "omit", "fail", "hesitate", "wait", "stop", "until",
+          "before", "after", "then", "and", "but", "or", "unless", "once", "when", "if"}
 # Names Claude Code reserves for its maker's own skills.
 RESERVED_WORDS = re.compile(r"claude|anthropic")
 SHELL_WORDS = {"cd", "echo", "export", "set", "source", ".", "test", "[", "true", "false", "exit", "if", "then", "fi",
@@ -318,6 +324,17 @@ def skill_steps(section: str) -> list[str]:
     return ["\n".join(item) for item in items]
 
 
+def _inline_commands(line: str) -> list[tuple[int, str]]:
+    """Inline code on a line that reads as a command line, with where it starts."""
+    out = []
+    for m in re.finditer(r"`([^`\n]+)`", line):
+        span = m.group(1)
+        words = span.split()
+        if len(words) > 1 and re.match(r"^[a-z.][\w.+/-]*$", words[0]) and not span.startswith("--"):
+            out.append((m.start(), span.strip()))
+    return out
+
+
 def commands_in(text: str) -> list[str]:
     """Commands the text names: each line of a shell code block, and inline code that reads as a command line."""
     found = []
@@ -326,20 +343,40 @@ def commands_in(text: str) -> list[str]:
             if lang in SHELL_LANGS and line.strip() and not line.strip().startswith("#"):
                 found.append(re.sub(r"^\s*\$\s+", "", line.strip()))
             continue
-        for span in re.findall(r"`([^`\n]+)`", line):
-            words = span.split()
-            if len(words) > 1 and re.match(r"^[a-z.][\w.+/-]*$", words[0]) and not span.startswith("--"):
-                found.append(span.strip())
+        found += [span for _start, span in _inline_commands(line)]
     return found
 
 
-def prose_commands(text: str) -> list[str]:
-    """Consequential commands written into a sentence rather than as code ("then git push --force")."""
+def run_commands(text: str) -> list[str]:
+    """The commands the text tells the agent to run: each line of a shell code block, inline code that reads as a
+    command line, and consequential commands written into a sentence ("then git push --force"). Outside a code block,
+    a command in a warning or a negation isn't run ("never git push --force", "don't run `rm -rf build`")."""
     found = []
     for line, lang in _fenced(text.splitlines()):
-        if lang is None:
-            found += [m.group(0) for m in PROSE.finditer(re.sub(r"`[^`\n]+`", " ", line))]
+        if lang is not None:
+            if lang in SHELL_LANGS and line.strip() and not line.strip().startswith("#"):
+                found.append(re.sub(r"^\s*\$\s+", "", line.strip()))
+            continue
+        # Inline code reads as one word of the sentence, at the same positions.
+        prose = re.sub(r"`[^`\n]+`", lambda m: "x" * len(m.group(0)), line)
+        named = _inline_commands(line) + [(m.start(), m.group(0)) for m in PROSE.finditer(prose)]
+        found += [command for start, command in sorted(named) if not _negated(prose[:start])]
     return found
+
+
+def _negated(before: str) -> bool:
+    """Whether the sentence so far makes the command that follows a warning or a negation: a word such as "never",
+    "don't" or "careful" at most three words before it, with nothing in between that turns it back into an
+    instruction ("don't forget to git push", "don't stop until git push", "don't wait, then git push")."""
+    clause = re.split(r"[.;!?](?:\s|$)", before.replace("\u2019", "'"))[-1]
+    last = None
+    for last in NEGATION.finditer(clause):
+        pass
+    if last is None:
+        return False
+    between = clause[last.end():]
+    words = re.findall(r"[a-z']+", between.lower())
+    return "," not in between and len(words) <= 3 and not UNDOES & set(words)
 
 
 def simple_commands(command: str) -> list[str]:
@@ -718,14 +755,14 @@ def check(store: Store, ref: str) -> tuple[list[str], list[str]]:
             if "back_to" in b and not re.search(rf"\b(back|return)\s+to\s+step\s+{b['back_to']}\b", low):
                 errors.append(f"workflow.md's step {s['n']} goes back to step {b['back_to']}; SKILL.md's step {s['n']} "
                               f"must say so (`… go back to step {b['back_to']}`).")
-        for command in [c for c in commands_in(item) if CONSEQUENTIAL.search(c)] + prose_commands(item):
+        for command in [c for c in run_commands(item) if CONSEQUENTIAL.search(c)]:
             if not s["does"]:
                 errors.append(f"SKILL.md's step {s['n']} runs `{command[:60]}`, which leaves this computer; "
                               f"workflow.md's step {s['n']} must say so with `- does:` and `- stop:`.")
             elif not stops or low.index("stop and ask") > low.find(command.lower()) >= 0:
                 errors.append(f"SKILL.md's step {s['n']} runs `{command[:60]}` before its stop-and-ask point.")
     outside = re.sub(r"(?msi)^## Steps[ \t]*$.*?(?=^## |\Z)", "", body)
-    for command in [c for c in commands_in(outside) if CONSEQUENTIAL.search(c)] + prose_commands(outside):
+    for command in [c for c in run_commands(outside) if CONSEQUENTIAL.search(c)]:
         errors.append(f"SKILL.md runs `{command[:60]}` outside its steps; a command that publishes, deploys, sends "
                       "or deletes belongs in the step marked `does:`.")
     # Nothing private or copied, in what the agent wrote (LAE's own fields keep the owner's recorded approval words)
@@ -911,8 +948,9 @@ def not_now(store: Store, ref: str) -> Workflow:
 
 def decline(store: Store, ref: str, said: Said) -> Workflow:
     """The owner says no. A new workflow is closed; a waiting change goes back to the version in use. The jobs it came
-    from are remembered with the evidence for each as it stands now: the `job-…` keys it was started from, and the
-    owner's requests and routines seen in the sessions of the runs it cites (an offer has no key). Neither the agent
+    from are remembered with the evidence for each as it stands now: the `job-…` keys it was started from, and, as an
+    offer has no key, the job it is about among those seen in the sessions of the runs it cites (the request its title
+    names, or the job whose steps it runs), never the other jobs in those sessions. Neither the agent
     nor `lae workflows candidates` suggests them again until there is clearly more (twice the runs, or a new
     correction). Declining a change to a workflow in use declines that change, not the job."""
     said.check(store)
@@ -923,7 +961,7 @@ def decline(store: Store, ref: str, said: Said) -> Workflow:
     jobs = {}
     if not inst:
         from .candidates import job_evidence
-        jobs = job_evidence(store, listed(wf.meta.get("jobs")), listed(wf.meta.get("evidence")))
+        jobs = job_evidence(store, wf)
     entry = {"at": ids.now_iso(), "by": said.by, "via": said.via, "jobs": jobs,
              "version": (wf.meta.get("proposed") or {}).get("version")}
     wf.meta["declined"] = list(wf.meta.get("declined") or []) + [entry]
@@ -1742,13 +1780,28 @@ def _in_use(store: Store) -> list[tuple[Workflow, dict]]:
     return [(wf, prev) for wf in all_workflows(store.lae) if wf.status == "in-use" and (prev := _previous_install(wf))]
 
 
+# The coding apps that read each of the person's own skill folders (harness.md).
+PERSONAL_READERS = {".claude/skills": "Claude Code and Cursor read", ".agents/skills": "Codex and Cursor read",
+                    ".codex/skills": "Cursor reads", ".cursor/skills": "Cursor reads",
+                    ".gemini/config/skills": "Antigravity reads"}
+
+
 def personal_collisions(store: Store) -> list[str]:
-    """`lae doctor` on any computer: an installed workflow whose name one of the person's own skills also uses. In
-    Claude Code the personal one wins, so the workflow is never used there."""
+    """`lae doctor` on any computer: an installed workflow whose name one of the person's own skills also uses, with
+    the coding apps that read that skill's folder. In Claude Code the personal one wins, so the workflow is never
+    used there; another app may pick either."""
     names = {prev["name"] for _wf, prev in _in_use(store)}
-    return [f"Your own skill {row['path']} has the same name as this project's workflow `{row['name']}`, so Claude Code "
-            "uses yours instead (and other coding apps may pick either). Rename one of them."
-            for row in inventory(store) if row["scope"] == "personal" and row["name"] in names]
+    out = []
+    for row in inventory(store):
+        if row["scope"] != "personal" or row["name"] not in names:
+            continue
+        folder = row["path"].removeprefix("~/").rsplit("/", 1)[0]
+        readers = PERSONAL_READERS[folder]
+        effect = ("Claude Code uses yours instead, and Cursor may pick either" if folder == ".claude/skills"
+                  else "they may use yours instead" if " and " in readers else "it may use yours instead")
+        out.append(f"Your own skill {row['path']} has the same name as this project's workflow `{row['name']}`. "
+                   f"{readers} that folder: {effect}. Rename one of them.")
+    return out
 
 
 def host_missing(store: Store, host: str) -> tuple[int, list[str]]:

@@ -4,7 +4,10 @@ adopted as a decision; an explain study is marked as read. The record format is 
 from __future__ import annotations
 
 import hashlib
+import os
+import posixpath
 import re
+import shlex
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -41,11 +44,13 @@ RECURRING = re.compile(r"\b(a|an|per|each|every)\s+(day|week|month|quarter|year)
                        r"yearly|annual(ly)?)\b|/\s*(day|week|month|mo|year|yr)\b", re.I)
 ONE_OFF = re.compile(r"\b(one-off|one-time|once)\b", re.I)
 PER_UNIT = re.compile(r"%|\b(per|each|every)\s+(?!(day|week|month|quarter|year)\b)[a-z]", re.I)
-# A number with what it counts ("40 orders", "2 GB", "10k visits"), not an amount, a rate or a length of time; or a
-# cost that doesn't change with volume ("at any volume").
+# A number with what it counts ("40 orders", "2 GB", "10k visits"), not an amount, a rate, a period ("€9 monthly")
+# or a length of time; or a cost that doesn't change with volume ("at any volume").
 VOLUME = re.compile(r"\b\d[\d,.]*\s*(k|thousand|million)?\s*(?!(a|an|and|or|to|then|in|on|of|for|if|with|from|plus|per|"
                     r"each|every|once|k|m|euros?|eur|cents?|ct|c|dollars?|usd|pounds?|gbp|percent|days?|weeks?|months?|"
-                    r"quarters?|years?|yrs?|mo|hours?|hrs?|minutes?|mins?|seconds?|secs?)\b)[a-z]"
+                    r"quarters?|years?|yrs?|mo|hours?|hrs?|minutes?|mins?|seconds?|secs?|hourly|daily|nightly|weekly|"
+                    r"fortnightly|monthly|quarterly|yearly|annual|annually|p|pa|pm|at|billed|net|vat|incl|excl|"
+                    r"including|excluding|total|flat|extra|more|upfront)\b)[a-z]"
                     r"|\b(at any|any number of|whatever the|regardless of|no matter|however many|unlimited)\b", re.I)
 NOTHING = ("none", "nothing", "free", "free of charge", "no cost", "costs nothing", "zero", "0", "€0", "$0", "£0")
 # Words that make "Free" something less than free: "Free for a month, then …", "None, plus fees".
@@ -95,6 +100,7 @@ class Evidence:
     log: str                    # a measurement's experiment log entry
     receipt: str                # a measurement's test receipt: the run that tests exactly this claim
     legacy: bool                # written as `kind: checked`, before dated sources: read as docs with no date
+    tests: list[str]            # what a measurement rests on: requirement IDs or tests, which its receipt must cover
 
 
 @dataclass
@@ -140,7 +146,7 @@ def parse(doc: Doc) -> Study:
         kind = str(b.get("kind") or "")
         evidence.append(Evidence(b.id, b.title, "docs" if kind == "checked" else kind, str(b.get("source") or ""),
                                  str(b.get("url") or ""), str(b.get("checked_on") or ""), yes(b.get("volatile")),
-                                 str(b.get("log") or ""), str(b.get("receipt") or ""), kind == "checked"))
+                                 str(b.get("log") or ""), str(b.get("receipt") or ""), kind == "checked", b.items("tests")))
     return Study(doc, criteria, options, steps, evidence)
 
 
@@ -170,17 +176,67 @@ def evidence_label(store: Store, ev: Evidence) -> str:
     if ev.kind == "docs":
         return f"From the docs · opened {ev.checked_on}" if ev.checked_on else "From the docs · date not recorded"
     if ev.kind == "measured":
-        return "Measured" if _receipt_backs(store, ev.receipt) else "Measured · reported"
+        return "Measured" if _receipt_backs(store, ev) else "Measured · reported"
     if ev.kind == "unknown":
         return "Not known yet"
     return "Agent's reasoning"
 
 
-def _receipt_backs(store: Store, receipt_id: str) -> bool:
+def _receipt_backs(store: Store, ev: Evidence) -> bool:
     """A measurement reads as Measured only for the claim its own test tests: the item names that run in `receipt:`,
-    a passing run of a recognised test runner (D28). A passing receipt elsewhere on its log entry tested other claims."""
-    r = store.receipt(receipt_id) if receipt_id else None
-    return bool(r and r.get("runner") and r.get("tests") and r.get("exit") == 0)
+    a passing run of a recognised test runner (D28), and in `tests:` the requirements or tests it rests on, every one
+    of which that run covered. A passing run that tested something else proves nothing about this claim."""
+    r = store.receipt(ev.receipt) if ev.receipt else None
+    return bool(r and r.get("runner") and r.get("tests") and r.get("exit") == 0 and ev.tests
+                and not _not_covered(store, r, ev.tests))
+
+
+# Flags that pick tests by name: pytest's -k, jest's -t, go's -run, mocha's and playwright's --grep.
+NAME_FLAGS = ("-k", "-t", "-run", "--testNamePattern", "--grep", "-g")
+
+
+def _not_covered(store: Store, receipt: dict, names: list[str]) -> list[str]:
+    """Of the requirements or tests an item names, the ones the receipt didn't cover. A receipt covers the requirements
+    it was run for (`covers`) and the tests its command named: a file, a folder or a test by its ID, a name given to
+    `-k` and the like, and a test inside a file or folder it named that exists in the project. A run of the whole
+    suite names no test, so it covers only its requirements."""
+    root = store.p.root
+    try:
+        words = shlex.split(str(receipt.get("command") or ""))
+    except ValueError:
+        words = []
+    picked, paths = set(), []
+    for i, word in enumerate(words):
+        flag, eq, value = word.partition("=")
+        if flag in NAME_FLAGS and eq:
+            picked.add(value)
+        elif i and words[i - 1] in NAME_FLAGS:
+            picked.add(word)
+        elif not word.startswith("-") and not Path(word.split("::")[0]).is_absolute() \
+                and os.path.exists(root / word.split("::")[0]):  # False, not an error, for a name too long to be a file
+            paths.append(_test_id(word))
+    out = []
+    for name in names:
+        if name in (receipt.get("covers") or {}) or name in picked or _test_id(name) in paths:
+            continue
+        file, _sep, test = _test_id(name).partition("::")
+        inside = any(_inside(file, test, path) for path in paths)
+        if not (inside and os.path.exists(root / file)):
+            out.append(name)
+    return out
+
+
+def _test_id(name: str) -> str:
+    file, sep, test = name.strip().partition("::")
+    return posixpath.normpath(file.replace("\\", "/")) + sep + test
+
+
+def _inside(file: str, test: str, path: str) -> bool:
+    """Whether the test `file::test` is one the selection `path` (a folder, a file, or a test by its ID) runs."""
+    path_file, _sep, path_test = path.partition("::")
+    if path_test:
+        return file == path_file and test.startswith(path_test + "::")
+    return path_file == "." or file == path_file or file.startswith(path_file + "/")
 
 
 def gives_up(study: Study, option: Option) -> str:
@@ -255,7 +311,7 @@ def problems(store: Store, study: Study) -> tuple[list[str], list[str]]:
                       "results only) or `none`.")
     if not str(m.get("not_researched") or "").strip():
         errors.append("Say what wasn't researched in `not_researched:`, in plain words.")
-    return errors, _style_warnings(study)
+    return errors, _style_warnings(study) + _measured_warnings(store, study)
 
 
 def reference_problems(store: Store, study: Study) -> list[str]:
@@ -533,16 +589,24 @@ def _deep_problems(study: Study) -> list[str]:
     return out
 
 
-# A path that is only a language or region ("/en", "/en-de", "/de_DE/") is a site's home page in that language.
-LOCALE = re.compile(r"^[a-z]{2}([-_][a-z]{2,4})?$", re.I)
+# A path that is only a language, with or without its region ("/en", "/en-de", "/de_DE/"), is a site's home page in
+# that language. Two letters alone are a language only if sites publish in it: "/os" and "/io" (Go's docs) are pages.
+LOCALE = re.compile(r"^([a-z]{2})([-_][a-z]{2,4})?$", re.I)
+LANGUAGES = set("af am ar az be bg bn bs ca cs cy da de el en eo es et eu fa fi fr ga gl gu he hi hr hu hy id is it "
+                "ja ka kk km kn ko lo lt lv mk ml mn mr ms mt my nb ne nl nn no pa pl pt ro ru si sk sl sq sr sv sw ta te "
+                "th tl tr uk ur uz vi zh zu".split())
 HOME_PAGES = ("index.html", "index.htm", "index.php", "home", "default.aspx")
 
 
 def _deep_link_or_file(store: Store, source: str) -> bool:
-    """A link to the page itself, not a site's home page; or a file inside the project, by its path from the root."""
+    """A link to the page itself, not a site's home page (the root, or a language's root, or its index page); or a
+    file inside the project, by its path from the root."""
     if re.match(r"^https?://", source, re.I):
         segments = [s for s in urlsplit(source).path.lower().split("/") if s]
-        return any(not LOCALE.match(s) and s not in HOME_PAGES for s in segments)
+        locale = LOCALE.match(segments[0]) if segments else None
+        if locale and (locale.group(2) or locale.group(1) in LANGUAGES):
+            segments = segments[1:]
+        return bool(segments) and not (len(segments) == 1 and segments[0] in HOME_PAGES)
     if not source or Path(source).is_absolute() or re.match(r"^[a-z]:[\\/]|^~", source, re.I):
         return False
     root = store.p.root.resolve()
@@ -583,6 +647,22 @@ def _style_warnings(study: Study) -> list[str]:
     if hedged:
         out.append("Hedging words in " + ", ".join(hedged[:5]) + (" and more" if len(hedged) > 5 else "") + ": say how "
                    "sure you are once, in `confidence:`, or put a number beside the word (“likely (about 70 %)”).")
+    return out
+
+
+def _measured_warnings(store: Store, study: Study) -> list[str]:
+    """Why a measurement that names its receipt still reads “Measured · reported”."""
+    out = []
+    for ev in study.evidence:
+        r = store.receipt(ev.receipt) if ev.kind == "measured" and ev.receipt else None
+        if not r:
+            continue
+        missing = _not_covered(store, r, ev.tests)
+        if not ev.tests:
+            out.append(f"{ev.id} reads “Measured · reported”: name the requirement or test it rests on in `tests:`, "
+                       f"one its receipt {ev.receipt} covered.")
+        elif missing:
+            out.append(f"{ev.id} reads “Measured · reported”: its receipt {ev.receipt} didn't test {', '.join(missing)}.")
     return out
 
 
@@ -981,8 +1061,12 @@ def _study_of(store: Store, decision: Doc) -> Doc | None:
 
 
 def _adoption_disputed(store: Store, study: Doc, decision: Doc) -> bool:
-    return any(b.get("kind") == "study-adopt" and b.get("ref") in (decision.meta["id"], study.meta.get("id"))
-               and b.get("disputed") for sd in statement_docs(store) for b in sd.blocks("Statements"))
+    return _statement_disputed(store, "study-adopt", (decision.meta["id"], study.meta.get("id")))
+
+
+def _statement_disputed(store: Store, kind: str, refs: tuple) -> bool:
+    return any(b.get("kind") == kind and b.get("ref") in refs and b.get("disputed")
+               for sd in statement_docs(store) for b in sd.blocks("Statements"))
 
 
 def _kept_later(study: Doc | None, decision: Doc) -> str | None:
@@ -1025,7 +1109,9 @@ def disputed(store: Store, ref: str) -> str:
 
 def set_aside_disputed(store: Store, ref: str, was: str | None) -> None:
     """The owner says the study wasn't set aside: while it still is, it goes back to how it was (`was`, its status
-    then), and a decision that setting it aside withdrew stands again, unless the owner also disputes its adoption."""
+    then; read stays read unless the owner disputes that too). A decision that setting it aside withdrew stands again,
+    unless the owner also disputes its adoption. One that setting it aside kept, after the owner disputed its adoption,
+    no longer has anyone's undisputed word: it's withdrawn, and the question of which stands is closed."""
     try:
         doc = find(store, ref)
     except LaeError:
@@ -1033,15 +1119,26 @@ def set_aside_disputed(store: Store, ref: str, was: str | None) -> None:
     if doc.meta.get("status") != "aside":
         return
     status = was if was in ("draft", "ready") else "ready"
+    if was == "read" and doc.meta.get("read") and not _statement_disputed(store, "study-read", (doc.meta.get("id"),)):
+        status = "read"
     linked = doc.meta.get("decision")
     decision = next((d for d in store.decisions if d.meta.get("id") == linked), None) if linked else None
     if decision is not None:
-        if decision.meta.get("status") == "withdrawn" and not _adoption_disputed(store, doc, decision):
+        adoption_disputed = _adoption_disputed(store, doc, decision)
+        if decision.meta.get("status") == "withdrawn" and not adoption_disputed:
             _restore_decision(store, decision)
+        elif decision.meta.get("status") == "accepted" and adoption_disputed:
+            withdraw_decision(store, decision, "owner", "the owner says they didn't adopt it")
+            for item in store.inbox:
+                if item.meta.get("request") == "decision-conflict" and item.meta.get("ref") == linked \
+                        and item.meta.get("status") == "open":
+                    inbox_done(store, item.meta["id"])
         if decision.meta.get("status") == "accepted":
             status = "adopted"
         else:
             doc.meta["decision"] = None
+    if status != "read":
+        doc.meta.pop("read", None)
     doc.meta["status"] = status
     doc.meta.pop("set_aside", None)
     doc.meta.pop("set_aside_by", None)
@@ -1084,9 +1181,10 @@ def answer(store: Store, ref: str, n: int, text: str) -> Doc:
 
 # ----- `lae check` -----
 
-# XML namespace names in inline SVG (`xmlns="http://www.w3.org/2000/svg"`, `createElementNS(…)`): names, never loaded.
+# XML namespace names in inline SVG (`xmlns="http://www.w3.org/2000/svg"`, `createElementNS(…)`, in any quotes,
+# backticks too): names, never loaded.
 NAMESPACES = re.compile(r"https?://www\.w3\.org/(2000/svg|1999/xlink|1999/xhtml|1998/Math/MathML|XML/1998/namespace|"
-                        r"2000/xmlns/?)(?=[\"'\s])", re.I)
+                        r"2000/xmlns/?)(?=[\"'`\s])", re.I)
 
 
 def demo_problem(path) -> str | None:
