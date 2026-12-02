@@ -34,5 +34,5 @@ Follow **Going live** in `project.md`, with the owner's yes for this release. Ch
 2. Tell the owner plainly what you know. Stabilise first; roll back the live site only with their yes.
 3. Fix, check on the live site, and finish the entry with **How we'll stop it happening again**, proposing a playbook rule when one would have prevented it.
 
-## Work done outside LAE
-When the digest lists changes made outside LAE: `lae history outside`, then write them up in one batch as entries with `origin: history`.
+## Catching up: everything accounted for
+When the digest says something isn't written up, `lae coverage` lists each item with the command that closes it: a session that changed files (`lae session show <id> --condensed`, then `lae session mark <id> recorded --records <LOG-ID>`, or a new entry), a change made outside LAE (`lae history outside`, then one batch of entries with `origin: history` naming the commits or range in **Technical details**), unsaved files, files on no part of the map, code work tied to no requirement. Before a hand-over or a release, `lae coverage --strict` should pass.

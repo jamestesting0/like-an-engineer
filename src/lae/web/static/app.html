@@ -1358,9 +1358,27 @@ function vGuide(sub){
     </div>
     <div class="stack">
       ${learned}
+      ${coveragePanel()}
       <section class="panel" id="g-health" aria-labelledby="g-health-h"><div class="panel-h"><h2 id="g-health-h">Health</h2></div>${G.health.length ? `<ul class="list">${G.health.map(([tone,text,next]) => `<li><p class="proofline" style="margin:0"><span class="t-${tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : 'info'}">${icon(tone === 'ok' ? 'check' : 'alert')}</span><span>${esc(text)}${next ? (next.startsWith('#') ? ` <a href="${next}">Open</a>` : `<br><span class="small soft">${esc(next)}</span>`) : ''}</span></p></li>`).join('')}</ul>` : '<p class="empty">Nothing to report yet.</p>'}</section>
     </div>
   </div></div>`;
+}
+/* What LAE has accounted for: every conversation, change, file and piece of work since it joined, counted from git
+   and the agents' own session files rather than from what an agent chose to write down (harness.md §8). */
+function coveragePanel(){
+  const C = D.coverage; if (!C) return '';
+  const S = C.sessions, all = S.recorded + S.talk + S.running + S.open;
+  const row = (ok, label, text) => `<li><p class="proofline" style="margin:0"><span class="${ok ? 't-ok' : 't-warn'}">${icon(ok ? 'check' : 'alert')}</span><span><strong style="font-weight:600">${label}</strong> · ${text}</span></p></li>`;
+  const conv = [S.recorded && `${S.recorded} written up`, S.talk && `${S.talk} with nothing to write up`, S.running && `${S.running} in progress`, S.open && `${S.open} not written up yet`].filter(Boolean).join(', ');
+  return `<section class="panel" aria-labelledby="g-cov-h"><div class="panel-h"><h2 id="g-cov-h">What LAE has covered</h2>${C.since ? `<span class="small muted">since ${fmtShort(C.since)}</span>` : ''}</div>
+    <ul class="list">
+      ${row(!S.open, 'Conversations', all ? `${plural(all, 'conversation')} with your agents: ${conv}` : 'none yet')}
+      ${row(!C.outsideOpen, 'Changes', `${plural(C.commits, 'saved change')}: ${C.byLae} by LAE${C.outsideWritten ? `, ${C.outsideWritten} made outside LAE and written up` : ''}${C.outsideOpen ? `, ${C.outsideOpen} made outside LAE and not written up yet` : ''}`)}
+      ${row(!C.unsaved, 'Unsaved work', C.unsaved ? `${plural(C.unsaved, 'file')} changed and not saved yet` : 'none')}
+      ${row(!C.unmappedN, 'Code', `${C.files - C.unmappedN} of ${C.files} files are on the map${C.unmappedN ? ` (not yet: ${C.unmapped.map(esc).join(', ')}${C.unmappedN > C.unmapped.length ? '…' : ''})` : ''}`)}
+      ${row(!C.noRequirement.length, 'Work', C.noRequirement.length ? `${plural(C.noRequirement.length, 'piece')} of code work ${C.noRequirement.length > 1 ? 'deliver' : 'delivers'} no requirement` : 'every piece of code work is tied to a requirement')}
+    </ul>
+    <p class="small soft" style="padding:0 20px 14px">Counted from the project's history and your agents' own conversation history on this computer, not from what an agent chose to write down. Your agent catches up on anything listed here at its next handoff.</p></section>`;
 }
 function vPlaybook(){
   const ps = D.playbook ? D.playbook.proposals : [];
@@ -1488,7 +1506,7 @@ const notFound = () => `<div class="page"><h1>Page not found</h1><p class="lede"
 const NAV = [['home','Home','home'],['guide','Project guide','guide'],['needs','Needs you','needs'],null,['features','Features','feature'],['plans','Plans','plan'],['studies','Studies','study'],['notes','Client notes','note'],null,['activity','Activity','activity'],['decisions','Decisions','decision'],['map','How it works','map'],null,['settings','Settings','settings']];
 function shell(route){
   document.getElementById('proj-name').textContent = D.project.name;
-  document.getElementById('proj-for').textContent = D.project.clientFull ? `For ${D.project.clientFull}, ${D.project.org}` : '';
+  document.getElementById('proj-for').textContent = D.project.clientFull ? `For ${D.project.clientFull}${D.project.org ? ', ' + D.project.org : ''}` : '';
   const n = needs().length;
   document.getElementById('nav').innerHTML = NAV.map(x => x ? `<li><a class="nav" href="#/${x[0]}" ${route===x[0]?'aria-current="page"':''}>${icon(x[2])}<span>${x[1]}</span>${x[0]==='needs' && n ? `<span class="count" aria-label="${n} items">${n}</span>` : ''}</a></li>` : '<li class="sep" role="separator"></li>').join('');
   const p = D.pending, rec = D.settings.recording;

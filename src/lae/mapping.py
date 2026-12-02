@@ -68,8 +68,13 @@ def stamp(store: Store, part_id: str | None) -> list[str]:
     return done
 
 
+# Files about the project rather than parts of it: they belong on no part of the map.
+PROJECT_FILES = ["README*", "AGENTS.md", "**/AGENTS.md", "CLAUDE.md", "**/CLAUDE.md", "LICENSE*", "CHANGELOG*",
+                 ".gitignore", "**/.gitignore", ".gitattributes", "**/.gitkeep"]
+
+
 def coverage(store: Store) -> list[str]:
-    ignore = store.settings["map"]["ignore"]
+    ignore = store.settings["map"]["ignore"] + PROJECT_FILES
     covered = set()
     for part in store.parts:
         covered |= set(gitops.expand(store.p.root, part.meta.get("paths") or []))

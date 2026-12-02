@@ -30,7 +30,7 @@ ALLOWED = ["status", "list", "show", "search", "context", "trace", "impact", "qu
            "check", "map", "session list", "session show", "session mark", "history", "survey", "adopt",
            "playbook status", "playbook draft", "playbook reject", "inbox", "checkpoint list", "new", "log set", "study", "next",
            "answer", "confirm", "stage", "drop", "plan-changes", "reason", "pref", "rule", "learned", "health",
-           "freeze", "unfreeze", "recording", "index", "incident"]
+           "freeze", "unfreeze", "recording", "index", "incident", "coverage"]
 ALLOWED_EXACT = ["report", "report --for-client", "report --since-last", "report --for-client --since-last", "guide",
                  "doctor", "doctor --repo", "open", "open --no-browser", "open guide", "--help"]
 

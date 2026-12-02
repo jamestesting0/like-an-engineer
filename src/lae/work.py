@@ -293,15 +293,19 @@ def undo(store: Store, log_id: str, and_later: bool = False, dry_run: bool = Fal
                            "or ask your agent to remove the change by hand, as a new piece of work.")
     git(root, "checkout", "HEAD", "--", ".lae")
     undone_ids = [i for c in commits for i in c.trailers("LAE-Log")]
-    undo_doc = create_dated(store, "LOG", "log", f"Undid: {doc.meta.get('title', log_id)}",
+    title = doc.meta.get("title", log_id)
+    redo = "undo" in (doc.meta.get("type") or []) and str(title).startswith(("Undid: ", "Put back: "))
+    title = (f"Put back: {title.split(': ', 1)[1]}" if str(title).startswith("Undid: ") else f"Undid: {title.split(': ', 1)[1]}") if redo else f"Undid: {title}"
+    undo_doc = create_dated(store, "LOG", "log", title,
                             {"kind": "log", "type": ["undo"], "outcome": "done", "origin": "work",
-                             "summary": f"Put the code back as it was before {', '.join(undone_ids)}. The records are kept.",
+                             "summary": (f"Put back the work that {', '.join(undone_ids)} had undone." if redo else
+                                         f"Put the code back as it was before {', '.join(undone_ids)}.") + " The records are kept.",
                              "features": listed(doc.meta.get("features")), "delivers": [], "checked": [], "evidence": [],
                              "reverts": undone_ids, "started": ids.now_iso()}, LOG_SECTIONS, monthly=True)
     undo_doc.set_section("What changed", summary)
     undo_doc.save()
     git(root, "add", "-A", "--", ".lae")
-    message = (f"Undo: {doc.meta.get('title', log_id)}\n\n" + summary + "\n\n" +
+    message = (f"{'Put back' if title.startswith('Put back: ') else 'Undo'}: {title.split(': ', 1)[1]}\n\n" + summary + "\n\n" +
                f"LAE-Log: {undo_doc.meta['id']}\nLAE-Reverts: {', '.join(undone_ids)}")
     result = subprocess.run(["git", "commit", "-q", "-F", "-"], cwd=root, input=message, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if result.returncode != 0:

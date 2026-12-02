@@ -462,17 +462,20 @@ def digest(store: Store, host: str = "", session: str = "") -> str:
         lines.append("Ideas to draft (lae-draft): " + "; ".join(f'"{t}"' for t in ideas[:3]))
     sessions = read_jsonl(store.p.local / "sessions.jsonl")
     pending = pending_sessions(sessions, store)
-    from .adopt import outside
+    from . import coverage
+    cov = coverage.report(store)
     unrecorded = []
-    if pending:
+    open_sessions = cov["conversations"]["open"]
+    if open_sessions:
         crashed = sum(1 for s in pending if s.get("unexpected"))
-        unrecorded.append(plural(len(pending), "earlier session") + (f" ({crashed} ended unexpectedly)" if crashed else ""))
-    outside_changes = outside(store.p.root)
-    if outside_changes:
-        unrecorded.append(f"{plural(len(outside_changes), 'change')} made outside LAE (`lae history outside`)")
+        hosts = sorted({s.get("host") for s in open_sessions if s.get("host")})
+        unrecorded.append(plural(len(open_sessions), "earlier session") + (f" ({crashed} ended unexpectedly)" if crashed else "")
+                          + (f" ({', '.join(hosts)})" if len(hosts) > 1 else ""))
+    if cov["commits"]["not_written_up"]:
+        unrecorded.append(f"{plural(len(cov['commits']['not_written_up']), 'change')} made outside LAE")
     if unrecorded:
         lines.append("Not written up: " + "; ".join(unrecorded) + ". Write them up at the next natural handoff, "
-                     "after the owner's request (`lae session list --pending`).")
+                     "after the owner's request (`lae coverage` lists each one).")
     problems = [rid for rid, r in results.items() if r.key in ("problem", "failing")]
     if problems:
         lines.append(f"Problems: {', '.join(problems[:5])}" + (f" and {len(problems) - 5} more" if len(problems) > 5 else "")

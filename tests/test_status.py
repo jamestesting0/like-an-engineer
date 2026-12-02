@@ -144,7 +144,8 @@ def test_undoing_the_undo_puts_the_work_back(repo):
     undo_id = next(p.name[:15] for p in (repo.root / ".lae/log").rglob("LOG-*.md") if "undid" in p.name)
     repo.lae("undo", undo_id)
     assert (repo.root / "shop/orders.py").exists() and repo.status("ORD-1") == "evidence"
-    redo_id = sorted(p.name[:15] for p in (repo.root / ".lae/log").rglob("LOG-*.md") if "undid" in p.name and p.name[:15] != undo_id)[0]
+    redo_id = next(p.name[:15] for p in (repo.root / ".lae/log").rglob("LOG-*.md") if "put-back" in p.name)
+    assert repo.git("log", "-1", "--format=%s").startswith("Put back: Order page")
     repo.lae("undo", redo_id)
     assert not (repo.root / "shop/orders.py").exists() and repo.status("ORD-1") == "undone"
 

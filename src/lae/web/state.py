@@ -651,8 +651,10 @@ def build(store: Store) -> dict:
     results = engine.all()
     sessions = read_jsonl(store.p.local / "sessions.jsonl")
     from ..views import pending_sessions
-    from ..adopt import outside
-    outside_commits = outside(store.p.root)
+    from .. import coverage
+    cov = coverage.report(store)
+    outside_commits = cov["commits"]["not_written_up"]
+    crashed = {s["session_id"] for s in pending_sessions(sessions, store) if s.get("unexpected")}
     web = read_json(store.p.local / "web.json", {})
     inbox = [d for d in store.inbox if d.meta.get("status") == "open"]
     state = {
@@ -675,8 +677,14 @@ def build(store: Store) -> dict:
         "plans": [plan_state(store, engine, d, people) for d in store.plans()],
         "decisions": decisions,
         "log": log,
-        "unrecorded": [{"date": short(s.get("time")), "host": HOSTS.get(s.get("host"), s.get("host")), "id": s["session_id"],
-                        "unexpected": bool(s.get("unexpected"))} for s in pending_sessions(sessions, store)],
+        "unrecorded": [{"host": HOSTS.get(s.get("host"), s.get("host")), "id": s["session_id"],
+                        "unexpected": s["session_id"] in crashed} for s in cov["conversations"]["open"]],
+        # What LAE has accounted for, counted from git and the agents' own session files (coverage.py).
+        "coverage": {"since": local(cov["since"]), "sessions": {k: len(v) for k, v in cov["conversations"].items()},
+                     "commits": cov["commits"]["total"], "byLae": cov["commits"]["by_lae"],
+                     "outsideWritten": len(cov["commits"]["written_up"]), "outsideOpen": len(outside_commits),
+                     "unsaved": len(cov["unsaved"]), "files": cov["files"], "unmapped": cov["unmapped"][:12],
+                     "unmappedN": len(cov["unmapped"]), "noRequirement": cov["no_requirement"]},
         "outside": {"n": len(outside_commits), "who": ", ".join(sorted({c.author for c in outside_commits if c.author})) or "someone"} if outside_commits else None,
         "adoption": adoption_state(store),
         "sources": [source_state(d, people) for d in store.sources],

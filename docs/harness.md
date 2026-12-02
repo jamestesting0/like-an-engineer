@@ -322,7 +322,21 @@ A session ID is the normal reference (§8.4). LAE reads the retained session dir
 
 The web app shows the plain summary first, with the command, output and code state behind **Evidence**.
 
-## 8. Archify
+## 8. What LAE has accounted for
+
+A record is only as good as what it leaves out, so LAE counts what happened independently of what any agent chose to write down, and lists every gap. `lae coverage` (also in the session digest and the Project guide's **What LAE has covered**) reports, since the commit where LAE's records begin:
+
+| What | Counted from | Accounted for when |
+|---|---|---|
+| **Conversations** with agents on this computer | The hooks' session queue **and** each host's own session files (Claude Code projects, Codex rollouts), so a host without LAE's hooks, or a session the hooks missed, is still found | A log entry cites it, it's marked recorded or skipped, or its transcript shows no file edits (talk only). One still being written to is "in progress" |
+| **Changes** (commits) | git | An LAE command made it (its trailer), or a log entry names it (a commit or an `a..b` range, as history entries do) |
+| **Unsaved work** | `git status` | Nothing is changed and unsaved outside `.lae/` |
+| **Code** | Tracked files | Each belongs to a part of the map or to `map.ignore` (project documents such as the README and instruction files belong to no part) |
+| **Work** | Checkpoints | Each saved piece of code work delivers a requirement (a tidy-up may not; a request must) |
+
+Each gap is listed with the command that closes it, and the digest asks the agent to catch up at the next handoff. `lae coverage --strict` exits 1 while anything is unaccounted for, for a check before a release or a hand-over. Limits: only this computer's conversations can be found (another computer's are reported there); a session a host has already deleted (Claude Code keeps 30 days by default) can't be read, only its write-up remains.
+
+## 9. Archify
 
 Archify (`tt-a1i/archify`, Apache-2.0) turns descriptions and repositories into validated, interactive diagrams. LAE uses it only through **the agent's own Archify skill** when the owner installed it, for:
 - shareable system and flow diagrams;
@@ -331,7 +345,7 @@ Archify (`tt-a1i/archify`, Apache-2.0) turns descriptions and repositories into 
 
 LAE never installs or runs Archify itself: it is Node-based, changes often, and checks for updates over the network. The web app's own map and flows never depend on it.
 
-## 9. What the harness never does
+## 10. What the harness never does
 
 - Orchestrate, block, pause or restart the agent; veto a stop; or add an approval step the owner didn't ask for.
 - Call an AI model itself, or send project content anywhere (pushing is the owner's opt-in).

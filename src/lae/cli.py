@@ -41,17 +41,21 @@ def said(args):
 
 def current_session(store) -> str:
     """The session this command runs in, as the session-start hook recorded it: the latest one that started in
-    this project and hasn't ended. Empty when hooks don't run here."""
+    this project and hasn't ended. Without hooks (Codex without LAE's hooks, say), the host's session file being
+    written right now is this session, so its write-ups still name it and `lae coverage` can account for it."""
+    import time
     from .paths import read_jsonl
+    from .sessions import list_project
     latest: dict[str, dict] = {}
     for e in read_jsonl(store.p.local / "sessions.jsonl"):
         if e.get("session_id") and e.get("event") in ("started", "ended"):
             latest[e["session_id"]] = e
     open_ = [e for e in latest.values() if e["event"] == "started"]
-    if not open_:
-        return ""
-    e = max(open_, key=lambda x: str(x.get("time")))
-    return f"{e.get('host')}:{e['session_id']}"
+    if open_:
+        e = max(open_, key=lambda x: str(x.get("time")))
+        return f"{e.get('host')}:{e['session_id']}"
+    live = [s for s in list_project(store.p.root) if time.time() - s["modified"] < 120]
+    return f"{live[0]['host']}:{live[0]['session_id']}" if live else ""
 
 
 def committed(store, paths, action: str) -> None:
@@ -550,11 +554,27 @@ def cmd_survey(args):
     out(args, data, survey_text(data))
 
 
+def cmd_coverage(args):
+    from . import coverage
+    store = store_here()
+    r = coverage.report(store)
+    if args.json:
+        conv = {k: [{"host": x.get("host"), "session_id": x["session_id"]} for x in v] for k, v in r["conversations"].items()}
+        out(args, {**r, "conversations": conv, "commits": {"total": r["commits"]["total"], "by_lae": r["commits"]["by_lae"],
+                   "written_up": [c.sha for c in r["commits"]["written_up"]], "not_written_up": [c.sha for c in r["commits"]["not_written_up"]]},
+                   "gaps": coverage.gaps(r)})
+    else:
+        print(coverage.text(r))
+    if args.strict and coverage.gaps(r):
+        raise SystemExit(1)
+
+
 def cmd_history(args):
-    from .adopt import episodes, outside
+    from .adopt import episodes
     store = store_here()
     if args.what == "outside":
-        commits = outside(store.p.root)
+        from .coverage import report
+        commits = report(store)["commits"]["not_written_up"]
         for c in commits:
             print(f"{c.sha[:7]} {c.time:%Y-%m-%d} {c.subject}")
         print(f"{len(commits)} change(s) made outside LAE." if commits else "Nothing was changed outside LAE.")
@@ -1052,6 +1072,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_said(s)
 
     s = p("survey", cmd_survey, help="inventory an existing project")
+    s = p("coverage", cmd_coverage, help="what LAE has accounted for: conversations, changes, files, work")
+    s.add_argument("--strict", action="store_true", help="exit 1 when anything is unaccounted for")
     s = p("history", cmd_history, help="git history in episodes, or work outside LAE")
     s.add_argument("what", choices=["git", "outside"])
     s.add_argument("--since")

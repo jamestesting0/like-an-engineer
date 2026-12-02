@@ -42,7 +42,7 @@ for (const route of routes) {
   errors.length = 0;
   await evaluate(`location.hash = ${JSON.stringify(route)}`);
   await sleep(150);
-  const r = await evaluate(`(() => { const m = document.getElementById('main'), t = m.innerText;
+  const r = await evaluate(`(() => { const m = document.getElementById('main'), t = m.innerText + ' ' + (document.getElementById('side')?.innerText || '');
     return { h1: !!m.querySelector('h1'), len: t.trim().length, bad: (t.match(/\\b(undefined|NaN|null|invalid-id|\\[object Object\\])\\b/) || [])[0] || '',
       notFound: t.includes('Page not found'), overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
       diagram: [...m.querySelectorAll('.flowwrap svg')].flatMap(svg => {
