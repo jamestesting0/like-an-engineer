@@ -19,7 +19,7 @@
   `source:` is one of: `note <SRC-ID> "<quote>" <person>` (a client note), `chat <host:session> "<quote>" <person>`, `code <path>`, `doc <path>`, or `agent` (your own inference). One behaviour each, in the source's words where possible. Check steps are things a non-coder can do and see. Anything you inferred has `source: agent` and shows as *Agent assumption*. Also fill in **Why**, **How people will use it** and **Not included** in plain sentences.
 
 - **A request to confirm, measure or find out something** ("confirm the order page loads in under a second") becomes a requirement about the answer itself, checked by the measurement (time the real page), not by tests of a tool that estimates it. Until it's measured it stays *Built, not checked* with how to measure it; when the answer is "no", say so and record it.
-- **Agreement and approval come only from a yes to a direct question** that names what is agreed (and, for a plan, its cost: "Shall I go ahead with the comparison plan, about 336 GPU hours?"). "Whatever you recommend" answers a question about options; it doesn't approve a plan. Ask once more, plainly.
+- **Agreement and approval come only from a yes to a direct question** that names what is agreed (and, for a plan, its cost: "Shall I go ahead with the order-reminders plan, about two days of work and €5 a month?"). "Whatever you recommend" answers a question about options; it doesn't approve a plan. Ask once more, plainly.
 
 ## 2. Questions
 Write one only where the answer changes what gets built and nothing in the project answers it. Under `## Open questions`, with an ID from `lae next XX --question`:
