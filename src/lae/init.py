@@ -17,7 +17,7 @@ from .store import DEFAULT_SETTINGS, PROJECT_SECTIONS
 
 BEGIN = re.compile(r"<!-- lae:begin v(\d+)[^>]*-->")
 END = "<!-- lae:end -->"
-BLOCK_VERSION = 1
+BLOCK_VERSION = 2
 
 
 def lae_command() -> str:
@@ -45,8 +45,10 @@ isn't found, use the full path the session digest shows).
   it as a decision.
 - Writing or changing code → work as lae-engineer says: follow the architecture and house rules, keep the
   change small and clean, then the tests and `lae quality` (the project's own checks) before saying it's done.
-- Bigger than a small fix → plan with cost, and get the owner's go-ahead (lae-draft). A technical
-  choice that is hard to explain in chat → a study (lae-draft).
+- Bigger than a small fix → plan with cost, and get the owner's go-ahead (lae-draft). Which tool,
+  service or approach to use, or "should we rewrite…" → research it in proportion and recommend (lae-study).
+- A job the owner keeps asking for, or "remember how we did this" → a workflow (lae-workflows). Before a
+  recurring job, `lae workflows` lists this project's workflows; use the one that fits.
 - Before changing an agreed requirement → `lae impact <ID>`; tell the owner what else changes.
 - Undo work → `lae undo <LOG-ID>`; put undone work back → `lae undo` on the "Undid: …" entry. Never
   restore or reset files with git by hand.

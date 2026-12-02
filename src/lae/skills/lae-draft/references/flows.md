@@ -1,8 +1,8 @@
-# Workflows
+# System flows
 
-A **flow** is how one action moves through the system ("someone books a class"). A **procedure** is a recurring task people do with their tools ("publish the weekly schedule").
+A **system flow** is how one action moves through the system ("someone books a class"). A recurring job people and agents do ("publish the weekly schedule", "put a new version live") is a **workflow**: use `lae-workflows`.
 
-1. **Draft** with `lae new flow "<the action>"` (add `--procedure` for a procedure). Under `## Steps`:
+1. **Draft** with `lae new flow "<the action>"`. Under `## Steps`:
 
 ```markdown
 1. [website] Opens the schedule and presses Book.
@@ -11,7 +11,7 @@ A **flow** is how one action moves through the system ("someone books a class").
 3. [database] Saves the booking.
 ```
 
-   Each step is tagged with its part (the part's id from `lae list parts`), or with the person or tool for a procedure. Set `parts:` in the frontmatter. Say what's declared versus observed in the code.
+   Each step is tagged with its part (the part's id from `lae list parts`). Set `parts:` in the frontmatter. Say what's declared versus observed in the code.
 2. **Ask** the open questions in one batch, as in requirements.
 3. **Versions.** When the owner approves: `lae freeze <flow-id> flow --by owner --via chat --session <host:id> --quote "<their words>"`. Later edits create new versions; log entries cite `flow: <id>@v<N>`.
 4. **Diagram.** The web app draws flows itself. For a shareable diagram, use the agent's Archify skill if it's installed.

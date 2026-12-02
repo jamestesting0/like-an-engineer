@@ -1,0 +1,79 @@
+# The study record
+
+## Create
+`lae new study "<the question>" --size standard [--feature <slug>]` creates `.lae/studies/<slug>/study.md`. Fill it in:
+
+```markdown
+---
+id: STU-261202-7QXA
+kind: study
+title: Which payment provider should the shop use?
+status: draft
+size: standard              # light | standard | deep
+shape: choice               # choice | explain | method | rewrite
+feature: order-a-cake
+requirements: [ORD-4]       # what it serves; or goal: "brief: What success looks like"
+depends_on: []              # what/why question IDs it waits on
+short: "Use Stripe: no monthly fee, and customers can pay by card or Apple Pay."
+strength: clear             # clear | depends (then turns_on: "<the priority>")
+confidence: moderate        # high | moderate | low
+confidence_why: "Fees are from the pricing page; the order volume is an estimate."
+give_up: "A fee of 1.5 % plus 25 cents on every order."
+undo: work                  # easy | work | hard
+undo_how: "Switching later means a new account and a day's work on the payment page."
+revisit_if:
+  - Monthly card fees pass €40.
+decided_by_criterion: C2
+against: "Payouts take 7 days at first, which matters if cash flow is tight."
+reach: web                  # web | index | none
+not_researched: "Cash on pickup only; bank transfer."
+---
+## Criteria
+### C1 · Fits the €20 a month budget
+- source: brief Must-haves and limits      # a requirement ID, brief <section>, RULE-n, DEC-…, or agent
+- must: yes
+## Options
+### O1 · Stripe
+- recommended: yes
+- get: Cards, Apple Pay and Google Pay on the order page.
+- money: No monthly fee; 1.5 % + 25 c per order (about €9 a month at 40 orders).
+- time: About a day.
+- effort: You open an account once.
+- risk: The first payouts take 7 days.
+- undo: Takes work: a new account and a day on the payment page.
+- evidence:
+    - E1
+### O2 · Keep cash on pickup
+- baseline: yes
+- get: …
+### O3 · PayPal only
+- ruled_out: Fails C2: no Apple Pay.
+## Walkthrough
+### Step 1 · The customer pays on the order page
+- picture: flow someone-orders-a-cake step 4
+One to three plain sentences.
+
+Technical detail, after a blank line.
+## What changes
+## Evidence
+### E1 · Stripe's fees for European cards
+- kind: docs
+- source: https://stripe.com/en-de/pricing#pricing-details
+- checked_on: 2026-12-02
+- volatile: yes
+## Questions
+```
+
+## Ready
+`lae study ready <id>` checks the record (criteria with sources, options with every row, keep-as-is, one recommendation, confidence, what you give up, undo, *Revisit if*, evidence kinds with links and dates, reach, what wasn't researched, and that every referenced ID exists) and puts the study in front of the owner. Fix what it reports; don't edit around it. Then tell the owner in one line, with the recommendation and what it gives up.
+
+**Explain studies** have no options or recommendation; the owner marks them as read (`lae study read <id>` when they say so in chat). **A choice that's waiting** (on the owner's priority, on evidence you couldn't get, or because every option fails a must) is ready with `waiting:` saying what for, in plain words.
+
+## Questions
+A question on a step arrives in the inbox. Answer with `lae study answer <id> <n> "<answer>"`, and revise the study if the answer changes it.
+
+## Adopt or set aside
+- On the owner's yes in chat: `lae study adopt <id> --by owner --via chat --session <host:id> --quote "<their words>"` (add `--option <O-id>` when they chose an option other than the recommended one). It writes a decision titled as the choice, with the options considered, what it means for the owner, *Revisit if* and the confidence, linked both ways. Then plan or revise requirements as usual. Adopt works once, only for a ready study, and waits while a question it depends on is open.
+- **Light questions you decide yourself:** no study; `lae new decision "<the choice>" --why "<reason>"` and fill *Options we considered*.
+- **An owner decision that doesn't need a page:** `lae new decision "<the choice>" --status proposed --why "<reason>"`, and ask the owner in chat.
+- Set aside: `lae study set-aside <id> --why "<the owner's reason>"`; for an adopted study add `--decision keep` or `--decision withdraw`, as the owner says.

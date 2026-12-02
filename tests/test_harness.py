@@ -147,7 +147,7 @@ def test_skill_files_follow_the_agent_skills_format():
     root = Path(str(resources.files("lae") / "skills"))
     shared = {p.parent.parent.name: p.read_text(encoding="utf-8") for p in root.glob("*/references/shared-rules.md")}
     from lae.setup import SKILLS
-    assert len(shared) == len(SKILLS) == 4 and len(set(shared.values())) == 1, "each skill carries the same shared rules"
+    assert len(shared) == len(SKILLS) == 6 and len(set(shared.values())) == 1, "each skill carries the same shared rules"
     for skill in SKILLS:
         text = (root / skill / "SKILL.md").read_text(encoding="utf-8")
         meta = yaml.safe_load(text.split("---\n")[1])

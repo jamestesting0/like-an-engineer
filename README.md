@@ -37,11 +37,11 @@ Then say **"Set up LAE for this project"** in a new chat.
 | `lae uninstall` | Remove LAE from your coding apps (`--program` removes the program too); your records stay |
 | `lae skills` · `lae version` | The skills each app uses and whether anyone changed them; the installed version |
 
-Your agent uses four skills: `lae-init` (setting up and learning a project), `lae-draft` (requirements, plans, studies), `lae-record` (work, evidence, decisions, history) and `lae-engineer` (keeping the code clean, reliable and maintainable, checked with the project's own tools through `lae quality`).
+Your agent uses six skills: `lae-init` (setting up and learning a project), `lae-draft` (requirements, plans), `lae-record` (work, evidence, decisions, history), `lae-engineer` (keeping the code clean, reliable and maintainable, checked with the project's own tools through `lae quality`), `lae-study` (researching a solution and presenting it so you can decide) and `lae-workflows` (turning a job the project keeps needing into a workflow every coding app follows, once you approve it).
 
 ## Status
 
-**Pre-release (0.1).** The `lae` command, the four skills, the hooks and setup for Claude Code, Codex, Cursor and Antigravity, and the local web app are built and tested on Linux, macOS and Windows in CI (status rules, git safety, hooks, setup and removal for each host, the web server's protections, and every page, owner action and map interaction in a real browser). Real Claude Code and Codex sessions have used it on a sample project and on a complex research codebase (the first real-use trial); an independent review of that trial found what has to happen before people who don't code try it ([roadmap](docs/roadmap.md)).
+**Pre-release (0.1).** The `lae` command, the six skills, the hooks and setup for Claude Code, Codex, Cursor and Antigravity, and the local web app are built and tested on Linux, macOS and Windows in CI (status rules, git safety, hooks, setup and removal for each host, the web server's protections, and every page, owner action and map interaction in a real browser). Real Claude Code and Codex sessions have used it on a sample project and on a complex research codebase (the first real-use trial); an independent review of that trial found what has to happen before people who don't code try it ([roadmap](docs/roadmap.md)).
 
 The specification is in [docs/](docs/README.md). The [design prototype](docs/design/web-app-prototype.html) shows the app with a larger sample project.
 

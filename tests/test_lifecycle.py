@@ -50,7 +50,7 @@ def test_setup_finds_the_coding_apps_and_uninstall_puts_everything_back(machine,
     assert (machine / ".claude" / "skills" / "lae-engineer" / "SKILL.md").is_file()
     assert "Claude Code, Codex" in lae(capsys, "version")
     listed = lae(capsys, "skills")
-    assert listed.count("as shipped") == 8 and "lae-engineer" in listed
+    assert listed.count("as shipped") == 12 and "lae-workflows" in listed
     out = lae(capsys, "uninstall")
     assert settings.read_bytes() == original and not (machine / ".claude" / "skills" / "lae-init").exists()
     assert "records stay" in out
@@ -164,8 +164,9 @@ def test_a_refused_update_changes_nothing_and_says_where_to_move_the_edited_skil
     (machine / "Documents").mkdir()
     edited.rename(machine / "Documents" / "lae-draft")  # what the message says to do
     lae(capsys, "update", "--local")
+    from lae.setup import SKILLS
     for skills in (machine / ".claude" / "skills", machine / ".agents" / "skills"):
-        assert sorted(p.name for p in skills.iterdir()) == sorted(["lae-init", "lae-draft", "lae-record", "lae-engineer"])
+        assert sorted(p.name for p in skills.iterdir()) == sorted(SKILLS)
     assert (machine / "Documents" / "lae-draft" / "SKILL.md").read_text(encoding="utf-8") == "my own rules\n"
 
 

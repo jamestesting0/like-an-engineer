@@ -16,7 +16,7 @@ When the digest says a page may be out of date:
 
 A part page: frontmatter `id`, `title`, `summary`, `parent`, `role`, `paths:` (globs), `depends_on:`; sections **What it does**, **How it works**, **Key files**, **Watch out for**.
 
-A flow page: frontmatter `id`, `title`, `type` (`system`, or `procedure` for people and their tools), `parts:`; under **Steps**, numbered lines `1. [part-id] what happens` (a procedure tags a person or tool instead), with a branch as an indented `- if <condition> → [part-id] what happens` (the diagram draws one per flow). Run `lae check` after writing one.
+A flow page (how an action moves through the system): frontmatter `id`, `title`, `type: system`, `parts:`; under **Steps**, numbered lines `1. [part-id] what happens`, with a branch as an indented `- if <condition> → [part-id] what happens` (the diagram draws one per flow). Run `lae check` after writing one. A recurring job people and agents do is a workflow (`lae-workflows`), not a flow.
 
 ## Check-up ("how is the project doing?", or offered by the digest after a long gap)
 Look at, and report in plain words:

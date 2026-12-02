@@ -1,6 +1,6 @@
 # Skills
 
-LAE has **four public skills**: `lae-init`, `lae-draft`, `lae-record` and `lae-engineer` (the fourth added at the owner's request, D35). This is a product decision recorded in `UI-CLARITY-REQUIREMENTS.md` §8.1.
+LAE has **six public skills**: `lae-init`, `lae-draft`, `lae-record`, `lae-engineer`, `lae-study` and `lae-workflows`. The last three were added at the owner's request (D35, D37, D38). This is a product decision recorded in `UI-CLARITY-REQUIREMENTS.md` §8.1. Every description stays short, because each one costs a little context in every session.
 
 Normal conversation is the interface after setup. The owner never needs to name a skill: the instruction block and the skill descriptions let the agent pick the right one. Explicit calls (`/lae-draft`) and `lae` commands are optional escape hatches.
 
@@ -9,9 +9,9 @@ Normal conversation is the interface after setup. The owner never needs to name 
 Each skill follows the Agent Skills format:
 - `name` matches the folder;
 - `description` is under 1,024 characters, with the main use first. Claude Code shows at most 1,536 characters of description plus `when_to_use`.
-- the body is a short router. **Mode-specific instructions live in `references/`** and are loaded only when that mode is used, so four broad skills cost little context.
+- the body is a short router. **Mode-specific instructions live in `references/`** and are loaded only when that mode is used, so six broad skills cost little context.
 
-All four share `references/shared-rules.md`:
+All six share `references/shared-rules.md`:
 - **Plain language.** Every summary is written for someone who doesn't code. Explain an unavoidable technical word once, in brackets, and add it to **Words we use** in `project.md`.
 - **Ask about what and why; decide how.** Questions to the owner or client come in **one batch**. Each has a recommendation and plain consequences, and "Keep open" is always allowed.
 - **Never invent.** Use the honest labels: *Agent assumption*, *Reported*, *Evidence attached*, *Original reason unknown*, *Agent draft · added later*, *Waiting for agent*.
@@ -25,9 +25,11 @@ All four share `references/shared-rules.md`:
 | Skill | The owner says… | Modes (reference file) | Outputs |
 |---|---|---|---|
 | `lae-init` | "Set up LAE for this project" (new or existing) · "Update LAE" · "Remove LAE" | setup · adopt (`adopt.md`) · reconnect and repair · upgrade and remove (`lifecycle.md`) | `.lae/`, project brief, instruction block, settings, map. For existing projects: everything learned from code, git history and past sessions. |
-| `lae-draft` | "I want…" · "Dana emailed…" · "Plan it" · "Approve" · "How should the booking flow work?" · "What are our options for…?" | `requirements.md` · `plans.md` · `workflows.md` · `studies.md` | Features, requirements, client notes, questions, plans, flows, agreed and approved versions |
+| `lae-draft` | "I want…" · "Dana emailed…" · "Plan it" · "Approve" · "How should booking work, step by step?" | `requirements.md` · `plans.md` · `flows.md` | Features, requirements, client notes, questions, plans, system flows, agreed and approved versions |
 | `lae-record` | (at handoffs, automatically) · "Record session …" · "Review the decisions" · "How does X work?" · "How is the project doing?" · "Send Dana an update" | `log.md` · `decisions.md` · `sessions.md` · `map.md` | Log entries with evidence, checkpoints, releases, reports, decisions and preferences, session write-ups, current map pages, check-ups |
 | `lae-engineer` | (any code change, automatically) · "Is the code healthy?" · "Clean this up" · "Update the dependencies" · "Make it faster" | `architecture.md` · `reliability.md` · `efficiency.md` · `upkeep.md` · `review.md` | Code that fits the architecture, passing `lae quality` and tests, architecture rules made checkable, health items and maintenance plans |
+| `lae-study` | "What are our options for…?" · "Which … should we use?" · "Explain how … works" · "Should we rewrite …?" | `method.md` · `evidence.md` · `presenting.md` · `record.md` | Studies with sourced options and a recommendation, decisions adopted from them |
+| `lae-workflows` | "Remember how we did this" · "Make this a workflow" · "Always do X like this" · (offered after a job that worked) | `capture.md` · `writing.md` · `upkeep.md` | Workflows: steps the owner approves, installed as skills in every coding app |
 
 ## 1. `lae-init`
 
@@ -86,7 +88,7 @@ description: Set up, reconnect, repair, upgrade or remove Like an Engineer (LAE)
 
 ```yaml
 name: lae-draft
-description: Draft and revise what the project should do and how - turn requests, chat messages and client notes (calls, emails, documents) into features and plain-language requirements with sources and check steps; ask the open what/why questions in one batch with recommendations; record answers; explain technical options visually in studies; write feature and system plans with their cost for the owner's approval; draft workflows (step-by-step flows through the system, or work procedures); freeze agreed and approved versions and handle changes with their impact. Use when the user describes something they want, shares what a client said or sent, answers questions, saved an idea in the LAE web app, asks for or approves a plan, or asks how a process should work.
+description: Draft and revise what the project should do and how it will be built - turn requests, chat messages and client notes (calls, emails, documents) into features and plain-language requirements with sources and check steps; ask the open what/why questions in one batch with recommendations; record answers; write feature and system plans with their cost for the owner's approval; draft system flows (how an action moves through the system); freeze agreed and approved versions and handle changes with their impact. Use when the user describes something they want, shares what a client said or sent, answers questions, saved an idea in the LAE web app, asks for or approves a plan, or asks how part of the system should behave step by step. For options and research use lae-study; for recurring jobs use lae-workflows.
 ```
 
 The body routes to one of three references.
@@ -153,22 +155,12 @@ The body routes to one of three references.
    - Small adjustments go in the change log.
    - Changes to scope, cost or approach need a new approval and version.
 
-### Mode: studies (`references/studies.md`)
+### Mode: system flows (`references/flows.md`)
 
-For a technical question where a picture, a comparison or something to try helps the owner understand (`studies.md` §1):
-1. `lae new study "<question>"`. Research first; write the short answer before anything else.
-2. Walk through the proposed solution in 3–7 steps, each with a picture from LAE's renderers and one to three plain sentences; technical detail behind the disclosure.
-3. Compare at least two real options in plain consequences; mark the recommendation.
-4. Add a small isolated demonstration only when trying it teaches more than reading; say what it simplifies.
-5. Label every claim: Checked (with the source), Measured (with a receipt), Agent's reasoning, Not known yet.
-6. `lae study ready`, then tell the owner in one line. Answer questions on steps in place; on adoption, `lae study adopt` writes the decision, then plan as usual.
+A **system flow** is how one action moves through the system ("someone books a class"). Recurring jobs people and agents do are **workflows**, which belong to `lae-workflows`; options and research belong to `lae-study`.
 
-### Mode: workflows (`references/workflows.md`)
-
-A **flow** is how one action moves through the system ("someone books a class"). A **procedure** is a recurring task people do with their tools ("publish the weekly schedule").
-
-1. **Draft the flow** with `lae new flow <slug>` (`--procedure` for a procedure):
-   - numbered plain steps, each tagged with its part, or with the person or tool for a procedure;
+1. **Draft the flow** with `lae new flow <slug>`:
+   - numbered plain steps, each tagged with its part;
    - branches ("if the class is full…");
    - what's declared versus observed in the code.
 2. **Ask** the open questions in one batch, as above.
@@ -286,3 +278,38 @@ The owner can't review code, so the agent writes what a careful senior engineer 
 **Its harness:** `lae quality` runs the project's own formatter, linter, type checker, architecture contracts and dependency audit (whatever the project has set up, from its own environment, never installing anything) and reports each as passing, finding problems, set up but unavailable, or not set up. The Project guide shows the last result as **Code health**.
 
 **Sources it draws on:** Google's engineering practices (code review), Ousterhout's *A Philosophy of Software Design*, Feathers' *Working Effectively with Legacy Code*, Fowler's refactoring and strangler fig, the AWS Builders' Library on timeouts and retries, OWASP Top 10, The Twelve-Factor App, OpenSSF Scorecard, import-linter and dependency-cruiser, and the verification and test-first practices of obra/superpowers.
+
+## 5. `lae-study`
+
+When the project needs a solution, the agent researches it like a careful engineer and shows the answer so the owner can follow it and decide (`studies.md`).
+
+**The method** (`method.md`), scaled to the question (light, standard, deep):
+1. Route it: a what/why question goes to the owner; the records may already answer it; a diagnosis goes to `lae-engineer` until the fix is a choice; a rewrite starts from "change it in steps".
+2. Frame the question from the goal in the records, as the progress the owner is trying to make.
+3. Read the project before the web: the brief's limits, requirements, house rules, decisions (rejected ones too), earlier studies, installed versions.
+4. Set 3–5 criteria before looking at options, each from the records or marked as an assumption; musts separate from wants.
+5. List the options before searching for support: keeping things as they are, the smallest change that would do, and the strongest real alternatives; rule out the ones that fail a must.
+6. Gather evidence, primary sources first, matching the installed version, today's date and the owner's region; health-check any new dependency and confirm it exists under that exact name.
+7. Look for evidence against the favourite, and write one premortem line.
+8. Try it only when the docs can't answer the deciding question: throwaway code outside the product, recorded as an experiment.
+9. Stop when the answer no longer changes; if time runs out, recommend the most reversible option that passes every must.
+10. Write it up answer first; for a deep study, a fresh reviewer checks claims against sources.
+
+**References:** `evidence.md` (source quality, the four evidence kinds, dates, uncertainty in words with numbers, never more certain than the weakest claim, no flattery), `presenting.md` (the recommendation panel, options side by side in fixed rows, cost in the owner's terms, balance, demonstrations only when they change the winner, accessibility), `record.md` (the record, `lae study ready`, adopting and setting aside).
+
+**Sources it draws on:** patient decision aids (IPDAS, Option Grids, the 2024 Cochrane review), design docs and decision records (Google, MADR, Nygard), spikes (Extreme Programming), one-way and two-way doors, *Choose Boring Technology*, the OpenSSF guide to evaluating open-source software, GOV.UK writing guidance, and the published research methods of Anthropic, OpenAI and Google deep research.
+
+## 6. `lae-workflows`
+
+When the owner keeps asking for the same job, or keeps correcting it the same way, the agent writes the job down the way it worked and, once the owner approves, installs it as a skill in every coding app (`workflows.md`).
+
+**Capture** (`capture.md`):
+- when the owner asks ("remember how we did this", "make this a workflow");
+- by offering, right after a job of several steps that verifiably worked and took effort to work out (at most one offer per conversation);
+- from `lae workflows candidates`, which lists jobs that recur in the history, as input the agent judges.
+
+It decides first whether the thing is a workflow, a playbook convention, a check, or already written down, and never captures the owner's personal habits into the project.
+
+**Writing** (`writing.md`): the steps for the owner, tagged with who does each, with stop-and-ask points and what varies; the agent's instructions in the Agent Skills format; failures become *Watch out for* lines; nothing copied, nothing private; checked against the last real runs; `lae workflows check` and `propose`.
+
+**Upkeep** (`upkeep.md`): the first uses announced, every use cited in the log, revisions after repeated corrections, edits made outside LAE turned into proposals, retiring what's no longer used, and leaving other skills alone.

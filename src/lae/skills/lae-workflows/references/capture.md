@@ -1,0 +1,39 @@
+# Capturing a workflow
+
+## Three ways in
+1. **The owner asks** ("remember how we did this", "make this a workflow", "always release like this"). Capture it; no threshold. If no run of it has verifiably worked yet, say so: its page shows *Requested by you · not tried here yet* until one has.
+2. **You offer,** right after a job that:
+   - had several steps,
+   - verifiably worked (below), and
+   - took effort to work out: several commands, failed attempts, or the owner's corrections along the way.
+   Offer in one line at the end of your message: "This took a few tries to get right. Want me to save it as a workflow, so any agent does it this way next time?" At most one offer per conversation. If the owner says no, record it with `lae workflows decline <id> --by owner` (or, for an offer you hadn't written yet, don't create one): LAE then keeps it out of your suggestions and the history report until there's clearly new evidence or the owner asks.
+3. **The history:** `lae workflows candidates` lists jobs that recur (owner requests, routines re-derived across sessions, repeated corrections, files that always change together, check commands). It's evidence for you to judge, not a list to propose. Propose at most one or two of the strongest, and only with the owner's interest. It says *not enough history yet* on a new project: rely on 1 and 2.
+
+## Did it work?
+A run counts only when all of these hold:
+- its log entry is finished and has a passing `lae verify` receipt, or the session shows the check command passing after the last change;
+- the owner didn't push back on it later in the same job;
+- its saved point wasn't undone and is still on this branch.
+
+The owner saying it works is the strongest evidence. A failed attempt, a correction or an undone run becomes a *Watch out for* line, never a step.
+
+## What kind of thing is it?
+| It is… | So it becomes… |
+|---|---|
+| One bounded job with a clear start: "put it live", "set up the test database", "add a page", "prepare the client report" | A workflow |
+| A habit for most work: "always run the linter", "times in UTC" | A playbook convention (`lae rule propose`, or the playbook) |
+| Something a tool can check | A check, through the playbook's enforcement ladder |
+| Already in `AGENTS.md`, a guide, a test, CI or another skill | Nothing, or a change to that |
+| A domain topic (a feature, how the system works) | Requirements or the map, not a workflow |
+| The owner's own habit across all their projects | Their user-level instructions; suggest it, don't put it in the project |
+
+Check overlap first: `lae workflows` lists the project's workflows and its other skills. Prefer changing an existing workflow to adding a near-duplicate.
+
+## Before you write: ask once
+In one message, with your recommendation for each:
+- what varies between runs (the version, the date, the client), and what's always the same;
+- where you must stop and ask (anything that publishes, spends money, deletes, or contacts people);
+- whether it should run **only when the owner asks** for it by name (recommend this for anything that publishes, deploys, sends or deletes);
+- one concrete example question when you're unsure how far it generalises ("If the build fails on Friday, should I still upload the old version?").
+
+Then write it (`writing.md`).
