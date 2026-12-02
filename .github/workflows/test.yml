@@ -17,7 +17,9 @@ jobs:
   test:
     name: ${{ matrix.os }} · py${{ matrix.python }} · ${{ matrix.part }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 8
+    # Long enough for Windows, where the larger half of the suite alone takes about 8 minutes (1 on Linux), and still
+    # short enough to stop a hung test early.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
