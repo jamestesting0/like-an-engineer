@@ -2,7 +2,7 @@
 // Built for the sample project in tests/sample_project.py, with test_web.more_to_do's additions.
 // Usage: node app_actions.mjs <login-url> <project-folder>
 import { spawn } from 'node:child_process';
-import { mkdtempSync, existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, existsSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -311,14 +311,17 @@ await step('“Adopt this instead” says what you accept with that option; Canc
 }, s => study(s, ORDERS).status === 'ready' && strip.startsWith('Adopt An order screen in the shop? You accept: Nobody sees orders while the shop is closed.')
   && cancelled.focus === `${ORDERS}:O3` && cancelled.moved < 100 && !cancelled.open || console.log(strip, cancelled));
 
-// After adopting another option, the top of the page still said "You give up" with the recommendation's trade-off.
+// After adopting another option, the top of the page still said "You give up" with the recommendation's trade-off;
+// and the strip's button was gone, so the focus fell to the page and the confirmation at the top was out of sight.
 await step('adopt another option: the decision is that option, and the top shows what you accept with it, not the recommendation’s', async () => {
   await press(`[data-study-pick="${ORDERS}:O3"]`);
   await press(`.pick [data-study-adopt="${ORDERS}"]`);
-}, async s => { const top = await topPanel();
+}, async s => { const top = await topPanel(), focus = await run(`(() => { const a = document.activeElement, r = a.getBoundingClientRect();
+    return { id: a.id, text: a.textContent, seen: r.top >= 0 && r.bottom <= innerHeight }; })()`);
   return study(s, ORDERS).status === 'adopted' && study(s, ORDERS).adopted === 'O3' && studyDecision(s, ORDERS)?.title === 'An order screen in the shop'
     && top.includes('Nobody sees orders while the shop is closed.') && top.includes('Lena misses an order while the shop is closed.')
-    && !top.includes('Orders arrive among Lena') && !top.includes('Lena misses an order that was in her inbox.') || console.log(top); });
+    && !top.includes('Orders arrive among Lena') && !top.includes('Lena misses an order that was in her inbox.')
+    && focus.id === 'study-state' && focus.text.includes('Adopted as An order screen in the shop') && focus.seen || console.log(top, focus); });
 
 // A study set aside with its decision kept lost its link to that decision.
 await step('set aside an adopted study: it asks why, then whether its decision stays; kept, it still stands and the study links to it', async () => {
@@ -359,6 +362,45 @@ await step('mark an explain study as read', async () => {
   await press('[data-study-read]');
 }, async s => study(s, 'how-does-an-order-get-saved').status === 'read' && /Read \d/.test(await text('#main .head .meta'))
   && !await run(`!!document.querySelector('[data-study-read]')`));
+
+// ----- decisions your agent recommends -----
+// A proposed decision said "Waiting for your decision", but nothing in the app could decide it, and Needs you didn't list it.
+const MAILBOX = "Send order emails from the shop's own mailbox", CLOSE = 'Close online orders at 6 pm the day before';
+const decision = (s, title) => s.decisions.find(d => d.title === title);
+let decided;
+await step('Needs you lists what your agent recommends; Accept, beside “Waiting for your decision”, is your yes', async () => {
+  await go('#/needs');
+  const card = await text(`[data-card="decision:${decision(await state(), MAILBOX).id}"]`);
+  if (!card?.includes(`Your agent recommends: ${MAILBOX}`)) throw new Error('card: ' + card);
+  await press(`[data-card="decision:${decision(await state(), MAILBOX).id}"] a`);
+  await waitFor('[data-dec-accept]');
+  decided = { waiting: await run(`document.getElementById('main').innerText.split('Waiting for your decision').length - 1`), row: await text('#main .decide') };
+  await press('[data-dec-accept]');
+}, async s => { const d = decision(s, MAILBOX);
+  return decided.waiting === 1 && decided.row.includes('Waiting for your decision') && d.status === 'accepted' && d.decided === 'You decided'
+    && s.pending.some(p => p.request === 'decision-accepted' && p.ref === d.id) && !await run(`!!document.querySelector('#main .decide')`)
+    && await run('document.activeElement.id') === 'dt' && !(await cards()).includes(`decision:${d.id}`) || console.log(decided, d); });
+
+await step('“Not this” asks why, tells your agent, and leaves the decision recommended until your agent answers', async () => {
+  await go(`#/decisions/${decision(await state(), CLOSE).id}`);
+  await press('[data-dec-not]');
+  if (await run('document.activeElement.id') !== 'dec-why') throw new Error('Not this did not ask why');
+  await type('Regulars order late in the evening');
+  await press('#dec-not button[type=submit]');
+}, async s => { const d = decision(s, CLOSE), said = await text('#dec-said');
+  return d.status === 'proposed' && s.pending.some(p => p.request === 'decision-not-this' && p.ref === d.id)
+    && said === 'You said not this: “Regulars order late in the evening” · Waiting for agent' && !await run(`!!document.querySelector('[data-dec-accept]')`)
+    && await run(`pendingText(D.pending.find(p => p.request === 'decision-not-this'))`) === `Not this: ${CLOSE}` || console.log(said); });
+
+// A study whose decision was replaced went back to the recommendation, as if nothing had happened.
+await step('a study whose decision was replaced says so at the top, with the decision that replaced it', async () => {
+  const s = await state(), old = studyDecision(s, 'which-service-should-send-the-order-emails'), now = decision(s, MAILBOX);
+  const file = join(root, '.lae', 'decisions', readdirSync(join(root, '.lae', 'decisions')).find(f => f.startsWith(old.id)));
+  writeFileSync(file, readRecord(file).replace('status: accepted', 'status: replaced').replace('replaced_by: []', `replaced_by:\n- ${now.id}`));
+  await run('reload()');
+  await go('#/studies/which-service-should-send-the-order-emails');
+}, async s => { const top = await topPanel(), now = decision(s, MAILBOX);
+  return top.trim() === `Replaced by a later decision: ${MAILBOX}` && await run(`!!document.querySelector('#main section.rec a[href="#/decisions/${now.id}"]')`) || console.log(top); });
 
 // What a study waits for was shown as the agent's bare phrase ("the price list from …").
 await step('a study that waits says what for in plain words, and its options can still be adopted', async () => {

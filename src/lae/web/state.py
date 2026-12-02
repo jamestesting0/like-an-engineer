@@ -352,7 +352,7 @@ def known_feature(meta: dict, slugs: set[str]) -> str | None:
     return next((ref for ref in listed(meta.get("features")) if ref in slugs), None)
 
 
-def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str]) -> dict:
+def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str], inbox: list[Doc]) -> dict:
     m = doc.meta
     reason = m.get("reason") if isinstance(m.get("reason"), dict) else {"origin": "given", "text": str(m.get("reason") or "")}
     origin = reason.get("origin", "unknown")
@@ -383,7 +383,12 @@ def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str]
             "options": bullets(doc.section("Options we considered")), "why": first(doc.section("Why")) or stated or reason.get("text") or None,
             "revisit": bullets(doc.section("Revisit if")), "must": bool(m.get("must")),
             "replaces": m.get("replaces") or [], "replacedBy": m.get("replaced_by") or [],
-            "study": learned.split(" ", 1)[1] if learned and str(learned).startswith("study ") else None}
+            "study": learned.split(" ", 1)[1] if learned and str(learned).startswith("study ") else None,
+            # Accept sends it back, so a recommendation the agent changed since the page loaded isn't accepted unseen.
+            "rev": rev(doc.path),
+            # The owner's "Not this" on a recommendation, until the agent takes it up.
+            "notThis": ["\n".join(d.lines).strip() for d in inbox
+                        if d.meta.get("request") == "decision-not-this" and d.meta.get("ref") == m["id"]]}
 
 
 def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str]) -> dict:
@@ -686,6 +691,15 @@ def uses_when(when: str) -> str:
     return " ".join(x for x in (first, rest) if x)
 
 
+def kept_copies(store: Store, wf, n: int) -> list[dict]:
+    """The copies of version n still where the coding apps read them, after its approval was taken back with nothing
+    installed: `workflows.approval_disputed` removes the others and keeps only a copy someone edited by hand."""
+    from .. import workflows
+    meta = wf.version_meta(n)
+    paths = workflows.install_paths(str(meta.get("skill") or wf.skill), meta.get("run") == "on-request")
+    return [{"path": rel, "state": "changed"} for key, rel in paths.items() if key != "policy" and (store.p.root / rel).is_file()]
+
+
 def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict]:
     """Each workflow's page (workflows.md §8), from `lae.workflows.page`, with each approved version's steps and the
     owner's open requests for changes. The list, the Needs-you cards and search are built from these on the page."""
@@ -705,24 +719,33 @@ def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict
                     for v in reversed(p["versions"])]
         inst = p["installed"]
         in_use = int(inst["version"]) if inst else 0
+        gone = p["status"] in ("retired", "declined")
         # A proposal the owner set aside with Not now: still a version of its own, so the page keeps showing it (a
-        # draft that went back to the version in use has nothing left to show).
+        # draft that went back to the version in use has nothing left to show). Retiring or declining the workflow
+        # leaves the core's set-aside mark behind; it no longer means anything can be brought back.
         aside = ({"version": workflows.next_version(wf), "date": short(p["aside"])}
-                 if p["aside"] and not p["waiting"] and (not inst or p["changes"]) else None)
+                 if p["aside"] and not p["waiting"] and not gone and (not inst or p["changes"]) else None)
         # The owner took back an approval (a chat approval they checked in Needs you): the version before it went
         # back in, or nothing is installed. Until the agent proposes a new version, the page says so.
-        taken = ([v for v in p["versions"] if v["withdrawn"] and v["version"] >= in_use]
-                 if not p["waiting"] and p["status"] not in ("retired", "declined") else [])
+        taken = [v for v in p["versions"] if v["withdrawn"] and v["version"] >= in_use] if not p["waiting"] and not gone else []
         taken_back = {"version": taken[-1]["version"], "date": short(taken[-1]["withdrawn"])} if taken else None
+        # Taking an approval back leaves a copy someone edited by hand where the coding apps read it, and the core
+        # lists no copies once nothing is installed: the page names the kept copy, since the agent may still use it.
+        kept = kept_copies(store, wf, taken_back["version"]) if taken_back and not inst else []
+        if taken_back:
+            taken_back["kept"] = bool(kept)
         words = p["status_words"]
         if aside and inst:
             words += f" · version {aside['version']} set aside"
         elif taken_back and not inst:
             words = "Approval taken back"
+        # Only an installed version is one the agent uses: a proposal would be, and anything else says what it's for.
+        uses = "only when you ask for it by name" if p["run"] == "on-request" else f"when {when}"
+        sentence = (f"Your agent uses this {uses}." if inst else f"Your agent would use this {uses}." if p["waiting"]
+                    else "For when you ask for it by name." if p["run"] == "on-request" else f"For when {when}.")
         out.append({
             "id": p["id"], "title": p["title"], "when": when, "run": p["run"], "status": p["status"],
-            "statusWords": words, "notTried": p["not_tried"],
-            "sentence": p["sentence"] if p["run"] == "on-request" else f"Your agent uses this when {when}.",
+            "statusWords": words, "notTried": p["not_tried"], "sentence": sentence,
             "learnedFrom": p["learned_from"], "checkedRuns": p["checked"].rstrip(".") + "." if p["checked"] else "",
             "installed": {"version": int(inst["version"]),
                           "approved": f"{short(inst['at'])} by {people.who(inst.get('by'))}"} if inst else None,
@@ -732,11 +755,12 @@ def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict
             "changes": p["changes"], "versions": versions, "people": p["people"],
             "notes": [x for x in (re.sub(r"^\s*[-*]\s+", "", line).strip() for line in p["notes"].splitlines())
                       if x and not x.lower().startswith("checked against")],
-            "retired": {"at": short(p["retired"].get("at")), "why": p["retired"].get("why") or ""} if p["retired"] else None,
+            "retired": {"at": short(p["retired"].get("at")), "why": p["retired"].get("why") or "",
+                        "version": p["retired"].get("version")} if p["retired"] else None,
             "activity": [{"id": u["id"], "title": u["title"], "version": u["version"], "date": local(u["started"]),
                           "outcome": u["outcome"], "undone": u["undone"], "corrected": u["corrected"]}
                          for u in p["activity"]],
-            "skillText": p["skill_text"], "copies": p["copies"], "changedOutside": p["changed_outside"],
+            "skillText": p["skill_text"], "copies": kept or p["copies"], "changedOutside": bool(kept) or p["changed_outside"],
             # Only while it's installed, or would be on Approve: with nothing installed, no app can use it.
             "antigravity": p["antigravity_note"] and bool(inst or p["waiting"]), "binding": p["binding"],
             "asked": asked.get(p["id"], []),
@@ -907,7 +931,8 @@ def _build(store: Store) -> dict:
     statuses = {f.slug: [(b, engine.status(f, b)) for b in f.reqs()] for f in store.features}
     features = [feature_state(store, f, people, baseline, statuses[f.slug]) for f in store.features]
     slugs = {f.slug for f in store.features}
-    decisions = [decision_state(d, people, baseline, slugs) for d in store.decisions]
+    inbox = [d for d in store.inbox if d.meta.get("status") == "open"]
+    decisions = [decision_state(d, people, baseline, slugs, inbox) for d in store.decisions]
     log = sorted((log_state(store, engine, d, slugs) for d in store.log), key=lambda x: x["date"] or "", reverse=True)
     releases = [entry for entry in log if entry.get("release")]
     live = None
@@ -926,7 +951,6 @@ def _build(store: Store) -> dict:
     outside_commits = cov["commits"]["not_written_up"]
     crashed = {s["session_id"] for s in pending_sessions(sessions, store) if s.get("unexpected")}
     web = read_json(store.p.local / "web.json", {})
-    inbox = [d for d in store.inbox if d.meta.get("status") == "open"]
     state = {
         "project": {"name": project.get("name"), "summary": project.get("summary") or "",
                     "client": short_name(client["name"]) if client else None, "clientFull": client.get("name") if client else None,

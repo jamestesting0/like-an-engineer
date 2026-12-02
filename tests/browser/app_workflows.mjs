@@ -83,6 +83,12 @@ const lae = (...args) => execFileSync(python, ['-m', 'lae', ...args], { cwd: roo
 await go('#/workflows');
 const groups = await run(`[...document.querySelectorAll('#main h2')].map(h => h.textContent)`);
 check('the list groups what waits for you, what is in use and the documented procedures', groups.join('|') === 'Waiting for you|In use|Documented procedures', groups.join('|'));
+// A workflow in use with a new version waiting was listed twice, under Waiting for you and under In use.
+const listed = await run(`Object.fromEntries([...document.querySelectorAll('#main section.panel')].filter(x => x.querySelector('h2'))
+  .map(x => [x.querySelector('h2').textContent, [...x.querySelectorAll('a.rowlink')].map(a => [a.querySelector('.t').textContent, a.querySelector('p').textContent])]))`);
+check('each workflow is listed once: one in use with a new version waiting is under In use, and says so', listed['Waiting for you'].map(([t]) => t).join() === 'Put a new version live'
+  && await run(`document.querySelectorAll('#main a[href="#/workflows/add-a-cake"]').length`) === 1
+  && listed['In use'].some(([t, line]) => t === 'Add a cake to the order page' && line.startsWith('Version 1 · version 2 waiting for you')), JSON.stringify(listed));
 await go('#/map/flows');
 check('How it works no longer offers the procedure', !(await run(`document.querySelector('#main').innerText`)).includes('The bakery packs the morning orders'));
 await go('#/map/flows/the-bakery-packs-the-morning-orders');
@@ -107,8 +113,16 @@ await run(`document.getElementById('wfsel').focus()`);
 await key('p', 'KeyP', 80);
 // Typing into a select opens the system's menu, which hides the page and stops its scroll events until it's in front.
 await send('Page.bringToFront'); await sleep(200);
-check('…and choosing another opens it', await run('location.hash') === '#/workflows/put-it-live' && await text('#main h1') === 'Put a new version live'
-  && await run(`document.getElementById('wfsel').selectedOptions[0].textContent`) === 'Put a new version live', await run('location.hash'));
+// "p" picks the next title starting with P after the one open, so which one depends on the selector's order.
+const picked = await run(`document.getElementById('wfsel').selectedOptions[0].textContent`);
+check('…and choosing another opens it', /^P/.test(picked) && await run('location.hash') === '#/workflows/' + await run(`document.getElementById('wfsel').value`)
+  && await text('#main h1') === picked, `${await run('location.hash')} ${picked}`);
+
+// The selected step in the Steps list had the "Changed" chip's own tint, so the chip vanished into it.
+await go('#/workflows/add-a-cake/flow/4');
+await press('[data-flowview="steps"]');
+const chip = await run(`(() => { const li = document.querySelector('.wfsteps li.sel'), c = li?.querySelector('.chip'); return c && [li.dataset.wstep, getComputedStyle(li).backgroundColor, getComputedStyle(c).backgroundColor]; })()`);
+check('the "Changed" chip keeps its shape on the selected step', chip && chip[0] === '4' && chip[1] !== chip[2], JSON.stringify(chip));
 
 // --- selecting a step ---
 await go('#/workflows/put-it-live');
@@ -282,11 +296,19 @@ check('phone: after a refresh the map, the selected step and its position are as
 const st = await rect('[data-flowview="steps"]'); await tap(st[0] + st[2] / 2, st[1] + st[3] / 2);
 check('phone: the Steps list marks the selected step', await run(`document.querySelector('.wfsteps li.sel')?.dataset.wstep`) === other[2]
   && await run(`document.querySelector('.wfsteps li.sel').getAttribute('aria-current')`) === 'step');
+// A link to a step, opened fresh on a phone, marked the step but left it about 700 px below the screen.
+await go('#/home'); await go('#/workflows/add-a-cake/flow/3');
+check('phone: a link to a step brings the marked step into view', await run(`(() => { const li = document.querySelector('.wfsteps li.sel, .wstep.sel'), r = li.getBoundingClientRect();
+  return li.dataset.wstep === '3' && r.top >= 64 && r.bottom <= innerHeight && scrollY > 0; })()`), await run(`JSON.stringify(document.querySelector('.wfsteps li.sel, .wstep.sel')?.getBoundingClientRect())`));
 await screen(320, 700, true); await run('render(true)'); await sleep(300);
 check('phone at 320 px: every tab shows in full', await run(`(() => { const t = document.querySelector('.wfbar .tabs'); return t.scrollWidth <= t.clientWidth
   && [...t.querySelectorAll('a')].every(a => a.getBoundingClientRect().right <= innerWidth) && document.documentElement.scrollWidth <= innerWidth + 1; })()`));
 await screen(390, 844, true);
 check('phone: no sideways scrolling of the page', await run('document.documentElement.scrollWidth <= innerWidth + 1'));
+// On a phone, "Not this" wrapped onto a line of its own, away from Accept.
+await go(`#/decisions/${await run(`D.decisions.find(d => d.status === 'proposed').id`)}`);
+const decide = await run(`['.decide-st', '[data-dec-accept]', '[data-dec-not]'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().top))`);
+check('phone: Accept and Not this sit together, below “Waiting for your decision”', decide[1] === decide[2] && decide[0] < decide[1], JSON.stringify(decide));
 check('no script errors', !errors.length, errors.join(' | '));
 ws.close(); chrome.kill();
 console.log(fail ? `DONE ${fail} failed` : 'DONE all passed');

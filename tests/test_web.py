@@ -395,11 +395,13 @@ def test_a_change_set_aside_stays_on_the_page_and_can_be_brought_back(repo):
     assert w["waiting"]["version"] == 2 and w["aside"] is None
 
 
-@pytest.mark.parametrize("earlier", [False, True], ids=["only-approval", "earlier-version-in-use"])
-def test_taking_back_a_chat_approval_says_what_it_did(repo, earlier):
+@pytest.mark.parametrize("case", ["only-approval", "earlier-version-in-use", "copy-edited-by-hand"])
+def test_taking_back_a_chat_approval_says_what_it_did(repo, case):
     """After "That's not right" on an approval the agent recorded, the page said the agent was "still writing" the
     workflow and the toast only "Saved". Now both say the approval was taken back and what is installed, and the
-    note that Antigravity may use it goes with the copies."""
+    note that Antigravity may use it goes with the copies. The line under the title said "Your agent uses this…"
+    with nothing installed, and the toast said "your agent no longer uses it" though a copy edited by hand stays
+    where the coding apps read it."""
     from lae.statements import unacknowledged
     from test_workflows import SESSION, SKILL, WF, new_workflow, write_workflow
     receipt = repo.root.parent / "home" / ".lae" / "receipts" / "antigravity.json"
@@ -407,23 +409,57 @@ def test_taking_back_a_chat_approval_says_what_it_did(repo, earlier):
     receipt.write_text("{}", encoding="utf-8")
     new_workflow(repo, on_request=True)
     repo.lae("workflows", "propose", WF)
-    if earlier:
+    if case == "earlier-version-in-use":
         act(repo, action="workflow-approve", id=WF, binding=wf_page(repo, WF)["binding"])
         write_workflow(repo, on_request=True, skill=SKILL.format(extra="disable-model-invocation: true\n")
                        .replace("Clear the build cache", "Wipe the build cache"))
         repo.lae("workflows", "propose", WF)
     repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
     assert wf_page(repo, WF)["antigravity"]
+    copy = repo.root / f".claude/skills/{WF}/SKILL.md"
+    if case == "copy-edited-by-hand":
+        copy.write_text(copy.read_text(encoding="utf-8") + "\nAlways ask twice.\n", encoding="utf-8")
     said = next(a for a in unacknowledged(repo.store()) if a["kind"] == "workflow-approve")
     message = act(repo, action="ack-wrong", id=said["id"])
     w = wf_page(repo, WF)
-    if earlier:
+    if case == "earlier-version-in-use":
         assert message == "Approval taken back · version 1 is in use again"
         assert w["installed"]["version"] == 1 and w["takenBack"]["version"] == 2 and w["antigravity"]
-    else:
+        assert w["sentence"] == "Your agent uses this only when you ask for it by name."
+        return
+    assert w["installed"] is None and w["takenBack"]["version"] == 1
+    assert w["statusWords"] == "Approval taken back" and not w["antigravity"]
+    assert w["sentence"] == "For when you ask for it by name."
+    if case == "only-approval":
         assert message == "Approval taken back · your agent no longer uses it"
-        assert w["installed"] is None and w["takenBack"]["version"] == 1
-        assert w["statusWords"] == "Approval taken back" and not w["antigravity"]
+        assert not w["takenBack"]["kept"] and not w["copies"]
+    else:
+        assert copy.is_file() and message == "Approval taken back · a copy edited by hand is still installed"
+        assert w["takenBack"]["kept"] and w["changedOutside"]
+        assert w["copies"] == [{"path": f".claude/skills/{WF}/SKILL.md", "state": "changed"}]
+
+
+@pytest.mark.parametrize("end", ["retire", "decline"])
+def test_a_workflow_retired_or_declined_after_not_now_says_so_and_offers_nothing_to_bring_back(repo, end):
+    """Retiring or declining leaves the set-aside mark, so the page showed only "Version 2 · set aside" with Bring
+    back, never that the workflow was retired or declined, and "Your agent uses this when …"."""
+    from test_workflows import GOOD, WF, approved, new_workflow, write_workflow
+    if end == "retire":
+        approved(repo)
+        write_workflow(repo, skill=GOOD.replace("Clear the build cache", "Wipe the build cache"))
+    else:
+        new_workflow(repo)
+    repo.lae("workflows", "propose", WF)
+    act(repo, action="workflow-not-now", id=WF)
+    if end == "retire":
+        act(repo, action="workflow-retire", id=WF, why="We release from the hosting dashboard now")
+    else:
+        act(repo, action="workflow-decline", id=WF)
+    w = wf_page(repo, WF)
+    assert w["aside"] is None and w["statusWords"] == ("Retired" if end == "retire" else "Declined")
+    assert w["sentence"] == "For when you ask to release or put the latest version live."
+    if end == "retire":
+        assert w["retired"]["version"] == 1, "the page shows the steps of the version it retired, not the draft set aside"
 
 
 def test_two_screenshots_in_the_same_second_keep_their_own_files(repo, monkeypatch):
@@ -600,6 +636,35 @@ def test_a_proposed_decision_is_the_agents_recommendation_waiting_for_the_owner(
     assert (d["by"], d["decided"], d["status"]) == ("proposed", "Your agent recommends this", "proposed")
 
 
+def test_the_owner_accepts_a_recommended_decision_or_says_not_this_in_the_app(repo):
+    """A proposed decision said "Waiting for your decision" with no way to decide in the app. Accept is the owner's yes,
+    through the same core as `lae decision accept`, refused if the recommendation changed since the page loaded; Not
+    this tells the agent why, and the decision stays proposed until the agent answers."""
+    from lae.paths import LaeError
+    from lae.web.state import build
+
+    def dec(title):
+        return next(x for x in build(repo.store())["decisions"] if x["title"] == title)
+    repo.lae("new", "decision", "Keep the orders in SQLite", "--status", "proposed", "--why", "One file, no database bill.")
+    repo.lae("new", "decision", "Close orders at 6 pm", "--status", "proposed", "--why", "The bakers plan the night before.")
+    shown = dec("Keep the orders in SQLite")
+    path = repo.store().find_doc(shown["id"]).path
+    path.write_text(path.read_text(encoding="utf-8").replace("One file, no database bill.", "One file, and no bill."), encoding="utf-8")
+    with pytest.raises(LaeError, match="changed since you opened it"):
+        act(repo, action="decision-accept", id=shown["id"], rev=shown["rev"])
+    assert dec("Keep the orders in SQLite")["status"] == "proposed"
+    assert act(repo, action="decision-accept", id=shown["id"], rev=dec("Keep the orders in SQLite")["rev"]) == "Accepted · waiting for agent"
+    accepted = dec("Keep the orders in SQLite")
+    assert (accepted["status"], accepted["decided"]) == ("accepted", "You decided")
+    assert any(d.meta.get("request") == "decision-accepted" and d.meta.get("ref") == shown["id"] for d in repo.store().inbox)
+    other = dec("Close orders at 6 pm")
+    with pytest.raises(LaeError, match="Say why not"):
+        act(repo, action="decision-not-this", id=other["id"], why=" ")
+    act(repo, action="decision-not-this", id=other["id"], why="Regulars order late in the evening")
+    other = dec("Close orders at 6 pm")
+    assert other["status"] == "proposed" and other["notThis"] == ["Regulars order late in the evening"]
+
+
 def test_an_explain_study_is_marked_as_read_in_the_app(server):
     from test_studies import parts, write_study
     repo, port, token = server
@@ -627,9 +692,16 @@ def busy_map(root):
 
 
 def more_to_do(root):
-    """An owner question that holds nothing up (so the Needs page and a by-urgency order would differ) and a system
-    plan waiting for approval, for the browser's plan steps."""
+    """An owner question that holds nothing up (so the Needs page and a by-urgency order would differ), a system
+    plan waiting for approval, for the browser's plan steps, and two decisions the agent recommends: one the owner
+    accepts, one they say "Not this" to."""
     import sys
+    for title, why, summary in (("Send order emails from the shop's own mailbox", "Lena wants customers' replies in her inbox.",
+                                 "Order emails come from the bakery's own address."),
+                                ("Close online orders at 6 pm the day before", "The bakers plan the night before.",
+                                 "Orders for tomorrow stop at 6 pm today.")):
+        subprocess.run([sys.executable, "-m", "lae", "new", "decision", title, "--status", "proposed", "--why", why, "--summary", summary],
+                       cwd=root, capture_output=True, check=True)
     feature = root / ".lae/features/pickup-reminders/feature.md"
     feature.write_text(feature.read_text(encoding="utf-8").replace("## Open questions\n", "## Open questions\n### REM-Q1 · Remind by text or by email?\n"
                        "- for: owner\n- status: open\n- options:\n    - Email | Free. | recommended\n    - Text message | A few cents each.\n"), encoding="utf-8")

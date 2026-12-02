@@ -117,6 +117,19 @@ def run(store: Store, data: dict) -> str:
                 n += 1
         if not n:
             raise LaeError("Nothing to save yet.")
+    elif a == "decision-accept":
+        doc = st.accept_decision(store, data["id"], owner())
+        st.inbox_add(store, "decision-accepted", f"You accepted the decision “{doc.meta.get('title')}”", "owner", data["id"])
+        msg = "Accepted · waiting for agent"
+    elif a == "decision-not-this":
+        # The recommendation stays proposed: the agent reads why and proposes another, or drops it.
+        why = (data.get("why") or "").strip()
+        if not why:
+            raise LaeError("Say why not first.")
+        if store.find_doc(data["id"]).meta.get("status") != "proposed":
+            raise LaeError("This decision isn't waiting for you any more. The page now shows where it stands.")
+        st.inbox_add(store, "decision-not-this", why, "owner", data["id"])
+        msg = queued
     elif a == "draft-reasons":
         st.inbox_add(store, "draft-reasons", "Draft the missing reasons for the decisions", "owner")
         msg = queued
@@ -296,10 +309,14 @@ def approve_refused(store: Store, wf_id: str, seen: workflows.Seen) -> LaeError 
 def workflow_taken_back(store: Store, ref: str) -> str:
     """What taking back an approval of a workflow did (workflows.md §4): the version before it is in use again, a
     later approval stands, or nothing is installed."""
+    from .state import kept_copies
     wf_id, _, v = ref.partition("@v")
-    inst = workflows.find(store, wf_id).installed()
+    wf = workflows.find(store, wf_id)
+    inst = wf.installed()
     now = int(inst["version"]) if inst else 0
     if not now:
+        if kept_copies(store, wf, int(v)):
+            return "Approval taken back · a copy edited by hand is still installed"
         return "Approval taken back · your agent no longer uses it"
     if now != int(v):
         return f"Approval taken back · version {now} is in use{' again' if now < int(v) else ''}"
@@ -315,6 +332,8 @@ def target_file(store: Store, data: dict):
         return store.plan(data["key"]).path
     if a == "approve-flow":
         return store.lae / "map" / "flows" / f"{data['id']}.md"
+    if a == "decision-accept":
+        return store.find_doc(data["id"]).path
     if a == "playbook":
         return next(d.path for d in playbook.proposals(store) if d.meta["id"] == data["id"])
     raise LaeError(f"`{a}` doesn't take a revision.")
