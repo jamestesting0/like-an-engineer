@@ -510,6 +510,12 @@ def cmd_checkpoint(args):
         return
     sha = checkpoint(store, args.log_id, adopt=args.adopt, no_commit=args.no_commit)
     print(f"Saved checkpoint {sha[:7]}." if sha else "Stamped (not committed: checkpoints are off or --no-commit).")
+    from .work import earlier_same_job
+    same = earlier_same_job(store, args.log_id, sha) if sha and not args.adopt else None
+    if same:
+        print(f"This looks like a job done before: “{same.meta.get('title')}” ({same.meta['id']}). If the owner will keep "
+              "asking for it, offer in one line to save it as a workflow, unless they already said no "
+              "(lae-workflows, references/capture.md).")
     from . import gitops
     if sha and not args.adopt and not store.find_doc(args.log_id).meta.get("delivers"):
         commit = next(c for c in gitops.history(store.p.root) if c.sha == sha)

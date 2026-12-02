@@ -226,6 +226,43 @@ def checkpoint(store: Store, log_id: str, adopt: bool = False, no_commit: bool =
     return git(root, "rev-parse", "HEAD").strip()
 
 
+def earlier_same_job(store: Store, log_id: str, sha: str) -> Doc | None:
+    """A finished, saved piece of earlier work that changed largely the same files as the checkpoint just saved, when
+    no workflow covers either: a job the owner is asking for again, which the agent may offer to save as a workflow
+    (workflows.md §2). An agent starting a fresh session can't see that the job was done before; LAE can."""
+    from .status import Engine
+    from .records import load as load_doc
+    code = lambda files: {f for f in files if not f.startswith(".lae/")}  # noqa: E731
+    commits = {c.sha: c for c in gitops.history(store.p.root)}
+    now = code(commits[sha].files) if sha in commits else set()
+    if not now:
+        return None
+    if store.find_doc(log_id).meta.get("workflow"):
+        return None  # the agent already used a workflow for it
+    engine = Engine(store)
+
+    def files_of(d: Doc) -> set[str]:
+        c = engine.log_commit(d)
+        return code(c.files) if c and c.sha != sha else set()
+
+    def alike(files: set[str]) -> bool:
+        return bool(files) and len(now & files) / len(now | files) >= 0.5
+    by_id = {d.meta.get("id"): d for d in store.log}
+    covered = set()
+    for wf in sorted((store.lae / "workflows").glob("*/workflow.md")):
+        covered |= set(listed(load_doc(wf).meta.get("evidence")))
+    # A job any workflow was learned from is covered, whichever of its runs the workflow cites.
+    if log_id in covered or any(alike(files_of(by_id[e])) for e in covered if e in by_id):
+        return None
+    for d in sorted(store.log, key=lambda d: str(d.meta.get("started")), reverse=True):
+        m = d.meta
+        if m.get("id") == log_id or m.get("outcome") not in ("done", "partial"):
+            continue
+        if alike(files_of(d)):
+            return d
+    return None
+
+
 def checkpoints(store: Store) -> list[gitops.Commit]:
     return [c for c in gitops.history(store.p.root) if c.trailers("LAE-Log")]
 

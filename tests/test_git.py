@@ -681,3 +681,32 @@ def test_lae_s_commit_never_moves_head_when_a_later_step_fails(repo):
         gitops.commit_files(repo.root, {"new.md": lambda _old: "x\n"}, "LAE", check=refuse)
     assert seen == ["x\n"], "the caller's last check sees the new commit"
     assert head(repo) == before and repo.git("ls-files", "--", "new.md").strip() == ""
+
+
+def test_checkpoint_says_when_the_same_job_was_done_before(repo):
+    """Trial S19: the owner asked for "add a cake to the menu" in two sessions; the second session's agent couldn't
+    see the first and never offered a workflow. The checkpoint can: it compares the files the work changed."""
+    from conftest import deliver, new_log, set_log
+    deliver(repo, title="Add the lemon tart")
+    # The same job again: the same files change (a menu entry and its test, say).
+    repo.write("shop/orders.py", "def summary(cake):\n    return f'{cake} ordered!'\n")
+    repo.write("tests_shop/test_orders.py", "from shop.orders import summary\n\n\ndef test_summary():\n    assert summary('Tart').endswith('!')\n")
+    second = new_log(repo, "Add the carrot cake")
+    set_log(repo, second, outcome="done", delivers=["ORD-1"])
+    repo.git("add", "shop", "tests_shop")
+    out = repo.lae("checkpoint", second)
+    assert "looks like a job done before: “Add the lemon tart”" in out and "lae-workflows" in out
+    repo.write("docs/opening-hours.md", "Tuesday to Saturday\n")
+    other = new_log(repo, "Write down the opening hours")
+    set_log(repo, other, outcome="done", type=["docs-and-tests"])
+    repo.git("add", "docs/opening-hours.md")
+    assert "job done before" not in repo.lae("checkpoint", other), "different files: a different job"
+    covered = repo.root / ".lae" / "workflows" / "add-a-cake" / "workflow.md"
+    covered.parent.mkdir(parents=True)
+    covered.write_text(f"---\nkind: workflow\nid: add-a-cake\nevidence: [{second}]\n---\n## Steps\n", encoding="utf-8")
+    repo.write("shop/orders.py", "def summary(cake):\n    return f'{cake} ordered, thanks!'\n")
+    repo.write("tests_shop/test_orders.py", "from shop.orders import summary\n\n\ndef test_summary():\n    assert 'thanks' in summary('Tart')\n")
+    third = new_log(repo, "Add the plum cake")
+    set_log(repo, third, outcome="done", delivers=["ORD-1"])
+    repo.git("add", "shop", "tests_shop", ".lae/workflows")
+    assert "job done before" not in repo.lae("checkpoint", third), "a workflow already covers this job"
