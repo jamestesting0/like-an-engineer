@@ -75,6 +75,8 @@ pre{margin:0;font:12.5px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:any
 .skip:focus{left:8px}
 svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .mono{font-family:var(--mono);font-size:12.5px}
+input[type=file]{font:inherit;font-size:13.5px;color:var(--ink2)}
+input[type=file]::file-selector-button{font:inherit;font-weight:550;border:1px solid var(--line);background:var(--raise);color:var(--ink);border-radius:9px;padding:6px 12px;margin-right:10px;cursor:pointer}
 code{font:0.9em var(--mono);background:var(--sunk);border-radius:4px;padding:0 3px}
 .muted{color:var(--ink3)} .soft{color:var(--ink2)} .small{font-size:13px}
 
@@ -174,7 +176,7 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .opts{display:grid;gap:8px;margin:12px 0 10px}
 .opt{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;align-items:start;border:1px solid var(--field);border-radius:10px;padding:10px 12px;background:var(--raise);cursor:pointer}
 .opt:hover{border-color:var(--ink3)}
-.opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.opt:has(input:checked){border-color:var(--ink3);background:var(--accent-soft)}
 .opt input{margin:3px 0 0;accent-color:var(--accent)}
 .opt b{font-weight:600}
 .opt .rec{margin-left:6px}
@@ -313,7 +315,10 @@ table.reqs tr:hover td{background:var(--sunk)}
 fieldset.setting{border:0;margin:0;padding:18px 20px;border-top:1px solid var(--line2)}
 fieldset.setting:first-of-type{border-top:0}
 fieldset.setting legend{font-weight:650;font-size:15px;padding:0;margin-bottom:4px;float:left;width:100%}
-fieldset.setting .opts{clear:both}
+fieldset.setting .opts{clear:both;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--raise)}
+fieldset.setting .opt{border:0;border-radius:0;border-top:1px solid var(--line2);padding:11px 14px}
+fieldset.setting .opt:first-child{border-top:0}
+fieldset.setting .opt:has(input:checked){background:var(--accent-soft)}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (max-width:1080px){
@@ -739,11 +744,11 @@ function qCard({q, f}, need, compact){
   return `<article class="qcard" id="${q.id}" ${need ? 'data-need="question"' : ''}>${head}
     ${q.conflictShown ? `<p class="note-amber" style="display:block;margin:10px 0" role="status">This changed since you opened it: ${esc(q.latest)}. Your answer is kept below; save again to use it.</p>` : ''}
     <form data-q="${q.id}"><fieldset style="border:0;padding:0;margin:0"><legend class="sr">${q.for==='client' ? `${esc(D.project.client)}’s answer` : 'Your answer'}</legend>
-      <div class="opts">${q.options.map(o => `<label class="opt"><input type="radio" name="a-${q.id}" value="${esc(o.v)}" ${o.rec && q.for !== 'client' ? 'checked' : ''}><span><b>${esc(o.v)}</b>${o.rec ? '<span class="chip accent rec">Recommended</span>' : ''}<span class="c">${esc(o.c)}</span></span></label>`).join('')}
+      <div class="opts">${q.options.map(o => `<label class="opt"><input type="radio" name="a-${q.id}" value="${esc(o.v)}" ${o.rec && q.for !== 'client' ? 'checked' : ''}><span><b>${esc(o.v)}</b>${o.rec ? '<span class="small muted rec">· recommended</span>' : ''}<span class="c">${esc(o.c)}</span></span></label>`).join('')}
         <label class="opt"><input type="radio" name="a-${q.id}" value="__own"><span><b>Something else</b></span></label></div>
       <div class="own"><label class="lbl" for="own-${q.id}">Answer in your own words</label><input type="text" id="own-${q.id}" placeholder="e.g. 90 minutes, but never after 9 pm"></div></fieldset>
       ${q.for === 'client' ? `<div class="actions" style="margin-top:4px"><label class="lbl" for="via-${q.id}" style="margin:0">How did ${esc(D.project.client)} answer?</label><select id="via-${q.id}" name="via"><option value="">Choose…</option><option value="email">Email</option><option value="call">Call</option><option value="message">Message</option><option value="in-person">In person</option><option value="self">I’m answering for ${esc(D.project.client)}</option></select></div>` : ''}
-      <div class="actions" style="margin-top:12px"><button class="btn" type="submit">${icon('check')}${q.for==='client' ? `Save ${esc(D.project.client)}’s answer` : (q.options.find(o => o.rec) ? `Save: ${esc(q.options.find(o => o.rec).v)}` : 'Save answer')}</button>
+      <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">${icon('check')}${q.for==='client' ? `Save ${esc(D.project.client)}’s answer` : (q.options.find(o => o.rec) ? `Save: ${esc(q.options.find(o => o.rec).v)}` : 'Save answer')}</button>
       ${q.for==='client' ? `<button class="btn" type="button" data-copy-q="${q.id}">${icon('copy')}Copy as a message to ${esc(D.project.client)}</button>` : ''}
       <button class="btn quiet" type="button" data-keep-open="${q.id}">Keep open</button></div>
     </form></article>`;
@@ -850,7 +855,7 @@ function agreeRow(f){
     <form class="actions" data-agree="${f.slug}"><label class="sr" for="agree-${f.slug}">Who agreed, and how</label><select id="agree-${f.slug}" name="how"><option value="">Who agreed, and how?</option>${D.project.client ? `<option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · in-person">${esc(D.project.client)}, in person</option>` : ''}<option value="you">I agreed it myself</option></select><button class="btn primary" type="submit">${icon('check')}Agree version ${n}</button></form></div>`;
 }
 function versionsBody(f){
-  const row = v => `<div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${esc(v.note)}</span></span><span class="actions">${v === f.versions[0] ? '<span class="chip">Current</span>' : ''}<a class="btn small" href="#/features/${f.slug}/versions/${v.v}">View</a><button class="btn small quiet" type="button" data-export-version="${f.slug}:${v.v}">Export for ${esc(D.project.client)}</button>${f.justAgreed === v.v ? `<button class="btn small" type="button" data-withdraw-agree="${f.slug}">${icon('undo')}Withdraw</button>` : ''}</span></div>
+  const row = v => `<div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${esc(v.note)}</span></span><span class="actions">${v === f.versions[0] ? '<span class="small muted">Current</span>' : ''}<a class="btn small" href="#/features/${f.slug}/versions/${v.v}">View</a><button class="btn small quiet" type="button" data-export-version="${f.slug}:${v.v}">Export for ${esc(D.project.client)}</button>${f.justAgreed === v.v ? `<button class="btn small" type="button" data-withdraw-agree="${f.slug}">${icon('undo')}Withdraw</button>` : ''}</span></div>
     ${v.changes ? `<div style="padding:14px 20px" class="diff"><h3 style="font-size:13.5px;color:var(--ink3);margin-bottom:8px">Changes from version ${v.v - 1}</h3>${v.changes.map(c => `<p style="margin-top:8px"><span class="id">${c.id}</span> <del>${esc(c.from)}</del> <ins>${esc(c.to)}</ins></p><p class="small soft" style="margin-top:4px">From ${c.src ? `<a href="#/notes/${c.src}">${esc(D.sources.find(s => s.id === c.src).title)}</a>` : esc(c.srcText)}</p>`).join('')}</div>` : ''}`;
   const older = f.versions.slice(3), key = 'ver:' + f.slug;
   const rows = f.versions.slice(0, 3).map(row).join('') + (older.length ? `<details class="group" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary class="panel-h"><span>Older versions <span class="small muted">${older.length}</span></span>${icon('chev','i chev')}</summary>${older.map(row).join('')}</details>` : '');
@@ -1039,7 +1044,7 @@ function vDecisions(id){
 function decisionDetail(d){
   const [rl, rt] = REASON[d.reason], comp = D.comps[d.comp];
   return `<article class="panel detail" aria-labelledby="dt">
-    <div class="meta"><span>${BY[d.by]} · ${esc(d.date)}</span><span class="chip ${rt==='muted' ? '' : rt}">${rl}</span>${d.status==='proposed' ? '<span class="chip warn">Proposed in a plan</span>' : ''}</div>
+    <div class="meta"><span>${BY[d.by]} · ${esc(d.date)}</span>${rt === 'muted' ? `<span>${rl}</span>` : `<span class="chip ${rt}">${rl}</span>`}${d.status==='proposed' ? '<span class="chip warn">Proposed in a plan</span>' : ''}</div>
     <h2 id="dt">${esc(d.title)}</h2><p class="soft" style="font-size:16px">${esc(d.summary)}</p>
     ${d.forYou ? `<section><h3>What this means for you</h3><p class="callout">${esc(d.forYou)}</p></section>` : ''}
     <section><h3>Why</h3>${d.why ? `<p>${md(d.why)}</p>` : `<p class="soft">The reason wasn’t recorded when this was decided.</p><div class="actions" style="margin-top:10px"><a class="btn small" href="#/decisions/review">Add reasons</a></div>`}</section>
@@ -1062,6 +1067,7 @@ function vReview(){
 /* ----- map ----- */
 const NW = 210, NH = 74;
 function scopeOf(id){ return id === 'root' ? D.scopes.root : D.scopes[id]; }
+const laneTitle = c => D.comps[c] ? D.comps[c].title : c;
 const partHref = id => `#/map/${D.comps[id].parent || 'root'}/${id}`;
 function children(id){ return Object.entries(D.comps).filter(([,c]) => c.parent === id).map(([k]) => k); }
 /* Connections run through the gaps between columns and rows, never across a part: out of the side facing the
@@ -1207,7 +1213,7 @@ function vFlows(id, vtag){
   else {
     if (fl.learned) rows += `<div class="verrow"><span class="soft">How it works today, read from the code by your agent${fl.learned !== 'now' ? ` when LAE started (${fmtShort(fl.learned)})` : ''}. If a step is wrong, tell your agent.</span></div>`;
     if (fl.draft) rows += `<div class="verrow"><span><strong>Draft version ${fl.draft.v}</strong> <span class="soft">· written ${esc(fl.draft.written)} by your agent · not approved yet${fl.draft.note ? ' · ' + esc(fl.draft.note) : ''}</span></span><span class="actions"><button class="btn primary" type="button" data-approve-flow="${fl.id}">${icon('check')}Approve version ${fl.draft.v}</button></span></div>`;
-    rows += fl.versions.map((x, i) => `<div class="verrow"><span><strong>Version ${x.v}</strong> <span class="soft">· approved ${esc(x.approved)}${x.note ? ' · ' + esc(x.note) : ''}${i === 0 && used.length ? ` · used by ${used.map(l => `<a href="#/activity/${l.id}">${esc(l.title)}</a>`).join(', ')}` : ''}</span></span><span class="actions">${i === 0 && !fl.draft ? '<span class="chip">Current</span>' : `<a class="btn small quiet" href="#/map/flows/${fl.id}/v${x.v}">View</a>`}${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
+    rows += fl.versions.map((x, i) => `<div class="verrow"><span><strong>Version ${x.v}</strong> <span class="soft">· approved ${esc(x.approved)}${x.note ? ' · ' + esc(x.note) : ''}${i === 0 && used.length ? ` · used by ${used.map(l => `<a href="#/activity/${l.id}">${esc(l.title)}</a>`).join(', ')}` : ''}</span></span><span class="actions">${i === 0 && !fl.draft ? '<span class="small muted">Current</span>' : `<a class="btn small quiet" href="#/map/flows/${fl.id}/v${x.v}">View</a>`}${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
   }
   const here = `#/map/flows/${fl.id}${old ? '/v' + old.v : ''}`;
   return head + picker + `<section class="panel" aria-labelledby="fl-h"><div class="panel-h"><div><h2 id="fl-h">${esc(fl.title)}</h2><p class="small soft" style="margin-top:2px">${esc(fl.kind)}${old ? ` · showing version ${shownV}` : ''}</p></div>
@@ -1298,7 +1304,7 @@ function vNotes(id){
   return `<div class="page"><div class="head"><h1>Client notes</h1></div>${many ? collBar('notes', items.length, D.sources.length) : ''}
   <div class="ld"><section class="panel">${items.length ? `<ul class="list">${shown.map(x => `<li><a href="#/notes/${x.id}" ${s && x.id===s.id?'aria-current="true"':''}><span class="t">${esc(x.title)}</span><span class="meta" style="margin-top:4px"><span>${esc(x.type)} · ${esc(x.date)}</span><span>${plural(x.quotes.length,'requirement')}</span></span></a></li>`).join('')}</ul>` : noResults('notes')}
     ${items.length > shown.length ? `<div class="morerow" style="padding:0 18px 14px"><button class="btn small" type="button" data-more="notes">Show ${Math.min(30, items.length - shown.length)} more</button><span class="small muted">${shown.length} of ${items.length}</span></div>` : ''}</section>
-  ${s ? `<article class="panel detail"><div class="meta"><span class="chip">${icon('note')}${esc(s.type)}</span><span>${s.date} · ${esc(s.people)}</span></div><h2>${esc(s.title)}</h2><p class="soft" style="font-size:16px">${esc(s.summary)}</p>
+  ${s ? `<article class="panel detail"><div class="meta"><span>${icon('note', 'i')} ${esc(s.type)}</span><span>${s.date} · ${esc(s.people)}</span></div><h2>${esc(s.title)}</h2><p class="soft" style="font-size:16px">${esc(s.summary)}</p>
     <section><h3>What was said, and what it became</h3><ul class="list flat">${s.quotes.map(q => { const r = findReq(q.r); return `<li><p class="quote">“${esc(q.q)}”</p><p class="small" style="margin-top:6px">${r ? `<a href="#/features/${r.feature.slug}/req/${r.id}">${esc(r.text)}</a> <span class="small muted">${r.id}</span><br>${status(delivery(r))}` : `<span class="small muted">${esc(q.r)}</span>`}</p></li>`; }).join('')}</ul></section>
   </article>` : `<section class="panel empty">No client note selected.</section>`}</div></div>`;
 }
@@ -1455,7 +1461,7 @@ function vStudy(slug, tab){
   let body = '';
   if (tab === 'walkthrough') { const qa = st.qa.filter(x => x.step === i + 1);
     body = `<section class="panel"><div class="stepper"><span class="n">Step ${i + 1} of ${st.steps.length}</span><button class="btn small" type="button" data-stepgo="${slug}:-1" ${i === 0 ? 'disabled' : ''}>${icon('back')}Back</button><button class="btn small" type="button" data-stepgo="${slug}:1" ${i === st.steps.length - 1 ? 'disabled' : ''}>Next${icon('chev')}</button></div>
-      <div class="flowwrap">${flowSvg(st.flow, st.flow.steps, st.flow.branch && {...st.flow.branch, t:''}, i)}</div>
+      ${matchMedia('(max-width: 700px)').matches ? (st.flow.steps[i] ? `<p class="small soft" style="padding:12px 20px 0">Step ${i + 1} of the flow · in ${esc(laneTitle(st.flow.steps[i].c))}</p>` : '') : `<div class="flowwrap">${flowSvg(st.flow, st.flow.steps, st.flow.branch && {...st.flow.branch, t:''}, i)}</div>`}
       <div class="detail"><h2 style="margin-top:0">${esc(step.title)}</h2><p style="max-width:68ch">${esc(step.text)}</p>
         <details class="more"><summary>Technical detail</summary><p class="soft" style="margin-top:6px">${esc(step.tech)}</p></details>
         ${qa.map(x => `<div class="qa"><p class="small"><strong>You asked:</strong> ${esc(x.q)}</p><p class="small soft">${x.a ? esc(x.a) : 'Waiting for agent'}</p></div>`).join('')}
