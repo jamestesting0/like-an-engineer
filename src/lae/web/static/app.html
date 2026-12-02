@@ -448,6 +448,42 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .report section+section{margin-top:18px}
 .report h3{font-size:13.5px;color:var(--ink3);font-weight:600;margin-bottom:6px}
 .report ul{margin:0;padding-left:18px}
+/* workflows */
+.wstep{cursor:pointer;outline:none}
+.wstep:hover rect{stroke:var(--ink3)}
+.wstep.leaves rect{stroke:var(--ink3);stroke-width:1.6}
+.wstep.sel rect{stroke:var(--accent);stroke-width:2.2;fill:var(--accent-soft)}
+.wstep:focus-visible rect{stroke:var(--focus);stroke-width:2.4}
+.wstep text.cond{fill:var(--ink2);font:italic 500 12.5px var(--font)}
+.wstep text.tag{fill:var(--ink2);font:600 12px var(--font)}
+.lv{fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.edge.loop{stroke-dasharray:5 4}
+.wfdetail{padding:16px 20px 18px;border-top:1px solid var(--line2)}
+.wfdetail .wft{font-weight:600;font-size:16px;margin:2px 0 0;max-width:70ch}
+.wffacts{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;font-size:14px;max-width:72ch}
+.wffacts li,.wfleaves li{display:flex;gap:8px;align-items:flex-start}
+.wffacts svg.i,.wfleaves svg.i,.wfsteps .lvline svg.i{width:16px;height:16px;margin-top:2px;color:var(--ink2)}
+.wfleaves{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.wfhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 34px;padding:16px 20px 18px}
+.wfhead h3{font-size:13.5px;color:var(--ink3);font-weight:600;margin-bottom:6px}
+.wfhead .wide{grid-column:1/-1}
+.wfchanges{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:14px}
+.wfchanges li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px}
+.wfchanges .what{font-size:13px;color:var(--ink3);padding-top:1px}
+.wfchanges .lvline{display:inline-flex;gap:6px;align-items:flex-start;margin-top:3px}
+.wfchanges .lvline svg.i{width:16px;height:16px;margin-top:2px;color:var(--ink2);flex:none}
+.wflist .t{font-weight:600}
+.wfsteps .who{font-size:13px;color:var(--ink3);white-space:nowrap}
+.wfsteps .lvline{display:inline-flex;gap:6px;align-items:flex-start}
+.wfcopies{margin:8px 0;padding-left:18px;font-size:13.5px}
+.wfgroup-note{padding:0 20px 10px;margin-top:-6px}
+.verrow .note{flex-basis:100%}
+.wfbar{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:flex-end;gap:6px 14px;border-bottom:1px solid var(--line);margin:22px 0 16px}
+.wfbar .tabs{border-bottom:0;margin:0 auto 0 0}
+.wfbar>.small,.wfbar>.seg-switch{margin-bottom:7px}
+.wfbar.notabs{border-bottom:0;margin:16px 0 10px}
+.wfbar.notabs>*{margin-bottom:0}
+@media (max-width:760px){.wfhead{grid-template-columns:minmax(0,1fr);padding:14px 16px 16px}.wfdetail{padding:14px 16px 16px}.wfgroup-note{padding:0 16px 10px}.wfbar{flex-wrap:nowrap}.wfbar .tabs{min-width:0}.wfbar>.small{display:none}}
 </style>
 </head>
 <body>
@@ -483,6 +519,8 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
   <symbol id="i-live" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3.5 9h17M3.5 15h17M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9M12 3C9.5 5.6 8.4 8.6 8.4 12s1.1 6.4 3.6 9"/></symbol>
   <symbol id="i-study" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.3 15.3 20 20M7.5 10.5h6M10.5 7.5v6"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-workflow" viewBox="0 0 24 24"><path d="M4 4.5h6v5H4zM14 14.5h6v5h-6zM7 9.5V14a3 3 0 0 0 3 3h4M17 14.5V10a3 3 0 0 0-3-3h-4"/></symbol>
+  <symbol id="i-leaves" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8.5 8.5M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
 </defs></svg>
 <div class="app">
   <aside class="side" id="side" aria-label="Main">
@@ -617,18 +655,19 @@ const BY = {agent:'Agent decided', found:'Found in the code', you:'You decided',
 
 /* ===== Needs-you model ===== */
 /* One item per card on the Needs you page, in the order of web-app.md §3. The sidebar count is items.length. */
-const needKey = it => it.kind + ':' + (it.q?.id || it.p?.key || it.fl?.id || it.f?.slug || it.r?.id || '');
+const needKey = it => it.kind + ':' + (it.q?.id || it.p?.key || it.fl?.id || it.wf?.id || it.f?.slug || it.r?.id || '');
 // The page's groups, in its order. Within a group the most urgent card leads, so Home's first four cards are the
 // page's first four, in the same order.
-const NEED_GROUP = {question:0, client:1, plan:2, agree:2, study:2, retry:3, try:3, trygroup:3, blocked:3, flow:4, flows:4, ack:4, playbook:4, learned:4, reasons:4};
+const NEED_GROUP = {question:0, client:1, plan:2, agree:2, study:2, workflow:2, retry:3, try:3, trygroup:3, blocked:3, flow:4, flows:4, ack:4, playbook:4, learned:4, reasons:4};
 const blocks = it => it.kind === 'question' ? it.q.affects.some(id => { const r = findReq(id); return r && ['building','planned'].includes(delivery(r)); }) || it.f.status === 'building' : it.kind === 'client' ? it.qs.some(x => blocks({kind:'question', ...x})) : it.kind === 'plan';
-function needSince(it){ return it.kind === 'question' ? it.q.asked : it.kind === 'plan' ? it.p.draftedAt : it.kind === 'flow' ? it.fl.draft.writtenAt : it.kind === 'flows' ? it.list.map(fl => fl.draft.writtenAt).sort()[0] : it.kind === 'client' ? it.qs.map(x => x.q.asked).filter(Boolean).sort()[0] : ['retry','try','blocked'].includes(it.kind) ? D.log.filter(l => l.delivers.includes(it.r.id)).map(l => l.date).sort().at(-1) : it.kind === 'playbook' ? it.since : it.kind === 'study' ? it.st.written : it.kind === 'learned' ? (D.adoption && D.adoption.joinedIso) : null; }
+function needSince(it){ return it.kind === 'question' ? it.q.asked : it.kind === 'plan' ? it.p.draftedAt : it.kind === 'flow' ? it.fl.draft.writtenAt : it.kind === 'flows' ? it.list.map(fl => fl.draft.writtenAt).sort()[0] : it.kind === 'client' ? it.qs.map(x => x.q.asked).filter(Boolean).sort()[0] : ['retry','try','blocked'].includes(it.kind) ? D.log.filter(l => l.delivers.includes(it.r.id)).map(l => l.date).sort().at(-1) : it.kind === 'playbook' ? it.since : it.kind === 'study' ? it.st.written : it.kind === 'workflow' ? it.wf.waiting.at : it.kind === 'learned' ? (D.adoption && D.adoption.joinedIso) : null; }
 function needs(){
   const items = [], q = openQs();
   q.filter(x => x.q.for !== 'client').forEach(x => items.push({kind:'question', ...x}));
   D.plans.filter(p => p.status === 'waiting').forEach(p => items.push({kind:'plan', p}));
   const fls = D.flows.filter(fl => fl.draft && fl.steps.length); if (fls.length > 1) items.push({kind:'flows', list:fls}); else fls.forEach(fl => items.push({kind:'flow', fl}));
   (D.studies || []).filter(x => x.status === 'ready').forEach(st => items.push({kind:'study', st}));
+  WFS().filter(wf => wf.waiting).forEach(wf => items.push({kind:'workflow', wf}));
   D.features.filter(f => f.draftChanges && !(f.questions||[]).some(x => x.status === 'open')).forEach(f => items.push({kind:'agree', f}));
   allReqs().filter(fixedAfterProblem).forEach(r => items.push({kind:'retry', r}));
   const tries = allReqs().filter(r => ['evidence','reported'].includes(delivery(r)) && !fixedAfterProblem(r) && r.feature.status === 'building');
@@ -798,11 +837,13 @@ function standLine(f){
 }
 /* `grouped`: the row sits under a heading that already says what to do ("Try these"). */
 function needRow(it, grouped){
-  const blk = blocks(it), defer = !blk && ['try','trygroup','learned','reasons'].includes(it.kind) ? ` <button class="linkbtn small" type="button" data-defer="${needKey(it)}">Not now</button>` : '';
+  const blk = blocks(it), defer = it.kind === 'workflow' ? ` <button class="linkbtn small" type="button" data-wf-notnow="${it.wf.id}">Not now</button>`
+    : !blk && ['try','trygroup','learned','reasons'].includes(it.kind) ? ` <button class="linkbtn small" type="button" data-defer="${needKey(it)}">Not now</button>` : '';
   const row = (ic, href, title, why) => { const note = [why, waitText(needSince(it)).replace(/^ · /, '')].filter(Boolean).join(' · ');
     return `<li data-need="${it.kind}" data-card="${esc(needKey(it))}"><div class="need">${icon(ic)}<div><a class="rowlink" href="${href}"><span class="t">${title}</span></a><p class="why">${note}${defer && note ? ' ·' : ''}${defer}</p></div></div></li>`; };
   if (it.kind === 'question') { const q = it.q; return row('q', `#/needs/${q.id}`, esc(q.text), esc(it.f.title)); }
   if (it.kind === 'plan') return row('plan', `#/plans/${it.p.key}`, `Approve: ${esc(it.p.title)}`, it.p.costShort ? `Cost: ${esc(it.p.costShort)}` : esc(feat(it.p.feature)?.title || it.p.scope || ''));
+  if (it.kind === 'workflow') return row('workflow', `#/workflows/${it.wf.id}`, `${it.wf.installed ? 'Your agent suggests a change to a workflow' : 'Your agent suggests a workflow'}: ${esc(it.wf.title)}`, wfNeedWhy(it.wf));
   if (it.kind === 'study') return row('study', `#/studies/${it.st.slug}`, `Review: ${esc(it.st.question)}`, 'A study to read and try');
   if (it.kind === 'flows') return row('map', `#/map/flows/${it.list[0].id}`, `Check ${it.list.length} step-by-step diagrams`, it.list.map(fl => esc(fl.title)).join(' · '));
   if (it.kind === 'flow') return row('map', `#/map/flows/${it.fl.id}`, `Approve the steps: ${esc(it.fl.title)}`, `How it works step by step (version ${it.fl.draft.v}), separate from the plan${it.fl.draft.note ? ' · ' + esc(it.fl.draft.note) : ''}`);
@@ -826,6 +867,7 @@ function needRow(it, grouped){
 }
 // Saying a recorded agreement or approval wasn't given withdraws that version, so the page asks first.
 function withdrawQuestion(x){
+  if (x.kind === 'workflow-approve') { const [id, v] = x.ref.split('@v'); return `Take back your approval of ${wfOf(id)?.title || id}, version ${v}? Your agent stops using that version.`; }
   const [key, kind, n] = (x.ref || '').split(':'), f = D.features.find(y => y.key === key), p = D.plans.find(y => y.key === key), fl = D.flows.find(y => y.id === key);
   if (kind === 'spec') return `Withdraw the agreement to ${f ? f.title : key}, version ${n}?`;
   return `Withdraw the approval of ${kind === 'plan' ? (p && p.feature ? `the plan for ${feat(p.feature).title}` : p ? p.title : key) : fl ? fl.title : key}, version ${n}?`;
@@ -853,7 +895,7 @@ function qCard({q, f}, need, compact, grouped){
 function vNeeds(){
   const n = needs(), answered = D.features.flatMap(f => (f.questions||[]).filter(q => q.status !== 'open').map(q => ({q, f})));
   const of = (...k) => n.filter(i => k.includes(i.kind));
-  const own = of('question'), appr = of('plan','agree','study'), tries = of('retry','try','trygroup','blocked'), client = of('client')[0], review = of('flow','flows','ack','playbook','learned','reasons');
+  const own = of('question'), appr = of('plan','agree','study','workflow'), tries = of('retry','try','trygroup','blocked'), client = of('client')[0], review = of('flow','flows','ack','playbook','learned','reasons');
   const panel = (id, title, items) => items.length ? `<section class="panel" aria-labelledby="${id}"><div class="panel-h"><h2 id="${id}">${title}</h2></div><ul class="list">${items.map(it => needRow(it, true)).join('')}</ul></section>` : '';
   return `<div class="page"><div class="head"><h1>Needs you</h1></div>
   ${UI.deferred.size ? `<p class="small soft" style="margin:-8px 0 16px">${plural(UI.deferred.size, 'thing')} put off until the next release · <button class="linkbtn" type="button" data-undefer="1">Show again</button></p>` : ''}<div class="stack">
@@ -1332,32 +1374,39 @@ function flowSvg(fl, steps, b, hi){
   }
   return `<svg width="100%" height="${fl.lanes.length*LH}" style="min-width:${LW + cols*CW + 20}px" role="group" aria-label="${esc(fl.title)}: ${plural(steps.length, 'step')} across ${plural(fl.lanes.length, ...(fl.kind === 'Work procedure' ? ['person or tool', 'people and tools'] : ['part', 'parts']))}${b ? `, with a branch (if ${esc(b.label)})` : ''}"><defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--ink3)"/></marker></defs>${lanes}${arrows}${branch}${boxes}${names}</svg>`;
 }
-// What tells one flow from the others: most flows are system flows, so only a work procedure says its kind, and
-// "Waiting for approval" shows only while some flows aren't waiting. Said on every card, neither would tell them apart.
-const flowNote = x => [x.kind === 'Work procedure' && x.kind, x.draft && D.flows.some(y => !y.draft) && 'Waiting for approval'].filter(Boolean).join(' · ');
-const mapTabs = cur => `<nav class="tabs" aria-label="How it works"><a href="#/map/root" ${cur==='parts'?'aria-current="page"':''}>Parts</a><a href="#/map/flows" ${cur==='flows'?'aria-current="page"':''}>Flows${D.flows.length ? `<span class="n">${D.flows.length}</span>` : ''}</a></nav>`;
+// "Waiting for approval" shows only while some flows aren't waiting: said on every card, it wouldn't tell them apart.
+// Procedures are steps people do, so they live under Workflows (workflows.md §9); How it works shows system flows.
+const flowNote = x => x.draft && systemFlows().some(y => !y.draft) ? 'Waiting for approval' : '';
+const flowHref = fl => (fl.kind === 'Work procedure' ? '#/workflows/' : '#/map/flows/') + fl.id;
+const mapTabs = cur => `<nav class="tabs" aria-label="How it works"><a href="#/map/root" ${cur==='parts'?'aria-current="page"':''}>Parts</a><a href="#/map/flows" ${cur==='flows'?'aria-current="page"':''}>Flows${systemFlows().length ? `<span class="n">${systemFlows().length}</span>` : ''}</a></nav>`;
 function vFlows(id, vtag){
-  const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('flows')}`;
-  if (!D.flows.length) return head + `<section class="panel empty">No flows yet. Ask your agent how something works, and it can draw the steps here.</section></div>`;
-  const fl = D.flows.find(x => x.id === id) || D.flows[0], want = vtag ? +String(vtag).replace(/^v/, '') : null;
+  const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('flows')}`, flows = systemFlows();
+  if (!flows.length) return head + `<section class="panel empty">No flows yet. Ask your agent how something works, and it can draw the steps here.</section></div>`;
+  const fl = flows.find(x => x.id === id) || flows[0];
+  const picker = flows.length > 6 ? flowSelect(fl, flows) : `<nav class="flowpick" style="padding:0 0 16px" aria-label="Choose a flow">${flows.map(x => `<a href="#/map/flows/${x.id}" ${x.id === fl.id ? 'aria-current="page"' : ''}>${esc(x.title)}${flowNote(x) ? `<span>${esc(flowNote(x))}</span>` : ''}</a>`).join('')}</nav>`;
+  return head + picker + flowPanel(fl, vtag) + '</div>';
+}
+/* A flow's version rows and its Map or Steps. `alone`: the flow is the whole page (a documented procedure under
+   Workflows), so the page's title already names it. */
+function flowPanel(fl, vtag, alone){
+  const want = vtag ? +String(vtag).replace(/^v/, '') : null;
   const old = want ? fl.versions.find(x => x.v === want && (fl.draft || x !== fl.versions[0])) : null;
   const shownV = old ? old.v : fl.draft ? fl.draft.v : fl.versions.length ? fl.versions[0].v : 0;
   const drawn = old ? {...fl, lanes: old.lanes} : fl, steps = (old || fl).steps, b = (old || fl).branch;
   const used = (fl.usedBy || []).map(i => D.log.find(l => l.id === i)).filter(Boolean);
-  const picker = D.flows.length > 6 ? flowSelect(fl) : `<nav class="flowpick" style="padding:0 0 16px" aria-label="Choose a flow">${D.flows.map(x => `<a href="#/map/flows/${x.id}" ${x.id === fl.id ? 'aria-current="page"' : ''}>${esc(x.title)}${flowNote(x) ? `<span>${esc(flowNote(x))}</span>` : ''}</a>`).join('')}</nav>`;
   let rows = '';
-  if (old) rows = `<div class="verrow"><span><strong>Version ${old.v}</strong> <span class="soft">· approved ${esc(old.approved)} · an older version, read-only</span></span><a class="btn small" href="#/map/flows/${fl.id}">Back to the latest version</a></div>`;
+  if (old) rows = `<div class="verrow"><span><strong>Version ${old.v}</strong> <span class="soft">· approved ${esc(old.approved)} · an older version, read-only</span></span><a class="btn small" href="${flowHref(fl)}">Back to the latest version</a></div>`;
   else {
     if (fl.learned) rows += `<div class="verrow"><span class="soft">How it works today, read from the code by your agent${fl.learned !== 'now' ? ` when LAE started (${fmtShort(fl.learned)})` : ''}. If a step is wrong, tell your agent.</span></div>`;
     if (fl.draft) rows += `<div class="verrow"><span><strong>Draft version ${fl.draft.v}</strong> <span class="soft">· written ${fl.draft.written ? esc(fl.draft.written) + ' ' : ''}by your agent${fl.draft.note ? ' · ' + esc(fl.draft.note) : ''}</span></span>${fl.steps.length ? `<span class="actions"><button class="btn primary" type="button" data-approve-flow="${fl.id}">${icon('check')}Approve version ${fl.draft.v}</button></span>` : ''}</div>`;
-    rows += fl.versions.map((x, i) => `<div class="verrow"><span><strong>Version ${x.v}</strong> <span class="soft">· approved ${esc(x.approved)}${x.note ? ' · ' + esc(x.note) : ''}${i === 0 && used.length ? ` · used by ${used.map(l => `<a href="#/activity/${l.id}">${esc(l.title)}</a>`).join(', ')}` : ''}</span></span><span class="actions">${i === 0 && !fl.draft ? '<span class="small muted">Current</span>' : `<a class="btn small quiet" href="#/map/flows/${fl.id}/v${x.v}">View</a>`}${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
+    rows += fl.versions.map((x, i) => `<div class="verrow"><span><strong>Version ${x.v}</strong> <span class="soft">· approved ${esc(x.approved)}${x.note ? ' · ' + esc(x.note) : ''}${i === 0 && used.length ? ` · used by ${used.map(l => `<a href="#/activity/${l.id}">${esc(l.title)}</a>`).join(', ')}` : ''}</span></span><span class="actions">${i === 0 && !fl.draft ? '<span class="small muted">Current</span>' : `<a class="btn small quiet" href="${flowHref(fl)}/v${x.v}">View</a>`}${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
   }
-  const here = `#/map/flows/${fl.id}${old ? '/v' + old.v : ''}`;
-  return head + picker + `<section class="panel" aria-labelledby="fl-h"><div class="panel-h"><div><h2 id="fl-h">${esc(fl.title)}</h2>${fl.kind === 'Work procedure' || old ? `<p class="small soft" style="margin-top:2px">${[fl.kind === 'Work procedure' && fl.kind, old && `showing version ${shownV}`].filter(Boolean).join(' · ')}</p>` : ''}</div>
+  const here = `${flowHref(fl)}${old ? '/v' + old.v : ''}`;
+  return `<section class="panel" aria-labelledby="fl-h"><div class="panel-h"><div><h2 id="fl-h" ${alone ? 'class="sr"' : ''}>${esc(fl.title)}</h2>${old ? `<p class="small soft" style="margin-top:2px">showing version ${shownV}</p>` : ''}</div>
       <nav class="seg-switch" aria-label="Flow view"><a href="${here}" data-flowview="map" ${UI.flowView==='map'?'aria-current="page"':''}>Map</a><a href="${here}" data-flowview="steps" ${UI.flowView==='steps'?'aria-current="page"':''}>Steps</a></nav></div>
     ${rows}
     ${!steps.length ? '<p class="soft" style="padding:4px 20px 18px">No steps yet. Your agent writes them when it describes how this works.</p>' : UI.flowView === 'map' ? `<div class="flowwrap">${flowSvg(drawn, steps, b)}</div>` : `<div style="padding:0 20px 14px"><ol class="steps">${steps.map((s, i) => `<li><span>${md(s.t.replace(/\s*\([^()]*\/[^()]*\)/g, ''))}${s.added === shownV && !old ? ' <span class="chip accent">New or reworded in this version</span>' : ''}${b && i === b.after ? `<br><span class="small t-warn">If ${esc(b.label)} → ${esc(b.t)}</span>` : ''}</span>${Object.hasOwn(D.comps, s.c) ? `<a class="chip" href="${partHref(s.c)}" style="text-decoration:none">${esc(D.comps[s.c].title)}</a>` : `<span class="chip">${esc(laneName(drawn, s.c))}</span>`}</li>`).join('')}</ol></div>`}
-  </section></div>`;
+  </section>`;
 }
 function vMap(scope, sel, extra){
   if (scope === 'flows') return vFlows(sel, extra);
@@ -1587,7 +1636,7 @@ function layoutScope(ids, edges){
   return pos;
 }
 function findPart(){ return `<label class="sr" for="findpart">Find a part</label><input class="search" id="findpart" list="partlist" placeholder="Find a part" autocomplete="off"><datalist id="partlist">${Object.entries(D.comps).map(([, c]) => `<option value="${esc(c.title)}">${c.parent ? esc(D.comps[c.parent].title) : 'Whole system'}</option>`).join('')}</datalist>`; }
-function flowSelect(fl){ return `<div class="flowsel"><label class="lbl" for="flowsel" style="margin:0">Flow</label><select id="flowsel">${[...new Set(D.flows.map(x => x.kind))].map(k => { const fs = D.flows.filter(x => x.kind === k); return fs.length ? `<optgroup label="${esc({'System flow': 'System flows', 'Work procedure': 'Procedures'}[k] || k)}">${fs.map(x => `<option value="${x.id}" ${x.id === fl.id ? 'selected' : ''}>${esc(x.title)}${x.draft ? ' · waiting for approval' : ''}</option>`).join('')}</optgroup>` : ''; }).join('')}</select><span class="small muted">${D.flows.length} flows · ${D.flows.filter(x => x.draft).length} waiting for approval</span></div>`; }
+function flowSelect(fl, flows){ return `<div class="flowsel"><label class="lbl" for="flowsel" style="margin:0">Flow</label><select id="flowsel">${flows.map(x => `<option value="${x.id}" ${x.id === fl.id ? 'selected' : ''}>${esc(x.title)}${x.draft ? ' · waiting for approval' : ''}</option>`).join('')}</select><span class="small muted">${flows.length} flows · ${flows.filter(x => x.draft).length} waiting for approval</span></div>`; }
 const slugify = x => x.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 function searchAll(q){
   const t = q.toLowerCase(), has = (...xs) => xs.some(x => String(x || '').toLowerCase().includes(t));
@@ -1600,7 +1649,9 @@ function searchAll(q){
     ['Activity', D.log.filter(l => has(l.id, l.title, l.summary)).map(l => ({href:`#/activity/${l.id}`, title:l.title, sub:`${l.type} · ${fmtShort(l.date)}`}))],
     ['Client notes', D.sources.filter(x => has(x.title, x.summary, ...x.quotes.map(y => y.q))).map(x => ({href:`#/notes/${x.id}`, title:x.title, sub:`${x.type} · ${x.date}`}))],
     ['Parts of the system', Object.entries(D.comps).filter(([, c]) => has(c.title, c.summary)).map(([id, c]) => ({href:`#/map/${c.parent || 'root'}/${id}`, title:c.title, sub:c.kind}))],
-    ['Flows', D.flows.filter(fl => has(fl.title)).map(fl => ({href:`#/map/flows/${fl.id}`, title:fl.title, sub:fl.kind}))]
+    ['Flows', systemFlows().filter(fl => has(fl.title)).map(fl => ({href:`#/map/flows/${fl.id}`, title:fl.title, sub:fl.kind}))],
+    ['Workflows', [...WFS().filter(w => has(w.title, w.when)).map(w => ({href:`#/workflows/${w.id}`, title:w.title, sub:w.statusWords})),
+      ...procedures().filter(fl => has(fl.title)).map(fl => ({href:`#/workflows/${fl.id}`, title:fl.title, sub:'Documented procedure'}))]]
   ].filter(([, a]) => a.length);
 }
 function vSearch(raw, kind){
@@ -1644,19 +1695,234 @@ function vStudy(slug, tab){
   ${!done && waitingOn.length ? `<p class="note-amber" style="display:block;margin:0 0 16px">Adopting waits for ${esc(D.project.client)}’s answer: <a href="#/needs/${waitingOn[0].id}">${esc(waitingOn[0].text)}</a></p>` : ''}
   ${tabs.length > 1 ? `<nav class="tabs" aria-label="Study">${tabs.map(([k, l]) => `<a href="#/studies/${slug}/${k}" ${tab === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>` : ''}${body}</div>`;
 }
+/* ----- workflows (workflows.md §8, §9) ----- */
+const WFS = () => D.workflows || [];
+const wfOf = id => WFS().find(w => w.id === id);
+const procedures = () => D.flows.filter(fl => fl.kind === 'Work procedure');
+const systemFlows = () => D.flows.filter(fl => fl.kind !== 'Work procedure');
+const usesWords = n => n ? plural(n, 'recorded use') : 'No recorded uses yet';
+const cap = t => t ? t[0].toUpperCase() + t.slice(1) : '';
+const lc = t => t ? t[0].toLowerCase() + t.slice(1) : '';
+// What a refresh keeps, per workflow: the step last shown, the diagram's scroll position and notes not sent yet. The
+// address carries the step as well, so Back returns to it.
+const WFKEEP = 'lae-workflows';
+UI.wf = (() => { const blank = {sel:{}, cam:{}, notes:{}, open:{}}; try { return {...blank, ...JSON.parse(sessionStorage.getItem(WFKEEP) || '{}')}; } catch { return blank; } })();
+UI.wfRefused = {};
+const wfKeep = () => { try { sessionStorage.setItem(WFKEEP, JSON.stringify(UI.wf)); } catch {} };
+// While a version waits, the page shows it (it's what the owner decides on); otherwise the version in use. A draft
+// the agent hasn't proposed yet isn't shown as if it were in use.
+const wfShown = w => w.waiting || !w.installed ? w.steps : w.installedSteps;
+const wfChanged = w => new Set(w.waiting && w.installed ? w.changes.filter(c => c.step).map(c => c.step) : []);
+const branchText = b => 'back_to' in b ? `If ${esc(b.if)} → back to step ${b.back_to}` : `If ${esc(b.if)} → ${b.who ? `${esc(b.who)} ${esc(lc(b.text))}` : esc(b.text)}`;
+const stepWords = t => t.replace(/^\[([^\]]*)\]\s*(.)/, (_, who, c) => who ? `${who} ${c.toLowerCase()}` : c);
+function wfNeedWhy(w){
+  if (!w.installed) return w.run === 'on-request' ? 'Only when you ask for it' : `When ${esc(w.when)}`;
+  return `Version ${w.waiting.version}${w.changes.some(c => c.kind === 'consequential') ? ' · changes what leaves this computer' : ''}`;
+}
+// Only the words that differ are marked, so a step that gained a branch doesn't read as rewritten.
+function diffWords(a, b){
+  if (!a || !b) return a ? `<del>${esc(a)}</del>` : `<ins>${esc(b)}</ins>`;
+  const x = a.split(' '), y = b.split(' ');
+  let i = 0; while (i < x.length && i < y.length && x[i] === y[i]) i++;
+  let j = 0; while (j < x.length - i && j < y.length - i && x[x.length - 1 - j] === y[y.length - 1 - j]) j++;
+  const part = (ws, tag) => ws.length ? (tag ? `<${tag}>${esc(ws.join(' '))}</${tag}>` : esc(ws.join(' '))) : '';
+  return [part(x.slice(0, i)), part(x.slice(i, x.length - j), 'del'), part(y.slice(i, y.length - j), 'ins'), part(x.slice(x.length - j))].filter(Boolean).join(' ');
+}
+/* What changed between two versions, one line per step, steps whose consequential lines changed first (workflows.md
+   §1): those say what leaves this computer, and when. `steps` is the newer version's. */
+function wfChanges(changes, steps){
+  const by = new Map(); changes.filter(c => c.step).forEach(c => by.set(c.step, [...(by.get(c.step) || []), c]));
+  const lines = [...by].sort(([a, x], [b, y]) => (y.some(c => c.kind === 'consequential') - x.some(c => c.kind === 'consequential')) || a - b).map(([n, cs]) => {
+    const text = cs.find(c => c.kind === 'step'), s = steps.find(x => x.n === n), field = f => cs.find(c => c.kind === 'consequential' && c.field === f);
+    const what = !text ? '' : !text.was ? `<ins>New: ${esc(stepWords(text.now))}</ins>` : !text.now ? `<del>${esc(stepWords(text.was))}</del> <span class="soft">removed</span>` : diffWords(stepWords(text.was), stepWords(text.now));
+    const leaves = !field('does') && !field('stop') ? '' : !s || !s.does ? `<span class="lvline">${icon('leaves')}<span>No longer leaves this computer</span></span>`
+      : `<span class="lvline">${icon('leaves')}<span>${text && !text.was ? esc(cap(s.does)) : field('does') ? diffWords(cap(field('does').was), cap(s.does)) : esc(cap(s.does))}, only after ${text && !text.was ? esc(s.stop) : field('stop') ? diffWords(field('stop').was, s.stop) : esc(s.stop)}</span></span>`;
+    return `<li><span class="what">Step ${n}</span><span class="diff">${[what, leaves].filter(Boolean).join('<br>')}</span></li>`; });
+  const run = changes.find(c => c.kind === 'run'), words = v => v === 'on-request' ? 'only when you ask' : 'when the situation comes up';
+  if (run) lines.push(`<li><span class="what">When</span><span class="diff">Your agent uses it <del>${words(run.was)}</del> <ins>${words(run.now)}</ins></span></li>`);
+  if (!lines.length && changes.length) lines.push('<li><span class="what"></span><span>Only your agent’s instructions change.</span></li>');
+  return lines.length ? `<ul class="wfchanges">${lines.join('')}</ul>` : '';
+}
+function wfLanes(steps){
+  const who = [...new Set(steps.flatMap(s => [s.who, ...s.branches.filter(b => !('back_to' in b)).map(b => b.who || s.who)]))];
+  const rank = w => ({you:0, 'your agent':1})[w.toLowerCase()] ?? 2;
+  return who.sort((a, b) => rank(a) - rank(b));
+}
+/* The workflow's diagram (workflows.md §8): one row per person or tool, steps left to right. A branch's outcome sits
+   in its step's column, in the row of whoever does it, and a loop ("back to 3") runs above the rows into the step it
+   returns to. Every line runs through gaps between boxes, so none crosses a box. */
+const WLW = 108, WG = 34, WBH = 86, WSG = 18, WPAD = 12;
+function wfSvg(title, steps, sel, changed){
+  const lanes = wfLanes(steps), L = who => lanes.indexOf(who), n = steps.length;
+  const main = document.getElementById('main'), cs = main && getComputedStyle(main);
+  const room = Math.min(1158, main ? main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2 : 1100);
+  const CW = Math.max(160, Math.min(240, Math.floor((room - WLW) / Math.max(n, 1)))), BW = CW - WG;
+  const boxes = [];
+  steps.forEach((s, i) => { const used = {}, slot = l => (used[l] = (used[l] || 0) + 1) - 1;
+    boxes.push({s, i, lane:L(s.who), slot:slot(L(s.who))});
+    s.branches.forEach(b => { if (!('back_to' in b)) { const l = L(b.who || s.who); boxes.push({s, i, b, lane:l, slot:slot(l)}); } }); });
+  const slots = lanes.map((_, l) => Math.max(1, ...boxes.filter(x => x.lane === l).map(x => x.slot + 1)));
+  const laneH = l => WPAD * 2 + slots[l] * WBH + (slots[l] - 1) * WSG;
+  const loops = steps.flatMap((s, i) => s.branches.filter(b => b.back_to >= 1 && b.back_to < s.n).map(b => ({from:i, to:b.back_to - 1, label:b.if})))
+    .sort((a, b) => (a.from - a.to) - (b.from - b.to));
+  const CH = loops.length ? 16 + loops.length * 28 : 0, laneY = [];
+  let H = CH; lanes.forEach((_, l) => { laneY[l] = H; H += laneH(l); });
+  const W = WLW + n * CW;
+  boxes.forEach(x => { x.x = WLW + x.i * CW + WG / 2; x.y = laneY[x.lane] + WPAD + x.slot * (WBH + WSG); });
+  const at = boxes.filter(x => !x.b);
+  const line = (pts, cls) => `<path class="${cls}" d="M${pts.map(p => p.join(' ')).join(' L')}" marker-end="url(#arrw)"/>`;
+  const arrows = at.slice(1).map((b, k) => { const a = at[k], ya = a.y + WBH / 2, yb = b.y + WBH / 2, gm = a.x + BW + WG / 2;
+    return line(ya === yb ? [[a.x + BW, ya], [b.x, yb]] : [[a.x + BW, ya], [gm, ya], [gm, yb], [b.x, yb]], 'edge'); }).join('');
+  // Straight down (or up) to the outcome, unless another outcome of the same step lies between: then along the gap.
+  const outcomes = boxes.filter(x => x.b).map(x => { const a = at[x.i], cx = a.x + BW / 2, down = x.y > a.y, lo = Math.min(a.y, x.y), hi = Math.max(a.y, x.y);
+    if (!boxes.some(o => o !== x && o !== a && o.i === x.i && o.y > lo && o.y < hi)) return line(down ? [[cx, a.y + WBH], [cx, x.y]] : [[cx, a.y], [cx, x.y + WBH]], 'edge planned');
+    const from = down ? a.y + WBH - 14 : a.y + 14;
+    return line([[a.x + BW, from], [a.x + BW + 8, from], [a.x + BW + 8, x.y + WBH / 2], [a.x + BW, x.y + WBH / 2]], 'edge planned'); }).join('');
+  // A loop leaves the top of its step and comes down into the top of the step it returns to; when an outcome box
+  // sits above either step, it goes through the gap beside it instead.
+  const outs = {}, ins = {};
+  const above = a => boxes.some(o => o.i === a.i && o.b && o.y < a.y);
+  const loopLines = loops.map((lp, k) => { const a = at[lp.from], b = at[lp.to], cy = CH - 14 - k * 28;
+    const oa = (outs[lp.from] = (outs[lp.from] || 0) + 1) - 1, ob = (ins[lp.to] = (ins[lp.to] || 0) + 1) - 1;
+    const start = above(a) ? [[a.x, a.y + 16], [a.x - 8 - oa * 6, a.y + 16], [a.x - 8 - oa * 6, cy]] : [[a.x + BW / 2 + 14 + oa * 14, a.y], [a.x + BW / 2 + 14 + oa * 14, cy]];
+    const end = above(b) ? [[b.x + BW + 10 + ob * 6, cy], [b.x + BW + 10 + ob * 6, b.y + 16], [b.x + BW, b.y + 16]] : [[b.x + BW / 2 - 14 - ob * 14, cy], [b.x + BW / 2 - 14 - ob * 14, b.y]];
+    const label = `If ${lp.label} · back to ${lp.to + 1}`, tw = textW(label, '500 12.5px'), mid = (start.at(-1)[0] + end[0][0]) / 2;
+    const lx = Math.min(W - 6 - tw / 2, Math.max(WLW + 6 + tw / 2, mid));
+    return line([...start, ...end], 'edge loop') + `<text class="el" x="${lx}" y="${cy - 6}" text-anchor="middle">${esc(label)}</text>`; }).join('');
+  const lines = (ls, x, y) => `<text x="${x}" y="${y}">${ls.map((t, j) => `<tspan x="${x}" dy="${j ? 17 : 0}">${esc(t)}</tspan>`).join('')}</text>`;
+  const box = x => { const s = x.s, rect = `<rect x="${x.x}" y="${x.y}" width="${BW}" height="${WBH}" rx="9"/>`;
+    if (x.b) return `<g class="fstep wstep branch" data-wstep="${s.n}"><title>If ${esc(x.b.if)} → ${x.b.who ? esc(x.b.who) + ': ' : ''}${esc(x.b.text)}</title>${rect}<text class="cond" x="${x.x + 12}" y="${x.y + 22}">${esc(wrapText('If ' + x.b.if, BW - 24, '500 12.5px', 1)[0])}</text>${lines(wrapText(x.b.text.replaceAll('`', ''), BW - 24, undefined, 3), x.x + 12, x.y + 45)}</g>`;
+    const on = s.n === sel, said = `Step ${s.n}, ${s.who || 'no one named'}: ${s.text}${s.does ? ' Leaves this computer.' : ''}${changed.has(s.n) ? ' Changed.' : ''}`;
+    return `<g class="fstep wstep${s.does ? ' leaves' : ''}${on ? ' sel' : ''}" data-wstep="${s.n}" tabindex="0" role="button" aria-pressed="${on}" aria-label="${esc(said)}"><title>${esc(s.text)}</title>${rect}<text class="n" x="${x.x + 12}" y="${x.y + 20}">${s.n}</text>${s.does ? `<use href="#i-leaves" class="lv" x="${x.x + 26}" y="${x.y + 7}" width="16" height="16"/>` : ''}${changed.has(s.n) ? `<text class="tag" x="${x.x + BW - 12}" y="${x.y + 20}" text-anchor="end">Changed</text>` : ''}${lines(wrapText(s.text.replaceAll('`', ''), BW - 24, undefined, 3), x.x + 12, x.y + 42)}</g>`; };
+  const rows = lanes.map((_, l) => `<g class="lane"><rect x="0" y="${laneY[l]}" width="100%" height="${laneH(l)}"/></g>`).join('');
+  // The row names form their own column, drawn last: render() keeps it in view while the diagram scrolls sideways.
+  const names = `<g class="lanelab">${CH ? `<rect x="0" y="0" width="${WLW}" height="${CH}"/>` : ''}${lanes.map((who, l) => { const ls = wrapText(who || 'No one named', WLW - 28), mid = laneY[l] + laneH(l) / 2;
+    return `<rect x="0" y="${laneY[l] + 1}" width="${WLW}" height="${laneH(l) - 2}"/>${lines(ls, 14, mid + 5 - (ls.length - 1) * 8)}`; }).join('')}</g>`;
+  return `<svg width="100%" height="${H}" style="min-width:${W}px" role="group" aria-label="${esc(title)}: ${plural(n, 'step')}, done by ${esc(lanes.map(x => x || 'no one named').join(', '))}"><defs><marker id="arrw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--ink3)"/></marker></defs>${rows}${arrows}${outcomes}${loopLines}${boxes.map(box).join('')}${names}</svg>`;
+}
+/* The selected step: who does it, what it does, and where your agent stops first. */
+function wfStepDetail(w, steps, n){
+  const s = steps.find(x => x.n === n) || steps[0]; if (!s) return '';
+  const change = steps === wfShown(w) && w.waiting && w.installed ? w.changes.find(c => c.kind === 'step' && c.step === s.n) : null;
+  const facts = [
+    s.does && `<li>${icon('leaves')}<span>${esc(cap(s.does))}</span></li>`,
+    s.stop && `<li>${icon('flag')}<span>Only after ${esc(s.stop)}</span></li>`,
+    s.who.toLowerCase() === 'you' && `<li>${icon('flag')}<span>Your agent waits for you here</span></li>`,
+    ...s.branches.map(b => `<li>${icon('chev')}<span>${branchText(b)}</span></li>`),
+    change && `<li>${icon('undo')}<span>${change.was ? `In version ${w.installed.version}: ${esc(stepWords(change.was))}` : `New in version ${w.waiting.version}`}</span></li>`].filter(Boolean);
+  return `<p class="small soft">Step ${s.n} · ${esc(s.who || 'No one named')}</p><p class="wft">${md(s.text)}</p>${facts.length ? `<ul class="wffacts">${facts.join('')}</ul>` : ''}`;
+}
+/* Map or Steps for one version. `key` names it for the diagram's scroll position: the workflow, or `<id>@v<n>`. */
+function wfFlow(w, steps, key, sel, top = ''){
+  const changed = key.includes('@') ? new Set() : wfChanged(w), leaves = steps.some(s => s.does);
+  if (!steps.length) return `<section class="panel">${top}<p class="empty">No steps yet. Your agent writes them.</p></section>`;
+  if (UI.flowView === 'steps') return `<section class="panel" aria-label="Steps">${top}<div style="padding:4px 20px 14px"><ol class="steps wfsteps">${steps.map(s => `<li><span>${md(s.text)}${changed.has(s.n) ? ' <span class="chip accent">Changed</span>' : ''}${s.branches.map(b => `<br><span class="small soft">${branchText(b)}</span>`).join('')}${s.does ? `<br><span class="small lvline">${icon('leaves')}<span>${esc(cap(s.does))}, only after ${esc(s.stop)}</span></span>` : ''}</span><span class="who">${esc(s.who || 'No one named')}</span></li>`).join('')}</ol></div></section>`;
+  const n = steps.some(s => s.n === sel) ? sel : steps[0].n;
+  return `<section class="panel" aria-label="Map">${top}<div class="flowwrap" data-wf="${key}">${wfSvg(w.title, steps, n, changed)}</div>
+    ${leaves ? `<div class="legend"><span><svg class="i lv" style="width:15px;height:15px"><use href="#i-leaves"/></svg>Leaves this computer</span></div>` : ''}
+    <div class="wfdetail" id="wfdetail" aria-live="polite">${wfStepDetail(w, steps, n)}</div></section>`;
+}
+function wfVersionRows(w){
+  const form = (kind, label, button, hint) => { const k = `${kind}:${w.id}`, text = UI.wf.notes[k] || '';
+    return `<form data-wf-form="${k}" class="note" ${text || UI.wf.open[k] ? '' : 'hidden'} style="max-width:640px"><label class="lbl" for="wf-${kind}">${label}</label>${hint ? `<p class="small soft" style="margin:-2px 0 6px">${hint}</p>` : ''}<textarea id="wf-${kind}" rows="3">${esc(text)}</textarea><div class="actions" style="margin-top:10px"><button class="btn small${kind === 'changes' ? ' primary' : ''}" type="submit">${button}</button></div></form>`; };
+  const asked = w.asked.map(t => `<p class="small note">You asked for changes: “${esc(t)}” <span class="soft">· Waiting for agent</span></p>`).join('');
+  const refused = UI.wfRefused[w.id] ? `<p class="note-amber note" role="status" style="display:block">${esc(UI.wfRefused[w.id])}</p>` : '';
+  const rows = [];
+  if (w.waiting) rows.push(`<div class="verrow"><span><strong>Version ${w.waiting.version}</strong> <span class="soft">· proposed ${esc(w.waiting.date)} by your agent · not approved yet</span></span>
+    <span class="actions"><button class="btn primary" type="button" data-wf-approve="${w.id}">${icon('check')}Approve version ${w.waiting.version}</button><button class="btn" type="button" data-wf-changes="${w.id}" aria-expanded="${!!(UI.wf.notes['changes:' + w.id] || UI.wf.open['changes:' + w.id])}">Ask for changes</button><button class="btn quiet" type="button" data-wf-decline="${w.id}">Decline</button></span>
+    <p class="small soft note">Approving installs it for every coding app you use. Nothing runs now.</p>${refused}${asked}${form('changes', 'What should change?', 'Save request')}</div>`);
+  if (w.installed) rows.push(`<div class="verrow"><span><strong>In use · version ${w.installed.version}</strong> <span class="soft">· approved ${esc(w.installed.approved)}</span></span>
+    <span class="actions"><button class="btn small" type="button" data-wf-retire="${w.id}" aria-expanded="${!!(UI.wf.notes['retire:' + w.id] || UI.wf.open['retire:' + w.id])}">Retire</button></span>${w.waiting ? '' : asked}${form('retire', 'Why retire it?', 'Retire', 'It comes out of every coding app; its record and versions stay.')}</div>`);
+  if (!rows.length) rows.push(`<div class="verrow"><span><strong>${esc(w.statusWords)}</strong> <span class="soft">· ${w.retired ? `${esc(w.retired.at)} · ${esc(w.retired.why)}` : w.status === 'declined' ? 'your agent won’t suggest it again without clearly new evidence' : w.aside ? 'your agent can suggest it again later' : 'your agent is still writing it'}</span></span>${asked}</div>`);
+  return rows.join('');
+}
+function vWorkflows(){
+  const ws = WFS(), procs = procedures();
+  const head = '<div class="page"><div class="head"><h1>Workflows</h1></div>';
+  if (!ws.length && !procs.length) return head + '<section class="panel empty">No workflows yet. When a job works out, ask your agent to remember how it was done, for example “Remember how we put it live.”</section></div>';
+  const row = (w, status) => `<li><a class="rowlink" href="#/workflows/${w.id}"><span class="t">${esc(w.title)}</span><p class="small soft">${[status,
+    w.run === 'on-request' ? 'Only when you ask' : `When ${esc(w.when)}`, w.people.map(esc).join(' · '), usesWords(w.activity.length)].filter(Boolean).join(' · ')}</p></a></li>`;
+  const group = (key, title, list, status, folded) => list.length ? groupBox('wf:' + key, title, list.length, `<ul class="list wflist">${list.map(w => row(w, status(w))).join('')}</ul>`, folded) : '';
+  const waiting = ws.filter(w => w.waiting), inUse = ws.filter(w => w.status === 'in-use'), drafts = ws.filter(w => ['draft', 'proposed'].includes(w.status) && !w.waiting);
+  const gone = ws.filter(w => ['retired', 'declined'].includes(w.status));
+  const flowState = fl => fl.draft ? 'Waiting for approval' : fl.versions.length ? `Version ${fl.versions[0].v}` : '';
+  return head + `<div class="stack">
+    ${group('waiting', 'Waiting for you', waiting, w => w.installed ? `Version ${w.waiting.version} · replaces version ${w.installed.version}` : '')}
+    ${group('inuse', 'In use', inUse, w => `Version ${w.installed.version}${w.waiting ? ` · version ${w.waiting.version} waiting for you` : ''}`)}
+    ${group('drafts', 'Being written', drafts, w => w.statusWords === 'Being written' ? '' : w.statusWords)}
+    ${procs.length ? `<section class="panel"><div class="panel-h"><h2>Documented procedures</h2><span class="small muted">${procs.length}</span></div><p class="small soft wfgroup-note">Steps written down before workflows. Not installed for your agent.</p><ul class="list wflist">${procs.map(fl => `<li><a class="rowlink" href="#/workflows/${fl.id}"><span class="t">${esc(fl.title)}</span><p class="small soft">${[flowState(fl), fl.lanes.filter(Boolean).map(esc).join(' · ')].filter(Boolean).join(' · ')}</p></a></li>`).join('')}</ul></section>` : ''}
+    ${group('gone', 'Retired and declined', gone, w => w.statusWords, true)}</div></div>`;
+}
+function vProcedure(fl, vtag){
+  return `<div class="page"><a class="crumb" href="#/workflows">${icon('back')}Workflows</a><div class="head"><div><h1>${esc(fl.title)}</h1><p class="lede">A documented procedure: steps only, not installed for your agent.</p></div></div>${flowPanel(fl, vtag, true)}</div>`;
+}
+function vWorkflow(id, tab, extra){
+  const w = wfOf(id); if (!w) { const fl = procedures().find(x => x.id === id); return fl ? vProcedure(fl, tab) : notFound(); }
+  const shown = wfShown(w), sel = tab === 'flow' && +extra ? +extra : UI.wf.sel[id] || shown[0]?.n;
+  const tabs = [['flow', 'Flow'], ['activity', 'Activity'], ['versions', 'Versions']].filter(([k]) => k === 'flow' || (k === 'activity' ? w.activity.length : w.versions.length));
+  tab = tabs.some(([k]) => k === tab) ? tab : 'flow';
+  const leaves = shown.filter(s => s.does), changes = w.waiting && w.installed ? w.changes : [];
+  const uses = w.activity.length ? `${usesWords(w.activity.length)}, the last on ${fmtShort(w.activity[0].date)}` : usesWords(0);
+  const old = tab === 'versions' && extra ? w.versions.find(v => v.version === +extra) : null;
+  let body;
+  if (old) body = wfFlow(w, old.steps, `${id}@v${old.version}`, null,
+    `<div class="verrow"><span><strong>Version ${old.version}</strong> <span class="soft">· approved ${esc(old.approved)} · read-only</span></span><a class="btn small" href="#/workflows/${id}">Back to the latest version</a></div>`);
+  else if (tab === 'flow') body = wfFlow(w, shown, id, sel);
+  else if (tab === 'activity') { const OUT = {done:'Done', partial:'Partly done', abandoned:'Stopped', inconclusive:'Inconclusive', 'in-progress':'In progress', 'no-code-change':'Done, no code change'};
+    body = `<section class="panel"><ul class="list">${w.activity.map(u => `<li><a class="t" href="#/activity/${u.id}" style="color:inherit;text-decoration:none">${esc(u.title)}</a><p class="small soft">${[u.date ? fmtShort(u.date) : '', `<a href="#/workflows/${id}/versions/${u.version}">version ${u.version}</a>`,
+      u.undone ? 'Undone' : u.corrected ? `<span class="t-warn">${OUT[u.outcome]} · needed a correction</span>` : OUT[u.outcome] || ''].filter(Boolean).join(' · ')}</p></li>`).join('')}</ul>
+      ${w.notes.length ? `<div class="detail" style="border-top:1px solid var(--line2);padding-top:16px"><h3 style="font-size:13.5px;color:var(--ink3);margin-bottom:6px">Notes</h3><ul style="margin:0;padding-left:18px">${w.notes.map(x => `<li>${md(x)}</li>`).join('')}</ul></div>` : ''}
+      <p class="small muted" style="padding:0 20px 14px">Uses on another computer, or in sessions LAE didn’t record, don’t show here.</p></section>`; }
+  else body = `<section class="panel">${w.versions.map(v => `<div class="verrow"><span><strong>Version ${v.version}</strong> <span class="soft">· approved ${esc(v.approved)}${v.withdrawn ? ' · approval taken back' : ''}${w.installed?.version === v.version ? ' · in use' : ''}</span></span>${w.installed?.version === v.version && !w.waiting ? '' : `<a class="btn small quiet" href="#/workflows/${id}/versions/${v.version}">View</a>`}${v.changes.length ? `<div class="note">${wfChanges(v.changes, v.steps)}</div>` : ''}</div>`).join('')}</section>`;
+  const facts = [
+    !['retired', 'declined'].includes(w.status) && `<section><h3>What your agent will do that leaves this computer</h3>${leaves.length ? `<ul class="wfleaves">${leaves.map(s => `<li>${icon('leaves')}<span>Step ${s.n} · ${esc(cap(s.does))}, only after ${esc(s.stop)}</span></li>`).join('')}</ul>` : '<p class="soft">Nothing. Everything stays on this computer.</p>'}</section>`,
+    (w.learnedFrom || w.checkedRuns) && `<section><h3>Learned from</h3>${w.learnedFrom ? `<p>${esc(cap(w.learnedFrom.replace(/\.$/, '')))}.</p>` : ''}${w.checkedRuns ? `<p class="small soft" style="margin-top:4px">${esc(w.checkedRuns)}</p>` : ''}</section>`,
+    changes.length && `<section class="wide"><h3>What changes from version ${w.installed.version}</h3>${wfChanges(changes, shown)}</section>`].filter(Boolean);
+  const copies = w.copies.filter(c => c.state !== 'same'), COPY = {changed:'Changed outside LAE', missing:'Missing', unexpected:'Not written by LAE'};
+  return `<div class="page"><a class="crumb" href="#/workflows">${icon('back')}Workflows</a>
+    <div class="head"><div><h1>${esc(w.title)}</h1><p class="lede">${esc(w.sentence)}</p>
+      ${w.antigravity ? `<p class="small t-warn" style="margin-top:6px;display:flex;gap:6px;align-items:center">${icon('alert')}Antigravity may still use it on its own.</p>` : ''}
+      <p class="small soft" style="margin-top:6px">${[uses, w.notTried && 'Requested by you · not tried here yet'].filter(Boolean).join(' · ')}</p></div></div>
+    <section class="panel">${wfVersionRows(w)}${facts.length ? `<div class="wfhead">${facts.join('')}</div>` : ''}</section>
+    <div class="wfbar${tabs.length > 1 ? '' : ' notabs'}">${tabs.length > 1 ? `<nav class="tabs" aria-label="Workflow">${tabs.map(([k, l]) => `<a href="#/workflows/${id}/${k}" ${tab === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>` : ''}
+      ${tab === 'flow' && !old && w.waiting && w.installed ? `<span class="small soft">Showing version ${w.waiting.version}, waiting for you</span>` : ''}
+      ${tab === 'flow' || old ? `<nav class="seg-switch" aria-label="Workflow view">${['map', 'steps'].map(v => `<a href="${old ? `#/workflows/${id}/versions/${old.version}` : `#/workflows/${id}/flow${sel ? '/' + sel : ''}`}" data-flowview="${v}" ${UI.flowView === v ? 'aria-current="page"' : ''}>${cap(v)}</a>`).join('')}</nav>` : ''}</div>${body}
+    <details class="tech" data-keep="wfreads:${id}" ${UI.openGroups['wfreads:' + id] ? 'open' : ''}><summary>What your agent reads${w.changedOutside ? ' <span class="chip warn">Changed outside LAE</span>' : ''}</summary>
+      ${copies.length ? `<ul class="wfcopies">${copies.map(c => `<li><span class="mono">${esc(c.path)}</span> · ${COPY[c.state]}</li>`).join('')}</ul><p class="small soft">LAE never overwrites an edited copy. Your agent can turn the edit into the next version for you to approve.</p>` : ''}
+      <pre style="margin-top:10px">${esc(w.skillText)}</pre></details></div>`;
+}
+/* Selecting a step changes the highlight and the details below the diagram, never the diagram's scroll position. */
+function wfSelect(n){
+  const wrap = document.querySelector('.flowwrap[data-wf]'); if (!wrap) return;
+  const key = wrap.dataset.wf, [id, v] = key.split('@v'), w = wfOf(id), steps = v ? w.versions.find(x => x.version === +v).steps : wfShown(w);
+  wrap.querySelectorAll('.wstep').forEach(g => { const on = +g.dataset.wstep === n; g.classList.toggle('sel', on && !g.classList.contains('branch')); if (g.hasAttribute('aria-pressed')) g.setAttribute('aria-pressed', on); });
+  const detail = document.getElementById('wfdetail'); detail.innerHTML = wfStepDetail(w, steps, n);
+  if (!v) { UI.wf.sel[id] = n; wfKeep(); history.replaceState(null, '', `#/workflows/${id}/flow/${n}`); lastHash = location.hash; }
+  const r = detail.getBoundingClientRect(); if (r.bottom > innerHeight || r.top < 0) detail.scrollIntoView({block:'nearest'});
+}
+function initWorkflow(){
+  const wrap = document.querySelector('.flowwrap[data-wf]'); if (!wrap) return;
+  const key = wrap.dataset.wf;
+  if (UI.wf.cam[key] != null) wrap.scrollLeft = UI.wf.cam[key];
+  // A step linked to that lies off to the right is brought in just beside the row names, which stay in view.
+  else { const r = wrap.querySelector('.wstep.sel rect'), x = r ? +r.getAttribute('x') : 0; if (r && x + +r.getAttribute('width') > wrap.clientWidth) wrap.scrollLeft = x - WLW - 12; }
+  wrap.addEventListener('scroll', () => { UI.wf.cam[key] = wrap.scrollLeft; wfKeep(); }, {passive:true});
+}
 const notFound = () => `<div class="page"><h1>Page not found</h1><p class="lede"><a href="#/home">Go to Home</a></p></div>`;
 
 /* ===== Shell & routing ===== */
-const NAV = [['home','Home','home'],['guide','Project guide','guide'],['needs','Needs you','needs'],null,['features','Features','feature'],['plans','Plans','plan'],['studies','Studies','study'],['notes','Client notes','note'],null,['activity','Activity','activity'],['decisions','Decisions','decision'],['map','How it works','map'],null,['settings','Settings','settings']];
+const NAV = [['home','Home','home'],['guide','Project guide','guide'],['needs','Needs you','needs'],null,['features','Features','feature'],['plans','Plans','plan'],['studies','Studies','study'],['notes','Client notes','note'],null,['activity','Activity','activity'],['decisions','Decisions','decision'],['map','How it works','map'],['workflows','Workflows','workflow'],null,['settings','Settings','settings']];
 /* What's waiting for your agent, in your words. The agent's queue names records by their keys ("Version 1 of ACC
    agreed") and keeps only a title's first 60 letters, so the sidebar words the common requests itself. */
 function pendingText(p){
   const f = D.features.find(x => x.key === p.ref), plan = D.plans.find(x => x.key === p.ref), fl = D.flows.find(x => x.id === p.ref);
-  const q = D.features.flatMap(x => x.questions || []).find(x => x.id === p.ref), r = p.ref && findReq(p.ref), st = (D.studies || []).find(x => x.id === p.ref);
+  const q = D.features.flatMap(x => x.questions || []).find(x => x.id === p.ref), r = p.ref && findReq(p.ref), st = (D.studies || []).find(x => x.id === p.ref), wf = wfOf(p.ref);
   const said = {agreed: f && `Agreed: ${f.title}`, 'plan-approved': plan && `Approved: ${plan.title}`, 'flow-approved': fl && `Approved: ${fl.title}`,
     'plan-changes': plan && `Changes asked for: ${plan.title}`, answer: q && `Answer: ${q.text}`, problem: r && `Problem: ${r.text}`,
     'study-adopted': st && `Adopted: ${st.question}`, 'wrong-statement': 'Something it recorded that wasn’t said',
-    'learned-corrected': 'A correction to what LAE learned', 'playbook-approved': 'A change you approved to how it works'}[p.request];
+    'learned-corrected': 'A correction to what LAE learned', 'playbook-approved': 'A change you approved to how it works',
+    'workflow-approved': wf && `Approved: ${wf.title}`, 'workflow-changes': wf && `Changes asked for: ${wf.title}`,
+    'workflow-declined': wf && `Declined: ${wf.title}`, 'workflow-retired': wf && `Retired: ${wf.title}`}[p.request];
   if (said) return said;
   const cut = p.what.lastIndexOf(' ', 57);
   return p.what.length < 60 ? p.what : p.what.slice(0, cut > 0 ? cut : 57) + '…';
@@ -1691,6 +1957,8 @@ function render(keep){
   DC = new Map();
   const [r, a, b, c] = location.hash.replace(/^#\/?/, '').split('/');
   const route = r || 'home';
+  // Procedures moved from How it works to Workflows (workflows.md §9); old links to them still arrive.
+  if (route === 'map' && a === 'flows' && procedures().some(fl => fl.id === b)) { history.replaceState(null, '', `#/workflows/${b}${c ? '/' + c : ''}`); return render(keep); }
   let html;
   if (route === 'home' && !keep) visitHome();
   else if (lastRoute === 'home' && !keep) markSeen();
@@ -1704,6 +1972,7 @@ function render(keep){
   else if (route === 'activity') html = vActivity(a);
   else if (route === 'decisions') html = vDecisions(a);
   else if (route === 'map') html = vMap(a, b, c);
+  else if (route === 'workflows') html = a ? vWorkflow(a, b, c) : vWorkflows();
   else if (route === 'report') html = vReport();
   else if (route === 'search') html = vSearch(a, b);
   else if (route === 'notes') html = vNotes(a);
@@ -1717,6 +1986,7 @@ function render(keep){
   main.innerHTML = html;
   if (keep) restoreDrafts();
   initCanvas();
+  initWorkflow();
   // A flow wider than its panel fades at the edge it continues past, so a cut-off step reads as "scroll for more",
   // and it can be dragged sideways, with the lane names staying in view; a press that doesn't move still follows a step's link.
   document.querySelectorAll('.flowwrap').forEach(w => { const edge = () => { w.classList.toggle('more', w.scrollLeft + w.clientWidth < w.scrollWidth - 2); w.querySelector('.lanelab')?.setAttribute('transform', `translate(${w.scrollLeft} 0)`); };
@@ -1741,7 +2011,7 @@ function render(keep){
   if (anchor) anchor.scrollIntoView({block:'center'});
   else if (partDetail) partDetail.scrollIntoView({block:'start'});
   else if (route === 'decisions' && !a && single() && lastHash.startsWith('#/decisions/') && UI.decListY != null) window.scrollTo(0, UI.decListY);
-  else if (route !== lastRoute || !['map'].includes(route)) window.scrollTo(0, 0);
+  else if ((route !== lastRoute || !['map'].includes(route)) && !(route === 'workflows' && a && lastHash.split('/')[2] === a)) window.scrollTo(0, 0);
   lastRoute = route; lastHash = location.hash;
   main.focus({preventScroll:true});
   if (route === 'features' && a === 'new') document.getElementById('idea')?.focus();
@@ -1759,7 +2029,7 @@ async function act(payload, okMsg, btn){
   try {
     const res = await fetch('/api/act', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
     const out = await res.json().catch(() => ({error:'LAE sent something unexpected. Reload the page.'}));
-    if (!res.ok || out.error) { if (res.status === 409) await reload(); toast(out.error || 'Couldn’t save. Try again.'); return false; }
+    if (!res.ok || out.error) { UI.lastError = out.error || 'Couldn’t save. Try again.'; if (res.status === 409) await reload(); toast(UI.lastError); return false; }
     const form = btn && btn.form, k = form && formKey(form);
     if (k) { delete UI.drafts[k]; form.dataset.saved = '1'; }
     await reload(); toast(okMsg || out.message || 'Saved'); return true;
@@ -1787,13 +2057,20 @@ async function copy(text, msg){ try { await navigator.clipboard.writeText(text);
 // A file built from text the page already holds, so what's saved is exactly what's shown.
 function saveFile(text, name){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/html'})); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
 document.addEventListener('click', e => {
-  const t = e.target.closest('button, g.node, [data-flowview], [data-mapview]'); if (!t) return;
+  const t = e.target.closest('button, g.node, g.wstep, [data-flowview], [data-mapview]'); if (!t) return;
   if (t.dataset.flowview) { e.preventDefault(); UI.flowView = t.dataset.flowview; render(true); return; }
   if (t.dataset.jump) { document.getElementById(t.dataset.jump)?.scrollIntoView({block:'start'}); return; }
   if (t.dataset.stepgo) { const [sl, d] = t.dataset.stepgo.split(':'); UI.studyStep[sl] = Math.max(0, (UI.studyStep[sl] || 0) + Number(d)); render(true); document.querySelector(`[data-stepgo="${sl}:${d}"]:not([disabled])`)?.focus(); return; }
   if (t.dataset.studyAdopt || t.dataset.studyAside) { const st = D.studies.find(x => x.slug === (t.dataset.studyAdopt || t.dataset.studyAside)); act(t.dataset.studyAdopt ? {action:'study-adopt', id:st.id, rev:st.rev} : {action:'study-aside', id:st.id}, t.dataset.studyAdopt ? null : 'Set aside', t); return; }
   if (t.dataset.mapview) { e.preventDefault(); UI.mapView = t.dataset.mapview; render(true); return; }
   if (t.dataset.node) { if (UI.dragged) return; selectNode(t.dataset.node, UI.pointer !== 'touch'); return; }
+  if (t.dataset.wstep) { if (!UI.dragged) wfSelect(+t.dataset.wstep); return; }
+  if (t.dataset.wfApprove) { const w = wfOf(t.dataset.wfApprove); delete UI.wfRefused[w.id];
+    act({action:'workflow-approve', id:w.id, binding:w.binding}, null, t).then(ok => { if (!ok) { UI.wfRefused[w.id] = UI.lastError; render(true); } }); return; }
+  if (t.dataset.wfChanges || t.dataset.wfRetire) { const k = t.dataset.wfChanges ? 'changes:' + t.dataset.wfChanges : 'retire:' + t.dataset.wfRetire, f = document.querySelector(`[data-wf-form="${k}"]`);
+    f.hidden = !f.hidden; UI.wf.open[k] = !f.hidden; wfKeep(); t.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.querySelector('textarea').focus(); return; }
+  if (t.dataset.wfDecline) { act({action:'workflow-decline', id:t.dataset.wfDecline}, null, t); return; }
+  if (t.dataset.wfNotnow) { act({action:'workflow-not-now', id:t.dataset.wfNotnow}, null, t); return; }
   if (t.dataset.openq) { const id = t.dataset.openq; UI.openQ.add(id); render(true); document.querySelector(`form[data-q="${id}"] input`)?.focus(); return; }
   if (t.dataset.reqfilter) { const [sl, k] = t.dataset.reqfilter.split(':'); UI.reqFilter[sl] = k; UI.reqLimit[sl] = 25; render(true); document.querySelector(`[data-reqfilter="${sl}:${k}"]`)?.focus(); return; }
   if (t.dataset.more) { const m = t.dataset.more; if (m === 'act') UI.actLimit += 20; else if (m === 'all') UI.allLimit += 50; else if (m === 'dec') UI.decLimit += 30; else if (m === 'notes') UI.noteLimit += 30; else if (m === 'learned') UI.learnedAll = true; else if (m.startsWith('req:')) { const sl = m.slice(4); UI.reqLimit[sl] = (UI.reqLimit[sl] || 25) + 25; }
@@ -1808,7 +2085,7 @@ document.addEventListener('click', e => {
   if (t.dataset.takeback) { act({action:'takeback', id:t.dataset.takeback}, 'Taken back', t); return; }
   if (t.dataset.defer) { UI.deferred.add(t.dataset.defer); render(true); toast('Put off until the next release'); return; }
   if (t.dataset.undefer) { UI.deferred.clear(); render(true); return; }
-  if (t.dataset.ackno && (D.acks || []).find(x => x.id === t.dataset.ackno)?.kind === 'freeze') { const id = t.dataset.ackno; UI.ackConfirm = id; render(true); document.querySelector(`[data-ackno-sure="${CSS.escape(id)}"]`)?.focus(); return; }
+  if (t.dataset.ackno && ['freeze', 'workflow-approve'].includes((D.acks || []).find(x => x.id === t.dataset.ackno)?.kind)) { const id = t.dataset.ackno; UI.ackConfirm = id; render(true); document.querySelector(`[data-ackno-sure="${CSS.escape(id)}"]`)?.focus(); return; }
   if (t.dataset.acknoCancel) { const id = UI.ackConfirm; UI.ackConfirm = null; render(true); document.querySelector(`[data-ackno="${CSS.escape(id)}"]`)?.focus(); return; }
   if (t.dataset.ackyes || t.dataset.ackno || t.dataset.acknoSure) { UI.ackConfirm = null; act({action: t.dataset.ackyes ? 'ack' : 'ack-wrong', id: t.dataset.ackyes || t.dataset.ackno || t.dataset.acknoSure}, null, t); return; }
   if (t.dataset.ackall) { t.disabled = true; ackAll(t.dataset.ackall.split(' ')); return; }
@@ -1856,6 +2133,9 @@ document.addEventListener('keydown', e => {
   const n = e.target.closest?.('g.node'); if (!n) return;
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectNode(n.dataset.node); }
 });
+// A note to the agent being written is kept as it's typed, so leaving the page, Back or a refresh doesn't lose it.
+document.addEventListener('input', e => { const f = e.target.closest?.('form[data-wf-form]'); if (f) { UI.wf.notes[f.dataset.wfForm] = e.target.value; wfKeep(); } });
+document.addEventListener('keydown', e => { const g = e.target.closest?.('g.wstep'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); wfSelect(+g.dataset.wstep); } });
 document.addEventListener('input', e => {
   const el = e.target; if (!el.dataset.coll || el.dataset.key !== 'q') return;
   UI.coll[el.dataset.coll].q = el.value; resetLimits(el.dataset.coll); const pos = el.selectionStart; render(true);
@@ -1896,6 +2176,10 @@ document.addEventListener('submit', async e => {
   if (f.id === 'problem-form') { const text = f.querySelector('textarea').value.trim(); if (!text) return; let image = null;
     try { image = await fileData(f.querySelector('#pr-img')); } catch { toast('Couldn’t read that picture.'); return; }
     if (await act({action:'incident', text, image, on:f.querySelector('#pr-where').value}, null, by)) location.hash = '#/activity'; return; }
+  if (f.dataset.wfForm) { const k = f.dataset.wfForm, [kind, id] = k.split(':'), text = f.querySelector('textarea').value.trim();
+    if (!text) { toast(kind === 'retire' ? 'Say why you’re retiring it first.' : 'Write what should change first.'); f.querySelector('textarea').focus(); return; }
+    if (await act(kind === 'retire' ? {action:'workflow-retire', id, why:text} : {action:'workflow-changes', id, text}, null, by)) { delete UI.wf.notes[k]; delete UI.wf.open[k]; wfKeep(); render(true); }
+    return; }
   if (f.id === 'study-ask') { const text = f.querySelector('input').value.trim(); if (!text) return; const st = D.studies.find(x => x.slug === f.dataset.study);
     act({action:'study-ask', id:st.id, step:+f.dataset.step, text}, null, by); return; }
   if (f.id === 'sent-form') { const sent = UI.sent; UI.sent = null;

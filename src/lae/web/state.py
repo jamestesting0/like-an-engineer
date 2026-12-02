@@ -609,6 +609,56 @@ def study_state(store: Store, doc: Doc, flows: dict) -> dict:
             "decision": m.get("decision"), "aside": m.get("set_aside")}
 
 
+def uses_when(when: str) -> str:
+    """"Your agent uses this when you ask to release …": `when` is written as its own sentence ("You ask to
+    release …"), so a leading pronoun or article loses its capital mid-sentence; a name keeps it."""
+    first, _, rest = when.strip().rstrip(".").partition(" ")
+    if first in ("You", "Your", "The", "A", "An", "Someone", "Anyone"):
+        first = first.lower()
+    return " ".join(x for x in (first, rest) if x)
+
+
+def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict]:
+    """Each workflow's page (workflows.md §8), from `lae.workflows.page`, with each approved version's steps and the
+    owner's open requests for changes. The list, the Needs-you cards and search are built from these on the page."""
+    from .. import workflows
+    from ..records import load
+    asked: dict[str, list[str]] = {}
+    for d in inbox:
+        if d.meta.get("request") == "workflow-changes":
+            asked.setdefault(str(d.meta.get("ref")), []).append("\n".join(d.lines).strip())
+    out = []
+    for wf in workflows.all_workflows(store.lae):
+        p = workflows.page(store, wf.id)
+        when = uses_when(p["when"])
+        versions = [{"version": v["version"], "approved": f"{short(v['approved_at'])} by {people.who(v['by'])}" if v["approved_at"] else "",
+                     "withdrawn": bool(v["withdrawn"]), "changes": v["changes"],
+                     "steps": workflows.workflow_steps(load(wf.version_dir(v["version"]) / "workflow.md").section("Steps"))[0]}
+                    for v in reversed(p["versions"])]
+        inst = p["installed"]
+        out.append({
+            "id": p["id"], "title": p["title"], "when": when, "run": p["run"], "status": p["status"],
+            "statusWords": p["status_words"], "notTried": p["not_tried"],
+            "sentence": p["sentence"] if p["run"] == "on-request" else f"Your agent uses this when {when}.",
+            "learnedFrom": p["learned_from"], "checkedRuns": p["checked"].rstrip(".") + "." if p["checked"] else "",
+            "installed": {"version": int(inst["version"]),
+                          "approved": f"{short(inst['at'])} by {people.who(inst.get('by'))}"} if inst else None,
+            "waiting": {"version": p["waiting"]["version"], "at": local(p["waiting"].get("at")),
+                        "date": short(p["waiting"].get("at"))} if p["waiting"] else None,
+            "aside": bool(p["aside"]), "steps": p["steps"], "installedSteps": p["installed_steps"],
+            "changes": p["changes"], "versions": versions, "people": p["people"],
+            "notes": [x for x in (re.sub(r"^\s*[-*]\s+", "", line).strip() for line in p["notes"].splitlines())
+                      if x and not x.lower().startswith("checked against")],
+            "retired": {"at": short(p["retired"].get("at")), "why": p["retired"].get("why") or ""} if p["retired"] else None,
+            "activity": [{"id": u["id"], "title": u["title"], "version": u["version"], "date": local(u["started"]),
+                          "outcome": u["outcome"], "undone": u["undone"], "corrected": u["corrected"]}
+                         for u in p["activity"]],
+            "skillText": p["skill_text"], "copies": p["copies"], "changedOutside": p["changed_outside"],
+            "antigravity": p["antigravity_note"], "binding": p["binding"], "asked": asked.get(p["id"], []),
+        })
+    return out
+
+
 def playbook_state(store: Store, people: People) -> dict:
     from .. import playbook
     section = playbook.current_section(store)
@@ -826,6 +876,7 @@ def _build(store: Store) -> dict:
         "sources": [source_state(d, people) for d in store.sources],
         "comps": comps, "scopes": scopes or {"root": {"nodes": {}, "edges": []}},
         "flows": list(flows.values()),
+        "workflows": workflows_state(store, people, inbox),
         "prefs": [{"id": b.id, "text": b.title, "status": b.get("status") or "proposed", "rule": b.id.startswith("RULE-"),
                    "source": describe_source(b.get("source") or "", people), "conflict": b.get("conflicts") or None}
                   for b in store.prefs()],

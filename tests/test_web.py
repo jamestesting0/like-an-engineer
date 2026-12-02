@@ -281,6 +281,78 @@ def test_asking_for_changes_shows_on_the_plan_until_the_agent_takes_it_up(repo):
     assert plan_of(repo)["asked"] == []
 
 
+def workflow_of(port, token, wf_id) -> dict:
+    return next(w for w in json.loads(request(port, "GET", "/api/state", headers=auth(port, token))[1])["workflows"] if w["id"] == wf_id)
+
+
+def test_approving_a_workflow_on_its_page_is_bound_to_what_the_page_showed(server):
+    """Approve sends back what the page showed. Once the project moved on (here another click in the app), or from
+    another checkout, it is refused in plain words and nothing is installed; the page's latest binding installs it."""
+    from test_workflows import WF, new_workflow
+    repo, port, token = server
+    new_workflow(repo)
+    repo.lae("workflows", "propose", WF)
+    shown = workflow_of(port, token, WF)
+    head = repo.git("rev-parse", "HEAD")
+    post = lambda body: request(port, "POST", "/api/act", body, auth(port, token, post=True))  # noqa: E731
+    assert post({"action": "workflow-changes", "id": WF, "text": "Say which tests run"})[0] == 200
+    assert repo.git("rev-parse", "HEAD") != head, "the request was committed, so the page's commit is out of date"
+    status, body, _ = post({"action": "workflow-approve", "id": WF, "binding": shown["binding"]})
+    assert status == 409 and "changed since you opened it" in json.loads(body)["error"]
+    latest = workflow_of(port, token, WF)
+    assert latest["asked"] == ["Say which tests run"]
+    status, body, _ = post({"action": "workflow-approve", "id": WF, "binding": {**latest["binding"], "root": str(repo.root.parent / "another-clone")}})
+    assert status == 409 and "another copy of the project" in json.loads(body)["error"]
+    assert not (repo.root / ".claude/skills" / WF).exists()
+    status, body, _ = post({"action": "workflow-approve", "id": WF, "binding": latest["binding"]})
+    assert status == 200 and "nothing runs now" in json.loads(body)["message"]
+    installed = workflow_of(port, token, WF)
+    assert installed["installed"]["version"] == 1 and installed["waiting"] is None
+    assert (repo.root / ".claude/skills" / WF / "SKILL.md").is_file()
+
+
+def test_a_workflows_page_data_reads_the_way_the_owner_sees_it(repo):
+    """The sentence reads on from "when" ("when you ask…", not "when: You ask…"); the check against real runs
+    survives the page's ID cleaning (as `checked` it became "invalid-id"); and each approved version keeps its own
+    steps, for the read-only view."""
+    from lae.records import load
+    from lae.web.state import safe_build
+    from test_workflows import STEPS, WF, approved, lae_dir
+    approved(repo)
+    doc = load(lae_dir(repo) / "workflow.md")
+    doc.set_section("Steps", STEPS + "6. [Your agent] Records the release.\n")
+    doc.set_section("Notes", "- Checked against the last 3 times: same steps.")
+    doc.save()
+    w = next(x for x in safe_build(repo.store())["workflows"] if x["id"] == WF)
+    assert w["sentence"] == "Your agent uses this when you ask to release or put the latest version live."
+    assert w["checkedRuns"] == "Checked against the last 3 times: same steps."
+    assert len(w["versions"][0]["steps"]) == 5 and len(w["steps"]) == 6, "version 1 as approved, the draft as written"
+
+
+def test_setting_aside_declining_and_retiring_from_the_page(repo):
+    """Each button calls the workflow's own command as the owner; the agent hears about a decline and a retirement,
+    and retiring needs a reason."""
+    import shutil
+    from lae.paths import LaeError
+    from lae.workflows import find
+    from test_workflows import WF, approved, new_workflow
+    new_workflow(repo)
+    repo.lae("workflows", "propose", WF)
+    act(repo, action="workflow-not-now", id=WF)
+    assert find(repo.store(), WF).meta.get("aside") and not find(repo.store(), WF).meta.get("proposed")
+    repo.lae("workflows", "propose", WF)
+    act(repo, action="workflow-decline", id=WF)
+    assert find(repo.store(), WF).status == "declined"
+    assert "workflow-declined" in {d.meta.get("request") for d in repo.store().inbox}
+    shutil.rmtree(repo.root / ".lae/workflows" / WF)
+    approved(repo)
+    with pytest.raises(LaeError, match="Say why"):
+        act(repo, action="workflow-retire", id=WF, why=" ")
+    act(repo, action="workflow-retire", id=WF, why="We release from the hosting dashboard now")
+    assert find(repo.store(), WF).status == "retired" and not (repo.root / ".claude/skills" / WF).exists()
+    assert "workflow-retired" in {d.meta.get("request") for d in repo.store().inbox}
+
+
 def test_two_screenshots_in_the_same_second_keep_their_own_files(repo, monkeypatch):
     """Every incident screenshot was named after the second it arrived, so a second report overwrote the first one's."""
     import base64
@@ -389,6 +461,9 @@ def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_p
                   f + "/plan", f + "/activity", f + "/versions", f + "/req/ORD-1", "#/plans", "#/plans/ORD", "#/notes",
                   f"#/notes/{source}", "#/activity", f"#/activity/{log}", "#/decisions", "#/decisions/review",
                   "#/map/root", "#/map/flows", "#/map/flows/someone-orders-a-cake", "#/map/flows/the-bakery-packs-the-morning-orders", "#/map/flows/the-bakery-cancels-an-order", "#/map/flows/the-bakery-moves-a-pickup-day",
+                  "#/workflows", "#/workflows/put-it-live", "#/workflows/add-a-cake", "#/workflows/add-a-cake/activity",
+                  "#/workflows/add-a-cake/versions", "#/workflows/add-a-cake/versions/1", "#/workflows/weekly-order-summary",
+                  "#/workflows/the-bakery-packs-the-morning-orders",
                   "#/report", "#/settings", "#/studies",
                   f"#/studies/{study}", f"#/studies/{study}/try", "#/studies/should-the-bakery-take-card-payments", "#/problem", "#/guide/playbook", "#/search/order"]
         (tmp_path / "routes.json").write_text(json.dumps(routes), encoding="utf-8")
@@ -397,6 +472,9 @@ def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_p
         if "SKIP" in smoke.stdout:
             pytest.skip("Chrome isn't installed")
         assert smoke.returncode == 0, smoke.stdout + smoke.stderr
+        flows = subprocess.run(["node", str(BROWSER_TESTS / "app_workflows.mjs"), url, str(root), sys.executable],
+                               capture_output=True, text=True, timeout=300, encoding="utf-8")
+        assert flows.returncode == 0, flows.stdout + flows.stderr
         actions = subprocess.run(["node", str(BROWSER_TESTS / "app_actions.mjs"), url, str(root)], capture_output=True, text=True, timeout=300, encoding="utf-8")
         assert actions.returncode == 0, actions.stdout + actions.stderr
         # Real mouse input on the map and a flow. A busy map (more than 8 connections) redraws when a part is

@@ -267,7 +267,155 @@ def build(root: Path) -> Path:
     # The agent replaces the draft's placeholder with what the change means for the owner (lae-init adopt.md).
     proposal = next((root / ".lae/playbook/proposals").glob("PB-*.md"))
     set_meta(proposal, summary="Your agent will always store prices in cents, so totals never come out a cent off.")
+    add_workflows(root, log1)
     return root
+
+
+SKILL = """---
+name: {name}
+description: {description}
+metadata:
+  lae-id: {name}
+{extra}---
+# {title}
+
+## When this applies
+{when}
+
+## Steps
+{steps}
+## Check
+{check}
+
+## Watch out for
+{watch}
+
+## When not to use this
+{not_for}
+"""
+
+
+def write_workflow(root: Path, wf_id: str, steps: str, check: str, watch: str, skill_steps: str, description: str,
+                   not_for: str, when_text: str, on_request: bool = False, **meta) -> None:
+    """What the agent writes into the two files `lae workflows new` made: the owner's steps and its own instructions."""
+    folder = root / ".lae" / "workflows" / wf_id
+    doc = folder / "workflow.md"
+    set_meta(doc, **meta)
+    text = doc.read_text(encoding="utf-8")
+    text = re.sub(r"## Steps\n.*?(?=## Checks\n)", lambda _: f"## Steps\n{steps}", text, flags=re.S)
+    text = re.sub(r"## Checks\n.*?(?=## Watch out for\n)", lambda _: f"## Checks\n- {check}\n", text, flags=re.S)
+    text = re.sub(r"## Watch out for\n.*?(?=## Notes\n)", lambda _: f"## Watch out for\n- {watch}\n", text, flags=re.S)
+    doc.write_text(text, encoding="utf-8")
+    import yaml
+    title = yaml.safe_load(text.split("---\n", 2)[1])["title"]
+    (folder / "SKILL.md").write_text(SKILL.format(name=wf_id, description=description, title=title, when=when_text,
+                                                  steps=skill_steps, check=check, watch=watch, not_for=not_for,
+                                                  extra="disable-model-invocation: true\n" if on_request else ""), encoding="utf-8")
+
+
+def add_workflows(root: Path, verified_run: str) -> None:
+    """Three workflows (workflows.md): one the agent proposes, one in use with version 2 waiting, and one used only
+    when the owner asks; the morning-orders procedure stays a documented procedure."""
+    from lae.paths import Project
+    from lae.statements import Said
+    from lae.store import Store
+    from lae.workflows import approve
+
+    # Requested by the owner and never tried here: a consequential upload, a branch, and a loop back to the build.
+    lae(root, "workflows", "new", "Put a new version live", "--when", "You ask to release, publish or put the latest version live",
+        "--skill", "put-it-live")
+    write_workflow(
+        root, "put-it-live",
+        steps="1. [You] Say which version to put live, or the latest.\n"
+              "2. [Your agent] Runs all the tests and stops if any fail.\n"
+              "3. [Your agent] Clears the build cache, then builds the site.\n"
+              "   - if the build fails → [Your agent] Stops and tells you what failed.\n"
+              "4. [You] Check the preview looks right.\n"
+              "   - if it looks wrong → back to 3\n"
+              "5. [Your agent] Uploads the build to Render.\n"
+              "   - does: publishes the new version at cornerbakery.example\n"
+              "   - stop: you said yes in step 4\n"
+              "6. [Render] Serves the new version within a few minutes.\n",
+        check="The live address shows the new version number in the footer.",
+        watch="Uploading without clearing the build cache publishes the old pages.",
+        skill_steps="1. Stop and ask the owner which version to put live, or whether they mean the latest.\n"
+                    "2. Run the tests in `tests/` and stop if any fail.\n"
+                    "3. Clear the build cache, then build the site. If the build fails, stop and tell the owner what failed.\n"
+                    "4. Stop and ask the owner to check the preview; if it looks wrong, go back to step 3.\n"
+                    "5. Stop and ask the owner whether they said yes in step 4, then upload:\n"
+                    "   ```bash\n   git push origin main\n   ```\n"
+                    "6. Wait until the live address shows the new version number in the footer.\n",
+        description="Put a new version of the order site live, the way this project does it. Use when the owner asks to "
+                    "release, publish or put the latest version live. Don't use for a preview build only.",
+        not_for="A preview build only: build without uploading.",
+        when_text="The owner asks to release, publish or put the latest version of the order site live.",
+        learned_from="You asked for this on 2 Dec; the hosting service once showed the old pages until the build cache was cleared")
+    lae(root, "workflows", "propose", "put-it-live")
+
+    # In use: version 1 approved in the app and used three times; version 2 adds an email, which leaves this computer.
+    lae(root, "workflows", "new", "Add a cake to the order page", "--when", "You ask to add a new cake to the menu",
+        "--skill", "add-a-cake", "--from", verified_run)
+    cake = dict(
+        check="The order page lists the new cake with its price.",
+        watch="A price typed with a decimal point came out a cent off; prices are stored in cents.",
+        description="Add a new cake to the order site's menu, the way this project does it. Use when the owner asks to add "
+                    "a cake or put a new cake on the menu. Don't use for changing a price only.",
+        not_for="Changing the price of a cake already on the menu.",
+        when_text="The owner asks to add a new cake to the menu.",
+        learned_from="Adding the first cakes in November; one price came out a cent off until prices were stored in cents")
+    v1 = ("1. [You] Send the cake's name, price and a photo.\n"
+          "2. [Your agent] Adds the cake to the menu, with the price in cents.\n"
+          "3. [Your agent] Runs the order tests.\n"
+          "   - if a test fails → back to 2\n"
+          "4. [You] Check the order page shows the cake.\n")
+    v1_skill = ("1. Stop and ask the owner for the cake's name, price and photo.\n"
+                "2. Add the cake to the menu in `shop/orders.py`, with the price in cents.\n"
+                "3. Run the tests in `tests/`; if a test fails, go back to step 2.\n"
+                "4. Stop and ask the owner to check the order page shows the cake.\n")
+    write_workflow(root, "add-a-cake", steps=v1, skill_steps=v1_skill, **cake)
+    path = root / ".lae" / "workflows" / "add-a-cake" / "workflow.md"
+    edit(path, "## Notes\n", "## Notes\n- Checked against the last 3 times: same steps.\n")
+    lae(root, "workflows", "propose", "add-a-cake")
+    approve(Store(Project(root.resolve())), "add-a-cake", Said(by="owner", via="app"))
+    for title, outcome in (("Added the lemon tart", "done"), ("Added the carrot cake", "partial"), ("Added the plum cake", "done")):
+        log = new_id(lae(root, "new", "log", title, "--type", "quality-of-life", "--feature", "ORD", "--session", SESSION, "--json"))
+        lae(root, "log", "set", log, "--workflow", "add-a-cake@v1", "--outcome", outcome, "--summary", f"{title.split(' ', 1)[1].capitalize()} on the menu.")
+    write_workflow(root, "add-a-cake",
+                   steps=v1 + "   - if it looks wrong → back to 2\n"
+                              "5. [Your agent] Emails the bakery a link to the new cake.\n"
+                              "   - does: sends an email to the bakery's inbox\n"
+                              "   - stop: you said yes in step 4\n",
+                   skill_steps=v1_skill.replace("shows the cake.\n", "shows the cake; if it looks wrong, go back to step 2.\n")
+                   + "5. Stop and ask the owner whether they said yes in step 4, then email the bakery a link to the new cake.\n",
+                   **cake)
+    lae(root, "workflows", "propose", "add-a-cake")
+
+    # Only when the owner asks for it, approved in a chat (so the owner checks that approval in Needs you).
+    lae(root, "workflows", "new", "Prepare the weekly order summary", "--when", "You ask for the weekly order summary",
+        "--skill", "weekly-order-summary", "--on-request")
+    write_workflow(
+        root, "weekly-order-summary", on_request=True,
+        steps="1. [You] Ask for the weekly order summary.\n"
+              "2. [Your agent] Counts last week's orders by cake and pickup day.\n"
+              "3. [You] Read the summary.\n"
+              "   - if something looks off → back to 2\n"
+              "4. [Your agent] Emails the summary to the bakery.\n"
+              "   - does: sends the summary to the bakery's email address\n"
+              "   - stop: you said it reads right in step 3\n",
+        check="The bakery's inbox has the summary, with one line per cake.",
+        watch="Orders for a closed day were counted twice when the day was moved.",
+        skill_steps="1. Stop and ask the owner which week the summary is for.\n"
+                    "2. Count last week's orders in `shop/orders.py`'s order list, by cake and pickup day.\n"
+                    "3. Stop and ask the owner to read the summary; if something looks off, go back to step 2.\n"
+                    "4. Stop and ask the owner whether it reads right, then email it to the bakery.\n",
+        description="Prepare the bakery's weekly order summary, the way this project does it. Use when the owner asks for "
+                    "the weekly order summary by name. Don't use for a single order's details.",
+        not_for="A single order's details.",
+        when_text="The owner asks for the weekly order summary.",
+        learned_from="You asked for this every Monday in November")
+    lae(root, "workflows", "propose", "weekly-order-summary")
+    lae(root, "workflows", "approve", "weekly-order-summary", "--by", "owner", "--via", "chat", "--session", SESSION,
+        "--quote", "Yes, use that for the weekly summary")
 
 
 if __name__ == "__main__":

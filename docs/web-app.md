@@ -34,7 +34,8 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 | **Client notes** | What exactly the client said, and what each quote became |
 | **Activity** | What the agent did, how it was checked, what went live; undoing a change |
 | **Decisions** | Why it's built this way: who decided, the reason or "Original reason unknown", what it means for me. Preferences and house rules on their own tab. |
-| **How it works** | Interactive map of the system's parts; step-by-step flows |
+| **How it works** | Interactive map of the system's parts; step-by-step flows of how the software works |
+| **Workflows** | Which jobs does my agent do the project's way, and what will each make it do? What's waiting for my yes? (`workflows.md` §8) |
 | **Settings** | Recording, checkpoints, plans, backup, appearance |
 
 **Search** sits at the top of the sidebar (press `/` to jump to it). It finds features, requirements, questions, plans, decisions, pieces of work, client notes, parts and flows, and each result opens the exact record (§12).
@@ -52,7 +53,8 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 - `#/notes`, `#/notes/<SRC>`
 - `#/activity`, `#/activity/<LOG>`
 - `#/decisions/<ID>`, `#/decisions/review`, `#/decisions/preferences`
-- `#/map/<scope>/<part>`, `#/map/flows/<flow>`, `#/map/flows/<flow>/v<n>`
+- `#/map/<scope>/<part>`, `#/map/flows/<flow>`, `#/map/flows/<flow>/v<n>` (a link to a documented procedure here opens it under Workflows)
+- `#/workflows`, `#/workflows/<id>`, `#/workflows/<id>/flow/<step>`, `#/workflows/<id>/<activity|versions>`, `#/workflows/<id>/versions/<n>`; a documented procedure at `#/workflows/<flow>` and `#/workflows/<flow>/v<n>`
 - `#/features/<slug>/reqs/<attention|try|working|progress|notstarted>` (a filtered requirement list)
 - `#/search/<words>`, `#/search/<words>/<kind>`
 - `#/report`, `#/settings`
@@ -99,7 +101,7 @@ The count in the sidebar, the top-bar badge on phones, and the number of cards o
    - **Something else**, which reveals a text field;
    - **Keep open** (deliberately unresolved).
 2. **Questions for the client,** one card per client, right after the owner's own, because an answer from someone else takes longest: **Copy as a message to Dana** (and, with more than one question, **Copy all as one message** above them), then record her reply by saying how she answered (email, call, message, in person), or **Answer for Dana myself**, which the card then labels "You answered for Dana". A client question starts with nothing selected.
-3. **Approvals:** plan versions, requirement versions and studies waiting for the owner (each one card, linking to the version row where the action is). A plan still missing what it does, its steps or its cost isn't an approval yet: it shows as **Being written** and can't be approved (`model.md` §7). What an adoption learned is not an approval (`adoption.md` §3, history and present); it is one "Check what LAE learned" card.
+3. **Approvals:** plan versions, requirement versions, studies and workflows waiting for the owner (each one card, linking to the version row where the action is; a workflow's card also has **Not now**). A plan still missing what it does, its steps or its cost isn't an approval yet: it shows as **Being written** and can't be approved (`model.md` §7). What an adoption learned is not an approval (`adoption.md` §3, history and present); it is one "Check what LAE learned" card.
 4. **Try again:** fixes for problems the owner reported.
 5. **Try these:** requirements that are built and checked or reported, waiting for a person, each named by the requirement alone (Home, which mixes kinds, says "Try it: …"). With many, the card offers **Try these 5 first**: the ones that go live next, or that only a person can judge.
 6. **Only you can check:** checks the agent couldn't run, with the reason and plain steps (for example "Run the evaluation on the cluster and tell your agent the score").
@@ -221,10 +223,23 @@ The map follows `UI-CLARITY-REQUIREMENTS.md` §6.
   - inside a part, the neighbouring parts appear as "Outside this part" context boxes.
 - **Detail panel:** kind, summary, "May be out of date" with the reason when it may be, **Explore** (when it has parts inside), Used by, Decisions about it, Plans that touch it, Flows through it, Files (disclosure).
 - **Flows:**
-  - a **flow selector** above the canvas lists every flow ("Someone books a class", "Someone cancels", …). A card names its kind only for a work procedure, and says "Waiting for approval" only while other flows aren't waiting; the selected flow's title and version row then say each fact once;
+  - a **flow selector** above the canvas lists every system flow ("Someone books a class", "Someone cancels", …). A card says "Waiting for approval" only while other flows aren't waiting; the selected flow's title and version row then say each fact once. Work procedures are under Workflows, as *Documented procedures*;
   - each flow is a **visual flow map**: lanes for parts, numbered steps, arrows, and a branch as a dashed amber box with its condition above it. A box shows its step in up to two lines, ending with “…” when there's more; hovering shows the whole step. Arrows never pass through a box. When the map scrolls sideways, the lane names stay in view. A **Steps** alternative lists them as readable text, branch included;
   - the **version row** works like a plan's: "Version 2 · approved 28 Nov by Maya", or "Draft version 3 · written 2 Dec by your agent" with **Approve version 3** (withdrawn versions count, as for plans), and **Withdraw approval** on a just-approved version until the agent has used it; older versions open read-only, drawn as they were approved; steps new or reworded since the version before are marked **New or reworded in this version**; pieces of work that used a version link to it.
 - **Archify:** a shareable or export view when the agent's Archify skill is installed. The workspace map above is always LAE's own.
+
+### Workflows
+The project's own workflows (`workflows.md` §8).
+- **List:** *Waiting for you*, *In use*, *Being written* (also a proposal set aside with **Not now**), *Documented procedures* (with one line: steps written before workflows, not installed for the agent) and *Retired and declined* (folded). A row is the title and one muted line: its version when that adds something, "When you …" or *Only when you ask*, who's involved ("You · Your agent"), and "3 recorded uses" or "No recorded uses yet".
+- **A workflow's page:**
+  - the title, "Your agent uses this when you …" (or "only when you ask for it by name"), "Antigravity may still use it on its own" where that applies, and "3 recorded uses, the last on 2 Dec" or "No recorded uses yet", with "Requested by you · not tried here yet" when there's no verified run;
+  - the version rows: **Approve version n** · **Ask for changes** · **Decline** on a waiting version, with "Approving installs it for every coding app you use. Nothing runs now."; *In use · version n · approved 2 Dec by you* · **Retire** (which asks why) on the version in use; both when a change waits. A refused approval says why beside the button ("This workflow changed since you opened it. Look at it again, then approve.");
+  - *What your agent will do that leaves this computer* (each `does:` line with its stop point, or "Nothing"), *Learned from* with the check against real runs, and, while a change waits, *What changes from version n*: one line per step, the steps whose consequential lines change first, only the changed words marked;
+  - **Flow**, **Activity** and **Versions** tabs (a tab with nothing in it is left out), with **Map** and **Steps** beside them. The map has a row per person or tool; a branch's outcome is a dashed box in its step's column, a loop runs above the rows labelled "If it looks wrong · back to 3", and a step that leaves this computer carries its icon. Selecting a step (click, tap, or Enter) shows who does it, what leaves this computer, its stop point and its branches below the map, without moving the map. The step is in the address; the map's sideways position and a note not sent yet are kept in the browser tab, so all three survive Back and a refresh;
+  - **Activity:** each recorded use with its date, the version it used (linked) and its outcome, the workflow's notes, and "Uses on another computer, or in sessions LAE didn't record, don't show here.";
+  - **Versions:** each approved version and what changed from the one before; **View** opens one read-only;
+  - **What your agent reads** (a disclosure): the instructions as installed, with *Changed outside LAE* and the file when a copy differs.
+- A documented procedure opens as a flow (Map, Steps, its versions), with "A documented procedure: steps only, not installed for your agent."
 
 ### Client notes
 List and detail. The detail shows each quote, followed by the requirement it became ("BK-1 · Book a spot…") and that requirement's current status.
@@ -279,6 +294,8 @@ The agent sees events at its next session start (digest) or, during a session, w
 | Right / That's not right (agent-recorded statement) | the owner's `ack` · `lae confirm --retract` | `seen` or `retracted` on the statement |
 | Pause, drop, delete an idea | `lae stage` · `lae drop` | Feature `stage`, history line |
 | Approve / Not now (playbook change) | `lae playbook apply` (run by the agent) · `reject` | Inbox item; the agent applies it |
+| Approve version n (workflow) | `lae workflows approve <id> --by owner --via app`, bound to what the page showed | `versions/v<n>/`, both installed copies and the index line, in its own `LAE-Workflow` commit; inbox item |
+| Ask for changes · Decline · Not now · Retire (workflow) | inbox item · `lae workflows decline` · `not-now` · `retire --why` | Inbox item · `declined` · `aside` · `retired` and the copies removed, in its own commit; Decline and Retire also leave an inbox item |
 | Not now (a Needs-you card) | n/a | Deferred until the next release, in local state per person |
 | Mark report as sent | `lae report --sent` | `reports/REP-….md` |
 | Settings | n/a | `lae.yaml` and `mode.json` (no event, except a recording-mode change, which the digest mentions) |
@@ -403,7 +420,7 @@ All interface text lives in one `strings.en.json`.
 | `GET /login?t=<token>&r=<route>` | Signs the browser in: sets the project's cookie (`HttpOnly`, `SameSite=Strict`) and redirects to the route. `lae open` opens this link. |
 | `GET /api/state` | The one state document (D33): every record shaped for the page, with statuses computed by the same engine as `lae status`, each approvable record's revision, and recent evidence output |
 | `GET /api/version` | A fingerprint of `.lae/` and `HEAD`. The page asks every 4 seconds and reloads the state when it changes, unless the owner is typing or holds unsaved input; then it shows the refresh bar instead (§8). |
-| `POST /api/act` | Every owner action, as `{action, …}`: `answer`, `keep-open`, `confirm`, `problem` (optional screenshot), `takeback`, `ack` and `ack-wrong` (by statement ID, from the register), `agree`, `withdraw-agree`, `approve-plan`, `withdraw-plan`, `plan-changes`, `approve-flow`, `withdraw-flow`, `undo-request`, `reasons`, `draft-reasons`, `pref`, `learn`, `playbook`, `study-adopt`, `study-aside`, `study-ask`, `idea`, `incident`, `report-sent`, `settings`, `seen`. Each calls the same core as the CLI, `via app`, under the write lock, and makes its record commit. |
+| `POST /api/act` | Every owner action, as `{action, …}`: `answer`, `keep-open`, `confirm`, `problem` (optional screenshot), `takeback`, `ack` and `ack-wrong` (by statement ID, from the register), `agree`, `withdraw-agree`, `approve-plan`, `withdraw-plan`, `plan-changes`, `approve-flow`, `withdraw-flow`, `undo-request`, `reasons`, `draft-reasons`, `pref`, `learn`, `playbook`, `study-adopt`, `study-aside`, `study-ask`, `workflow-approve`, `workflow-changes`, `workflow-decline`, `workflow-not-now`, `workflow-retire`, `idea`, `incident`, `report-sent`, `settings`, `seen`. Each calls the same core as the CLI, `via app`, under the write lock, and makes its record commit. |
 | `GET /api/demo/<study>` | A study's demonstration, with `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; …` |
 | `GET /api/attachment/<name>` · `/api/export/<KEY>?v=N` · `/api/report.html` · `/api/guide.html` | A screenshot (two in the same second never share a file) · downloads for the client and for the owner. The page saves the client update itself, from the text it shows, in the same format as `/api/report.html` |
 
@@ -411,7 +428,7 @@ All interface text lives in one `strings.en.json`.
 - a per-project token, stored in local state (readable only by the owner's user account) and kept in an `HttpOnly` cookie after the sign-in link; required on **every** request, reads included, because the records hold client quotes and test output. `lae open --new-token` replaces it and signs every browser out;
 - a `Host` header allowlist (`127.0.0.1:<port>`, `localhost:<port>`), against DNS rebinding;
 - an `Origin` check on every POST, so other websites can't act with the owner's cookie;
-- actions that agree, approve, answer or adopt send the revision of the record the owner saw; if it changed since, nothing is saved and the page shows the latest version;
+- actions that agree, approve, answer or adopt send the revision of the record the owner saw; if it changed since, nothing is saved and the page shows the latest version. Approving a workflow sends what the page showed (the checkout, its branch and commit, and both files' fingerprints), and is refused if any of it changed or the page belongs to another checkout;
 - writes go through the CLI core; the page never sends file contents;
 - the page's own content-security policy allows nothing from outside the app; screenshots are PNG, JPEG, GIF or WebP under 5 MB.
 
@@ -466,7 +483,8 @@ Projects run for years, and records pile up. Every screen must stay short, scann
 | **Plans** | Each group shows 10, then "Show n more"; Done folds when over 5 | Opening a group |
 | **Map** | One level at a time (explore, never everything at once). The layout is computed in columns of at most 4 parts. Over 8 connections at a level: only the selected part's connections are named and the rest are drawn faint. Over 12 parts: "Find a part". Zoom never goes below 85 %. | Explore, Find a part, selecting a part |
 | **Part details** | Used by: 8 features; decisions, plans and flows: 6 each, then "and n more" | Search, Flows |
-| **Flows** | Over 6 flows: a grouped list (system flows, procedures) instead of buttons; a flow map keeps full-size text and scrolls sideways inside its frame | The list |
+| **Flows** | Over 6 flows: a list instead of buttons; a flow map keeps full-size text and scrolls sideways inside its frame | The list |
+| **Workflows** | At most three wait for you; retired and declined ones fold into one line; a workflow's map keeps full-size text and scrolls sideways inside its frame | Opening the group |
 | **Project guide** | How it got here: over 15 entries, only milestones (releases, history, LAE joining), the latest 10 shown, earlier ones folded. Things to know: 3 decisions and 6 preferences, then a link. Words we use: 8, then "All n words". What LAE learned: 8, open ones first, then "Show all". | Links to the full lists |
 | **Progress report** | Only what changed since the last report sent, plus every known problem; over 15 items, one line per feature and section ("Gift cards: 12 of 12 working (12 checked by automated tests)"); at most five of the client's questions, then "and n more" |
 | **Studies** | 30 at a time, newest first; set-aside studies folded | Search |

@@ -6,7 +6,7 @@ import base64
 import re
 from datetime import datetime
 
-from .. import ids, playbook, statements as st, studies
+from .. import ids, playbook, statements as st, studies, workflows
 from ..paths import LaeError, read_json, write_json
 from ..statements import Said
 from ..status import parse_confirmation
@@ -140,6 +140,8 @@ def run(store: Store, data: dict) -> str:
         studies.ask(store, data["id"], int(data.get("step") or 1), data["text"], owner())
         st.inbox_add(store, "study-question", data["text"], "owner", data["id"])
         msg = queued
+    elif a.startswith("workflow-"):
+        msg = workflow_action(store, a, data)
     elif a == "idea":
         text = data["text"].strip()
         title = text if len(text) <= 60 else text[:58].rsplit(" ", 1)[0] + "…"
@@ -189,6 +191,39 @@ def run(store: Store, data: dict) -> str:
         raise LaeError(f"Unknown action `{a}`.")
     record_commit(store, [store.lae], f"web app: {a} {data.get('id') or data.get('key') or ''}".strip())
     return msg
+
+
+def workflow_action(store: Store, a: str, data: dict) -> str:
+    """The owner's decisions on a workflow's page (workflows.md §4, §8). Approve sends back what the page showed
+    (`binding`), so LAE refuses if the workflow, the branch or the commit changed since, or if the page belongs to
+    another checkout."""
+    wf = workflows.find(store, data["id"])
+    if a == "workflow-approve":
+        result = workflows.approve(store, wf.id, owner(), workflows.Seen(**data["binding"]))
+        st.inbox_add(store, "workflow-approved", f"You approved version {result['version']} of the workflow “{wf.title}”",
+                     "owner", wf.id)
+        return "Installed. From now on your agent uses it; nothing runs now."
+    if a == "workflow-changes":
+        text = (data.get("text") or "").strip()
+        if not text:
+            raise LaeError("Write what should change first.")
+        st.inbox_add(store, "workflow-changes", text, "owner", wf.id)
+        return "Saved · waiting for agent"
+    if a == "workflow-decline":
+        workflows.decline(store, wf.id, owner())
+        st.inbox_add(store, "workflow-declined", f"You declined the workflow “{wf.title}”", "owner", wf.id)
+        return "Declined"
+    if a == "workflow-not-now":
+        workflows.not_now(store, wf.id)
+        return "Set aside"
+    if a == "workflow-retire":
+        why = (data.get("why") or "").strip()
+        if not why:
+            raise LaeError("Say why you're retiring it first.")
+        workflows.retire(store, wf.id, why, owner())
+        st.inbox_add(store, "workflow-retired", f"You retired the workflow “{wf.title}”: {why}", "owner", wf.id)
+        return "Retired · waiting for agent"
+    raise LaeError(f"Unknown action `{a}`.")
 
 
 def target_file(store: Store, data: dict):

@@ -213,21 +213,21 @@ A project may already have skills: written by hand, made by a coding app's own c
 
 **Workflows** has its own place in the navigation, next to *How it works*. Work procedures that used to sit among the system flows live here.
 
-- **The list:** *Waiting for you*, *In use*, *Documented procedures* (procedures written before workflows existed: steps only, no agent instructions, unchanged) and *Retired* (folded). Each row: the title, "When you …", its status in words, who's involved ("You · Your agent"), *Used n times*, and *Only when you ask* where it applies.
+- **The list:** *Waiting for you*, *In use*, *Being written* (when there is one, including a proposal set aside with *Not now*), *Documented procedures* (procedures written before workflows existed: steps only, no agent instructions, unchanged) and *Retired and declined* (folded). Each row: the title, then one line with its version where that adds something, "When you …" (or *Only when you ask*), who's involved ("You · Your agent") and *n recorded uses*.
 - **A workflow's page:**
   - the title, one sentence ("Your agent uses this when you ask to release…"), and the version row: **Approve version n** · **Ask for changes** · **Decline** for a proposed workflow; *In use · version 2 · approved 2 Dec by you* · **Retire** for one in use. When a new version is waiting, the page shows the version in use beside it, with what changed, and the consequential steps' changes first;
   - *What your agent will do that leaves this computer*: the `does:` lines, each with its stop point;
   - *Learned from* in one line, and the check-against-real-runs result;
-  - **Flow**, **Activity** and **Versions** tabs; inside Flow, **Map** (the diagram, one row per person or tool, loops drawn) and **Steps** (the same as a list); selecting a step shows who does it, what it produces and its stop point. The selected step, the camera and unsent notes survive Back and refresh;
+  - **Flow**, **Activity** and **Versions** tabs; inside Flow, **Map** (the diagram, one row per person or tool, loops drawn) and **Steps** (the same as a list); selecting a step shows who does it, what leaves this computer, its stop point and its branches. The selected step, the camera and unsent notes survive Back and refresh;
   - **Activity:** each recorded use, with the version it used, and notes;
   - **Versions:** what changed between versions; older versions open read-only;
   - **What your agent reads** (behind a disclosure): the installed instructions, read-only, with *Changed outside LAE* when they differ.
-- **Needs you:** one card per proposed workflow (at most three at a time): "Your agent suggests a workflow: Put a new version live".
+- **Needs you:** one card per proposed workflow (at most three at a time): "Your agent suggests a workflow: Put a new version live", or "Your agent suggests a change to a workflow: …" for a new version of one in use, each with *Not now*.
 - **Words we use:** *workflow*: a job your agent does the project's way, installed for every coding app you use.
 
 ## 9. Workflows that existed before
 
-Procedures written as flows before this feature (`type: procedure` in `map/flows/`) stay where they are, keep their IDs, versions, links and study pictures, and appear under *Documented procedures*. Turning one into a workflow is a separate proposal (`lae workflows new --from-flow <id>`): the new workflow starts from its steps, and the old procedure stays readable until the owner retires it.
+Procedures written as flows before this feature (`type: procedure` in `map/flows/`) stay where they are, keep their IDs, versions, links and study pictures, and appear under *Documented procedures*; a link to one under *How it works* opens it there. Turning one into a workflow is a separate proposal (`lae workflows new --from-flow <id>`): the new workflow starts from its steps, and the old procedure stays readable until the owner retires it.
 
 ## 10. Commands
 
