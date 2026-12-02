@@ -263,6 +263,8 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 @media (pointer:coarse){.hint-touch{display:inline}.hint-mouse{display:none}}
 .canvas{position:relative;height:clamp(460px,62vh,720px);background:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);overflow:hidden;cursor:grab;touch-action:none}
 .canvas.dragging{cursor:grabbing}
+.canvas{cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.canvas .node{cursor:pointer}
 .canvas svg{width:100%;height:100%;display:block}
 .maptool{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px}
 .maptool .scope{display:flex;align-items:center;gap:6px;font-size:14px;margin-right:auto;flex-wrap:wrap}
@@ -404,6 +406,8 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .stepper .n{color:var(--ink3);font-size:13.5px;margin-right:auto}
 .fstep.hi rect{stroke:var(--ink);stroke-width:2.4}
 .fstep.later{opacity:.4}
+.flowwrap{-webkit-user-select:none;user-select:none}
+.flowwrap.dragging{cursor:grabbing}
 .flowwrap a{cursor:pointer;outline:none}
 .flowwrap a:hover .fstep rect{stroke:var(--ink3)}
 .flowwrap a:focus-visible .fstep rect{stroke:var(--focus);stroke-width:2.4}
@@ -1254,9 +1258,9 @@ function partList(scope, sel){ const S = scopeOf(scope);
     return `<li><a class="rowlink" href="#/map/${scope}/${id}" ${id === sel ? 'aria-current="true"' : ''}><span class="t">${esc(c.title)}</span>${[S.nodes[id][2] === 'ctx' ? 'Outside this part' : c.planned || c.kind.startsWith('Outside') ? c.kind : '', kids ? `${kids} parts inside` : ''].filter(Boolean).map(x => ` <span class="small muted">${esc(x)}</span>`).join('')}<p class="small soft">${esc(c.summary)}</p>${out.length ? `<p class="small soft">Uses ${out.map(e => esc(D.comps[e[1]].title) + (e[2] && e[2] !== 'uses' ? ` (${esc(e[2])})` : '')).join(', ')}</p>` : ''}${inn.length ? `<p class="small soft">Used by ${inn.map(e => esc(D.comps[e[0]].title)).join(', ')}</p>` : ''}</a></li>`; }).join('')}</ul>`; }
 function initCanvas(){
   const cv = document.getElementById('canvas'); if (!cv) return;
-  const scope = cv.dataset.scope, g = document.getElementById('cam'), S = scopeOf(scope);
+  const scope = cv.dataset.scope, S = scopeOf(scope);
   const cue = document.getElementById('morecue');
-  const apply = () => { const k = UI.cam[scope]; g.setAttribute('transform', `translate(${k.x} ${k.y}) scale(${k.k})`); document.getElementById('zoomlbl').textContent = Math.round(k.k * 100) + '%';
+  const apply = () => { const k = UI.cam[scope]; document.getElementById('cam').setAttribute('transform', `translate(${k.x} ${k.y}) scale(${k.k})`); document.getElementById('zoomlbl').textContent = Math.round(k.k * 100) + '%';
     const r = cv.getBoundingClientRect(), maxX = Math.max(...Object.values(S.nodes).map(n => n[0])) + NW; cue.hidden = (k.x + maxX * k.k) <= r.width - 8; };
   cue.onclick = () => { UI.cam[scope].x -= cv.getBoundingClientRect().width * .6; apply(); };
   UI.mapActive = false;
@@ -1275,9 +1279,13 @@ function initCanvas(){
     if (sx < 0 || sy < 0 || sx + NW * k.k > r.width || sy + NH * k.k > r.height) {
       k.x = r.width / 2 - (sel[0] + NW / 2) * k.k; k.y = r.height / 2 - (sel[1] + NH / 2) * k.k; apply(); } }
   let drag = null;
-  cv.addEventListener('pointerdown', e => { if (e.target.closest('.node') || e.button !== 0) return; drag = {x:e.clientX, y:e.clientY, cx:UI.cam[scope].x, cy:UI.cam[scope].y}; cv.setPointerCapture(e.pointerId); cv.classList.add('dragging'); });
-  cv.addEventListener('pointermove', e => { if (!drag) return; UI.cam[scope].x = drag.cx + e.clientX - drag.x; UI.cam[scope].y = drag.cy + e.clientY - drag.y; apply(); });
-  const end = () => { drag = null; cv.classList.remove('dragging'); };
+  cv.addEventListener('pointerdown', e => { if (e.button !== 0) return; drag = {x:e.clientX, y:e.clientY, cx:UI.cam[scope].x, cy:UI.cam[scope].y, id:e.pointerId, moved:false}; });
+  cv.addEventListener('pointermove', e => { if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;   // a small wobble is still a click
+    if (!drag.moved) { drag.moved = true; cv.setPointerCapture(drag.id); cv.classList.add('dragging'); }
+    UI.cam[scope].x = drag.cx + dx; UI.cam[scope].y = drag.cy + dy; apply(); });
+  const end = () => { if (drag && drag.moved) { UI.dragged = true; setTimeout(() => { UI.dragged = false; }); } drag = null; cv.classList.remove('dragging'); };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv.addEventListener('wheel', e => { const r = cv.getBoundingClientRect();
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .0025), e.clientX - r.left, e.clientY - r.top); }
@@ -1549,8 +1557,16 @@ function render(keep){
   main.innerHTML = html;
   if (keep) restoreDrafts();
   initCanvas();
-  // A flow wider than its panel fades at the edge it continues past, so a cut-off step reads as "scroll for more".
-  document.querySelectorAll('.flowwrap').forEach(w => { const edge = () => w.classList.toggle('more', w.scrollLeft + w.clientWidth < w.scrollWidth - 2); edge(); w.addEventListener('scroll', edge, {passive:true}); });
+  // A flow wider than its panel fades at the edge it continues past, so a cut-off step reads as "scroll for more",
+  // and it can be dragged sideways; a press that doesn't move still follows a step's link.
+  document.querySelectorAll('.flowwrap').forEach(w => { const edge = () => w.classList.toggle('more', w.scrollLeft + w.clientWidth < w.scrollWidth - 2); edge(); w.addEventListener('scroll', edge, {passive:true});
+    let d = null;
+    w.addEventListener('pointerdown', e => { if (e.button === 0 && w.scrollWidth > w.clientWidth) d = {x:e.clientX, left:w.scrollLeft, id:e.pointerId, moved:false}; });
+    w.addEventListener('pointermove', e => { if (!d) return; const dx = e.clientX - d.x; if (!d.moved && Math.abs(dx) < 4) return;
+      if (!d.moved) { d.moved = true; w.setPointerCapture(d.id); w.classList.add('dragging'); } w.scrollLeft = d.left - dx; });
+    const stop = () => { if (d && d.moved) { UI.dragged = true; setTimeout(() => { UI.dragged = false; }); } d = null; w.classList.remove('dragging'); };
+    w.addEventListener('pointerup', stop); w.addEventListener('pointercancel', stop);
+    w.addEventListener('click', e => { if (UI.dragged) { e.preventDefault(); e.stopPropagation(); } }, true); });
   // On a phone the tab strip scrolls; keep the current tab in view.
   const tab = document.querySelector('.tabs [aria-current="page"]'); if (tab) tab.parentElement.scrollLeft = tab.offsetLeft - 16;
   const hb = document.querySelector('.flowwrap .fstep.hi rect'); if (hb) { const w = hb.closest('.flowwrap'), x = +hb.getAttribute('x') + (+hb.getAttribute('width')) / 2; w.scrollLeft = Math.max(0, x - w.clientWidth / 2); }
@@ -1589,7 +1605,7 @@ document.addEventListener('click', e => {
   if (t.dataset.stepgo) { const [sl, d] = t.dataset.stepgo.split(':'); UI.studyStep[sl] = Math.max(0, (UI.studyStep[sl] || 0) + Number(d)); render(true); document.querySelector(`[data-stepgo="${sl}:${d}"]:not([disabled])`)?.focus(); return; }
   if (t.dataset.studyAdopt || t.dataset.studyAside) { const st = D.studies.find(x => x.slug === (t.dataset.studyAdopt || t.dataset.studyAside)); act(t.dataset.studyAdopt ? {action:'study-adopt', id:st.id, rev:st.rev} : {action:'study-aside', id:st.id}, t.dataset.studyAdopt ? null : 'Set aside'); return; }
   if (t.dataset.mapview) { e.preventDefault(); UI.mapView = t.dataset.mapview; render(true); return; }
-  if (t.dataset.node) { selectNode(t.dataset.node); return; }
+  if (t.dataset.node) { if (UI.dragged) return; selectNode(t.dataset.node); return; }
   if (t.dataset.openq) { const id = t.dataset.openq; UI.openQ.add(id); render(true); document.querySelector(`form[data-q="${id}"] input`)?.focus(); return; }
   if (t.dataset.reqfilter) { const [sl, k] = t.dataset.reqfilter.split(':'); UI.reqFilter[sl] = k; UI.reqLimit[sl] = 25; render(true); document.querySelector(`[data-reqfilter="${sl}:${k}"]`)?.focus(); return; }
   if (t.dataset.more) { const m = t.dataset.more; if (m === 'act') UI.actLimit += 20; else if (m === 'all') UI.allLimit += 50; else if (m === 'dec') UI.decLimit += 30; else if (m === 'notes') UI.noteLimit += 30; else if (m === 'learned') UI.learnedAll = true; else if (m.startsWith('req:')) { const sl = m.slice(4); UI.reqLimit[sl] = (UI.reqLimit[sl] || 25) + 25; }

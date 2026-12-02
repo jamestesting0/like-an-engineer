@@ -138,6 +138,17 @@ def test_study_demo_is_served_sandboxed(server):
 BROWSER_TESTS = Path(__file__).parent / "browser"
 
 
+def busy_map(root):
+    """Five more parts, each using the sample's parts, so the whole-system map has more than 8 connections."""
+    import sys
+    parts = root / ".lae/map/parts"
+    existing = [p.stem for p in parts.glob("*.md")]
+    for i in range(5):
+        subprocess.run([sys.executable, "-m", "lae", "new", "part", f"Extra part {i + 1}"], cwd=root, capture_output=True, check=True)
+        page = parts / f"extra-part-{i + 1}.md"
+        page.write_text(page.read_text(encoding="utf-8").replace("depends_on: []", "depends_on:\n" + "".join(f"- {e}\n" for e in existing[:2])), encoding="utf-8")
+
+
 @pytest.mark.browser
 @pytest.mark.skipif(not shutil.which("node"), reason="node isn't installed")
 def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_path, monkeypatch):
@@ -167,6 +178,11 @@ def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_p
         assert smoke.returncode == 0, smoke.stdout + smoke.stderr
         actions = subprocess.run(["node", str(BROWSER_TESTS / "app_actions.mjs"), url], capture_output=True, text=True, timeout=300, encoding="utf-8")
         assert actions.returncode == 0, actions.stdout + actions.stderr
+        # Real mouse input on the map and a flow. A busy map (more than 8 connections) redraws when a part is
+        # selected, which once left dragging, zoom and Fit moving a detached copy.
+        busy_map(root)
+        moves = subprocess.run(["node", str(BROWSER_TESTS / "app_interact.mjs"), url], capture_output=True, text=True, timeout=300, encoding="utf-8")
+        assert moves.returncode == 0, moves.stdout + moves.stderr
     finally:
         subprocess.run([sys.executable, "-m", "lae", "open", "--stop"], cwd=root, capture_output=True)
 
