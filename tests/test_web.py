@@ -521,6 +521,11 @@ def test_an_older_study_keeps_its_options_and_its_evidence_label(repo):
     assert page["options"][0]["rec"] and not page["options"][1]["rec"]
     ev = page["evidence"][0]
     assert (ev["label"], ev["url"], ev["source"]) == ("From the docs · date not recorded", "https://resend.com/docs", "Resend documentation")
+    # The older `url:` reached the link as written, whatever its scheme.
+    path = repo.root / ".lae/studies/how-should-the-bakery-get-new-orders/study.md"
+    path.write_text(path.read_text(encoding="utf-8").replace("url: https://resend.com/docs", "url: javascript:alert(document.domain)"), encoding="utf-8")
+    ev = study_page(repo, "how-should-the-bakery-get-new-orders")["evidence"][0]
+    assert (ev["url"], ev["source"]) == ("", "Resend documentation")
 
 
 @pytest.mark.parametrize("case", ["older-format", "answered-after-the-check"])
@@ -558,7 +563,13 @@ def test_the_owner_adopts_any_option_as_the_page_showed_it(server):
     state = build(repo.store())
     decision = next(d for d in state["decisions"] if d["study"] == page["id"])
     assert decision["title"] == "A card reader in the shop" and decision["reason"] == "study" and decision["reasonBy"] == "you"
-    assert study_page(repo)["status"] == "adopted" and study_page(repo)["decision"] == decision["id"]
+    page = study_page(repo)
+    assert page["status"] == "adopted" and page["decision"] == decision["id"]
+    # The page told the owner they gave up the recommendation's trade-off, and the decision showed its signs as one
+    # line with the list's dashes: the chosen option's own rows and signs belong there.
+    chosen = next(o for o in page["options"] if o["id"] == "O3")
+    assert page["adopted"] == "O3" and chosen["givesUp"] == "Orders still aren't paid ahead."
+    assert chosen["revisit"] == decision["revisit"] == ["Customers ask to pay ahead.", "Card fees pass €40 a month."]
 
 
 def test_setting_a_study_aside_sends_the_reason_and_asks_about_its_decision(server):
@@ -577,7 +588,16 @@ def test_setting_a_study_aside_sends_the_reason_and_asks_about_its_decision(serv
     assert decision["status"] == "withdrawn" and decision["withdrawn"]["why"] == "We take cash only for now" and decision["withdrawn"]["by"] == "you"
     page = study_page(repo)
     assert page["status"] == "aside" and page["aside"] == "We take cash only for now"
+    assert page["decision"] == decision["id"] and page["adopted"] is None, "a withdrawn choice is no longer the owner's"
     assert any(p["request"] == "study-set-aside" for p in state["pending"])
+
+
+def test_a_proposed_decision_is_the_agents_recommendation_waiting_for_the_owner(repo):
+    """A proposed decision has no `decided_by` yet, and the app read that as "Agent decided"."""
+    from lae.web.state import build
+    repo.lae("new", "decision", "Keep the orders in SQLite", "--status", "proposed", "--why", "One file, no database bill.")
+    d = next(x for x in build(repo.store())["decisions"] if x["title"] == "Keep the orders in SQLite")
+    assert (d["by"], d["decided"], d["status"]) == ("proposed", "Your agent recommends this", "proposed")
 
 
 def test_an_explain_study_is_marked_as_read_in_the_app(server):
@@ -623,6 +643,31 @@ def more_to_do(root):
     plan.write_text(text, encoding="utf-8")
 
 
+def more_studies(root):
+    """Two more choices, from the sample's ready study: one to adopt as recommended (the sample's own is adopted with
+    another option), and one that waits for a price list and recommends nothing yet."""
+    import re
+    import sys
+    from sample_project import set_meta
+    sample = (root / ".lae/studies/how-should-the-bakery-get-new-orders/study.md").read_text(encoding="utf-8")
+    for question, waiting in (("Where should Lena see new orders?", None),
+                              ("Which tablet should the shop buy?", "the price list from the tablet supplier, which arrives on Friday")):
+        out = subprocess.run([sys.executable, "-m", "lae", "new", "study", question, "--size", "standard", "--feature", "ORD", "--json"],
+                             cwd=root, capture_output=True, text=True, check=True, encoding="utf-8")
+        path = Path(json.loads(out.stdout)["path"])
+        fresh = path.read_text(encoding="utf-8")
+        text = sample
+        for key in ("id", "title"):
+            text = re.sub(rf"^{key}: .*$", re.search(rf"^{key}: .*$", fresh, re.M).group(0).replace("\\", "\\\\"), text, count=1, flags=re.M)
+        if waiting:  # nothing recommended yet, so the email option carries its own sign
+            text = text.replace("- recommended: yes\n", "- revisit_if: An order email goes unread for a day.\n")
+        path.write_text(text, encoding="utf-8")
+        if waiting:
+            set_meta(path, waiting=waiting, **dict.fromkeys(("short", "strength", "confidence", "confidence_why", "give_up", "undo",
+                                                             "undo_how", "revisit_if", "decided_by_criterion", "against")))
+        subprocess.run([sys.executable, "-m", "lae", "study", "ready", path.parent.name], cwd=root, capture_output=True, check=True)
+
+
 @pytest.mark.browser
 @pytest.mark.skipif(not shutil.which("node"), reason="node isn't installed")
 def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_path, monkeypatch):
@@ -632,6 +677,7 @@ def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_p
     monkeypatch.setenv("LAE_HOME", str(tmp_path / "home"))
     root = build(tmp_path / "corner")
     more_to_do(root)
+    more_studies(root)
     out = subprocess.run([sys.executable, "-m", "lae", "open", "--no-browser"], cwd=root, capture_output=True, text=True, encoding="utf-8")
     url = out.stdout.split()[-1]
     try:
@@ -647,7 +693,9 @@ def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_p
                   "#/workflows/add-a-cake/versions", "#/workflows/add-a-cake/versions/1", "#/workflows/weekly-order-summary",
                   "#/workflows/the-bakery-packs-the-morning-orders",
                   "#/report", "#/settings", "#/studies",
-                  f"#/studies/{study}", f"#/studies/{study}/try", "#/studies/should-the-bakery-take-card-payments", "#/problem", "#/guide/playbook", "#/search/order"]
+                  f"#/studies/{study}", f"#/studies/{study}/try", f"#/studies/{study}/evidence", "#/studies/should-the-bakery-take-card-payments",
+                  "#/studies/how-does-an-order-get-saved", "#/studies/which-service-should-send-the-order-emails",
+                  "#/studies/which-tablet-should-the-shop-buy", "#/problem", "#/guide/playbook", "#/search/order"]
         (tmp_path / "routes.json").write_text(json.dumps(routes), encoding="utf-8")
         smoke = subprocess.run(["node", str(BROWSER_TESTS / "app_smoke.mjs"), url, str(tmp_path / "routes.json")],
                                capture_output=True, text=True, timeout=300, encoding="utf-8")

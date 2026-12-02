@@ -514,6 +514,7 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .rec dd{margin:0}
 .rec dd ul{margin:0;padding-left:18px}
 .rec-act{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:14px 24px;border-top:1px solid var(--line2)}
+.rec-act:first-child{border-top:0}
 .rec-act>[data-study-aside]{margin-left:auto}
 .rec-act .accept{flex:1 1 300px;font-size:13.5px;color:var(--ink2)}
 .rec-act .accept .muted,.pick .muted{display:block;margin-top:2px;font-size:12.5px}
@@ -564,7 +565,7 @@ table.cmp .sel{background:var(--accent-soft)}
   table.cmp thead{display:none}
   table.cmp tr{padding:12px 16px;border-top:1px solid var(--line2)}
   table.cmp tbody tr:first-child{border-top:0}
-  table.cmp th,table.cmp td{padding:0;border:0}
+  table.cmp th,table.cmp td,table.cmp tfoot td{padding:0;border:0}
   table.cmp tbody th{color:var(--ink);font-size:14px;font-weight:650;margin-bottom:4px}
   table.cmp td+td{margin-top:6px}
   table.cmp td[data-label]::before{content:attr(data-label) ': ';font-weight:600;color:var(--ink)}
@@ -747,8 +748,7 @@ const TYPEICON = {'New feature':'feature', 'Bug fix':'bug', 'Setup & operations'
 const REASON = {given:['Reason given at the time','muted'], 'added-later':['Your reason · added later','muted'], 'agent-draft':['Agent draft · added later','warn'], unknown:['Original reason unknown','warn'], study:['From the study','muted']};
 // A decision adopted from a study says who adopted it (studies.md §5).
 const reasonLabel = d => d.reason === 'study' ? `From the study, adopted by ${d.reasonBy === 'you' ? 'you' : d.reasonBy === 'client' ? esc(D.project.client || 'your client') : esc(d.reasonBy)}` : REASON[d.reason][0];
-const decStateChip = d => d.status === 'proposed' ? '<span class="chip warn">Proposed</span>' : d.status === 'replaced' ? '<span class="chip">Replaced</span>' : d.status === 'withdrawn' ? '<span class="chip">Withdrawn</span>' : '';
-const BY = {agent:'Agent decided', found:'Found in the code', you:'You decided', get client(){ return `${D.project.client || 'Your client'} decided`; }};
+const decStateChip = d => d.status === 'proposed' ? '<span class="chip warn">Waiting for your decision</span>' : d.status === 'replaced' ? '<span class="chip">Replaced</span>' : d.status === 'withdrawn' ? '<span class="chip">Withdrawn</span>' : '';
 
 /* ===== Needs-you model ===== */
 /* One item per card on the Needs you page, in the order of web-app.md §3. The sidebar count is items.length. */
@@ -1309,7 +1309,7 @@ function vDecisions(id){
   return `<div class="page"><div class="head"><h1>Decisions</h1>${miss ? `<a class="btn primary" href="#/decisions/review">Add reasons (${miss})</a>` : ''}</div>
   ${decTabs('d')}${collBar('decisions', items.length, pool.length)}
   <div class="ld">
-    <section class="panel">${items.length ? `<ul class="list">${shown.map(x => `<li><a href="#/decisions/${x.id}" ${d && x.id===d.id?'aria-current="true"':''}><span class="t">${esc(x.title)}</span><span class="meta" style="margin-top:4px"><span>${BY[x.by]} · ${esc(x.date)}</span><span class="t-${REASON[x.reason][1]}">${reasonLabel(x)}</span>${decStateChip(x)}</span></a></li>`).join('')}</ul>` : noResults()}
+    <section class="panel">${items.length ? `<ul class="list">${shown.map(x => `<li><a href="#/decisions/${x.id}" ${d && x.id===d.id?'aria-current="true"':''}><span class="t">${esc(x.title)}</span><span class="meta" style="margin-top:4px"><span>${esc(x.decided)} · ${esc(x.date)}</span><span class="t-${REASON[x.reason][1]}">${reasonLabel(x)}</span>${decStateChip(x)}</span></a></li>`).join('')}</ul>` : noResults()}
       ${items.length > shown.length ? `<div class="morerow" style="padding:0 18px 14px"><button class="btn small" type="button" data-more="dec">Show ${Math.min(30, items.length - shown.length)} more</button><span class="small muted">${shown.length} of ${items.length}</span></div>` : ''}
       ${replaced ? `<p class="small" style="padding:0 18px 14px"><button class="linkbtn" type="button" data-replaced="1">${UI.showReplaced ? 'Hide' : 'Show'} replaced decisions (${replaced})</button></p>` : ''}</section>
     ${d ? decisionDetail(d) : one ? '' : `<section class="panel empty">${items.length ? 'Select a decision.' : 'No decision selected.'}</section>`}
@@ -1321,13 +1321,13 @@ function decisionDetail(d, alone){
   const related = [d.feature && `<a href="#/features/${d.feature}/decisions">Feature: ${esc(feat(d.feature).title)}</a>`, st && `<a href="#/studies/${st.slug}">Study: ${esc(st.question)}</a>`,
     comp && `<a href="#/map/${comp.parent || 'root'}/${d.comp}">Part: ${esc(comp.title)}</a>`].filter(Boolean);
   return `<article class="panel detail" aria-labelledby="dt">
-    <div class="meta"><span>${BY[d.by]} · ${esc(d.date)}</span>${rt === 'muted' ? `<span>${rl}</span>` : `<span class="chip ${rt}">${rl}</span>`}${d.status==='proposed' ? '<span class="chip warn">Proposed in a plan</span>' : d.status === 'withdrawn' ? '<span class="chip">Withdrawn</span>' : ''}</div>
+    <div class="meta"><span>${esc(d.decided)} · ${esc(d.date)}</span>${rt === 'muted' ? `<span>${rl}</span>` : `<span class="chip ${rt}">${rl}</span>`}${decStateChip(d)}</div>
     <${h} id="dt">${esc(d.title)}</${h}><p class="soft" style="font-size:16px">${esc(d.summary)}</p>
     ${w ? `<p class="small soft" style="margin-top:6px">Withdrawn ${esc(w.date)} by ${w.by === 'you' ? 'you' : w.by === 'client' ? esc(D.project.client || 'your client') : esc(w.by)}${w.why ? `: ${esc(w.why)}` : ''}</p>` : ''}
     ${d.forYou ? `<section><h3>What this means for you</h3><p class="callout">${esc(d.forYou)}</p></section>` : ''}
     <section><h3>Why</h3>${d.why ? `<p>${md(d.why)}</p>` : `<p class="soft">The reason wasn’t recorded when this was decided.</p><div class="actions" style="margin-top:10px"><a class="btn small" href="#/decisions/review">Add reasons</a></div>`}</section>
     ${d.options.length ? `<section><h3>Other options considered</h3><ul style="margin:0;padding-left:18px">${d.options.map(o => `<li>${esc(o)}</li>`).join('')}</ul></section>` : ''}
-    ${d.revisit ? `<section><h3>Revisit if</h3><p>${esc(d.revisit)}</p></section>` : ''}
+    ${d.revisit.length ? `<section><h3>Revisit if</h3>${d.revisit.length > 1 ? `<ul style="margin:0;padding-left:18px">${d.revisit.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p>${esc(d.revisit[0])}</p>`}</section>` : ''}
     ${related.length ? `<section><h3>Related</h3><div class="trail">${related.join('')}</div></section>` : ''}
   </article>`;
 }
@@ -1335,7 +1335,7 @@ function vReview(){
   const all = D.decisions.filter(d => d.reason === 'unknown' || d.reviewDraft), items = all.slice(0, 10);
   return `<div class="page"><a class="crumb" href="#/decisions">${icon('back')}Decisions</a><div class="head"><div><h1>Add reasons</h1>${all.length > 10 ? `<p class="lede">Showing 10 of ${all.length}. Save these and the next ones appear. Leave a field empty if you don’t remember.</p>` : ''}</div></div>
   ${items.length ? `<form class="panel" id="review-form" style="max-width:820px">
-    ${items.map(d => `<div style="padding:18px 22px;border-bottom:1px solid var(--line2)"><p class="meta"><span>${BY[d.by]} · ${esc(d.date)}</span><span class="chip warn">${d.reviewDraft ? 'Agent draft · added later' : 'Original reason unknown'}</span></p>
+    ${items.map(d => `<div style="padding:18px 22px;border-bottom:1px solid var(--line2)"><p class="meta"><span>${esc(d.decided)} · ${esc(d.date)}</span><span class="chip warn">${d.reviewDraft ? 'Agent draft · added later' : 'Original reason unknown'}</span></p>
       <h2 style="margin:8px 0 4px">${esc(d.title)}</h2><p class="small soft" style="margin-bottom:10px">${esc(d.summary)}</p>
       <label class="lbl" for="rv-${d.id}">Reason</label><textarea id="rv-${d.id}" data-review="${d.id}" rows="2" placeholder="${esc(d.hint || '')}">${esc(d.reviewDraft || '')}</textarea></div>`).join('')}
     <div class="actions" style="padding:16px 22px"><button class="btn primary" type="submit">Save</button><a class="btn" href="#/decisions">Discard</a><button class="btn quiet" type="button" data-draft-rest="1">Ask agent to draft the empty ones</button></div>
@@ -1791,8 +1791,9 @@ function vStudy(slug){
   const st = (D.studies || []).find(x => x.slug === slug); if (!st) return notFound();
   const f = st.feature && feat(st.feature), dec = st.decision && D.decisions.find(d => d.id === st.decision);
   // The state is said once: by the action while the study waits for you, otherwise in this line (a draft by its chip).
+  // A study set aside keeps its link to the decision it was adopted as, which may still stand.
   const meta = [f && `<a href="#/features/${f.slug}">${esc(f.title)}</a>`, st.written && `${st.status === 'draft' ? 'Started' : 'Written'} ${when(st.written)}`,
-    st.status === 'adopted' && (dec ? `Adopted as <a href="#/decisions/${dec.id}">${esc(dec.title)}</a>` : 'Adopted'),
+    dec ? `${dec.status === 'withdrawn' ? 'Decision withdrawn:' : 'Adopted as'} <a href="#/decisions/${dec.id}">${esc(dec.title)}</a>` : st.status === 'adopted' && 'Adopted',
     st.status === 'aside' && `Set aside${st.asideAt ? ' ' + fmtShort(st.asideAt) : ''}${st.aside ? ': ' + esc(st.aside) : ''}`,
     st.status === 'read' && `Read${st.readAt ? ' ' + fmtShort(st.readAt) : ''}`].filter(Boolean);
   const parts = [recPanel(st), optionsPanel(st), criteriaPanel(st), walkPanel(st), evidencePanel(st),
@@ -1805,19 +1806,30 @@ function vStudy(slug){
 }
 /* The top of the page, always shown: the recommendation and how sure, what it costs you, how to undo it, what would
    change it; beside it what decided it and the strongest point against; then the one action. */
+const signsList = xs => xs.length > 1 ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : esc(xs[0]);
 function recPanel(st){
-  const rec = st.options.find(o => o.rec), crit = st.criteria.find(c => c.id === st.decidedBy);
+  const rec = st.options.find(o => o.rec), crit = st.criteria.find(c => c.id === st.decidedBy), chosen = st.options.find(o => o.id === st.adopted);
+  // The owner adopted another option: the panel is about their choice, in its own rows, with the recommendation beside it.
+  if (chosen && chosen !== rec) {
+    const rows = [chosen.rows.risk && ['What could go wrong', esc(chosen.rows.risk)], chosen.rows.undo && ['Undo', esc(chosen.rows.undo)],
+      chosen.revisit.length && ['Would change if', signsList(chosen.revisit)]].filter(Boolean);
+    const side = rec && `<h3>Your agent recommended</h3><p>${esc(st.short || rec.name)}</p>`, act = studyActions(st, rec);
+    return `<section class="panel rec${side ? '' : ' solo'}" aria-label="Your choice"><div class="rec-main">${chosen.rows.get ? `<p class="rec-short">${esc(chosen.rows.get)}</p>` : ''}
+      ${rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}</div>${side ? `<div class="rec-side">${side}</div>` : ''}
+      ${act ? `<div class="rec-act">${act}</div>` : ''}</section>`;
+  }
   const act = studyActions(st, rec), adopting = act.includes('data-study-adopt');
   const rows = [st.confidence && ['How sure', `<strong>${CONFIDENCE[st.confidence] || esc(st.confidence)}.</strong> ${esc(st.confidenceWhy)}`],
     st.giveUp && !adopting && ['You give up', esc(st.giveUp)],   // beside Adopt it reads "You accept: …"
     st.undo && ['Undo', `<strong>${esc(st.undo)}.</strong> ${esc(st.undoHow)}`],
-    st.revisit.length && ['Would change if', st.revisit.length > 1 ? `<ul>${st.revisit.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : esc(st.revisit[0])]].filter(Boolean);
+    st.revisit.length && ['Would change if', signsList(st.revisit)]].filter(Boolean);
   const side = [crit && `<h3>What decided it</h3><p>${esc(crit.title)}${crit.must ? ' <span class="small muted">· a must</span>' : ''}</p>`,
     st.against && `<h3>Strongest point against</h3><p>${esc(st.against)}</p>`].filter(Boolean).join('');
   const how = st.strength === 'depends' ? `<p class="how t-warn">${icon('alert')}Depends on what matters more to you${st.turnsOn ? `: ${esc(st.turnsOn)}` : ''}</p>` : st.strength === 'clear' ? '<p class="how">Clear choice</p>' : '';
-  if (!st.short && !rows.length && !side && !act) return '';
-  return `<section class="panel rec${side ? '' : ' solo'}" aria-label="${st.explain ? 'In short' : 'Recommendation'}"><div class="rec-main">${st.short ? `<p class="rec-short">${esc(st.short)}</p>` : ''}${how}
-    ${rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}</div>${side ? `<div class="rec-side">${side}</div>` : ''}
+  // A study that waits with nothing to recommend yet has only its action row: no empty box above it.
+  const main = (st.short ? `<p class="rec-short">${esc(st.short)}</p>` : '') + how + (rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : '');
+  if (!main && !side && !act) return '';
+  return `<section class="panel rec${side ? '' : ' solo'}" aria-label="${st.explain ? 'In short' : 'Recommendation'}">${main || side ? `<div class="rec-main">${main}</div>` : ''}${side ? `<div class="rec-side">${side}</div>` : ''}
     ${act ? `<div class="rec-act">${act}</div>` : ''}</section>`;
 }
 function studyActions(st, rec){
@@ -1826,9 +1838,10 @@ function studyActions(st, rec){
   if (st.status !== 'ready') return '';
   const aside = `<button class="btn quiet" type="button" data-study-aside="${st.slug}">Set aside</button>`;
   if (st.explain) return `<button class="btn primary" type="button" data-study-read="${st.slug}">${icon('check')}Mark as read</button>${aside}`;
-  const wait = st.blockers.length ? st.blockers : [st.waiting].filter(Boolean);
+  // `waiting:` is the agent's phrase for what's missing ("the price list from the supplier"), so it gets a lead-in.
+  const wait = st.blockers.length ? st.blockers.map(esc) : st.waiting ? [`Waiting for: ${esc(st.waiting)}`] : [];
   const q = st.dependsOn.map(id => D.features.flatMap(x => x.questions || []).find(x => x.id === id)).find(x => x && x.status === 'open');
-  const waits = wait.length ? `<div class="waits">${wait.map(w => `<p>${icon('alert')}<span>${esc(w)}</span></p>`).join('')}${q ? `<p><a href="#/needs/${q.id}">Go to the question</a></p>` : ''}</div>` : '';
+  const waits = wait.length ? `<div class="waits">${wait.map(w => `<p>${icon('alert')}<span>${w}</span></p>`).join('')}${q ? `<p><a href="#/needs/${q.id}">Go to the question</a></p>` : ''}</div>` : '';
   if (st.blockers.length || !rec) return waits + aside;
   return `${waits}<button class="btn${UI.studyPick[st.slug] ? '' : ' primary'}" type="button" data-study-adopt="${st.slug}" data-option="${rec.id}" aria-describedby="accept-${st.slug}">${icon('check')}Adopt ${esc(rec.name)}</button>
     <span class="accept" id="accept-${st.slug}">You accept: ${esc(rec.givesUp)}${researchedNote(st)}</span>${aside}`;
@@ -2308,8 +2321,9 @@ document.addEventListener('click', e => {
   // Adoption carries the option and the study as the page showed it (its fingerprint): if either changed, it's refused.
   if (t.dataset.studyAdopt) { const sl = t.dataset.studyAdopt, st = D.studies.find(x => x.slug === sl);
     act({action:'study-adopt', id:st.id, option:t.dataset.option, fp:st.fp}, null, t).then(ok => { if (ok) { UI.studyPick[sl] = null; render(true); } }); return; }
-  if (t.dataset.studyPick) { const [sl, o] = t.dataset.studyPick.split(':'); UI.studyPick[sl] = o || null; render(true);
-    document.querySelector(o ? `.pick [data-study-adopt="${sl}"]` : `[data-study-adopt="${sl}"]`)?.focus(); return; }
+  // Cancel returns to the "Adopt this instead" that opened the strip, so the page stays where the owner was.
+  if (t.dataset.studyPick) { const [sl, o] = t.dataset.studyPick.split(':'), was = UI.studyPick[sl]; UI.studyPick[sl] = o || null; render(true);
+    document.querySelector(o ? `.pick [data-study-adopt="${sl}"]` : `[data-study-pick="${sl}:${was}"]`)?.focus(); return; }
   if (t.dataset.studyAside) { UI.studyAside = t.dataset.studyAside; render(true); document.getElementById('aside-why')?.focus(); return; }
   if (t.dataset.asideCancel) { UI.studyAside = null; render(true); document.querySelector(`[data-study-aside="${t.dataset.asideCancel}"]`)?.focus(); return; }
   if (t.dataset.studyRead) { act({action:'study-read', id:D.studies.find(x => x.slug === t.dataset.studyRead).id}, null, t); return; }

@@ -49,7 +49,7 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 - `#/features`, `#/features/all`, `#/features/new`
 - `#/features/<slug>/<reqs|questions|plan|activity|decisions|versions>`, `#/features/<slug>/req/<ID>`, `#/features/<slug>/versions/<n>`
 - `#/plans`, `#/plans/<KEY>`
-- `#/studies`, `#/studies/<slug>`, `#/studies/<slug>/<walkthrough|options|try|changes|evidence>`
+- `#/studies`, `#/studies/<slug>`, `#/studies/<slug>/<options|criteria|walkthrough|evidence|try|changes>` (the study page, opened at that section)
 - `#/notes`, `#/notes/<SRC>`
 - `#/activity`, `#/activity/<LOG>`
 - `#/decisions/<ID>`, `#/decisions/review`, `#/decisions/preferences`
@@ -154,13 +154,18 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
   - With Archify installed, it links "What this plan changes", a before/after diagram.
 
 ### Studies
-- **List:** the question, its state (Ready for you · Adopted · Set aside · Being written) and the short answer, newest first.
-- **Study page:** the question as the title and the short answer under it, with **Adopt** (the one primary action) and **Set aside** while it's ready for you; otherwise its state (a study the agent is still writing says **Being written**). Local tabs show only the sections the study has: Walkthrough · Options · Try it · What changes · Evidence; with only the walkthrough, there are no tabs.
-  - **Options:** a table of each option with what it means for you, cost, effort and risk; on narrow screens each value carries its column's name ("Cost: None").
-  - **Walkthrough:** one step at a time with **Back** and **Next** and "Step 2 of 5"; the picture highlights the current step; **Technical detail** is a disclosure; **Ask about this step** opens an inline field, and answers appear under the step.
-  - **Try it:** the demonstration in a sandboxed frame (`studies.md` §4), with its one-line caveat.
-  - **Evidence:** each claim with its kind (Checked, Measured, Agent's reasoning, Not known yet) as a word and an icon.
-- **Adopt** records the decision and links to it; a study ready for review is one Needs-you card.
+- **List:** the question, its state (Ready for you · Adopted · Read · Being written; set-aside studies fold into one group) and the short answer, newest first.
+- **Study page:** one page, no tabs. The question is the title; the line under it gives the feature, when it was written and what became of it ("Adopted as <decision>", "Set aside 2 Dec: <why>", "Read 2 Dec"). A study the agent is still writing shows only **Being written**. Then, in this order:
+  - **The recommendation,** always at the top: the recommendation in one sentence; *Clear choice*, or *Depends on what matters more to you: …* with an amber icon; **How sure** (High, Moderate or Low, and why); **You give up**; **Undo** (*Easy to change later*, *Takes work* or *Hard to undo*, and what undoing takes); **Would change if** (every sign). Beside it, **What decided it** (the criterion, "· a must" when it is one) and **Strongest point against**. An explain study shows only its short answer here.
+  - **The action** while the study is ready: **Adopt <option>**, the one primary action, with "You accept: <what you give up>" beside it and, when it rests on prices or versions, "Researched on <date>; prices and versions may have changed"; **Set aside** is quiet. An explain study has **Mark as read** instead. A study that can't be adopted yet says why in plain words ("Waiting for: …", or what holds it back), with **Go to the question** when it waits on one.
+  - **Options** side by side in fixed rows (What you get, Money, Time until it works, Your effort, What could go wrong, Changing your mind later), and an **Evidence** row whose labels jump to the evidence below. Every option looks alike: the recommendation is stated once, at the top. Options ruled out early get one line each. Each other option the owner may adopt has **Adopt this instead**, which opens a strip below the table ("Adopt <option>? You accept: <what could go wrong with it>", **Adopt <option>**, **Cancel**); Cancel returns to the button that opened it. On a phone each row lists every option by name ("Email each order: …"), so a row still compares them all.
+  - **What matters here:** the criteria, musts marked, each with where it came from: a requirement, the project brief, a house rule or a decision (linked), or *Agent assumption*.
+  - **How it would work** (**How it works** for an explain study, or once it's adopted or read): the flow picture with the step highlighted, every step title listed, one step at a time or **Show all steps**, **Technical detail** only when a step has some, and **Ask** on each step; answers appear under the step.
+  - **Evidence** in full: each claim with its kind as a word and an icon (*From the docs · opened <date>*, *From the docs · date not recorded* for an older study, *Measured*, *Measured · reported*, *Agent's reasoning*, *Not known yet*) and where it's from (a link only for an http or https address), then how it was researched (live web, search index only, or no web) and **What wasn't researched**.
+  - **Try it,** the demonstration in a sandboxed frame (`studies.md` §7), and **What changes**, only when the study has them.
+- **After adoption:** the line under the title links to the decision, and the decision links back ("Study: …"). When the owner adopted an option other than the recommended one, the top panel is about their choice: what they get, **What could go wrong**, **Undo** and **Would change if** from that option's own rows, with "Your agent recommended …" beside it.
+- **Set aside** asks why. For an adopted study it also asks **Keep it** or **Withdraw it** about its decision, and that button sits by the title. A study set aside keeps its link to the decision ("Adopted as …", or "Decision withdrawn: …").
+- **Needs you:** a choice that's ready is one card ("Review: …", with "Recommends: <option>"); an explain study is "Read: …" under To review.
 
 ### Activity
 - **Collection controls:** search, sort (date, type, title), direction, filter by type, count, Clear filters.
@@ -180,9 +185,9 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
   - The selected decision stays selected while it matches.
   - If it stops matching, the reading pane shows an explicit "No decision selected" state.
 - **Index and reading pane:**
-  - ID, who decided and when, the reason label ("Reason given at the time", "Your reason · added later", "Agent draft · added later", "Original reason unknown"), Proposed if it's part of an unapproved plan, and **Learned from the code** for adopted decisions;
-  - summary, **What this means for you**, Why, Other options considered, Revisit if;
-  - Related (labelled **Feature:** / **Part of the system:**).
+  - ID, who decided and when ("You decided", "Agent decided", "Found in the code"; a proposed decision is nobody's yet, so it says "Your agent recommends this" with **Waiting for your decision**), the reason label ("Reason given at the time", "Your reason · added later", "Agent draft · added later", "Original reason unknown", "From the study, adopted by you"), **Withdrawn** with "Withdrawn <date> by <who>: <why>", and **Learned from the code** for adopted decisions;
+  - summary, **What this means for you**, Why, Other options considered, Revisit if (every sign, as a list);
+  - Related (labelled **Feature:** / **Study:** / **Part of the system:**).
 - **In one column** (below 1080 px) the index and a decision are separate views: tapping a decision opens it on its own with **Decisions** to go back, and coming back returns to where the list was left.
 - **Add reasons (n)** is the one primary review action. It opens **one batch view** of all decisions without a reason:
   - each has its title, summary, attribution label and a reason field with an example that fits that decision;
@@ -284,7 +289,7 @@ The agent sees events at its next session start (digest) or, during a session, w
 | Something's wrong | `lae confirm <REQ> problem "<text>" --by owner --via app [--image …]` | A `confirmations` line; screenshot in `attachments/` |
 | Save reasons | `lae reason <DEC> "<text>" --by owner` | Decision `reason: {origin: added-later, by, at}`, text |
 | Ask agent to draft reasons | n/a | Inbox item |
-| Adopt a study · Set aside · Ask about a step | `lae study adopt` · `set-aside` · `ask` | Decision (`learned_from: study`) · study state · question on the step, and an inbox item |
+| Adopt a study · Set aside · Mark as read · Ask about a step | `lae study adopt [--option]` · `set-aside --why [--decision keep\|withdraw]` · `read` · `ask` | Decision (`learned_from: study`), bound to the option and the study's fingerprint the page showed · study state, and the decision withdrawn when asked · study state · question on the step; each but Mark as read also adds an inbox item |
 | Must never break | `lae rule must <ID> --by owner` | `must: true` on the requirement or decision |
 | Save idea | `lae new feature` | New feature folder, `stage: idea`, the owner's words as its source |
 | Right / Not quite | `lae learned right\|corrected` | `LEARN-n` `state` and `reviewed` |
@@ -422,7 +427,7 @@ All interface text lives in one `strings.en.json`.
 | `GET /login?t=<token>&r=<route>` | Signs the browser in: sets the project's cookie (`HttpOnly`, `SameSite=Strict`) and redirects to the route. `lae open` opens this link. |
 | `GET /api/state` | The one state document (D33): every record shaped for the page, with statuses computed by the same engine as `lae status`, each approvable record's revision, and recent evidence output |
 | `GET /api/version` | A fingerprint of `.lae/` and `HEAD`. The page asks every 4 seconds and reloads the state when it changes, unless the owner is typing or holds unsaved input; then it shows the refresh bar instead (§8). |
-| `POST /api/act` | Every owner action, as `{action, …}`: `answer`, `keep-open`, `confirm`, `problem` (optional screenshot), `takeback`, `ack` and `ack-wrong` (by statement ID, from the register), `agree`, `withdraw-agree`, `approve-plan`, `withdraw-plan`, `plan-changes`, `approve-flow`, `withdraw-flow`, `undo-request`, `reasons`, `draft-reasons`, `pref`, `learn`, `playbook`, `study-adopt`, `study-aside`, `study-ask`, `workflow-approve`, `workflow-changes`, `workflow-decline`, `workflow-not-now`, `workflow-bring-back`, `workflow-retire`, `idea`, `incident`, `report-sent`, `settings`, `seen`. Each calls the same core as the CLI, `via app`, under the write lock, and makes its record commit. |
+| `POST /api/act` | Every owner action, as `{action, …}`: `answer`, `keep-open`, `confirm`, `problem` (optional screenshot), `takeback`, `ack` and `ack-wrong` (by statement ID, from the register), `agree`, `withdraw-agree`, `approve-plan`, `withdraw-plan`, `plan-changes`, `approve-flow`, `withdraw-flow`, `undo-request`, `reasons`, `draft-reasons`, `pref`, `learn`, `playbook`, `study-adopt`, `study-aside`, `study-read`, `study-ask`, `workflow-approve`, `workflow-changes`, `workflow-decline`, `workflow-not-now`, `workflow-bring-back`, `workflow-retire`, `idea`, `incident`, `report-sent`, `settings`, `seen`. Each calls the same core as the CLI, `via app`, under the write lock, and makes its record commit. |
 | `GET /api/demo/<study>` | A study's demonstration, with `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; …` |
 | `GET /api/attachment/<name>` · `/api/export/<KEY>?v=N` · `/api/report.html` · `/api/guide.html` | A screenshot (two in the same second never share a file) · downloads for the client and for the owner. The page saves the client update itself, from the text it shows, in the same format as `/api/report.html` |
 

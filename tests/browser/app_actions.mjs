@@ -283,10 +283,97 @@ await step('add an idea', async () => {
   await submit('#idea-form');
 }, s => s.features.some(f => f.status === 'idea' && f.title.startsWith('Gift cards')));
 
-await step('adopt a study', async () => {
-  await go('#/studies/how-should-the-bakery-get-new-orders');
-  await click('[data-study-adopt]');
-}, s => s.studies.find(x => x.slug === 'how-should-the-bakery-get-new-orders').status === 'adopted' && s.decisions.some(d => d.study));
+// ----- studies, with the real mouse -----
+// The element is scrolled into view only when it's off screen, then pressed where it is, as a person would.
+const press = async sel => {
+  await waitFor(sel);
+  await run(`(() => { const el = document.querySelector(${q(sel)}), r = el.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) el.scrollIntoView({block:'center'}); })()`);
+  await sleep(100);
+  const [x, y] = await run(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+  await sleep(200);
+};
+// test_web.more_studies adds LENA (another ready choice) and TABLET (one that waits and recommends nothing yet).
+const ORDERS = 'how-should-the-bakery-get-new-orders', LENA = 'where-should-lena-see-new-orders', TABLET = 'which-tablet-should-the-shop-buy';
+const study = (s, slug) => s.studies.find(x => x.slug === slug);
+const studyDecision = (s, slug) => s.decisions.find(d => d.id === study(s, slug).decision);
+const topPanel = () => text('#main section.rec');
+
+// Cancel once focused the recommendation's Adopt at the top of the page, so the page jumped away from the options.
+let strip, cancelled;
+await step('“Adopt this instead” says what you accept with that option; Cancel returns to the button that opened it', async () => {
+  await go(`#/studies/${ORDERS}`);
+  await press(`[data-study-pick="${ORDERS}:O3"]`);
+  strip = await text('.pick p');
+  const y = await run('scrollY');
+  await press(`.pick [data-study-pick="${ORDERS}:"]`);
+  cancelled = { focus: await run('document.activeElement.dataset.studyPick'), moved: Math.abs(await run('scrollY') - y), open: await run(`!!document.querySelector('.pick')`) };
+}, s => study(s, ORDERS).status === 'ready' && strip.startsWith('Adopt An order screen in the shop? You accept: Nobody sees orders while the shop is closed.')
+  && cancelled.focus === `${ORDERS}:O3` && cancelled.moved < 100 && !cancelled.open || console.log(strip, cancelled));
+
+// After adopting another option, the top of the page still said "You give up" with the recommendation's trade-off.
+await step('adopt another option: the decision is that option, and the top shows what you accept with it, not the recommendation’s', async () => {
+  await press(`[data-study-pick="${ORDERS}:O3"]`);
+  await press(`.pick [data-study-adopt="${ORDERS}"]`);
+}, async s => { const top = await topPanel();
+  return study(s, ORDERS).status === 'adopted' && study(s, ORDERS).adopted === 'O3' && studyDecision(s, ORDERS)?.title === 'An order screen in the shop'
+    && top.includes('Nobody sees orders while the shop is closed.') && top.includes('Lena misses an order while the shop is closed.')
+    && !top.includes('Orders arrive among Lena') && !top.includes('Lena misses an order that was in her inbox.') || console.log(top); });
+
+// A study set aside with its decision kept lost its link to that decision.
+await step('set aside an adopted study: it asks why, then whether its decision stays; kept, it still stands and the study links to it', async () => {
+  await press(`.head [data-study-aside="${ORDERS}"]`);
+  await press('#study-aside button[type=submit]');
+  if (await run('document.activeElement.id') !== 'aside-why') throw new Error('an empty reason was not asked for');
+  await type('We open a shop window first');
+  await press('#study-aside label.opt:has(input[value=keep])');
+  await press('#study-aside button[type=submit]');
+}, async s => { const dec = studyDecision(s, ORDERS);
+  return study(s, ORDERS).status === 'aside' && study(s, ORDERS).aside === 'We open a shop window first' && dec?.status === 'accepted'
+    && await run(`!!document.querySelector('#main .head a[href="#/decisions/${dec.id}"]')`); });
+
+await step('adopt the recommended option: Adopt names it and what you accept; the decision says it came from the study', async () => {
+  await go(`#/studies/${LENA}`);
+  const row = await text('.rec-act');
+  if (!row.includes('Adopt Email each order') || !row.includes('You accept: Orders arrive among Lena')) throw new Error(row);
+  await press(`.rec-act [data-study-adopt="${LENA}"]`);
+}, async s => { const dec = studyDecision(s, LENA), top = await topPanel();
+  return study(s, LENA).status === 'adopted' && study(s, LENA).adopted === 'O1' && dec?.reason === 'study' && dec.reasonBy === 'you'
+    && top.includes('You give up') && top.includes('Orders arrive among Lena') || console.log(top); });
+
+// Revisit if showed the record's list dash ("- Lena misses …") and only its first sign.
+await step('…then set it aside and withdraw its decision: the decision says so, reads its signs without dashes and links back', async () => {
+  await press(`.head [data-study-aside="${LENA}"]`);
+  await type('Lena wants to try the tablet first');
+  await press('#study-aside label.opt:has(input[value=withdraw])');
+  await press('#study-aside button[type=submit]');
+  await settle();
+  await go(`#/decisions/${studyDecision(await state(), LENA).id}`);
+}, async s => { const page = await text('#main .detail');
+  return studyDecision(s, LENA)?.status === 'withdrawn' && page.includes('Withdrawn') && page.includes('Lena wants to try the tablet first')
+    && page.includes('From the study, adopted by you') && page.includes('Revisit ifLena misses an order that was in her inbox.')
+    && await run(`!!document.querySelector('#main .detail a[href="#/studies/${LENA}"]')`) || console.log(page); });
+
+await step('mark an explain study as read', async () => {
+  await go('#/studies/how-does-an-order-get-saved');
+  await press('[data-study-read]');
+}, async s => study(s, 'how-does-an-order-get-saved').status === 'read' && /Read \d/.test(await text('#main .head .meta'))
+  && !await run(`!!document.querySelector('[data-study-read]')`));
+
+// What a study waits for was shown as the agent's bare phrase ("the price list from …").
+await step('a study that waits says what for in plain words, and its options can still be adopted', async () => {
+  await go(`#/studies/${TABLET}`);
+}, async () => (await text('.waits')).trim() === 'Waiting for: the price list from the tablet supplier, which arrives on Friday'
+  && await run(`document.querySelectorAll('[data-study-pick^="${TABLET}:"]').length`) === 3);
+
+const inView = sel => run(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`);
+let hidden;
+await step('evidence beside the claims: an option’s evidence names its kind and brings that item into view', async () => {
+  await run('window.scrollTo(0, 0)');
+  hidden = !await inView('#ev-E1');
+  await press('#study-options [data-jump="ev-E1"]');
+  await sleep(300);
+}, async () => hidden && (await text('#study-options [data-jump="ev-E1"]')).startsWith('From the docs · opened ') && await inView('#ev-E1'));
 
 await step('approve a playbook change', async () => {
   await go('#/guide/playbook');

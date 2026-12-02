@@ -191,7 +191,7 @@ check('"Not now" looks like a link', await run(`(() => { const b = document.quer
 // --- other pages ---
 await go('#/studies/should-the-bakery-take-card-payments');
 check('a study being written says so, not "Set aside"', await run(`(() => { const t = document.querySelector('#main .head').innerText; return t.includes('Being written') && !t.includes('Set aside'); })()`));
-check('…and has no tabs with nothing in them', await run(`!document.querySelector('#main .tabs a[href$="/options"], #main .tabs a[href$="/changes"], #main .tabs a[href$="/evidence"]')`));
+check('…and shows no empty panels', await run(`!document.querySelector('#main .panel')`));
 await go('#/features/new');
 check('with the idea form open, saving it is the one primary action', await run(`[...document.querySelectorAll('#main .btn.primary')].filter(b => b.offsetParent).length`) === 1);
 
@@ -239,8 +239,16 @@ if (flow) {
     return w.scrollLeft > 0 && t.left >= w.getBoundingClientRect().left; })()`), await run(`document.querySelector('.flowwrap').scrollLeft`));
 }
 
+// The options compare by row on a phone: each row (Money, What could go wrong, …) is named once and lists every
+// option by name, one below the other. (This once looked for the old table's rows, found none and passed.)
 await go('#/studies/how-should-the-bakery-get-new-orders/options');
-check('phone: every value in the options table says what it is', await run(`[...document.querySelectorAll('table.reqs tbody tr')].every(tr => ['Cost', 'Effort', 'Risk'].every(l => [...tr.cells].some(td => getComputedStyle(td, '::before').content.includes(l))))`));
+const cmp = await run(`(() => { const names = [...document.querySelectorAll('table.cmp thead th')].map(th => th.textContent);
+  return { names, rows: [...document.querySelectorAll('table.cmp tbody tr')].map(tr => { const th = tr.querySelector('th'), tds = [...tr.querySelectorAll('td')];
+    return { row: th.innerText, shown: th.getBoundingClientRect().height > 0, labels: tds.map(td => getComputedStyle(td, '::before').content),
+      stacked: tds.every((td, i) => !i || td.getBoundingClientRect().top >= tds[i - 1].getBoundingClientRect().bottom) }; }) }; })()`);
+check('phone: the options compare row by row, each row naming every option', cmp.names.length === 3 && cmp.rows.length >= 6
+  && cmp.rows.some(r => r.row === 'What could go wrong') && cmp.rows.every(r => r.shown && r.stacked && r.labels.length === cmp.names.length
+    && r.labels.every((l, i) => l === JSON.stringify(cmp.names[i] + ': '))), JSON.stringify(cmp));
 
 // Links and disclosures, not only link-styled buttons: crumbs, "See all", rows, "Files" were 20 to 23 px tall. (A
 // screenshot's link is the picture, and the sample's pictures are 1-pixel stand-ins, so the entry has none.)

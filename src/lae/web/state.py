@@ -362,21 +362,26 @@ def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str]
         origin, stated = "given", origin
     learned = m.get("learned_from")
     when = m.get("decided_at") or m.get("created")
-    by = m.get("decided_by") or "agent"
+    # A proposed decision is nobody's yet (model.md §9): it is the agent's recommendation, waiting for the owner.
+    by = "proposed" if m.get("status") == "proposed" else m.get("decided_by") or "agent"
     if by == "agent" and baseline.before(m.get("created") or m.get("decided_at")):
         by = "found"
+    who = by if by in ("agent", "found", "proposed", "team", "unknown") else people.who(by)
+    decided = {"proposed": "Your agent recommends this", "agent": "Agent decided", "found": "Found in the code",
+               "team": "The team decided", "unknown": "Who decided wasn't recorded", "you": "You decided"}.get(who) \
+        or f"{short_name((people.people.get(by) or {}).get('name', by))} decided"
     # `withdrawn: <time> <person> "<why>"`, as `studies.withdraw_decision` writes it.
     gone = re.match(r"^(\S+)\s+(\S+)\s*(.*)$", str(m.get("withdrawn") or ""))
     why_gone = unquote_all(gone.group(3)) if gone else []
     return {"id": m["id"], "iso": (local(when) or "")[:10], "date": short(when) + (", before LAE" if learned and "history" in str(learned) else ""),
-            "learned": learned, "title": m.get("title"), "by": by if by in ("agent", "found") else people.who(by),
+            "learned": learned, "title": m.get("title"), "by": who, "decided": decided,
             "reason": origin, "reasonBy": people.who(reason.get("by")) if origin == "study" else None,
             "withdrawn": {"date": short(gone.group(1)), "by": people.who(gone.group(2)), "why": why_gone[0] if why_gone else gone.group(3)}
             if gone and m.get("status") == "withdrawn" else None,
             "feature": known_feature(m, slugs), "comp": (m.get("parts") or [None])[0],
             "status": m.get("status") or "accepted", "summary": m.get("summary") or "", "forYou": m.get("for_you") or "",
             "options": bullets(doc.section("Options we considered")), "why": first(doc.section("Why")) or stated or reason.get("text") or None,
-            "revisit": first(doc.section("Revisit if")) or None, "must": bool(m.get("must")),
+            "revisit": bullets(doc.section("Revisit if")), "must": bool(m.get("must")),
             "replaces": m.get("replaces") or [], "replacedBy": m.get("replaced_by") or [],
             "study": learned.split(" ", 1)[1] if learned and str(learned).startswith("study ") else None}
 
@@ -628,12 +633,15 @@ def study_state(store: Store, doc: Doc, flows: dict) -> dict:
         rows = dict(o.rows)
         if legacy:  # older studies said `for_you` and `cost`
             rows.update(get=rows["get"] or str(blocks[o.id].get("for_you") or ""), money=rows["money"] or str(blocks[o.id].get("cost") or ""))
+        # What the owner accepts with it, from its own rows: only the recommendation has the study's `give_up`.
         options.append({"id": o.id, "name": o.title, "rows": rows, "rec": o.recommended, "baseline": o.baseline,
-                        "ruledOut": o.ruled_out, "evidence": o.evidence, "givesUp": studies.gives_up(study, o)})
+                        "ruledOut": o.ruled_out, "evidence": o.evidence, "revisit": studies.signs(study, o),
+                        "givesUp": studies.gives_up(study, o) if o.recommended else rows["risk"]})
     evidence = []
     for ev, b in zip(study.evidence, doc.blocks("Evidence")):
         label = studies.evidence_label(store, ev)
-        link = ev.url or (ev.source if re.match(r"^https?://", ev.source, re.I) else "")
+        # Only a web address becomes a link: an older study's `url:` was never checked for one.
+        link = next((u for u in (ev.url, ev.source) if re.match(r"^https?://", u, re.I)), "")
         evidence.append({"id": ev.id, "claim": ev.title, "label": label, "strength": evidence_strength(ev.kind, label),
                          "url": link, "source": "" if ev.source == link else ev.source, "log": ev.log or None,
                          "detail": " ".join(line.strip() for line in b.notes if line.strip())})
@@ -648,6 +656,12 @@ def study_state(store: Store, doc: Doc, flows: dict) -> dict:
             changes.append([mm.group(1), mm.group(2).strip(), mm.group(3).strip()])
     qa = [{"step": int(b.get("step") or 1), "q": b.title, "a": b.get("answer") or None} for b in doc.blocks("Questions")]
     demo = (doc.path.parent / "demo.html").is_file()
+    # The option the owner adopted, while its decision stands: one written before `study_option` existed adopted the
+    # recommendation.
+    decision = next((d for d in store.decisions if d.meta.get("id") == m.get("decision")), None)
+    adopted = None
+    if decision and decision.meta.get("status") == "accepted":
+        adopted = str(decision.meta.get("study_option") or "") or (study.recommended.id if study.recommended else None)
     return {"id": m["id"], "slug": doc.path.parent.name, "fp": review.fingerprint, "question": m.get("title"), "status": review.status,
             "explain": study.shape == "explain", "legacy": legacy, "written": local(m.get("written")), "feature": m.get("feature"),
             "dependsOn": listed(m.get("depends_on")), "short": str(m.get("short") or ""), "strength": m.get("strength"),
@@ -658,7 +672,7 @@ def study_state(store: Store, doc: Doc, flows: dict) -> dict:
             "notResearched": m.get("not_researched"), "researched": volatile[0] if volatile else None,
             "criteria": [{"id": c.id, "title": c.title, "must": c.must, "source": criterion_source(store, c.source)} for c in study.criteria],
             "flow": flow, "steps": steps, "options": options, "changes": changes, "evidence": evidence, "qa": qa, "demo": demo,
-            "blockers": review.blockers, "adoptable": review.adoptable, "decision": m.get("decision"),
+            "blockers": review.blockers, "adoptable": review.adoptable, "decision": m.get("decision"), "adopted": adopted,
             "aside": m.get("set_aside"), "asideAt": local(aside_by[0]) if aside_by[0] else None,
             "readAt": local(read[0]) if read[0] else None}
 
