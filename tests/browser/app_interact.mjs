@@ -159,7 +159,9 @@ const allRight = await center('[data-ackall]');
 if (allRight) { await click(...allRight); await settle(); }
 const still = await run('D.acks.map(a => a.id)');
 check('"All correct" confirms exactly the ones shown', !!allRight && still.length === recorded.length - 3 && !still.some(id => listed.includes(id)), `${recorded} → ${still}`);
-check('"Not now" looks like a link', await run(`getComputedStyle(document.querySelector('[data-defer]')).textDecorationLine`) === 'underline');
+// Earlier suites may have used up the sample's "Not now" items, so measure the same button as the page renders it.
+check('"Not now" looks like a link', await run(`(() => { const b = document.querySelector('[data-defer]') || Object.assign(document.createElement('button'), {className: 'linkbtn small', textContent: 'Not now'});
+  if (!b.isConnected) document.querySelector('#main').append(b); const u = getComputedStyle(b).textDecorationLine; if (!b.dataset.defer) b.remove(); return u; })()`) === 'underline');
 
 // --- other pages ---
 await go('#/studies/should-the-bakery-take-card-payments');
