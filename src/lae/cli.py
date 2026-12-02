@@ -144,7 +144,8 @@ def cmd_new(args):
             raise LaeError('Give the reason with --why "<the reason, as stated at the time>", or --reason unknown.')
         doc = create_dated(store, "DEC", "decisions", args.title,
                            # --found: a choice already made in the code or docs, which the agent records but didn't make.
-                           {"kind": "decision", "status": "accepted", "decided_by": args.by or ("found" if args.found else "agent"),
+                           # --status proposed: a choice waiting for the owner's yes (model.md §9).
+                           {"kind": "decision", "status": args.status or "accepted", "decided_by": args.by or ("found" if args.found else "agent"),
                             **({"learned_from": "code"} if args.found else {}),
                             "decided_at": ids.now_iso(), "reason": {"origin": origin, "by": args.by or "agent",
                                                                     "at": ids.now_iso(), "reviewed_by": None},
@@ -184,8 +185,9 @@ def cmd_new(args):
         out(args, {"id": slug, "path": str(path)}, f"Created {store.p.rel(path)}")
     elif kind == "study":
         from .studies import create
-        doc = create(store, args.title, args.feature)
-        out(args, {"id": doc.meta["id"], "path": str(doc.path)}, f"Created {doc.meta['id']} at {store.p.rel(doc.path)}")
+        doc = create(store, args.title, args.size, args.shape or "choice", args.feature)
+        out(args, {"id": doc.meta["id"], "path": str(doc.path)}, f"Created {doc.meta['id']} at {store.p.rel(doc.path)}. "
+            "Fill it in as the lae-study skill's record.md shows, then `lae study ready` it.")
     elif kind in ("learned", "health"):
         from .adopt import set_plan
         doc = store.adoption()
@@ -945,26 +947,37 @@ def cmd_playbook(args):
 
 def cmd_study(args):
     from . import studies
-    from .paths import LaeError
     store = store_here()
-    if args.action == "ready":
-        studies.ready(store, args.id)
-    elif args.action == "adopt":
-        d = studies.adopt(store, args.id, said(args))
-        print(f"Recorded the decision {d.meta['id']}.")
-    elif args.action == "set-aside":
-        studies.set_aside(store, args.id, args.text or "")
-    elif args.action == "ask":
-        studies.ask(store, args.id, args.step or 1, args.text, said(args))
+    action, data = args.action, {"id": args.id}
+    if action == "ready":
+        warnings = studies.ready(store, args.id)
+        title = studies.find(store, args.id).meta.get("title")
+        data["warnings"] = warnings
+        text = f"Ready for the owner: {title}" + "".join(f"\nwarn  {w}" for w in warnings)
+    elif action == "adopt":
+        result = studies.adopt(store, args.id, said(args), option=args.option)
+        decision = result.decision.meta
+        data.update({"decision": decision["id"], "option": result.option, "earlier": result.earlier, "warnings": result.warnings})
+        text = (f"{'Already adopted' if result.earlier else 'Adopted'}: the decision {decision['id']} “{decision['title']}”."
+                + "".join(f"\nwarn  {w}" for w in result.warnings))
+    elif action == "set-aside":
+        flagged = studies.set_aside(store, args.id, args.why, args.decision, said(args) if args.by else None)
+        data["flagged_plans"] = flagged
+        text = "Set aside." + (f" Its decision was withdrawn; plans flagged for the owner: {', '.join(flagged)}." if flagged
+                               else " Its decision was withdrawn." if args.decision == "withdraw" else "")
+    elif action == "read":
+        studies.read(store, args.id, said(args))
+        text = "Marked as read."
+    elif action == "ask":
+        studies.ask(store, args.id, args.step, args.text, said(args))
         from .statements import inbox_add
         inbox_add(store, "study-question", args.text, args.by, args.id)
-    elif args.action == "answer":
-        # `lae study answer <id> <n> "<answer>"`: the question's number, then the answer.
-        if not (args.text and args.text.isdigit() and args.more):
-            raise LaeError('Say which question and the answer: `lae study answer <id> <n> "<answer>"`.')
-        studies.answer(store, args.id, int(args.text), " ".join(args.more))
-    committed(store, [store.lae], f"study {args.action} {args.id}")
-    print(f"Done ({args.action}).")
+        text = "Question added."
+    else:  # answer
+        studies.answer(store, args.id, args.n, " ".join(args.text))
+        text = f"Answered question {args.n}."
+    committed(store, [store.lae], f"study {action} {args.id}")
+    out(args, data, text)
 
 
 def cmd_workflows(args):
@@ -1084,6 +1097,9 @@ def build_parser() -> argparse.ArgumentParser:
     for flag in ("--key", "--summary", "--type", "--feature", "--scope", "--parent", "--role", "--by", "--reason",
                  "--why", "--session", "--stage", "--origin", "--level", "--plan"):
         s.add_argument(flag)
+    s.add_argument("--size", choices=["light", "standard", "deep"], help="a study: how much research it needs (required)")
+    s.add_argument("--shape", choices=["choice", "explain", "method", "rewrite"], help="a study: the kind of question (default: choice)")
+    s.add_argument("--status", choices=["proposed", "accepted"], help="a decision: proposed (waiting for the owner) or accepted (the default)")
     s.add_argument("--procedure", action="store_true")
     s.add_argument("--found", action="store_true", help="a decision: a choice already made in the code or docs, not one you made")
 
@@ -1323,13 +1339,35 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("action", choices=["status", "draft", "apply", "reject", "approve", "check"])
     s.add_argument("id", nargs="?")
     s.add_argument("why", nargs="?")
-    s = p("study", cmd_study, help="studies of technical questions")
-    s.add_argument("action", choices=["ready", "adopt", "set-aside", "ask", "answer"])
-    s.add_argument("id")
-    s.add_argument("text", nargs="?", help="ask: the question · set-aside: why · answer: the question's number")
-    s.add_argument("more", nargs="*", help="answer: the answer")
-    s.add_argument("--step", type=int)
-    add_said(s, by_required=False)
+    s = p("study", cmd_study, help="check, adopt, set aside or mark as read a study, and questions on its steps")
+    actions = s.add_subparsers(dest="action", required=True, metavar="ready|adopt|set-aside|read|ask|answer")
+
+    def study_action(name: str, what: str):
+        sp = actions.add_parser(name, help=what, description=what, allow_abbrev=False)
+        sp.add_argument("id", help="the study's ID or folder name")
+        sp.add_argument("--json", action="store_true", help="structured output")
+        return sp
+    study_action("ready", "Check the study against the rules for its shape (studies.md §4) and put it in front of the "
+                          "owner. It lists everything to fix; warnings don't stop it.")
+    sp = study_action("adopt", "Record that a person adopted an option of a ready choice study: writes the decision, titled "
+                               "as the option, and links the study and the decision. Possible once; run again after an "
+                               "interruption, it finishes the same decision. Waits while a question it depends on is open.")
+    sp.add_argument("--option", metavar="O-ID", help="the option they chose, when it isn't the recommended one")
+    add_said(sp)
+    sp = study_action("set-aside", "Set a study aside, with the reason. For an adopted study, say whether its decision "
+                                   "stays or is withdrawn; withdrawing flags the plans that cite it.")
+    sp.add_argument("--why", required=True, help="the reason, in the person's words")
+    sp.add_argument("--decision", choices=["keep", "withdraw"], help="an adopted study: what happens to its decision")
+    add_said(sp, by_required=False)
+    sp = study_action("read", "Record that a person read an explain study.")
+    add_said(sp)
+    sp = study_action("ask", "Add a person's question on a walkthrough step; it reaches the agent's inbox.")
+    sp.add_argument("text", help="the question")
+    sp.add_argument("--step", type=int, default=1, help="the step it's about (default 1)")
+    add_said(sp)
+    sp = study_action("answer", "Answer a question on a step, in place.")
+    sp.add_argument("n", type=int, help="the question's number")
+    sp.add_argument("text", nargs="+", help="the answer")
     s = p("workflows", cmd_workflows, help="the project's workflows: recurring jobs installed as skills for every coding app")
     w = s.add_subparsers(dest="action", metavar="<action>")
 

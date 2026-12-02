@@ -53,9 +53,9 @@ The record keeps six things, and the page shows them in this order:
 |---|---|---|
 | **Goal and criteria** | "What matters here": 3–5 criteria, each from a requirement, the brief, a house rule or a decision, or marked as the agent's assumption; musts marked | At least one requirement or brief goal, and every reference resolves; 3–5 criteria, each with a source |
 | **The recommendation** | Always visible at the top: the question, the recommendation as one sentence naming the option, *Clear choice* or *Depends on what matters more to you*, how sure the agent is and why, what you give up, how easy it is to undo (*Easy to change later*, *Takes work*, *Hard to undo*) and what undoing takes, *Would change if…*, and beside it the criterion that decided it and the strongest evidence against it | One sentence that doesn't open with "it depends"; confidence with a reason; what you give up; undo; at least one *Would change if*; the deciding criterion; the strongest point against |
-| **Options** | Compared side by side on the first view (one card per option on a phone), in fixed rows: what you get, money, time until it works, your effort, what could go wrong, changing your mind later. Options ruled out early get one line each. | At least two options (or a reason there's only one); one is keeping things as they are (or "the simplest thing that works" for a new project); exactly one recommended; every row filled; money with its period and volume |
-| **Walkthrough** | Every step title listed, each with a picture and one to three plain sentences; technical detail behind one disclosure | 3–7 steps |
-| **Evidence** | Beside each claim, and in full below: what kind it is, where from, when | Every item has a kind; docs have a deep link and the date opened; a measurement names its log entry |
+| **Options** | Compared side by side on the first view (one card per option on a phone), in fixed rows: what you get, money, time until it works, your effort, what could go wrong, changing your mind later. Options ruled out early get one line each. | At least two options, counting those ruled out early (each with its reason); one is keeping things as they are (or "the simplest thing that works" for a new project); exactly one recommended; at most 4 shown; every row filled; money with its period (the volume it assumes is the agent's to state) |
+| **Walkthrough** | Every step title listed, each with a picture and one to three plain sentences; technical detail behind one disclosure | 3–7 steps, each with its sentences |
+| **Evidence** | Beside each claim, and in full below: what kind it is, where from, when | At least one item; every item has a kind; docs have a deep link (or a file in the project) and the date opened; a measurement names its log entry |
 | **What wasn't researched** | Plainly, next to the evidence, with how the agent researched: *live web*, *search index only*, or *no web* | Present |
 
 **What each shape needs.** A **choice** needs all of the above. An **explain** study has a goal, a walkthrough and evidence, and no options or recommendation; the owner marks it as read. A choice can also be ready while it **waits**: on the owner's priority (`strength: depends`, with the one priority named), or on evidence the agent couldn't get (with what's missing), or because every option fails a must (then it says so and recommends changing the must or waiting). A **method** or **rewrite** study is a choice whose baseline is the simple model or the current code.
@@ -74,7 +74,7 @@ Nothing is presented as more certain than its weakest load-bearing claim (`UI-CL
 
 ## 5. Lifecycle
 
-1. **Draft:** `lae new study "<question>" --size light|standard|deep [--feature <slug>]`. The agent researches and writes it.
+1. **Draft:** `lae new study "<question>" --size light|standard|deep [--shape choice|explain|method|rewrite] [--feature <slug>]`. The agent researches and writes it.
 2. **Ready:** `lae study ready <id>` checks §4 and puts it in front of the owner: "Review: Which payment provider should the shop use?"
 3. **The owner reads, tries and asks.** Answers are added in place; the agent revises the study when an answer changes it.
 4. **Adopt, or set aside.**
@@ -104,9 +104,9 @@ Older studies keep working: their pages render, their decisions and links stay, 
 
 | Command | Purpose |
 |---|---|
-| `lae new study "<question>" --size light\|standard\|deep [--feature <slug>]` | Start a study |
+| `lae new study "<question>" --size light\|standard\|deep [--shape choice\|explain\|method\|rewrite] [--feature <slug>]` | Start a study |
 | `lae study ready <id>` | Check it (§4) and put it in front of the owner |
-| `lae study adopt <id> [--option <O-id>] --by <person> --via <channel>` · `set-aside <id> --why "<…>" [--decision keep\|withdraw]` · `read <id>` | Adopt an option (the recommended one by default; writes the decision) · set aside · mark an explain study as read |
+| `lae study adopt <id> [--option <O-id>] --by <person> --via <channel>` · `set-aside <id> --why "<…>" [--decision keep\|withdraw] [--by <person> --via <channel>]` · `read <id> --by <person> --via <channel>` | Adopt an option (the recommended one by default; writes the decision) · set aside (an adopted study needs `--decision` and who said so) · mark an explain study as read |
 | `lae study ask <id> "<question>" --step <n> --by <person>` · `answer <id> <n> "<answer>"` | A question on a step, and the agent's answer |
 
 ## 9. How it's measured

@@ -21,8 +21,8 @@ This file specifies what LAE stores and how. Everything lives as plain text in a
 | **Checkpoint** | A git commit made by `lae checkpoint`: code and log entry together, with `LAE-` trailers | git history |
 | **Part** | A part of the system ("Booking server"): its purpose and connections | `.lae/map/parts/<slug>.md` |
 | **Flow** | How one action moves through the system, or a procedure people follow | `.lae/map/flows/<slug>.md` |
-| **Study** | The agent's visual explanation of one technical question, with options and evidence; adopting it records a decision | `.lae/studies/<slug>/` |
-| **Workflow** | A job the project keeps needing, as steps the owner approved and the agent's instructions installed for every coding app (`workflows.md`, §20) | `.lae/workflows/<id>/` |
+| **Study** | The agent's research on one technical question, laid out for the owner: criteria, options, a recommendation, a walkthrough and evidence; adopting it records a decision (§20) | `.lae/studies/<slug>/` |
+| **Workflow** | A job the project keeps needing, as steps the owner approved and the agent's instructions installed for every coding app (`workflows.md`, §21) | `.lae/workflows/<id>/` |
 | **Adoption record** | What LAE learned when it joined an existing project, and the project's health findings | `.lae/adoption.md` |
 
 ```mermaid
@@ -58,7 +58,7 @@ Two rules hold this together:
     plan.md
     versions/spec-v1.md  versions/plan-v1.md
   studies/waitlist-offers/         # study.md, optional demo.html and figures/ (studies.md)
-  workflows/release-the-site/      # workflow.md, SKILL.md, versions/v1/ (§20)
+  workflows/release-the-site/      # workflow.md, SKILL.md, versions/v1/ (§21)
   plans/nightly-backups/
     plan.md  versions/plan-v1.md
   sources/SRC-261128-K2QD-kickoff-call-with-dana.md
@@ -324,12 +324,12 @@ The owner's own chat requests cite the session instead and need no client note. 
 id: DEC-261129-4H7M
 kind: decision
 title: Store bookings in one database file (SQLite)
-status: accepted           # proposed | accepted | replaced | rejected
+status: accepted           # proposed (waiting for the owner: `lae new decision --status proposed`) | accepted | replaced | rejected | withdrawn
 decided_by: agent          # a person slug, `agent`, `team`, `unknown`, or `found`: already in the code or docs when the agent recorded it (`lae new decision --found`)
 decided_at: 2026-11-29T10:12+01:00
 learned_from:              # code [<path>] | git <commit> | chat <session> | doc <path> | study <STU-ID>  (`--found` writes `code`)
 reason:
-  origin: given            # given | added-later | agent-draft | unknown
+  origin: given            # given | added-later | agent-draft | unknown | study
   by: agent
   at: 2026-11-29T10:12+01:00
   reviewed_by:
@@ -353,9 +353,12 @@ replaced_by: []
 | `added-later` | "<Person>'s reason · added later" |
 | `agent-draft` | "Agent draft · added later", plus "· kept by <person>" when `reviewed_by` is set |
 | `unknown` | "Original reason unknown" |
+| `study` | "From the study, adopted by <person>" ("by you" for the owner): `lae study adopt` wrote it, and the study's reasoning is its reason |
 
 - **Agent drafts:** an agent draft stays `agent-draft` when kept. A person who rewrites it makes it `added-later`.
-- **Nothing becomes `given` afterwards,** and drafting never overwrites a given or person-written reason.
+- **Nothing becomes `given` afterwards,** and drafting never overwrites a given, person-written or study reason.
+- **A decision adopted from a study** (§20) also carries `requirements` (what the study served), `study_option` (the option chosen), `study_fingerprint` (the study as the owner saw it) and, when the recommended option was chosen, `confidence` and `confidence_why`. *Why* says where it came from, *Options we considered* has each option's consequences and the ones ruled out, *What it means later* says what undoing takes (and when volatile facts were researched), and *Revisit if* lists the study's signs.
+- **Withdrawn** (`status: withdrawn`, with `withdrawn: <time> <person> "<why>"`): the owner set its study aside and withdrew it, or said they never adopted it. Plans that cite it get a change-log line for the owner to check; nothing else is changed or unapproved.
 - **Found decisions** (`decided_by: found`) show as "Found in the code", as decisions written before adoption's baseline do (`adoption.md`).
 - **What deserves a decision record:** lasting choices with real alternatives:
   - technologies and paid services
@@ -383,7 +386,7 @@ checked: [BK-4]
 evidence: [EV-261201-3MXA]
 steps: [BK-S3]
 flow: book-a-class@v1
-workflow: release-the-site@v1   # the workflow this work used (`lae log set --workflow`, §20)
+workflow: release-the-site@v1   # the workflow this work used (`lae log set --workflow`, §21)
 decisions: []
 parts: [website, booking-server]
 sessions: [claude-code:afbf5db4-…]
@@ -560,7 +563,7 @@ Local overrides (for example `me`, the web-app port) live in local state, not he
 | `stats.jsonl` | Hook timings and counters for `lae stats` |
 | `web/` | The web app's port, token, launcher and built data |
 | `hook-errors.log` | Hook failures: the time, hook and host, then the traceback. It only grows; `lae doctor` warns while it holds any and says how to clear it (`lae doctor --host` shows whether the hooks still fail; deleting the file clears the warning) |
-| `workflow-candidates.json` | The last `lae workflows candidates` report: counts, `job-…` keys and evidence pointers, no copied text; deleted after 90 days or by `--forget` (§20) |
+| `workflow-candidates.json` | The last `lae workflows candidates` report: counts, `job-…` keys and evidence pointers, no copied text; deleted after 90 days or by `--forget` (§21) |
 
 ## 14. Trace and impact
 
@@ -611,10 +614,10 @@ The owner and client often answer in chat rather than in the web app. These comm
 
 **Statements recorded by the agent are visible and checkable.**
 - Anything recorded `--via chat` (or `email`, `call`… for a client) by the agent must carry `--session <id>` and `--quote "<their words>"`.
-- Every such statement (answers, confirmations and retractions, agreements and approvals and their withdrawals, stage changes, drops, plan-change requests, reasons, preferences and house rules, must-never-break marks, reviews of learned items, study adoptions, incidents, workflow approvals, declines and retirements) is also kept in the **statement register**, `.lae/statements/<YYYY-MM>.md`: one `ST-…` block with what was recorded, what it's about (`ref`), who, the channel, the session, their words and when. The owner's check is written there (`seen`), or their denial (`disputed`). What was recorded is written in the owner's words, never by record keys, so the app and `lae list statements` read the same: "approved version 1 of the Gift cards plan", "said “A customer can pick a cake” works", "said to start building Order a cake", "adopted the house rule “Prices are stored in cents”".
+- Every such statement (answers, confirmations and retractions, agreements and approvals and their withdrawals, stage changes, drops, plan-change requests, reasons, preferences and house rules, must-never-break marks, reviews of learned items, study adoptions, set-asides and reads, incidents, workflow approvals, declines and retirements) is also kept in the **statement register**, `.lae/statements/<YYYY-MM>.md`: one `ST-…` block with what was recorded, what it's about (`ref`), who, the channel, the session, their words and when. The owner's check is written there (`seen`), or their denial (`disputed`). What was recorded is written in the owner's words, never by record keys, so the app and `lae list statements` read the same: "approved version 1 of the Gift cards plan", "said “A customer can pick a cake” works", "said to start building Order a cake", "adopted the house rule “Prices are stored in cents”".
 - `lae check` looks for the quote in that session's transcript while the transcript still exists, and warns when it can't find it.
 - An acknowledgement comes from the owner: the web app's **Right**, or their words in a later chat recorded with `lae ack` (never from the session that recorded the statement, and never under the allow rule).
-- Until the owner acknowledges it, the app shows each such statement as **Recorded by your agent from chat** and lists it on one Needs-you card, "Check what your agent recorded for you": **Right** or **That's not right** on each, three at a time, with **All correct** for the ones shown. A denial undoes what can be undone (a confirmation is retracted, an answer reopened, an agreement or approval withdrawn, after the app asks first) and tells the agent to put the rest right.
+- Until the owner acknowledges it, the app shows each such statement as **Recorded by your agent from chat** and lists it on one Needs-you card, "Check what your agent recorded for you": **Right** or **That's not right** on each, three at a time, with **All correct** for the ones shown. A denial undoes what can be undone (a confirmation is retracted, an answer reopened, an agreement or approval withdrawn, a study's adoption undone: its decision withdrawn, the study back in front of the owner and the plans that cite the decision flagged, never unapproved; after the app asks first) and tells the agent to put the rest right.
 - What the owner enters in the web app for someone else ("Dana answered by email") is recorded as that person's statement through that channel, marked as entered in the web app; it doesn't wait for a check, because the owner entered it.
 - A client's agreement or confirmation recorded this way shows "Agreed by Dana · recorded by your agent from her email". It counts at once, because it's the client's statement, but stays on that card until the owner has seen it.
 
@@ -635,6 +638,7 @@ The owner and client often answer in chat rather than in the web app. These comm
 - git conflict markers in any record (explained in plain words: which records two lines of work both changed)
 - a statement line (answer, confirmation, agreement) that existed in an earlier commit and is now missing; statements are only ever added to or marked, never deleted
 - a log entry's or decision's `features:` naming something other than a feature folder name (a key such as `ORD` is reported with its folder name, and `lae check --fix` rewrites it)
+- a study's demonstration that isn't self-contained: over 1 MB, or loading anything from outside its own file; a study's unknown `status`, `size` or `shape`
 
 **Warnings:**
 - requirements without check steps
@@ -647,6 +651,7 @@ The owner and client often answer in chat rather than in the web app. These comm
 - checkpoints found only by the fallback
 - conflicting adopted preferences
 - a workflow breaking a rule of `workflows.md` §3 (an error while it's a draft; a warning while its draft is still exactly the installed version), or an approved workflow version whose frozen files changed (an error)
+- a study citing an ID that isn't in the records (requirements, criteria sources, its own evidence, a measurement's log entry, `depends_on`), or linking to a decision that isn't; a decision whose study (`learned_from: study …`) isn't
 - flows the diagram can't draw as written: no steps, a step with no text, a step or branch without a tag, a tag that isn't a part (system flows), more than one branch, a line under Steps that is neither a step nor a branch
 - an `Accounts and costs` line that looks like it contains a key, or a renewal date in the next 30 days
 - an agent-recorded statement whose quote isn't in the cited transcript
@@ -690,7 +695,54 @@ It proposes a fix for each, and never edits on its own schedule.
 - **Per requirement,** the app shows **Live since v0.3** when the commit that delivered it is contained in the latest release to `live`, and **Not live yet** otherwise.
 - **Confirmations and receipts** record where they were seen (`on`), so "It works" on the owner's computer is never mistaken for "it works on the live site".
 
-## 20. Workflows (`workflows/`)
+## 20. Study (`studies/<slug>/study.md`)
+
+The agent's research on one question, for the owner to read and decide (`studies.md`); the `lae-study` skill's `record.md` shows a filled-in example. `lae new study "<question>" --size … [--shape …]` creates it; the agent fills it in; `lae study ready` checks it.
+
+```markdown
+---
+id: STU-261202-7QXA
+kind: study
+title: Which payment provider should the shop use?
+status: ready              # draft | ready | adopted | read (an explain study) | aside
+size: standard             # light | standard | deep
+shape: choice              # choice | explain | method | rewrite (method and rewrite are choices with a fixed baseline)
+feature: order-a-cake
+requirements: [ORD-4]      # what it serves (requirement or plan-goal IDs); or goal: "brief: <section>"
+depends_on: []             # what/why question IDs adoption waits on
+short: "Use Stripe: no monthly fee, and customers can pay by card or Apple Pay."
+strength: clear            # clear | depends (then turns_on: the one priority it turns on)
+confidence: moderate       # high | moderate | low, with confidence_why
+confidence_why: "…"
+give_up: "…"
+undo: work                 # easy | work | hard, with undo_how
+undo_how: "…"
+revisit_if: ["…"]
+decided_by_criterion: C2
+against: "…"
+waiting: "…"               # only for a choice that's ready while it waits (and may recommend nothing yet)
+reach: web                 # web | index | none
+not_researched: "…"
+written: 2026-12-02T10:00+01:00
+decision: DEC-261202-4H7M  # written by `lae study adopt`
+answers_checked: {}        # written by `lae study ready`: the answers of depends_on it checked against
+---
+## Criteria              (### C1 · <what matters> with source and must)
+## Options               (### O1 · <option> with get, money, time, effort, risk, undo, evidence; recommended, baseline, or ruled_out)
+## Walkthrough           (### Step 1 · <title>, an optional picture, one to three sentences, technical detail after a blank line)
+## What changes
+## Evidence              (### E1 · <claim> with kind and what that kind needs)
+## Questions             (Q1… asked on a step, answered in place)
+```
+
+- **Criteria:** `source:` is a requirement ID, `brief <section>`, a house rule, a decision, or `agent` (the agent's assumption); `must: yes` marks a must.
+- **Options:** every option on the page fills the same six rows; `money` says its period (a month, a year, once) or that it costs nothing. One option is the baseline (keeping things as they are; the simple model for a method; changing the code in steps for a rewrite). Exactly one is recommended, unless the study is waiting. A ruled-out option has only `ruled_out: <the must it fails>`, and fails the musts, so it can't be adopted.
+- **Evidence:** `kind: docs` (with `source:` a deep link or a file in the project, and `checked_on:`; `volatile: yes` for prices, limits and versions), `measured` (with `log:` its experiment log entry), `reasoning` or `unknown`. Labels: "From the docs · opened <date>", "Measured" only when the log entry cites a passing run of a recognised test runner (otherwise "Measured · reported"), "Agent's reasoning", "Not known yet".
+- **`lae study ready`** checks, per shape: what it serves (and that every cited ID resolves), 3–5 criteria with sources, at least two options counting ruled-out ones, one baseline, exactly one recommendation (or `waiting:`), at most 4 options shown, every row and money's period, the recommendation's fields (one sentence that doesn't open with "it depends", strength, confidence and why, what it gives up, undo and how, at least one *Revisit if*, the deciding criterion, the point against), 3–7 walkthrough steps with text, at least one evidence item with its kind's fields, `reach` and `not_researched`. An explain study needs what it serves, the walkthrough, evidence, `reach` and `not_researched`, and has no options. A waiting choice with no recommendation needs no walkthrough or recommendation fields. Long sentences, hedging words without a number, and (at adoption) volatile evidence checked more than 30 days ago are warnings.
+- **Adoption** (`lae study adopt`) needs a ready choice whose checks still pass, every `depends_on` question to exist and be answered (or assumed) since `lae study ready` last checked it, and, from the web app, the fingerprint the page showed. It writes the decision (§9), links the study to it (`status: adopted`, `decision:`) and registers the statement; run again after an interruption, it finishes the same decision. Set aside (`status: aside`, `set_aside: <why>`, `set_aside_by: <time> <person>`) keeps or withdraws an adopted study's decision.
+- **Older studies** (no `size` or `shape`; evidence `kind: checked` with the link in `url:`) still load and keep their decisions; their checked evidence reads "From the docs · date not recorded". One never adopted must pass `lae study ready` in this format before it can be adopted.
+
+## 21. Workflows (`workflows/`)
 
 A workflow (`workflows.md`) is one folder per job: the owner's steps and the agent's instructions, written by the agent, approved together and frozen together.
 

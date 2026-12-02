@@ -3,7 +3,7 @@
 ## Kinds (one per item under `## Evidence`)
 | Kind | Means | Needs |
 |---|---|---|
-| `docs` | A page you opened and read in full in this research | `source:` a deep link (not a site's home page) or a file path, and `checked_on:` the date |
+| `docs` | A page you opened and read in full in this research | `source:` a deep link (not a site's home page) or the path of a file in the project, and `checked_on:` the date |
 | `measured` | You ran something and recorded it | `log:` the experiment log entry. The page says **Measured · reported** unless a recognised test runner's receipt backs it |
 | `reasoning` | Your inference or assumption | Say what it rests on |
 | `unknown` | Not known yet | How it could be found out, and what's safe meanwhile |

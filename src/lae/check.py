@@ -11,6 +11,7 @@ from .records import load
 from .statements import body_hash
 from .status import parse_confirmation
 from .store import CHANNELS, LOG_TYPES, OUTCOMES, STAGES, Store, listed
+from .studies import lint as lint_studies
 
 CONFLICT = re.compile(r"^(<<<<<<<|=======|>>>>>>>)( |$)", re.M)
 
@@ -198,9 +199,12 @@ def run(store: Store) -> tuple[list[str], list[str]]:
     for d in store.decisions:
         reason = d.meta.get("reason")
         origin = reason.get("origin") if isinstance(reason, dict) else None
-        if origin not in ("given", "added-later", "agent-draft", "unknown"):
-            errors.append(f"{d.meta['id']}: reason.origin must be given, added-later, agent-draft or unknown; put the "
-                          "reason itself under ## Why.")
+        if origin not in ("given", "added-later", "agent-draft", "unknown", "study"):
+            errors.append(f"{d.meta['id']}: reason.origin must be given, added-later, agent-draft, unknown or study; put "
+                          "the reason itself under ## Why.")
+    study_errors, study_warnings = lint_studies(store)
+    errors += study_errors
+    warnings += study_warnings
     workflow_errors, workflow_warnings = check_workflows(store)
     errors += workflow_errors
     warnings += workflow_warnings
@@ -250,7 +254,7 @@ def fix(store: Store) -> list[str]:
     for d in store.decisions:
         reason = d.meta.get("reason") if isinstance(d.meta.get("reason"), dict) else {}
         origin = reason.get("origin")
-        if origin and origin not in ("given", "added-later", "agent-draft", "unknown"):
+        if origin and origin not in ("given", "added-later", "agent-draft", "unknown", "study"):
             if not d.section("Why"):
                 d.set_section("Why", origin)
             d.meta["reason"] = {**reason, "origin": "given"}

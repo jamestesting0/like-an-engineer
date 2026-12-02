@@ -1,23 +1,198 @@
-"""Studies (studies.md): the agent's explanation of one technical question, adopted as a decision."""
+"""Studies (studies.md): the agent researches one question and lays out its answer for the owner. A ready choice is
+adopted as a decision; an explain study is marked as read. The record format is the lae-study skill's record.md."""
 
 from __future__ import annotations
 
+import hashlib
+import re
+from dataclasses import dataclass
+from datetime import date
+from urllib.parse import urlsplit
+
+import yaml
+
 from . import ids
 from .paths import LaeError
-from .records import Block, Doc, new_doc
-from .statements import Said
-from .store import DECISION_SECTIONS, STUDY_SECTIONS, Store, create_dated
+from .records import Block, Doc, new_doc, one_line, quote
+from .statements import Said, register, statement_docs
+from .store import DECISION_SECTIONS, STUDY_SECTIONS, Store, listed
+
+SIZES = ("light", "standard", "deep")
+SHAPES = ("choice", "explain", "method", "rewrite")
+CHOICES = ("choice", "method", "rewrite")  # a method or rewrite study is a choice whose baseline is fixed
+STATES = ("draft", "ready", "adopted", "read", "aside")
+ROWS = ("get", "money", "time", "effort", "risk", "undo")
+KINDS = ("docs", "measured", "reasoning", "unknown")
+UNDO = {"easy": "Easy to change later", "work": "Takes work", "hard": "Hard to undo"}
+BASELINE = {"choice": "keeping things as they are (for a new project, the simplest thing that works)",
+            "method": "the simple baseline to beat (a simple model or rule)",
+            "rewrite": "keeping the code and changing it in steps"}
+# Written by the commands as the study moves on, not by the agent's research: left out of the fingerprint, so
+# adopting or re-checking a study doesn't make it a different study.
+LIFECYCLE = ("status", "decision", "set_aside", "set_aside_by", "read", "answers_checked")
+VOLATILE_DAYS = 30
+# A likelihood word with no number beside it ("likely (about 70 %)" is fine): presenting.md asks for uncertainty to
+# be said once, in the confidence, not scattered through the text.
+HEDGE = re.compile(r"\b(maybe|perhaps|possibly|probably|likely|unlikely|might|arguably|potentially|presumably|"
+                   r"seems?|apparently)\b(?![^.;]{0,20}\d)", re.I)
+PERIOD = re.compile(r"\b(a|an|per|each|every)\s+(day|week|month|quarter|year)\b|\b(daily|weekly|monthly|quarterly|"
+                    r"yearly|annual(ly)?|one-off|one-time|once)\b|/\s*(day|week|month|mo|year|yr)\b", re.I)
+COSTS_NOTHING = re.compile(r"^\W*(none|nothing|free|no cost|[€$£]\s?0)\b", re.I)
 
 
-def create(store: Store, question: str, feature: str | None) -> Doc:
+# ----- the record, read -----
+
+@dataclass
+class Criterion:
+    id: str
+    title: str
+    source: str
+    must: bool
+
+
+@dataclass
+class Option:
+    id: str
+    title: str
+    rows: dict[str, str]        # get, money, time, effort, risk, undo
+    evidence: list[str]         # evidence IDs in this study
+    recommended: bool
+    baseline: bool
+    ruled_out: str              # the must it fails; empty for an option on the page
+
+
+@dataclass
+class Step:
+    n: int
+    title: str
+    picture: str
+    text: str                   # the plain sentences
+    technical: str              # the technical detail, after the first blank line
+
+
+@dataclass
+class Evidence:
+    id: str
+    title: str
+    kind: str                   # docs | measured | reasoning | unknown, or what the agent wrote
+    source: str
+    url: str                    # older studies kept the link here and a description in `source`
+    checked_on: str
+    volatile: bool
+    log: str
+    legacy: bool                # written as `kind: checked`, before dated sources: read as docs with no date
+
+
+@dataclass
+class Study:
+    doc: Doc
+    criteria: list[Criterion]
+    options: list[Option]
+    steps: list[Step]
+    evidence: list[Evidence]
+
+    @property
+    def meta(self) -> dict:
+        return self.doc.meta
+
+    @property
+    def shape(self) -> str:
+        return str(self.meta.get("shape") or "")
+
+    @property
+    def shown(self) -> list[Option]:
+        """The options compared on the page; ruled-out ones get one line each."""
+        return [o for o in self.options if not o.ruled_out]
+
+    @property
+    def recommended(self) -> Option | None:
+        return next((o for o in self.shown if o.recommended), None)
+
+
+def yes(value) -> bool:
+    # Older studies wrote `recommended: true`; the format says `yes`.
+    return str(value or "").strip().lower() in ("yes", "true")
+
+
+def parse(doc: Doc) -> Study:
+    criteria = [Criterion(b.id, b.title, str(b.get("source") or ""), yes(b.get("must"))) for b in doc.blocks("Criteria")]
+    options = [Option(b.id, b.title, {row: str(b.get(row) or "").strip() for row in ROWS}, b.items("evidence"),
+                      yes(b.get("recommended")), yes(b.get("baseline")), str(b.get("ruled_out") or "").strip())
+               for b in doc.blocks("Options")]
+    steps = [_step(doc, b) for b in doc.blocks("Walkthrough")]
+    evidence = []
+    for b in doc.blocks("Evidence"):
+        kind = str(b.get("kind") or "")
+        evidence.append(Evidence(b.id, b.title, "docs" if kind == "checked" else kind, str(b.get("source") or ""),
+                                 str(b.get("url") or ""), str(b.get("checked_on") or ""), yes(b.get("volatile")),
+                                 str(b.get("log") or ""), kind == "checked"))
+    return Study(doc, criteria, options, steps, evidence)
+
+
+def _step(doc: Doc, block: Block) -> Step:
+    # Read from the file's lines, not the parsed block: the block drops blank lines, and the blank line is what
+    # separates the plain sentences from the technical detail.
+    body: list[str] = []
+    for line in doc.lines[block.start + 1:block.end]:
+        if not body and (not line.strip() or re.match(r"^- [a-z][a-z_]*:", line)):
+            continue
+        body.append(line.rstrip())
+    plain, _, technical = "\n".join(body).strip().partition("\n\n")
+    number = re.search(r"\d+", block.id)
+    return Step(int(number.group()) if number else 0, block.title, str(block.get("picture") or ""), plain.strip(),
+                technical.strip())
+
+
+def evidence_label(store: Store, ev: Evidence) -> str:
+    """How the page labels an item (studies.md §4): never surer than what backs it."""
+    if ev.kind == "docs":
+        return f"From the docs · opened {ev.checked_on}" if ev.checked_on else "From the docs · date not recorded"
+    if ev.kind == "measured":
+        return "Measured" if _receipt_backs(store, ev.log) else "Measured · reported"
+    if ev.kind == "unknown":
+        return "Not known yet"
+    return "Agent's reasoning"
+
+
+def _receipt_backs(store: Store, log_id: str) -> bool:
+    """A measurement reads as Measured only when its log entry cites a passing run of a recognised test runner (D28)."""
+    try:
+        log = store.find_doc(log_id)
+    except LaeError:
+        return False
+    receipts = [store.receipt(ev) for ev in log.meta.get("evidence") or []]
+    return any(r and r.get("runner") and r.get("tests") and r.get("exit") == 0 for r in receipts)
+
+
+def gives_up(study: Study, option: Option) -> str:
+    """What the owner accepts with this option: the study's own words for its recommendation, otherwise that they
+    chose against the recommendation, and what could go wrong."""
+    rec = study.recommended
+    if rec and option.id == rec.id:
+        return str(study.meta.get("give_up") or "")
+    instead = f"Instead of the study's recommendation ({rec.title}: {rec.rows['get']}). " if rec else ""
+    return f"{instead}What could go wrong: {option.rows['risk']}"
+
+
+# ----- creating and finding -----
+
+def create(store: Store, question: str, size: str | None, shape: str, feature: str | None) -> Doc:
+    if size not in SIZES:
+        raise LaeError("Say how much research it needs: --size light, standard or deep (the lae-study skill's method.md).")
+    if shape not in SHAPES:
+        raise LaeError(f"--shape is one of {', '.join(SHAPES)}.")
     slug = ids.slugify(question, "study")
     path = store.lae / "studies" / slug / "study.md"
     if path.exists():
         raise LaeError(f"A study `{slug}` already exists.")
-    meta = {"id": ids.dated("STU"), "kind": "study", "title": question, "status": "draft", "written": ids.now_iso(),
-            "feature": store.feature(feature).slug if feature else None, "requirements": [], "depends_on": [],
-            "short": "", "decision": None, "demo": False}
-    doc = new_doc(path, meta, STUDY_SECTIONS)
+    meta = {"id": ids.dated("STU"), "kind": "study", "title": question, "status": "draft", "size": size, "shape": shape,
+            "feature": store.feature(feature).slug if feature else None, "requirements": [], "depends_on": [], "short": ""}
+    if shape in CHOICES:
+        meta.update({"strength": "", "confidence": "", "confidence_why": "", "give_up": "", "undo": "", "undo_how": "",
+                     "revisit_if": [], "decided_by_criterion": "", "against": ""})
+    meta.update({"reach": "", "not_researched": "", "written": ids.now_iso(), "decision": None})
+    sections = [s for s in STUDY_SECTIONS if shape in CHOICES or s not in ("Criteria", "Options")]
+    doc = new_doc(path, meta, sections)
     doc.save()
     return doc
 
@@ -26,75 +201,589 @@ def find(store: Store, ref: str) -> Doc:
     for d in store.studies:
         if ref in (d.meta.get("id"), d.path.parent.name):
             return d
-    raise LaeError(f"No study `{ref}`.")
+    raise LaeError(f"No study `{ref}`. `lae list studies` shows them.")
 
 
-def steps(doc: Doc) -> list[Block]:
-    return doc.blocks("Walkthrough")
+# ----- the rules (studies.md §4) -----
+
+def problems(store: Store, study: Study) -> tuple[list[str], list[str]]:
+    """What `lae study ready` refuses a study for, and the softer rules it only warns about."""
+    m = study.meta
+    errors: list[str] = []
+    if m.get("size") not in SIZES:
+        errors.append("Say how much research it got: `size: light`, `standard` or `deep`.")
+    if study.shape not in SHAPES:
+        errors.append("Say what kind of question it answers: `shape: choice`, `explain`, `method` or `rewrite`.")
+    if not listed(m.get("requirements")) and not m.get("goal"):
+        errors.append("Name what it serves: `requirements: [<requirement IDs>]`, or `goal: \"brief: What success looks "
+                      "like\"` (a section of the project brief).")
+    if m.get("goal"):
+        errors += _goal_problems(store, str(m["goal"]))
+    errors += reference_problems(store, study)
+    if study.shape == "explain" and study.options:
+        errors.append("An explain study walks through how things work and has no options: remove the blocks under "
+                      "## Options, or make it `shape: choice`.")
+    # A study with no shape is an older one, and those were all choices: list everything a choice still needs.
+    if study.shape != "explain":
+        errors += _criteria_problems(store, study) + _option_problems(study) + _recommendation_problems(study)
+    errors += _walkthrough_problems(study) + _evidence_problems(store, study)
+    if m.get("reach") not in ("web", "index", "none"):
+        errors.append("Say how you researched it: `reach: web` (pages opened live), `index` (a search index or cached "
+                      "results only) or `none`.")
+    if not str(m.get("not_researched") or "").strip():
+        errors.append("Say what wasn't researched in `not_researched:`, in plain words.")
+    return errors, _style_warnings(study)
 
 
-def ready(store: Store, ref: str) -> Doc:
+def reference_problems(store: Store, study: Study) -> list[str]:
+    """IDs the study cites that don't resolve. `lae study ready` refuses them; `lae check` reports them later."""
+    out = []
+    requirements = {b.id for _f, b in store.all_reqs()}
+    for rid in listed(study.meta.get("requirements")):
+        kind = ids.split_keyed(rid)
+        if not _exists(store, rid):
+            out.append(f"`requirements:` names {rid}, which isn't in the records (`lae list requirements`).")
+        elif rid not in requirements and not (kind and kind[1] == "G"):
+            out.append(f"`requirements:` names {rid}, which isn't a requirement or a plan goal.")
+    for qid in listed(study.meta.get("depends_on")):
+        kind = ids.split_keyed(qid)
+        if not _exists(store, qid):
+            out.append(f"`depends_on:` names {qid}, which isn't in the records (`lae questions`).")
+        elif not kind or kind[1] != "Q":
+            out.append(f"`depends_on:` names {qid}, which isn't a question.")
+    for c in study.criteria:
+        source = c.source.strip()
+        if source and source != "agent" and not source.lower().startswith("brief ") and not _exists(store, source):
+            out.append(f"{c.id}'s source `{source}` isn't in the records: cite a requirement, `brief <section>`, a house "
+                       "rule, a decision, or `agent` for your own assumption.")
+    evidence = {ev.id for ev in study.evidence}
+    for o in study.options:
+        missing = [e for e in o.evidence if e not in evidence]
+        if missing:
+            out.append(f"{o.id} cites {', '.join(missing)}, which {'isn' if len(missing) == 1 else 'aren'}'t under ## Evidence.")
+    for ev in study.evidence:
+        if ev.kind == "measured" and ev.log and not (ev.log.startswith("LOG-") and _exists(store, ev.log)):
+            out.append(f"{ev.id}'s `log:` {ev.log} isn't a log entry in the records.")
+    return out
+
+
+def _exists(store: Store, ref: str) -> bool:
+    try:
+        store.find_doc(ref) if ids.DATED.match(ref) else store.find_block(ref)
+    except LaeError:
+        return False
+    return True
+
+
+def _brief_section(store: Store, name: str) -> str:
+    """A section of the project brief by its exact heading, or "" when it's missing or empty."""
+    headings = [line[3:].strip() for line in store.project_doc.lines if line.startswith("## ")]
+    exact = next((h for h in headings if h.lower() == name.strip().lower()), None)
+    return store.project_doc.section(exact) if exact else ""
+
+
+def _goal_problems(store: Store, goal: str) -> list[str]:
+    m = re.match(r"^brief:\s*(.+)$", goal.strip())
+    if not m:
+        return ["`goal:` takes a section of the project brief: `goal: \"brief: What success looks like\"`."]
+    if not _brief_section(store, m.group(1)):
+        return [f"`goal:` cites the brief's “{m.group(1).strip()}”, which is missing or empty in the project brief."]
+    return []
+
+
+def _criteria_problems(store: Store, study: Study) -> list[str]:
+    out = []
+    if not 3 <= len(study.criteria) <= 5:
+        out.append(f"Set 3 to 5 criteria under ## Criteria (now {len(study.criteria)}): `### C1 · <what matters>` with "
+                   "`source:` and `must: yes` for the musts.")
+    for c in study.criteria:
+        source = c.source.strip()
+        if not source:
+            out.append(f"{c.id} needs `source:`: a requirement ID, `brief <section>`, a house rule, a decision, or "
+                       "`agent` for your own assumption.")
+        elif source.lower().startswith("brief ") and not _brief_section(store, source[6:]):
+            out.append(f"{c.id} cites the brief's “{source[6:].strip()}”, which is missing or empty in the project brief.")
+    return out
+
+
+def _option_problems(study: Study) -> list[str]:
+    out = []
+    options, waiting = study.options, str(study.meta.get("waiting") or "").strip()
+    if len(options) < 2:
+        out.append("Compare at least two options under ## Options, counting the baseline. An option ruled out early "
+                   "counts, with `ruled_out:` saying which must it fails.")
+    baselines = [o.id for o in options if o.baseline]
+    if len(baselines) != 1:
+        out.append(f"Mark {BASELINE.get(study.shape, BASELINE['choice'])} with `baseline: yes`, on exactly one option"
+                   + (f" (now: {', '.join(baselines)})" if baselines else "") + ". If it can't work here, keep it and "
+                   "say why in `ruled_out:`.")
+    if len(study.shown) > 4:
+        out.append(f"Show at most 4 options side by side (now {len(study.shown)}); rule out the weakest with "
+                   "`ruled_out: <the must it fails>`.")
+    recommended = [o for o in options if o.recommended]
+    for o in recommended:
+        if o.ruled_out:
+            out.append(f"{o.id} is recommended but ruled out; recommend an option that passes every must.")
+    if len(recommended) > 1 or (len(recommended) != 1 and not waiting):
+        out.append("Mark exactly one option `recommended: yes`" + (f" (now: {', '.join(o.id for o in recommended)})"
+                   if recommended else "") + ". If you can't recommend one yet, say what the study waits for in "
+                   "`waiting:`.")
+    for o in study.shown:
+        missing = [row for row in ROWS if not o.rows[row]]
+        if missing:
+            out.append(f"{o.id} ({o.title}) needs every row; missing: {', '.join(missing)}.")
+        elif not (PERIOD.search(o.rows["money"]) or COSTS_NOTHING.match(o.rows["money"])):
+            out.append(f"{o.id}'s money doesn't say its period: write the cost a month, a year or once (“about €9 a "
+                       "month at 40 orders”), or “None” when it costs nothing.")
+    return out
+
+
+def sentences(text: str) -> list[str]:
+    return [s for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s]
+
+
+def _recommendation_problems(study: Study) -> list[str]:
+    m, out = study.meta, []
+    short = str(m.get("short") or "").strip()
+    if not short:
+        out.append("Write the recommendation in `short:`: one sentence naming the option and the main reason.")
+    elif re.match(r"^\W*it\s+depends\b", short, re.I):
+        out.append("`short:` opens with “it depends”: name the option you recommend, and put the one priority it "
+                   "turns on in `turns_on:` with `strength: depends`.")
+    elif len(sentences(short)) > 1:
+        out.append(f"`short:` has {len(sentences(short))} sentences; make it one.")
+    if m.get("strength") == "depends" and not str(m.get("turns_on") or "").strip():
+        out.append("`strength: depends` needs `turns_on:`, the one priority the answer turns on, in plain words.")
+    if study.recommended is None:  # waiting, with nothing to recommend yet (_option_problems requires `waiting:`)
+        return out
+    if m.get("strength") not in ("clear", "depends"):
+        out.append("Say `strength: clear`, or `strength: depends` with `turns_on:` naming the one priority it turns on.")
+    if m.get("confidence") not in ("high", "moderate", "low"):
+        out.append("Say how sure you are: `confidence: high`, `moderate` or `low`.")
+    if not str(m.get("confidence_why") or "").strip():
+        out.append("Give the reason for that confidence in `confidence_why:`.")
+    if not str(m.get("give_up") or "").strip():
+        out.append("Say what the recommendation gives up in `give_up:`, in the owner's terms.")
+    if m.get("undo") not in UNDO:
+        out.append("Say how easy it is to undo: `undo: easy`, `work` or `hard`.")
+    if not str(m.get("undo_how") or "").strip():
+        out.append("Say what undoing it would take in `undo_how:`.")
+    if not listed(m.get("revisit_if")):
+        out.append("Add at least one sign that would change the answer under `revisit_if:`.")
+    if m.get("decided_by_criterion") not in [c.id for c in study.criteria]:
+        out.append("Name the criterion that decided it in `decided_by_criterion:` (a C-ID under ## Criteria).")
+    if not str(m.get("against") or "").strip():
+        out.append("Give the strongest point against the recommendation in `against:`, in one plain sentence.")
+    return out
+
+
+def _walkthrough_problems(study: Study) -> list[str]:
+    waiting_without_answer = study.shape != "explain" and study.recommended is None and study.meta.get("waiting")
+    if not study.steps and waiting_without_answer:
+        return []
+    out = []
+    if not 3 <= len(study.steps) <= 7:
+        out.append(f"The walkthrough has {len(study.steps)} step(s); it needs 3 to 7 (`### Step 1 · <title>` blocks "
+                   "under ## Walkthrough).")
+    for s in study.steps:
+        if not s.text:
+            out.append(f"Step {s.n} ({s.title}) has no text; write one to three plain sentences under its title.")
+    return out
+
+
+def _evidence_problems(store: Store, study: Study) -> list[str]:
+    if not study.evidence:
+        return ["Add the evidence under ## Evidence: one `### E1 · <the claim>` block per source, each with its `kind:`."]
+    out = []
+    for ev in study.evidence:
+        if ev.legacy:
+            out.append(f"{ev.id} uses the older `kind: checked`. Open the source again, then write `kind: docs`, the "
+                       "deep link in `source:` and the date you opened it in `checked_on:`.")
+        elif ev.kind not in KINDS:
+            out.append(f"{ev.id} needs `kind: docs`, `measured`, `reasoning` or `unknown`.")
+        elif ev.kind == "docs":
+            if not _deep_link_or_file(store, ev.source):
+                out.append(f"{ev.id}'s `source:` must be a deep link to the page you read (not a site's home page) or "
+                           f"a file in the project" + (f"; it's “{ev.source}”." if ev.source else "."))
+            opened = _date(ev.checked_on)
+            if opened is None:
+                out.append(f"{ev.id} needs `checked_on:`, the date you opened it (YYYY-MM-DD).")
+            elif opened > date.today():
+                out.append(f"{ev.id}'s `checked_on:` {ev.checked_on} is in the future.")
+        elif ev.kind == "measured" and not ev.log:
+            out.append(f"{ev.id} is a measurement: name its experiment log entry in `log:` "
+                       "(`lae new log \"<what you tried>\" --type experiment`).")
+    return out
+
+
+def _deep_link_or_file(store: Store, source: str) -> bool:
+    if re.match(r"^https?://", source, re.I):
+        path = urlsplit(source).path.strip("/").lower()
+        return bool(path) and path not in ("index.html", "index.htm", "home")
+    return bool(source) and (store.p.root / source).exists()
+
+
+def _date(text: str) -> date | None:
+    try:
+        return date.fromisoformat(text.strip())
+    except ValueError:
+        return None
+
+
+def _owner_text(study: Study) -> list[tuple[str, str]]:
+    """(where, text) for everything the owner reads on the page; technical detail is left out."""
+    m = study.meta
+    out = [(name, str(m[name])) for name in ("short", "give_up", "against", "undo_how", "turns_on", "waiting",
+                                             "confidence_why", "not_researched") if m.get(name)]
+    out += [("revisit_if", item) for item in listed(m.get("revisit_if"))]
+    out += [(f"{c.id}", c.title) for c in study.criteria]
+    for o in study.options:
+        out += [(f"{o.id} {row}", o.rows[row]) for row in ROWS if o.rows[row]]
+        out += [(f"{o.id} ruled_out", o.ruled_out)] if o.ruled_out else []
+    out += [(f"Step {s.n}", s.text) for s in study.steps if s.text]
+    return out
+
+
+def _style_warnings(study: Study) -> list[str]:
+    out, hedged = [], []
+    for where, text in _owner_text(study):
+        longest = max((len(s.split()) for s in sentences(text)), default=0)
+        if longest >= 25:
+            out.append(f"{where}: a sentence of {longest} words; keep sentences under 25 words.")
+        words = HEDGE.findall(text) if where != "confidence_why" else []
+        if words:
+            hedged.append(f"{where} (“{words[0]}”)")
+    if hedged:
+        out.append("Hedging words in " + ", ".join(hedged[:5]) + (" and more" if len(hedged) > 5 else "") + ": say how "
+                   "sure you are once, in `confidence:`, or put a number beside the word (“likely (about 70 %)”).")
+    return out
+
+
+def _volatile_warnings(study: Study) -> list[str]:
+    out = []
+    for ev in study.evidence:
+        opened = _date(ev.checked_on)
+        age = (date.today() - opened).days if opened else 0
+        if ev.kind == "docs" and ev.volatile and age > VOLATILE_DAYS:
+            out.append(f"{ev.id} ({ev.title}) was checked on {ev.checked_on}, {age} days ago; prices and versions may "
+                       "have changed. Re-check it before adopting" + (" (a deep study must)." if study.meta.get("size") == "deep" else "."))
+    return out
+
+
+# ----- what adoption is bound to -----
+
+def _answer_mark(store: Store, qid: str) -> str:
+    """A question's current answer, as a short mark: it changes whenever the answer does."""
+    try:
+        _doc, q = store.find_block(qid)
+    except LaeError:
+        return "missing"
+    said = f"{q.get('status')}|{q.get('answer')}|{q.get('answered')}"
+    return f"{q.get('status') or 'open'} {hashlib.sha256(said.encode()).hexdigest()[:12]}"
+
+
+def fingerprint(store: Store, doc: Doc) -> str:
+    """The study as the owner sees it: its research, its demonstration and the current answers to the questions it
+    depends on. The web app passes back the fingerprint it showed, so adopting refuses a study that changed since."""
+    h = hashlib.sha256()
+    meta = {k: v for k, v in doc.meta.items() if k not in LIFECYCLE}
+    h.update(yaml.safe_dump(meta, sort_keys=True, allow_unicode=True).encode())
+    h.update("\n".join(doc.lines).strip().encode())
+    demo = doc.path.parent / "demo.html"
+    if demo.is_file():
+        h.update(demo.read_bytes())
+    for qid in listed(doc.meta.get("depends_on")):
+        h.update(f"\n{qid}={_answer_mark(store, qid)}".encode())
+    return h.hexdigest()[:16]
+
+
+@dataclass
+class Review:
+    status: str                 # draft | ready | adopted | read | aside
+    errors: list[str]           # what `lae study ready` refuses it for now
+    warnings: list[str]         # softer rules, and (while ready) volatile evidence older than 30 days
+    fingerprint: str            # pass it back to adopt() as `expected_fingerprint`
+    blockers: list[str]         # why it can't be adopted now; empty when it can
+    adoptable: list[str]        # the option IDs the owner may adopt now: those that pass every must
+    decision: str | None        # the decision it was adopted as
+
+
+def review(store: Store, doc: Doc) -> Review:
+    study = parse(doc)
+    errors, warnings = problems(store, study)
+    status = str(doc.meta.get("status") or "draft")
+    if status == "ready" and study.shape in CHOICES:
+        warnings += _volatile_warnings(study)
+    blockers = adoption_blockers(store, study, errors)
+    return Review(status, errors, warnings, fingerprint(store, doc), blockers,
+                  [] if blockers else [o.id for o in study.shown], doc.meta.get("decision"))
+
+
+def adoption_blockers(store: Store, study: Study, errors: list[str]) -> list[str]:
+    """Why the owner can't adopt the study now. Every question it depends on must exist (a mistyped ID is never
+    skipped), be answered, and have been answered before the agent last checked the study."""
+    m = study.meta
+    if study.shape == "explain":
+        return ["An explain study isn't adopted; the owner marks it as read."]
+    status = str(m.get("status") or "draft")
+    if status != "ready":
+        return [{"draft": "Your agent is still writing it.", "adopted": "It's adopted already.",
+                 "aside": "It was set aside."}.get(status, f"Its status is `{status}`.")]
+    if errors:
+        older = any(ev.legacy for ev in study.evidence) or not m.get("shape")
+        return [("It was written in the older format, so " if older else "") + "it doesn't pass `lae study ready` now: "
+                + " ".join(errors[:3]) + (f" (and {len(errors) - 3} more)" if len(errors) > 3 else "")]
+    out = []
+    checked = m.get("answers_checked") if isinstance(m.get("answers_checked"), dict) else {}
+    for qid in listed(m.get("depends_on")):  # each one exists: a missing one is among the errors above
+        _doc, q = store.find_block(qid)
+        if q.get("status") in (None, "", "open", "kept-open"):
+            out.append(f"It waits for the answer to “{q.title}”: a study decides how; that answer decides what.")
+        elif checked.get(qid) != _answer_mark(store, qid):
+            out.append(f"“{q.title}” was answered after the study was checked: your agent re-checks the recommendation "
+                       f"against the answer, then runs `lae study ready {study.doc.path.parent.name}` again.")
+    return out
+
+
+# ----- lifecycle -----
+
+def ready(store: Store, ref: str) -> list[str]:
+    """Check the study (studies.md §4) and put it in front of the owner. Returns the warnings."""
     doc = find(store, ref)
-    if not doc.meta.get("short"):
-        raise LaeError("Write the short answer (`short:` in the study) before marking it ready.")
-    if not steps(doc):
-        raise LaeError("Add the walkthrough steps (### Step 1 · … blocks under ## Walkthrough) before marking it ready.")
-    for b in doc.blocks("Evidence"):
-        if b.get("kind") not in ("checked", "measured", "reasoning", "unknown"):
-            raise LaeError(f"Evidence {b.id} needs `kind: checked | measured | reasoning | unknown`.")
-        if b.get("kind") == "checked" and not b.get("source"):
-            raise LaeError(f"Evidence {b.id} is marked checked but has no source.")
-    if (doc.path.parent / "demo.html").is_file():
-        text = (doc.path.parent / "demo.html").read_text(encoding="utf-8")
-        if len(text.encode()) > 1_000_000 or any(x in text for x in ("http://", "https://", "fetch(", "XMLHttpRequest")):
-            raise LaeError("demo.html must be self-contained, under 1 MB, and load nothing from outside its own file.")
-        doc.meta["demo"] = True
+    finished = {"adopted": "adopted", "read": "marked as read", "aside": "set aside"}
+    status = str(doc.meta.get("status") or "draft")
+    if status in finished:
+        raise LaeError(f"This study is {finished[status]} already; write a new study for a new question.")
+    study = parse(doc)
+    errors, warnings = problems(store, study)
+    if errors:
+        raise LaeError("Not ready yet. Fix these in the study, then run `lae study ready` again:\n- " + "\n- ".join(errors))
     doc.meta["status"] = "ready"
+    # The answers the agent checked the recommendation against: one answered later means checking again first.
+    answers = {qid: _answer_mark(store, qid) for qid in listed(doc.meta.get("depends_on"))}
+    doc.meta.pop("answers_checked", None)
+    if answers:
+        doc.meta["answers_checked"] = answers
     doc.save()
-    return doc
+    return warnings
 
 
-def blocking_questions(store: Store, doc: Doc) -> list[str]:
-    open_ = []
-    for qid in doc.meta.get("depends_on") or []:
-        try:
-            _d, q = store.find_block(qid)
-        except LaeError:
-            continue
-        if q.get("status") == "open":
-            open_.append(qid)
-    return open_
+@dataclass
+class Adoption:
+    decision: Doc
+    option: str
+    warnings: list[str]
+    earlier: bool               # it finished (or found) an adoption made before, instead of making a new one
 
 
-def adopt(store: Store, ref: str, said: Said) -> Doc:
+def adopt(store: Store, ref: str, said: Said, option: str | None = None, expected_fingerprint: str | None = None) -> Adoption:
+    """The owner adopts an option of a ready choice study: the recommended one unless they chose another that passes
+    every must. Possible once: run again after an interruption, it finishes the same decision instead of writing a
+    second. `expected_fingerprint` is the one the web app showed (`review()`); a study that changed since is refused."""
     said.check(store)
     doc = find(store, ref)
-    waiting = blocking_questions(store, doc)
-    if waiting:
-        raise LaeError(f"This study depends on {', '.join(waiting)}, which isn't answered yet. A study decides how; "
-                       "the answer to that question decides what.")
-    decision = create_dated(store, "DEC", "decisions", doc.meta["title"].rstrip("?"),
-                            {"kind": "decision", "status": "accepted", "decided_by": said.by, "decided_at": ids.now_iso(),
-                             "learned_from": f"study {doc.meta['id']}",
-                             "reason": {"origin": "given", "by": said.by, "at": ids.now_iso(), "reviewed_by": None},
-                             "summary": doc.meta.get("short", ""), "for_you": "", "features": [doc.meta["feature"]] if doc.meta.get("feature") else [],
-                             "parts": [], "sessions": [], "replaces": [], "replaced_by": []}, DECISION_SECTIONS)
-    decision.set_section("Why", f"Adopted from the study {doc.meta['id']}: {doc.meta.get('short', '')}")
-    decision.save()
-    doc.meta["status"] = "adopted"
-    doc.meta["decision"] = decision.meta["id"]
-    doc.save()
-    from .statements import register
-    register(store, said, "study-adopt", doc.meta["id"], f"adopted the study: {doc.meta['title']}")
-    return decision
+    study = parse(doc)
+    status = str(doc.meta.get("status") or "draft")
+    earlier = _decision_of(store, doc)
+    if earlier and status in ("ready", "adopted"):
+        return _finish(store, study, earlier, said, option, earlier=True)
+    if status == "adopted":
+        raise LaeError(f"This study is marked adopted, but its decision {doc.meta.get('decision')} isn't in the records "
+                       "or no longer stands; `lae check` shows it.")
+    errors, _warnings = problems(store, study)
+    blockers = adoption_blockers(store, study, errors)
+    if blockers:
+        raise LaeError(" ".join(blockers))
+    if expected_fingerprint is not None and expected_fingerprint != fingerprint(store, doc):
+        raise LaeError("The study changed since it was shown (its research, or the answer to a question it depends on). "
+                       "Read it again before adopting.")
+    chosen = _chosen(study, option)
+    return _finish(store, study, _write_decision(store, study, chosen, said), said, chosen.id, earlier=False)
 
 
-def set_aside(store: Store, ref: str, why: str) -> Doc:
-    doc = find(store, ref)
-    doc.meta["status"] = "aside"
-    doc.meta["set_aside"] = why
+def _chosen(study: Study, option: str | None) -> Option:
+    if option is None:
+        if study.recommended is None:
+            raise LaeError("The study recommends no option yet; say which one the owner chose: --option <O-ID>.")
+        return study.recommended
+    match = next((o for o in study.options if o.id == option), None)
+    if match is None:
+        raise LaeError(f"No option {option} in this study ({', '.join(o.id for o in study.options)}).")
+    if match.ruled_out:
+        raise LaeError(f"{option} was ruled out ({match.ruled_out}); the owner can adopt an option that passes every must.")
+    return match
+
+
+def _decision_of(store: Store, doc: Doc) -> Doc | None:
+    """The accepted decision this study was adopted as, if any: the one it links to, or one written from it before
+    an interruption kept the link from being saved."""
+    linked = doc.meta.get("decision")
+    for d in store.decisions:
+        came_from = d.meta.get("learned_from") == f"study {doc.meta.get('id')}"
+        if (d.meta.get("id") == linked or came_from) and d.meta.get("status") == "accepted":
+            return d
+    return None
+
+
+def _write_decision(store: Store, study: Study, chosen: Option, said: Said) -> Doc:
+    m, now = study.meta, ids.now_iso()
+    rec = study.recommended
+    is_rec = rec is not None and chosen.id == rec.id
+    meta = {"kind": "decision", "status": "accepted", "decided_by": said.by, "decided_at": now,
+            "learned_from": f"study {m['id']}", "study_option": chosen.id, "study_fingerprint": fingerprint(store, study.doc),
+            "reason": {"origin": "study", "by": said.by, "at": now, "reviewed_by": None},
+            "summary": str(m.get("short")) if is_rec else f"{chosen.title}: {chosen.rows['get']}",
+            "for_you": gives_up(study, chosen)}
+    if is_rec:  # the agent's confidence is in its recommendation, not in another option
+        meta.update({"confidence": m.get("confidence"), "confidence_why": m.get("confidence_why")})
+    meta.update({"requirements": listed(m.get("requirements")), "features": [m["feature"]] if m.get("feature") else [],
+                 "parts": [], "sessions": [said.session] if said.session else [], "replaces": [], "replaced_by": []})
+    dec_id = ids.dated("DEC")
+    # Written whole, in one save: an interruption leaves either no decision or a complete one.
+    doc = new_doc(store.lae / "decisions" / f"{dec_id}-{ids.slugify(chosen.title)}.md",
+                  {"id": dec_id, **meta, "title": chosen.title}, DECISION_SECTIONS)
+    if is_rec:
+        criterion = next(c for c in study.criteria if c.id == m.get("decided_by_criterion"))
+        why = (f"From the study “{m['title']}”: {m.get('short')}\n\nWhat decided it: {criterion.title}. "
+               f"The strongest point against it: {m.get('against')}")
+    elif rec:
+        why = f"Chosen instead of the recommendation of the study “{m['title']}”, which was: {m.get('short')}"
+    else:
+        why = f"Chosen while the study “{m['title']}” was waiting: {m.get('waiting')}"
+    doc.set_section("Why", why)
+    lines = []
+    for o in study.options:
+        tags = [t for t, on in (("chosen", o.id == chosen.id), ("recommended", o.recommended),
+                                ("keeping things as they are", o.baseline)) if on]
+        label = f"{o.title}" + (f" ({', '.join(tags)})" if tags else "")
+        lines.append(f"- {label}: ruled out: {o.ruled_out}" if o.ruled_out else
+                     f"- {label}: {o.rows['get']} Money: {o.rows['money']} What could go wrong: {o.rows['risk']}")
+    doc.set_section("Options we considered", "\n".join(lines))
+    later = f"{UNDO[m['undo']]}: {m.get('undo_how')}" if is_rec else chosen.rows["undo"]
+    dated = sorted(ev.checked_on for ev in study.evidence if ev.kind == "docs" and ev.volatile and ev.checked_on)
+    if dated:
+        later += f"\n\nResearched on {dated[-1]}; prices and versions may have changed since."
+    doc.set_section("What it means later", later)
+    doc.set_section("Revisit if", "\n".join(f"- {item}" for item in listed(m.get("revisit_if"))))
     doc.save()
+    store.__dict__.pop("decisions", None)
     return doc
+
+
+def _finish(store: Store, study: Study, decision: Doc, said: Said, option: str | None, earlier: bool) -> Adoption:
+    """Link the study to its decision and register the owner's statement, each only if not done yet."""
+    doc, m = study.doc, decision.meta
+    wanted = option or (study.recommended.id if study.recommended else None)
+    if m.get("study_option") is None or (wanted and wanted != m.get("study_option")) or m.get("decided_by") != said.by:
+        raise LaeError(f"This study was adopted once already, as “{m.get('title')}”, and adoption happens once. If the "
+                       "owner changed their mind, set the study aside (--decision withdraw) and record the new choice.")
+    if doc.meta.get("status") != "adopted" or doc.meta.get("decision") != m["id"]:
+        doc.meta["status"] = "adopted"
+        doc.meta["decision"] = m["id"]
+        doc.save()
+    registered = any(b.get("kind") == "study-adopt" and b.get("ref") == m["id"]
+                     for sd in statement_docs(store) for b in sd.blocks("Statements"))
+    if not registered:
+        register(store, said, "study-adopt", m["id"], f"adopted “{m.get('title')}” from the study “{doc.meta.get('title')}”")
+    return Adoption(decision, m["study_option"], _volatile_warnings(study), earlier)
+
+
+def read(store: Store, ref: str, said: Said) -> Doc:
+    """The owner read an explain study (they say so in chat, or click in the web app)."""
+    said.check(store)
+    doc = find(store, ref)
+    if doc.meta.get("shape") != "explain":
+        raise LaeError("Only an explain study is marked as read; a choice is adopted or set aside.")
+    if doc.meta.get("status") == "read":
+        raise LaeError("This study is marked as read already.")
+    if doc.meta.get("status") != "ready":
+        raise LaeError("Only a ready study is marked as read: run `lae study ready` on it first.")
+    doc.meta["status"] = "read"
+    doc.meta["read"] = f"{ids.now_iso()} {said.by}"
+    doc.save()
+    register(store, said, "study-read", doc.meta["id"], f"read the study “{doc.meta.get('title')}”")
+    return doc
+
+
+def set_aside(store: Store, ref: str, why: str, decision: str | None = None, said: Said | None = None) -> list[str]:
+    """Set a study aside, with the reason. An adopted study's decision is the owner's: say whether it stays (`keep`)
+    or is withdrawn (`withdraw`), as that person said. Returns the plans flagged because their decision was withdrawn."""
+    doc = find(store, ref)
+    if not why.strip():
+        raise LaeError('Say why it is set aside: --why "<the reason>".')
+    status = str(doc.meta.get("status") or "draft")
+    if status == "aside":
+        raise LaeError("This study is already set aside.")
+    if status == "adopted":
+        if decision not in ("keep", "withdraw"):
+            title = _decision_title(store, doc)
+            raise LaeError(f"This study was adopted as the decision “{title}”. Say whether it stays: --decision keep or "
+                           "--decision withdraw, as the owner says.")
+        if said is None:
+            raise LaeError("Setting aside an adopted study is the owner's call: add --by <person> --via <channel> (and "
+                           "--session and --quote from a chat).")
+    elif decision:
+        raise LaeError("--decision is only for a study that was adopted; this one wasn't.")
+    if said:
+        said.check(store)
+    flagged = []
+    if decision == "withdraw" and doc.meta.get("decision"):
+        flagged = withdraw_decision(store, store.find_doc(doc.meta["decision"]), said.by, why)
+    doc.meta["status"] = "aside"
+    doc.meta["set_aside"] = one_line(why)
+    doc.meta["set_aside_by"] = f"{ids.now_iso()} {said.by if said else 'agent'}"
+    doc.save()
+    if said:
+        register(store, said, "study-set-aside", doc.meta["id"], f"set aside the study “{doc.meta.get('title')}”: {why}"
+                 + (" (its decision withdrawn)" if decision == "withdraw" else " (its decision stays)" if decision else ""))
+    return flagged
+
+
+def _decision_title(store: Store, doc: Doc) -> str:
+    try:
+        return store.find_doc(str(doc.meta.get("decision"))).meta.get("title") or ""
+    except LaeError:
+        return str(doc.meta.get("decision"))
+
+
+def withdraw_decision(store: Store, decision: Doc, by: str, why: str) -> list[str]:
+    """Withdraw a decision and flag the plans that cite it, for the owner to check: they are never changed or
+    unapproved silently. Returns the keys of the flagged plans. Withdrawing twice changes nothing."""
+    if decision.meta.get("status") != "accepted":
+        return []
+    now, dec_id = ids.now_iso(), decision.meta["id"]
+    decision.meta["status"] = "withdrawn"
+    decision.meta["withdrawn"] = f"{now} {by} {quote(why)}"
+    decision.save()
+    flagged = []
+    for plan in store.plans():
+        key = plan.meta.get("key")
+        if dec_id in "\n".join(plan.lines) or key in listed(decision.meta.get("plans")):
+            plan.append_to_section("Change log", f"- {now} the decision “{decision.meta.get('title')}” this plan builds "
+                                                 f"on was withdrawn ({one_line(why)}); check this plan with the owner.")
+            plan.save()
+            flagged.append(key)
+    return flagged
+
+
+def disputed(store: Store, ref: str) -> list[str]:
+    """The owner says they didn't adopt the study (`ref` is the decision, or the study in statements recorded before
+    the decision was named). The decision is withdrawn, the study is back in front of them, and plans that cite the
+    decision are flagged. Returns the flagged plans' keys."""
+    if ref.startswith("STU-"):
+        ref = str(find(store, ref).meta.get("decision") or "")
+    try:
+        decision = store.find_doc(ref)
+    except LaeError:
+        return []  # nothing was written from it
+    flagged = withdraw_decision(store, decision, "owner", "the owner says they didn't adopt it")
+    study_id = str(decision.meta.get("learned_from") or "").removeprefix("study ")
+    study = next((d for d in store.studies if d.meta.get("id") == study_id), None)
+    if study and study.meta.get("status") == "adopted" and study.meta.get("decision") == decision.meta["id"]:
+        study.meta["status"] = "ready"
+        study.meta["decision"] = None
+        study.save()
+    return flagged
 
 
 def ask(store: Store, ref: str, step: int, question: str, said: Said) -> Doc:
@@ -116,3 +805,40 @@ def answer(store: Store, ref: str, n: int, text: str) -> Doc:
     doc.put_block(block)
     doc.save()
     return doc
+
+
+# ----- `lae check` -----
+
+def demo_problem(path) -> str | None:
+    data = path.read_bytes()
+    text = data.decode("utf-8", errors="replace")
+    if len(data) > 1_000_000 or any(x in text for x in ("http://", "https://", "fetch(", "XMLHttpRequest")):
+        return "the demonstration must be self-contained, under 1 MB, and load nothing from outside its own file."
+    return None
+
+
+def lint(store: Store) -> tuple[list[str], list[str]]:
+    """`lae check`'s study rules: a demonstration that isn't self-contained (an error: the app runs it), unknown
+    values, and links that don't resolve, between studies, what they cite and their decisions (warnings)."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    study_ids = {d.meta.get("id") for d in store.studies}
+    for doc in store.studies:
+        where = store.p.rel(doc.path)
+        demo = doc.path.parent / "demo.html"
+        problem = demo_problem(demo) if demo.is_file() else None
+        if problem:
+            errors.append(f"{store.p.rel(demo)}: {problem}")
+        for name, allowed in (("status", STATES), ("size", SIZES), ("shape", SHAPES)):
+            value = doc.meta.get(name)
+            if value is not None and value not in allowed:
+                errors.append(f"{where}: unknown {name} `{value}` ({', '.join(allowed)}).")
+        warnings += [f"{where}: {p}" for p in reference_problems(store, parse(doc))]
+        linked = doc.meta.get("decision")
+        if linked and not _exists(store, str(linked)):
+            warnings.append(f"{where}: links to the decision {linked}, which isn't in the records.")
+    for d in store.decisions:
+        learned = str(d.meta.get("learned_from") or "")
+        if learned.startswith("study ") and learned[6:].strip() not in study_ids:
+            warnings.append(f"{store.p.rel(d.path)}: says it came from the study {learned[6:].strip()}, which isn't in the records.")
+    return errors, warnings

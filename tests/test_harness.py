@@ -160,6 +160,36 @@ def test_the_workflow_skill_names_only_actions_and_flags_that_exist():
         assert required <= flags, f"`lae {command}{rest}` records a statement without saying how it was said"
 
 
+def test_the_study_and_new_commands_the_skills_name_have_those_actions_and_flags():
+    """The lae-study skill named `lae new study --size`, `lae study read` and `lae new decision --status`, none of which
+    existed: an agent following it got "invalid choice" or "unrecognized arguments"."""
+    from importlib import resources
+    from lae.cli import build_parser
+    commands = build_parser()._subparsers._group_actions[0].choices
+    actions = commands["study"]._subparsers._group_actions[0].choices
+    spans = [s for p in Path(str(resources.files("lae") / "skills")).rglob("*.md")
+             for s in re.findall(r"`(lae (?:study|new) [^`]*)`", p.read_text(encoding="utf-8"))]
+    assert any(s.startswith("lae study read") for s in spans) and any("--status proposed" in s for s in spans)
+    for span in spans:
+        words = span.split()
+        parser = commands["new"] if words[1] == "new" else actions.get(words[2])
+        assert parser is not None, span
+        unknown = [f for f in re.findall(r"(?<![\w-])(--[a-z][a-z-]*)", span) if f not in parser._option_string_actions]
+        assert not unknown, (span, unknown)
+
+
+def test_each_study_action_says_what_it_does_in_its_help():
+    """`lae study --help` listed `ready, adopt, set-aside, ask, answer` without a word on what each one does."""
+    from lae.cli import build_parser
+    study = build_parser()._subparsers._group_actions[0].choices["study"]
+    actions = study._subparsers._group_actions[0].choices
+    assert set(actions) == {"ready", "adopt", "set-aside", "read", "ask", "answer"}
+    listing = " ".join(study.format_help().split())
+    for name, parser in actions.items():
+        assert parser.description and " ".join(parser.description.split()) in " ".join(parser.format_help().split()), name
+        assert f"{name} {parser.description.split()[0]}" in listing, name
+
+
 def test_every_published_install_command_names_the_branch_that_holds_the_program():
     """The documented `uv tool install git+…` fetched the default branch, which has no package yet, and failed."""
     root = Path(__file__).parents[1]

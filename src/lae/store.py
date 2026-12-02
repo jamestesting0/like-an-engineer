@@ -51,7 +51,7 @@ DECISION_SECTIONS = ["Why", "Options we considered", "What it means later", "Rev
 SOURCE_SECTIONS = ["Summary", "What was said", "Requirements from this", "Questions raised"]
 PART_SECTIONS = ["What it does", "How it works", "Key files", "Watch out for"]
 FLOW_SECTIONS = ["Steps", "Notes"]
-STUDY_SECTIONS = ["Short answer", "Walkthrough", "Options", "Try it", "What changes", "Evidence", "Questions"]
+STUDY_SECTIONS = ["Criteria", "Options", "Walkthrough", "What changes", "Evidence", "Questions"]
 PROJECT_SECTIONS = ["In one sentence", "Who it's for", "What success looks like", "Must-haves and limits", "Not doing",
                     "How to run it", "Going live", "If something breaks", "Accounts and costs", "Words we use",
                     "Standing preferences and house rules"]

@@ -67,7 +67,7 @@ Every test names the failure it catches. Expected values come from the specifica
 | | Concurrency (`model.md` §18) | The server and the CLI writing the same file; a record commit disturbing the agent's staged files; a record commit during a merge, rebase or revert; a statement line lost |
 | | Merge driver | Two branches adding requirements, answers or confirmations to the same feature conflict, or lose one side |
 | | Inbox | A request lost when local state is deleted; a handled request shown as waiting |
-| | Studies | A demonstration that can reach the network, the app, its token or the parent page; adopting a study that writes no decision; a claim marked Checked without a source |
+| | Studies | A demonstration that can reach the network, the app, its token or the parent page; a study reaching the owner without what its shape needs (`studies.md` §4); adopting one that isn't ready, twice, past an open or mistyped question it depends on, or after it changed; a retried adoption writing a second decision; a docs claim without a deep link or date; an older study failing to load or losing its decision |
 | | Playbook | A line someone wrote by hand rewritten; a proposal applied without approval; stale rows not reported; the root file over budget without a warning |
 | | Survey and git episodes | Secret-like files missed; episodes split mid-merge or merging unrelated work; sessions from another project counted |
 | | Instruction block | Text outside the markers changes |

@@ -118,7 +118,7 @@ def test_a_study_highlights_the_flow_step_its_picture_names(repo):
     """The walkthrough used to highlight box i for walkthrough step i, whatever the picture said."""
     from lae.web.state import build
     write_flow(repo, "Someone orders", "1. [web] Picks.\n2. [web] Checks.\n3. [web] Saves.\n")
-    out = json.loads(repo.lae("new", "study", "How do orders arrive?", "--json"))
+    out = json.loads(repo.lae("new", "study", "How do orders arrive?", "--size", "standard", "--shape", "explain", "--json"))
     path = __import__("pathlib").Path(out["path"])
     path.write_text(path.read_text(encoding="utf-8").replace("## Walkthrough\n", "## Walkthrough\n"
                     "### Step 1 · Saved\n- picture: Flow someone-orders@v1  Step 3\nSaved.\n\n"

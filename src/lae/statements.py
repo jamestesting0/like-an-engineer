@@ -143,8 +143,9 @@ def ack(store: Store, st_id: str, said: Said) -> Doc:
 
 
 def dispute(store: Store, st_id: str) -> Doc:
-    """The owner says a recorded statement wasn't said: undo what it did where that's still what stands, and tell
-    the agent, who puts right anything else (a decision written from an adopted study, an incident entry)."""
+    """The owner says a recorded statement wasn't said: undo what it did where that's still what stands (a study's
+    adoption withdraws its decision and flags the plans that cite it), and tell the agent, who puts right anything
+    else (an incident entry)."""
     doc, block = _statement(store, st_id)
     if block.get("seen") or block.get("disputed"):
         raise LaeError(f"{st_id} was already checked.")
@@ -174,6 +175,9 @@ def dispute(store: Store, st_id: str) -> Doc:
             _history(q, "reopened", note="the owner says this answer wasn't given")
             qdoc.put_block(q)
             qdoc.save()
+    elif kind == "study-adopt":
+        from .studies import disputed
+        disputed(store, ref)
     elif kind in ("freeze", "unfreeze") and ref.count(":") == 2:
         key, what, n = ref.split(":")
         version = _version(store, key, what, int(n))
@@ -369,7 +373,7 @@ def reason(store: Store, dec_id: str, text: str, said: Said, keep_draft: bool = 
     said.check(store)
     doc = store.find_doc(dec_id)
     current = doc.meta.get("reason") or {}
-    if current.get("origin") in ("given", "added-later") and not keep_draft:
+    if current.get("origin") in ("given", "added-later", "study") and not keep_draft:
         raise LaeError(f"{dec_id} already has a reason ({current['origin']}); it isn't overwritten.")
     if keep_draft:
         current["reviewed_by"] = said.by

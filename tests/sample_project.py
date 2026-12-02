@@ -226,24 +226,42 @@ def build(root: Path) -> Path:
 
     # An idea saved in the app, a study, and a playbook proposal.
     lae(root, "new", "feature", "Pickup reminders", "--key", "REM", "--stage", "idea", "--summary", "Remind people the day before pickup.")
-    st_out = lae(root, "new", "study", "How should the bakery get new orders?", "--feature", "ORD", "--json")
+    st_out = lae(root, "new", "study", "How should the bakery get new orders?", "--size", "standard", "--feature", "ORD", "--json")
     study = Path(json.loads(st_out)["path"])
-    set_meta(study, short="Send each order by email right away; it needs no new app and works on Lena's phone.")
+    set_meta(study, requirements=["ORD-2"], short="Send each order by email right away; it needs no new app and works on Lena's phone.",
+             strength="clear", confidence="moderate",
+             confidence_why="Sending is from the email service's documentation; how often Lena checks email is her own estimate.",
+             give_up="Orders arrive among Lena's other email, so she has to keep an eye on her inbox.", undo="easy",
+             undo_how="The orders are saved either way, so a screen in the shop can be added later.",
+             revisit_if=["Lena misses an order that was in her inbox."], decided_by_criterion="C1",
+             against="If the email service is down, order emails wait until it's back.", reach="web",
+             not_researched="Text messages; a printer in the shop.")
+    edit(study, "## Criteria\n", "## Criteria\n### C1 · Lena hears about every order\n- source: ORD-2\n- must: yes\n"
+         "### C2 · Nothing new for Lena to learn\n- source: agent\n- must: no\n"
+         "### C3 · No new monthly bill\n- source: brief Accounts and costs\n- must: no\n")
     edit(study, "## Walkthrough\n", "## Walkthrough\n### Step 1 · Someone orders\n- picture: flow someone-orders-a-cake step 1\n"
          "A customer picks a cake and a day.\n\n### Step 2 · The order is saved\n- picture: flow someone-orders-a-cake step 3\n"
          "The server keeps the order so nothing is lost.\n\nSaved in SQLite in the same transaction as the checks.\n"
          "### Step 3 · Lena gets an email\n- picture: flow someone-orders-a-cake step 4\nThe email arrives within a minute.\n")
-    edit(study, "## Options\n", "## Options\n### Email · Email each order\n- for_you: Works on any phone; nothing new to learn.\n"
-         "- cost: None\n- effort: Half a day\n- risk: Low\n- recommended: true\n### Screen · An order screen in the shop\n"
-         "- for_you: Orders show on a tablet; needs a tablet in the shop.\n- cost: A tablet\n- effort: Two days\n- risk: Medium\n")
-    edit(study, "## Evidence\n", "## Evidence\n### E1 · Resend sends an email as soon as it's asked\n- kind: checked\n"
-         "- source: Resend documentation\n- url: https://resend.com/docs\n")
+    edit(study, "## Options\n", "## Options\n### O1 · Email each order\n- recommended: yes\n"
+         "- get: An email to Lena for every order, on any phone.\n- money: None: sending stays within the free plan.\n"
+         "- time: Half a day.\n- effort: Nothing new to learn.\n- risk: An order email can land among other mail.\n"
+         "- undo: Easy: a screen can be added later.\n- evidence:\n    - E1\n"
+         "### O2 · Keep taking orders by phone\n- baseline: yes\n- get: Nothing changes.\n- money: None.\n- time: None.\n"
+         "- effort: Lena keeps answering calls.\n- risk: Orders written on paper still get lost.\n- undo: Easy.\n"
+         "### O3 · An order screen in the shop\n- get: Orders show on a tablet by the till.\n- money: A tablet, about €200 once.\n"
+         "- time: Two days.\n- effort: Lena checks the tablet.\n- risk: Nobody sees orders while the shop is closed.\n"
+         "- undo: Takes work: the tablet stays.\n- evidence:\n    - E2\n")
+    edit(study, "## Evidence\n", "## Evidence\n### E1 · Resend sends an email as soon as it's asked\n- kind: docs\n"
+         "- source: https://resend.com/docs/api-reference/emails/send-email\n"
+         f"- checked_on: {__import__('datetime').date.today().isoformat()}\n"
+         "### E2 · Lena is rarely at the till when the shop is closed\n- kind: reasoning\n")
     write(root, str(study.parent.relative_to(root) / "demo.html"),
           "<!doctype html><meta charset=utf-8><body><label>Orders a day <input id=n type=range min=1 max=50 value=10></label>"
           "<p id=o></p><script>const n=document.getElementById('n'),o=document.getElementById('o');"
           "const u=()=>o.textContent=n.value+' emails a day';n.oninput=u;u();</script></body>")
     lae(root, "study", "ready", study.parent.name)
-    lae(root, "new", "study", "Should the bakery take card payments?")  # just started: no walkthrough yet
+    lae(root, "new", "study", "Should the bakery take card payments?", "--size", "standard")  # just started: no walkthrough yet
     lae(root, "rule", "adopt", "RULE-1", "--by", "owner", "--via", "chat", "--session", SESSION, "--quote", "yes, always cents")
     lae(root, "playbook", "draft")
     # The agent replaces the draft's placeholder with what the change means for the owner (lae-init adopt.md).

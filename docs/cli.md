@@ -9,7 +9,7 @@ Every command:
 
 **Conventions.**
 - People are named by their slug from `project.md` (`owner`, `dana`), never "you".
-- **Statements need their source.** Every command that records what a person said or decided (`--by <person>`: `answer`, `confirm`, `freeze`, `unfreeze`, `stage`, `drop`, `plan-changes`, `reason`, `pref`, `rule`, `learned`, `study adopt`, `workflows approve`, `workflows decline`, `workflows retire`) takes `--via <channel>`; from chat or a message it also requires `--session <id>` and `--quote "<their words>"`. The web app supplies these itself.
+- **Statements need their source.** Every command that records what a person said or decided (`--by <person>`: `answer`, `confirm`, `freeze`, `unfreeze`, `stage`, `drop`, `plan-changes`, `reason`, `pref`, `rule`, `learned`, `study adopt`, `study set-aside` (when a person set it aside), `study read`, `study ask`, `workflows approve`, `workflows decline`, `workflows retire`) takes `--via <channel>`; from chat or a message it also requires `--session <id>` and `--quote "<their words>"`. The web app supplies these itself.
 - Channels on the command line are `chat`, `email`, `call`, `message` or `in-person` (`model.md` §4). `app` is recorded only by the web app, when the person clicks themselves; the CLI refuses it, so the agent can't record a click nobody made.
 - The **Phase** column says when each command arrives (`roadmap.md`).
 - **Permissions** (the last section) classifies every command for the optional allow rule (`harness.md` §5).
@@ -36,7 +36,7 @@ Every command:
 | `lae new feature "<name>" --key BK [--summary …] [--stage idea]` | `features/<slug>/feature.md` from the template | 1 |
 | `lae new source "<title>" --type call\|meeting\|email\|chat\|document\|other` | `sources/SRC-….md` | 1 |
 | `lae new plan --feature <slug>` · `lae new plan "<title>" --scope part\|project --key BU` | A feature plan, or a system plan in `plans/<slug>/` | 1 |
-| `lae new decision "<the choice>" [--why "<the reason as stated>" \| --reason unknown] [--found] [--feature <key>] [--summary …]` | `decisions/DEC-….md`, with the reason in **Why**. `--found` records a choice that was already in the code or docs, not one the agent made (`decided_by: found`, `learned_from: code`; shown as "Found in the code") | 1 |
+| `lae new decision "<the choice>" [--why "<the reason as stated>" \| --reason unknown] [--found] [--status proposed\|accepted] [--feature <key>] [--summary …]` | `decisions/DEC-….md`, with the reason in **Why**. `--found` records a choice that was already in the code or docs, not one the agent made (`decided_by: found`, `learned_from: code`; shown as "Found in the code"). `--status proposed` records a choice waiting for the owner's yes | 1 |
 | `lae new log "<title>" --type … [--feature …] [--session <id>]` | `log/LOG-….md`; without `--session`, the current session as the session-start hook recorded it | 1 |
 | `lae log set <LOG-ID> [--outcome …] [--delivers IDs] [--checked IDs] [--evidence EV-IDs] [--steps IDs] [--decisions IDs] [--parts IDs] [--summary …] [--workflow <id>@v<n>]` | Fill in a log entry's fields; unknown IDs are refused, and so is a workflow version that was never approved | 1 |
 | `lae new part "<name>" [--parent <id>] [--role internal\|service\|planned]` · `lae new flow "<name>" [--procedure]` | Map pages (`map/parts/<slug>.md`, `map/flows/<slug>.md`) | 1 |
@@ -131,7 +131,7 @@ The agent uses these whenever the owner or client answers, confirms, reports a p
 
 | Command | Purpose | Phase |
 |---|---|---|
-| `lae check [--fix]` | Validate everything (`model.md` §17), including records git would ignore, recorded quotes missing from their session's transcript, and every workflow against `lae workflows check` (for a workflow whose draft is still the installed version, as warnings) with its approved versions unchanged | 1 |
+| `lae check [--fix]` | Validate everything (`model.md` §17), including records git would ignore, recorded quotes missing from their session's transcript, study demonstrations that aren't self-contained, links between studies, the records they cite and their decisions, and every workflow against `lae workflows check` (for a workflow whose draft is still the installed version, as warnings) with its approved versions unchanged | 1 |
 | `lae private export <folder>` | Copy the private material that exists only on this computer (client originals, condensed sessions, evidence output) to a folder the owner chooses, such as their own cloud drive | 2 |
 | `lae merge-driver %O %A %B` | Internal; git calls it to merge `.lae/` records block by block (`model.md` §18) | 1 |
 | `lae index` | Rebuild the local index | 1 |
@@ -145,10 +145,15 @@ The agent uses these whenever the owner or client answers, confirms, reports a p
 
 ## Studies (`studies.md`)
 
+All of these are in the **Write records** group: the allow rule covers them, and each statement recorded for a person is shown to the owner to check.
+
 | Command | Purpose | Phase |
 |---|---|---|
-| `lae new study "<question>" [--feature <slug>]` | Start a study | 2 |
-| `lae study ready\|adopt\|set-aside <id> …` | Mark ready for review · adopt (writes the decision) · set aside with a reason | 2 |
+| `lae new study "<question>" --size light\|standard\|deep [--shape choice\|explain\|method\|rewrite] [--feature <slug>]` | Start a study (`model.md` §20); the shape decides which sections it starts with | 2 |
+| `lae study ready <id>` | Check it against the rules for its shape (`studies.md` §4), listing everything to fix and the warnings, and put it in front of the owner | 2 |
+| `lae study adopt <id> [--option <O-ID>] --by <person> --via <channel> [--session <id> --quote "<words>"]` | Record that a person adopted an option of a ready choice study (the recommended one by default; any option not ruled out): writes the decision titled as the option and links both ways. Refused while a question it depends on is open, mistyped, or answered since the last `ready`. Once only; run again after an interruption, it finishes the same decision | 2 |
+| `lae study set-aside <id> --why "<…>" [--decision keep\|withdraw] [--by <person> --via <channel> …]` | Set it aside with the reason. An adopted study needs `--decision` and who said so; `withdraw` withdraws the decision and flags the plans that cite it | 2 |
+| `lae study read <id> --by <person> --via <channel> [--session <id> --quote "<words>"]` | Record that a person read an explain study | 2 |
 | `lae study ask <id> "<question>" --step <n> --by <person> --via <channel> …` · `lae study answer <id> <n> "<answer>"` | A question on a step, and the agent's answer | 2 |
 
 ## Workflows (`workflows.md`)
@@ -183,7 +188,7 @@ The optional allow rule (`harness.md` §5) covers only the first two groups. Com
 | Group | Commands | Allow rule |
 |---|---|---|
 | **Read** | `status`, `list`, `show`, `search`, `context`, `trace`, `impact`, `questions`, `report` (plain forms only), `guide` (plain form only), `stats`, `digest`, `diff`, `check` (without `--fix`), `doctor` (plain forms only), `map status`, `map coverage`, `session list`, `session show`, `history`, `coverage`, `skills`, `version`, `help`, `survey`, `adopt status`, `adopt plan`, `playbook status`, `inbox list`, `checkpoint list`, `workflows` (plain or `--json`), `workflows list`, `workflows status`, `workflows check`, `workflows candidates` (its report stays in local state) | Covered |
-| **Write records** | `new`, `log set`, `study`, `next`, `answer`, `confirm`, `stage`, `drop`, `plan-changes`, `reason`, `pref`, `rule`, `learned`, `health set`, `freeze`, `unfreeze`, `map stamp`, `session mark`, `adopt next`, `adopt done`, `inbox done`, `recording`, `index`, `check --fix`, `incident new`, `playbook draft`, `playbook reject`, `open` (plain forms only), `workflows new`, `workflows propose`, `workflows decline`, `workflows not-now`, `workflows take-edit`, `workflows adopt` | Covered. Every statement the agent records for a person is shown to the owner to check (`model.md` §16). |
+| **Write records** | `new`, `log set`, `study` (`ready`, `adopt`, `set-aside`, `read`, `ask`, `answer`), `next`, `answer`, `confirm`, `stage`, `drop`, `plan-changes`, `reason`, `pref`, `rule`, `learned`, `health set`, `freeze`, `unfreeze`, `map stamp`, `session mark`, `adopt next`, `adopt done`, `inbox done`, `recording`, `index`, `check --fix`, `incident new`, `playbook draft`, `playbook reject`, `open` (plain forms only), `workflows new`, `workflows propose`, `workflows decline`, `workflows not-now`, `workflows take-edit`, `workflows adopt` | Covered. Every statement the agent records for a person is shown to the owner to check (`model.md` §16). |
 | **Runs project code or other commands** | `verify`, `quality`, `checkpoint` (runs the project's pre-commit hooks), `playbook check`, `doctor --host` | Never |
 | **Changes code or history, or uses the network** | `undo`, `allow-once`, `push`, `release` | Never |
 | **Changes the install or the instruction files, or writes outside `.lae/`** | `setup`, `update`, `uninstall`, `init`, `migrate`, `playbook approve`, `playbook apply`, `private export`, `open --new-token`, `export`, `report --out`, `report --sent`, `guide --export`, `workflows approve`, `workflows retire` (they change files every coding app reads) | Never |

@@ -75,6 +75,21 @@ def test_record_commits_never_take_the_agents_staged_code(repo):
     assert "shop/orders.py" in repo.git("diff", "--cached", "--name-only"), "the agent's staged work is still staged"
 
 
+def test_adopting_a_study_saves_the_decision_its_link_and_the_statement_in_one_record_commit(repo):
+    """A decision committed without the study's link (or the owner's statement) would leave the next clone with an
+    adopted decision whose study still asks to be adopted."""
+    from test_studies import SLUG, ready_study
+    ready_study(repo)
+    write_code(repo)
+    repo.git("add", "shop")
+    repo.lae("study", "adopt", SLUG, "--by", "owner", *SESSION)
+    committed = repo.git("show", "--name-only", "--format=", "HEAD").split()
+    assert any("/decisions/DEC-" in f for f in committed) and f".lae/studies/{SLUG}/study.md" in committed
+    assert any(f.startswith(".lae/statements/") for f in committed) and all(f.startswith(".lae/") for f in committed)
+    assert f"LAE-Record: study adopt {SLUG}" in repo.git("log", "-1", "--format=%B")
+    assert not repo.git("status", "--porcelain", "--", ".lae")
+
+
 def test_undo_refuses_a_dirty_tree(repo):
     log = deliver(repo)
     repo.write("shop/orders.py", "def summary(cake):\n    return 'edited, not saved'\n")

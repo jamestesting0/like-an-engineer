@@ -1,7 +1,7 @@
 # The study record
 
 ## Create
-`lae new study "<the question>" --size standard [--feature <slug>]` creates `.lae/studies/<slug>/study.md`. Fill it in:
+`lae new study "<the question>" --size standard [--shape choice|explain|method|rewrite] [--feature <slug>]` creates `.lae/studies/<slug>/study.md` (`--shape` defaults to `choice`). Fill it in:
 
 ```markdown
 ---
@@ -30,7 +30,7 @@ not_researched: "Cash on pickup only; bank transfer."
 ---
 ## Criteria
 ### C1 · Fits the €20 a month budget
-- source: brief Must-haves and limits      # a requirement ID, brief <section>, RULE-n, DEC-…, or agent
+- source: brief Must-haves and limits
 - must: yes
 ## Options
 ### O1 · Stripe
@@ -64,16 +64,18 @@ Technical detail, after a blank line.
 ## Questions
 ```
 
+A criterion's `source:` is a requirement ID, `brief <section>` (a section of the project brief, by its heading), a house rule (`RULE-n`), a decision (`DEC-…`), or `agent` for your own assumption. Options ruled out early count towards the two options; the keep-as-is option can be one of them, with the reason in `ruled_out:`. `money:` says its period (a month, a year, once) or "None".
+
 ## Ready
 `lae study ready <id>` checks the record (criteria with sources, options with every row, keep-as-is, one recommendation, confidence, what you give up, undo, *Revisit if*, evidence kinds with links and dates, reach, what wasn't researched, and that every referenced ID exists) and puts the study in front of the owner. Fix what it reports; don't edit around it. Then tell the owner in one line, with the recommendation and what it gives up.
 
-**Explain studies** have no options or recommendation; the owner marks them as read (`lae study read <id>` when they say so in chat). **A choice that's waiting** (on the owner's priority, on evidence you couldn't get, or because every option fails a must) is ready with `waiting:` saying what for, in plain words.
+**Explain studies** have no options or recommendation; the owner marks them as read (`lae study read <id> --by owner --via chat --session <host:id> --quote "<their words>"` when they say so in chat). **A choice that's waiting** (on the owner's priority, on evidence you couldn't get, or because every option fails a must) is ready with `waiting:` saying what for, in plain words.
 
 ## Questions
 A question on a step arrives in the inbox. Answer with `lae study answer <id> <n> "<answer>"`, and revise the study if the answer changes it.
 
 ## Adopt or set aside
-- On the owner's yes in chat: `lae study adopt <id> --by owner --via chat --session <host:id> --quote "<their words>"` (add `--option <O-id>` when they chose an option other than the recommended one). It writes a decision titled as the choice, with the options considered, what it means for the owner, *Revisit if* and the confidence, linked both ways. Then plan or revise requirements as usual. Adopt works once, only for a ready study, and waits while a question it depends on is open.
+- On the owner's yes in chat: `lae study adopt <id> --by owner --via chat --session <host:id> --quote "<their words>"` (add `--option <O-id>` when they chose an option other than the recommended one). It writes a decision titled as the choice, with the options considered, what it means for the owner, *Revisit if* and the confidence, linked both ways. Then plan or revise requirements as usual. Adopt works once, only for a ready study, and waits while a question it depends on is open. When that question is answered, re-check the recommendation against the answer and run `lae study ready <id>` again before adopting. If adopt is interrupted, run the same command again: it finishes the same decision.
 - **Light questions you decide yourself:** no study; `lae new decision "<the choice>" --why "<reason>"` and fill *Options we considered*.
 - **An owner decision that doesn't need a page:** `lae new decision "<the choice>" --status proposed --why "<reason>"`, and ask the owner in chat.
-- Set aside: `lae study set-aside <id> --why "<the owner's reason>"`; for an adopted study add `--decision keep` or `--decision withdraw`, as the owner says.
+- Set aside: `lae study set-aside <id> --why "<the owner's reason>" --by owner --via chat --session <host:id> --quote "<their words>"`; for an adopted study add `--decision keep` or `--decision withdraw`, as the owner says (withdrawing flags the plans that cite the decision). When you set aside a study yourself (the question went away), leave out `--by` and what follows it.
