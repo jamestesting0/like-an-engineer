@@ -323,3 +323,24 @@ def test_saving_a_client_note_and_requirement_free_work_point_to_requirements(re
     set_log(repo, log, outcome="done", type=["operations"])
     repo.git("add", "shop", "tests_shop")
     assert "delivers no requirement" in repo.lae("checkpoint", log)
+
+
+def test_a_new_project_never_looks_like_one_to_adopt_because_of_lae_s_own_setup(tmp_path, monkeypatch, capsys):
+    """The survey right after `lae init` in an empty folder counted LAE's 17 files and its first commit as the
+    project's history, and the setup skill adopts when it finds existing work."""
+    from conftest import Repo, git
+    root = tmp_path / "fresh"
+    root.mkdir()
+    monkeypatch.setenv("LAE_HOME", str(tmp_path / "home"))
+    monkeypatch.chdir(root)
+    git(root, "init", "-q", "-b", "main")
+    git(root, "config", "user.name", "Test Owner")
+    git(root, "config", "user.email", "owner@example.com")
+    r = Repo(root, capsys)
+    r.lae("init", "--name", "Pickup notes", "--summary", "Customers see their pickup note.", "--owner", "Sam")
+    assert "nothing to adopt" in r.lae("survey")
+    r.write("app.py", "print('hi')\n")
+    r.git("add", "app.py")
+    r.git("commit", "-qm", "first page")
+    out = r.lae("survey")
+    assert out.startswith("1 file ·") and "History: 1 commit from" in out

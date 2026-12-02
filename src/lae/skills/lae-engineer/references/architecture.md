@@ -22,4 +22,4 @@ When the project has at least two parts with a clear direction between them, tur
 - **Hyrum's law:** anything observable is depended on. When you change behaviour others can see (an API, a file format, a URL), say what changes and for whom.
 
 ## Recording
-A structural choice (a new part, a new dependency direction, a framework, a data store) is a decision with its options and reason (`lae new decision … --why …`), so a future agent doesn't undo it by accident. Update the part's page and `paths:`, then `lae map stamp <part>`.
+When correctness depends on how it's deployed (one process, one machine, one time zone), write that on the part's page under "Watch out for" and record it as a decision. A structural choice (a new part, a new dependency direction, a framework, a data store) is a decision with its options and reason (`lae new decision … --why …`), so a future agent doesn't undo it by accident. Update the part's page and `paths:`, then `lae map stamp <part>`.

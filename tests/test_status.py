@@ -12,6 +12,10 @@ def test_not_started_then_planned(repo):
     repo.lae("new", "plan", "--feature", "ORD")
     plan = repo.root / ".lae/features/order-a-cake/plan.md"
     plan.write_text(plan.read_text(encoding="utf-8").replace("## Steps\n", "## Steps\n### ORD-S1 · Email\n- covers: ORD-2\n- size: small\n"), encoding="utf-8")
+    assert "isn't finished (what it does, in short, what it costs" in repo.lae("freeze", "ORD", "plan", "--by", "owner", *SESSION, ok=False), \
+        "a plan without a summary or cost can't collect the owner's go-ahead"
+    plan.write_text(plan.read_text(encoding="utf-8").replace("## In short\n", "## In short\nEmail each order to the bakery.\n")
+                    .replace("## Cost\n", "## Cost\nNone.\n"), encoding="utf-8")
     assert repo.status("ORD-2") == "notstarted", "a plan nobody approved doesn't make anything planned"
     repo.lae("freeze", "ORD", "plan", "--by", "owner", *SESSION)
     assert repo.status("ORD-2") == "planned"
@@ -249,6 +253,14 @@ def test_a_passing_command_that_is_not_a_test_runner_does_not_clear_a_failure(re
     out = repo.lae("verify", "--recheck", "--affected")
     assert "pytest" in out, "the re-check re-runs the real test, not the last command someone ran"
     assert repo.status("ORD-1") != "failing"
+
+
+def test_a_recheck_that_fails_tells_the_calling_agent_so(repo):
+    """The agent reads the exit code: a re-run that failed exited 0, so it carried on as if all was well."""
+    deliver(repo)
+    repo.write("shop/orders.py", "def summary(cake):\n    return 'broken'\n")
+    assert "1 failed" in repo.lae("verify", "--recheck", "--affected", ok=False)
+    assert repo.status("ORD-1") == "failing"
 
 
 def test_a_project_script_named_like_a_runner_is_not_a_runner(repo):

@@ -460,6 +460,19 @@ def versions(store: Store, key: str, kind: str) -> list[Doc]:
     return sorted((load(p) for p in folder.glob(f"{stem}-v*.md")), key=lambda d: d.meta["version"])
 
 
+def plan_gaps(plan: Doc) -> list[str]:
+    """What a plan still lacks before the owner can approve it: what it does, its steps, and its cost (a cost, "none",
+    or what isn't known yet). An empty template must not collect a go-ahead."""
+    gaps = []
+    if not (plan.meta.get("summary") or plan.section("In short").strip()):
+        gaps.append("what it does, in short")
+    if not plan.blocks("Steps"):
+        gaps.append("its steps")
+    if not plan.section("Cost").strip():
+        gaps.append("what it costs, or that the cost isn't known yet")
+    return gaps
+
+
 def freeze(store: Store, key: str, kind: str, said: Said) -> Doc:
     said.check(store)
     if kind == "flow":
@@ -480,6 +493,10 @@ def freeze(store: Store, key: str, kind: str, said: Said) -> Doc:
             snapshot += "\n## Questions at the time\n" + "\n".join(f"- {q.id} · {q.title} ({q.get('status')})" for q in open_qs)
     elif kind == "plan":
         plan = store.plan(key)
+        missing = plan_gaps(plan)
+        if missing:
+            raise LaeError(f"The plan for {key} isn't finished ({', '.join(missing)}), so it can't be approved yet. "
+                           "Your agent fills it in first.")
         snapshot = "\n".join(plan.lines)
     else:
         raise LaeError("Freeze a `spec`, a `plan` or a `flow`.")

@@ -312,41 +312,89 @@ def questions_message(store: Store, person: str) -> str:
     return "\n".join(lines)
 
 
+REPORT_SECTIONS = (("Working on the live site", "working_live"), ("Ready for the next release", "working_next"),
+                   ("Being built or checked", "building"), ("Known problems, being fixed", "problems"),
+                   ("Waiting for you", "waiting"))
+
+
 def report_data(store: Store, since: str | None) -> dict:
+    """The client update, one version for every place it's shown, copied, saved or archived (web-app.md, Progress
+    report): what's working or being built in features changed since `since`, summarised one line per feature past
+    15 items; every known problem, however old, because an update must never hide one; at most five questions."""
     engine = Engine(store)
+    how = {"confirmed": "tried and confirmed", "stillpassing": "tried and confirmed",
+           "evidence": "checked with automated tests", "reported": "reported working; not yet tried by a person"}
     out = {"live": live_line(engine), "working_live": [], "working_next": [], "building": [], "problems": [], "waiting": []}
+    groups = []
     for f in store.features:
-        if since and not any(f.slug in listed(d.meta.get("features")) and str(d.meta.get("started")) > since for d in store.log):
-            continue
+        changed = not since or any(f.slug in listed(d.meta.get("features")) and str(d.meta.get("started")) > since
+                                   for d in store.log)
+        g = {"feature": f, "working_live": [], "working_next": [], "building": [], "how": []}
         for r in f.reqs():
             res = engine.status(f, r)
-            how = {"confirmed": "tried and confirmed", "stillpassing": "tried and confirmed",
-                   "evidence": "checked with automated tests", "reported": "reported working; not yet tried by a person"}
-            if res.key in WORKING:
-                (out["working_live"] if res.detail.get("live") else out["working_next"]).append(f"{r.title} ({how[res.key]})")
-            elif res.key in ("problem", "failing"):
+            if res.key in ("problem", "failing"):
                 out["problems"].append(r.title)
+            elif not changed:
+                continue
+            elif res.key in WORKING:
+                g["working_live" if res.detail.get("live") else "working_next"].append(f"{r.title} ({how[res.key]})")
+                g["how"].append(how[res.key])
             elif res.key in ("building", "unsaved", "recheck", "stale"):
-                out["building"].append(r.title)
+                g["building"].append(r.title)
+        groups.append(g)
+    if sum(len(g["working_live"]) + len(g["working_next"]) + len(g["building"]) for g in groups) > 15:
+        for g in groups:
+            total = len(g["feature"].reqs())
+            strengths = ", ".join(f"{g['how'].count(h)} {h}" for h in dict.fromkeys(g["how"]))
+            for key in ("working_live", "working_next"):
+                if g[key]:
+                    out[key].append(f"{g['feature'].title}: {len(g[key])} of {total} working ({strengths})")
+            if g["building"]:
+                out["building"].append(f"{g['feature'].title}: {plural(len(g['building']), 'item')} being built or checked")
+    else:
+        for g in groups:
+            for key in ("working_live", "working_next", "building"):
+                out[key] += g[key]
     client = [q for f, q in open_questions(store) if q.get("for") not in ("owner", "team")]
     out["waiting"] = [q.title for q in client[:5]] + ([f"and {len(client) - 5} more questions"] if len(client) > 5 else [])
     return out
 
 
-def report_text(store: Store, for_client: bool, since: str | None) -> str:
-    data = report_data(store, since)
+def last_report_sent(store: Store) -> str | None:
+    return str(store.reports[0].meta.get("sent")) if store.reports else None
+
+
+def report_text(store: Store, for_client: bool, since: str | None, data: dict | None = None) -> str:
+    data = data or report_data(store, since)
     client = next((p for p in store.people().values() if p.get("role") == "client"), None)
-    lines = [f"Hi {client['name']}," if (for_client and client) else "Progress report", ""]
+    lines = [f"Hi {client['name']}," if (for_client and client) else "Progress report", "",
+             f"Here’s where {store.project_doc.meta.get('name')} stands."]
     if data["live"]:
-        lines.append(data["live"] + ".")
-    for title, key in (("Working on the live site", "working_live"), ("Ready for the next release", "working_next"),
-                       ("Being built or checked", "building"), ("Known problems, being fixed", "problems"),
-                       ("Waiting for your answer", "waiting")):
+        lines += ["", data["live"] + "."]
+    for title, key in REPORT_SECTIONS:
         if data[key]:
             lines += ["", title + ":"] + [f"- {x}" for x in data[key]]
     if for_client:
         lines += ["", "Thanks!"]
     return "\n".join(lines)
+
+
+def save_sent_report(store: Store, text: str, to: str, via: str) -> str:
+    """Keep a sent update exactly as it went out, with the version that was live then (model.md, Progress reports)."""
+    from .records import Doc
+    rel = Engine(store)._live.get("live")
+    rep = ids.dated("REP")
+    Doc(store.lae / "reports" / f"{rep}.md", {"id": rep, "kind": "report", "sent": ids.now_iso(), "to": to, "via": via,
+                                              "version": rel["version"] if rel else None}, text.splitlines()).save()
+    return rep
+
+
+def client_report(store: Store) -> dict:
+    """What the web app shows, copies, downloads and archives as sent: the client update since the last one sent."""
+    since = last_report_sent(store)
+    data = report_data(store, since)
+    return {"since": since, "sections": [{"title": t, "items": data[k]} for t, k in REPORT_SECTIONS if data[k]],
+            "live": data["live"], "text": report_text(store, True, since, data)}
 
 
 def to_html(title: str, text: str) -> str:

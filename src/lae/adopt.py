@@ -31,9 +31,18 @@ FRAMEWORKS = ["django", "flask", "fastapi", "react", "next", "vue", "svelte", "e
               "tensorflow", "jax", "pandas", "streamlit", "discord", "spring", "nuxt", "astro", "tailwindcss", "prisma"]
 
 
+# What `lae init` adds to a project. It isn't the project's own work, so it never makes an empty folder look like
+# a project to adopt.
+LAE_SETUP = (".lae/", "AGENTS.md", "CLAUDE.md", ".gitignore", ".gitattributes")
+
+
+def lae_setup_file(path: str) -> bool:
+    return path.startswith(LAE_SETUP[0]) or path in LAE_SETUP[1:]
+
+
 def survey(proj: Project) -> dict:
     root = proj.root
-    files = gitops.tracked_files(root)
+    files = [f for f in gitops.tracked_files(root) if not lae_setup_file(f)]
     langs = Counter(LANGS[Path(f).suffix] for f in files if Path(f).suffix in LANGS)
     manifests = [f for f in files if Path(f).name in ("package.json", "pyproject.toml", "requirements.txt", "Gemfile",
                                                       "go.mod", "Cargo.toml", "composer.json", "pubspec.yaml")]
@@ -43,7 +52,7 @@ def survey(proj: Project) -> dict:
     frameworks = [fw for fw in FRAMEWORKS
                   if re.search(rf'(^|["\'\s])@?{re.escape(fw)}(\[[^\]]*\])?\s*(["\']\s*:|[<>=~!;,"\']|$)', text, re.M)]
     tests = [f for f in files if re.search(r"(^|/)(tests?|__tests__|spec)/|(_test|\.test|\.spec|test_)\w*\.\w+$", f)]
-    commits = gitops.history(root)
+    commits = [c for c in gitops.history(root) if not all(lae_setup_file(p) for p in c.files)]
     top = Counter(c_file.split("/")[0] for c in commits for c_file in c.files if "/" in c_file)
     found_sessions = sessions.list_project(root)
     limit = 10
@@ -77,12 +86,16 @@ def survey(proj: Project) -> dict:
 
 
 def survey_text(data: dict) -> str:
-    lines = [f"{data['files']} files · " + ", ".join(f"{k} {v}" for k, v in data["languages"].items())]
+    if not data["files"] and not data["commits"] and not data["sessions"]:
+        return "Nothing here yet besides LAE's own setup: a new project, so there's nothing to adopt."
+    def n(count: int, word: str) -> str:
+        return f"{count} {word}{'' if count == 1 else 's'}"
+    lines = [n(data["files"], "file") + " · " + ", ".join(f"{k} {v}" for k, v in data["languages"].items())]
     if data["frameworks"]:
         lines.append("Built with: " + ", ".join(data["frameworks"]))
     lines.append(f"Tests: {data['tests']} files" + (f" · CI: {len(data['ci'])} workflows" if data["ci"] else " · no CI"))
     if data["commits"]:
-        lines.append(f"History: {data['commits']} commits from {data['first_commit'][:10]} to {data['last_commit'][:10]}; "
+        lines.append(f"History: {n(data['commits'], 'commit')} from {data['first_commit'][:10]} to {data['last_commit'][:10]}; "
                      "busiest: " + ", ".join(data["busiest_folders"]))
     lines.append(f"Past agent sessions for this project: {data['sessions']}")
     if data["docs"]:

@@ -60,7 +60,7 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 ## 3. Screens
 
 ### Home
-- **Title:** project name, one-sentence summary and who it's built for. **Add an idea** and **Report a problem** sit beside it. Report a problem takes plain words, an optional screenshot and where it happened (the live site or my computer); it starts an incident or a problem report the agent sorts out, so the owner never has to find the right requirement first.
+- **Title:** project name, one-sentence summary and who it's built for. **Add an idea** and **Report a problem** sit beside it. Report a problem takes plain words, an optional screenshot (kept with the record and shown on it) and where it happened (Not sure, the live site or my computer; Not sure until the owner says); it starts an incident or a problem report the agent sorts out, so the owner never has to find the right requirement first.
 - **Live line**, when anything has been released: "Live: version 0.3.0 at lotus-bookings.onrender.com · since 1 Dec · 3 newer changes not live yet", linked to the release entry, with **checked** or **reported** saying whether the agent checked the live site after releasing. One line per place when there are several. Otherwise nothing.
 - **Needs you:** the first four cards from the Needs you page, in the same order, with "See all n".
 - **Since you last looked** (only when something changed): up to five lines such as "Dana answered BK-Q1 (email)", "Cancelling up to 12 hours before class was built and checked", "A problem was reported on BK-6". **Mark as seen** clears it. The last visit is kept per person in local state.
@@ -97,12 +97,12 @@ The count in the sidebar, the top-bar badge on phones, and the number of cards o
    - options as large choices, each with its plain consequence, the recommendation labelled and pre-selected;
    - **Something else**, which reveals a text field;
    - **Keep open** (deliberately unresolved).
-2. **Approvals:** plan versions, flow versions and requirement versions waiting for the owner (each one card, linking to the version row where the action is). What an adoption learned is not an approval (`adoption.md` §3, history and present); it is one "Check what LAE learned" card.
-3. **Try again:** fixes for problems the owner reported.
-4. **Try these:** requirements that are built and checked or reported, waiting for a person. With many, the card offers **Try these 5 first**: the ones that go live next, or that only a person can judge.
-5. **Only you can check:** checks the agent couldn't run, with the reason and plain steps (for example "Run the evaluation on the cluster and tell your agent the score").
-6. **Questions for the client,** one card per client: **Copy as a message to Dana**, then record her reply by saying how she answered (email, call, message, in person), or **Answer for Dana myself**, which the card then labels "You answered for Dana". A client question starts with nothing selected.
-7. **What LAE learned:** one card, "12 things to check", linking to the guide.
+2. **Questions for the client,** one card per client, right after the owner's own, because an answer from someone else takes longest: **Copy as a message to Dana**, then record her reply by saying how she answered (email, call, message, in person), or **Answer for Dana myself**, which the card then labels "You answered for Dana". A client question starts with nothing selected.
+3. **Approvals:** plan versions, requirement versions and studies waiting for the owner (each one card, linking to the version row where the action is). A plan still missing what it does, its steps or its cost isn't an approval yet: it shows as **Being written** and can't be approved (`model.md` §7). What an adoption learned is not an approval (`adoption.md` §3, history and present); it is one "Check what LAE learned" card.
+4. **Try again:** fixes for problems the owner reported.
+5. **Try these:** requirements that are built and checked or reported, waiting for a person. With many, the card offers **Try these 5 first**: the ones that go live next, or that only a person can judge.
+6. **Only you can check:** checks the agent couldn't run, with the reason and plain steps (for example "Run the evaluation on the cluster and tell your agent the score").
+7. **To review**, none of which holds up work: step-by-step diagrams waiting for approval (one card, "Check 4 step-by-step diagrams", when there are several); **What LAE learned:** one card, "12 things to check", linking to the guide.
 7a. **Check what your agent recorded for you:** one card listing statements the agent recorded from chat or messages (your "it works", Dana's agreement by email), each with the quoted words, **Right** or **I didn't say that** (`model.md` §16).
 7b. **Playbook changes:** one card, "Your agent suggests 3 changes to how it works on this project" (`playbook.md` §5).
 8. **Decisions without a reason:** one card with **Add reasons**.
@@ -145,7 +145,7 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
 ### Plans
 - **List,** grouped into Waiting for you · In progress · Done. Each row says **Feature plan** or **System plan**, the part it touches, and "n of m steps done".
 - **Plan page:**
-  - **The version row sits at the top:** "Version 1 · written 1 Dec by your agent · not approved yet · Cost: about €5 a month", with **Ask for changes** and **Approve version 1** on the same row. Approval is attached to the version it approves (§5.6 of the standard). Approved plans show "Version n · approved <date> by <person>", plus **Withdraw approval** until the agent has started.
+  - **The version row sits at the top:** "Version 1 · written 1 Dec by your agent · not approved yet · Cost: about €5 a month", with **Ask for changes** and **Approve version 1** on the same row. A plan without what it does, its steps or its cost shows "Being written · your agent still has to add …" and no approval button. Approval is attached to the version it approves (§5.6 of the standard). Approved plans show "Version n · approved <date> by <person>", plus **Withdraw approval** until the agent has started.
   - The plan in plain words; What will change for people using the site; **Cost**; **Steps** with derived status and covered requirements; Goals (system plans); Decisions in this plan (plain "what it means for you"); Risks; **Technical approach** (disclosure).
   - With Archify installed, it links "What this plan changes", a before/after diagram.
 
@@ -226,7 +226,7 @@ The map follows `UI-CLARITY-REQUIREMENTS.md` §6.
 List and detail. The detail shows each quote, followed by the requirement it became ("BK-1 · Book a spot…") and that requirement's current status.
 
 ### Progress report (`#/report`)
-"Update for Dana" from Home. A plain report built from the records (`lae report --for-client --since-last`): what changed since the last report sent; what works **on the live site** and what is **ready for the next release**, each with how strongly it was checked ("3 of 6 working: 1 tried by a person, 1 checked by automated tests, 1 reported by the agent"); what's being built; known problems; what needs Dana's answer (the five oldest, then "and n more"). Internal detail is left out. **Copy as a message** and **Save as a file**, then **Mark as sent** (how it was sent), which keeps the report exactly as sent (`model.md` §10). Earlier reports are listed below, so "what did I tell Dana?" always has an answer. Nothing is sent by the app.
+"Update for Dana" from Home. A plain report built from the records (`lae report --for-client --since-last`): what changed since the last report sent; what works **on the live site** and what is **ready for the next release**, each with how strongly it was checked ("3 of 6 working: 1 tried by a person, 1 checked by automated tests, 1 reported by the agent"); what's being built; known problems; what needs Dana's answer (the five oldest, then "and n more"). Internal detail is left out. Known problems are always listed, however old: an update never hides one. The page, **Copy as a message**, **Save as a file** and the record **Mark as sent** keeps are one text, built once on the server; what's kept is exactly what was copied (`model.md` §10). Earlier reports are listed below, so "what did I tell Dana?" always has an answer. Nothing is sent by the app.
 
 ### Settings
 Grouped controls, each saving immediately with a short "Saved", each option with one line on what it means:
@@ -462,7 +462,7 @@ Projects run for years, and records pile up. Every screen must stay short, scann
 | **Part details** | Used by: 8 features; decisions, plans and flows: 6 each, then "and n more" | Search, Flows |
 | **Flows** | Over 6 flows: a grouped list (system flows, procedures) instead of buttons; a flow map keeps full-size text and scrolls sideways inside its frame | The list |
 | **Project guide** | How it got here: over 15 entries, only milestones (releases, history, LAE joining), the latest 10 shown, earlier ones folded. Things to know: 3 decisions and 6 preferences, then a link. Words we use: 8, then "All n words". What LAE learned: 8, open ones first, then "Show all". | Links to the full lists |
-| **Progress report** | Only what changed since the last report sent; over 15 items, one line per feature ("Gift cards: 12 of 12 working"); at most five questions, then "and n more" |
+| **Progress report** | Only what changed since the last report sent, plus every known problem; over 15 items, one line per feature ("Gift cards: 12 of 12 working"); at most five questions, then "and n more" |
 | **Studies** | 30 at a time, newest first; set-aside studies folded | Search |
 | **Playbook review** | Proposals grouped by section, 10 at a time | "Show more" | The feature pages |
 

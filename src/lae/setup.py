@@ -164,20 +164,27 @@ def setup(host: str, allow_rule: bool = False, dry_run: bool = False) -> list[st
         if dry_run:
             continue
         with resources.as_file(skill_src / name) as src:
+            added = []
             if target.exists():
                 owned = previous.get("files", {})
-                # Replaceable only if every file is one LAE wrote (by receipt) or is identical to LAE's own copy;
-                # a file someone edited or added stays, even when no receipt remains after a removal.
+                # A file is LAE's if LAE wrote it (by receipt) or it's identical to LAE's own copy. Someone's edit to
+                # one of LAE's files is never overwritten; a file someone added (their own notes) is kept in place.
                 foreign = [p for p in target.rglob("*") if p.is_file() and owned.get(str(p)) != sha(p)
                            and not ((src / p.relative_to(target)).is_file() and sha(src / p.relative_to(target)) == sha(p))]
-                if foreign:
-                    raise LaeError(f"{target} has files LAE didn't write ({', '.join(p.name for p in foreign[:3])}); "
-                                   "LAE won't overwrite them. Move the folder aside first.")
-                shutil.rmtree(target)
-            shutil.copytree(src, target)
-        for p in target.rglob("*"):
-            if p.is_file():
-                receipt["files"][str(p)] = sha(p)
+                edited = [p for p in foreign if (src / p.relative_to(target)).is_file()]
+                if edited:
+                    raise LaeError(f"Someone changed LAE's {name} skill here ({', '.join(p.relative_to(target).as_posix() for p in edited[:3])}), "
+                                   f"so LAE won't overwrite it. See how with `lae skills diff {name} --host {host}`. To keep "
+                                   "your version, rename that folder, then run this again to install LAE's beside it.")
+                added = foreign
+                for p in target.rglob("*"):
+                    if p.is_file() and p not in added:
+                        p.unlink()
+            shutil.copytree(src, target, dirs_exist_ok=True)
+            if added:
+                actions.append(f"kept the files you added to {name}: {', '.join(p.relative_to(target).as_posix() for p in added)}")
+            for rel in (p.relative_to(src) for p in Path(src).rglob("*") if p.is_file()):
+                receipt["files"][str(target / rel)] = sha(target / rel)
     settings_path = paths["settings"]
     original_exists = settings_path.is_file()
     current = json.loads(settings_path.read_text(encoding="utf-8")) if original_exists else {}
@@ -198,7 +205,7 @@ def setup(host: str, allow_rule: bool = False, dry_run: bool = False) -> list[st
     if prior.get("written_sha") and original_exists and sha(settings_path) == prior["written_sha"]:
         # Nothing changed since LAE last wrote it: the original backup still describes what to restore.
         backup, existed = prior.get("backup"), prior.get("original_existed", True)
-    elif original_exists and strip_ours(current, our_rules(command) | set(previous.get("rules") or [])) != current:
+    elif original_exists and strip_ours(current, set(previous.get("rules") or [])) != current:
         # The file already holds LAE entries (an upgrade after someone edited it): there is no clean original
         # to back up, so removal will take LAE's entries out structurally instead of restoring bytes.
         backup = None
@@ -211,7 +218,10 @@ def setup(host: str, allow_rule: bool = False, dry_run: bool = False) -> list[st
     settings_path.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     receipt["settings"] = {"path": str(settings_path), "backup": backup, "original_existed": existed,
                            "written_sha": sha(settings_path)}
-    receipt["rules"] = sorted(set(previous.get("rules") or []) | (our_rules(command) if allow_rule and host == "claude-code" else set()))
+    # Only the rules this setup inserted: one the person already had is theirs, and uninstall leaves it.
+    had = set((current.get("permissions") or {}).get("allow") or [])
+    inserted = our_rules(command) - had if allow_rule and host == "claude-code" else set()
+    receipt["rules"] = sorted(set(previous.get("rules") or []) | inserted)
     write_json(receipts_dir() / "receipts" / f"{host}.json", receipt)
     return actions
 
@@ -250,7 +260,7 @@ def remove(host: str) -> list[str]:
         path.unlink()
         done.append(f"removed {path}, which LAE had created")
     elif path.is_file():
-        rules = set(receipt.get("rules") or []) | our_rules(receipt.get("lae_command") or "lae")
+        rules = set(receipt.get("rules") or [])
         path.write_text(json.dumps(strip_ours(json.loads(path.read_text(encoding="utf-8")), rules), indent=2, ensure_ascii=False) + "\n",
                         encoding="utf-8")
         done.append(f"removed LAE's entries from {path} (it changed after LAE set it up, so it was edited, not restored)")
@@ -279,8 +289,7 @@ def doctor(root: Path | None) -> tuple[list[str], list[str]]:
         if missing:
             problems.append(f"{host}: {len(missing)} skill files are missing; run `lae setup --host {host}` again.")
         settings = Path(receipt["settings"]["path"])
-        data = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
-        hooks_ok = all(any(is_ours(e) for e in (data.get("hooks") or {}).get(ev, [])) for ev in ("SessionStart", "SessionEnd"))
+        hooks_ok = hooks_installed(host)
         (ok if hooks_ok else problems).append(f"{host}: hooks {'installed' if hooks_ok else 'missing'} in {settings}")
         if receipt["lae_command"] != command:
             problems.append(f"{host}: hooks point to {receipt['lae_command']}, but LAE is now at {command}; run `lae setup` again.")
@@ -307,18 +316,36 @@ def doctor(root: Path | None) -> tuple[list[str], list[str]]:
     return ok, problems
 
 
-def capability(root: Path, host: str) -> list[tuple[str, bool]]:
-    """Evidence that each part of the harness works in this host, from what its sessions left behind."""
+def hooks_installed(host: str) -> bool:
+    """LAE's hook for every event it uses, in the host's own format (Cursor's event names, Antigravity's named
+    definition), not only Claude Code's."""
+    path = host_paths(host)["settings"]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except ValueError:
+        return False
+    found = hooks_of(data, host)
+    return all(any(is_ours(e) for e in found.get(event, [])) for event in hook_entries(host, "lae"))
+
+
+def capability(root: Path | None, host: str) -> list[tuple[str, bool | None]]:
+    """What's installed for this host (True or False), then evidence from its sessions in this project that each part
+    works: True once seen, None while not seen yet (a host that hasn't run here isn't broken)."""
     from .paths import Project, read_jsonl
+    paths = host_paths(host)
+    rows: list[tuple[str, bool | None]] = [
+        ("skills installed", all((paths["skills"] / n / "SKILL.md").is_file() for n in SKILLS)),
+        (f"hooks installed in {paths['settings']}", hooks_installed(host))]
+    if not root:
+        return rows
     local = Project(root).local
     sessions = [s for s in read_jsonl(local / "sessions.jsonl") if s.get("host") == host]
     stats = [s for s in read_jsonl(local / "stats.jsonl") if s.get("host") == host]
-    paths = host_paths(host)
-    return [
-        ("skills installed", all((paths["skills"] / n / "SKILL.md").is_file() for n in SKILLS)),
+    seen = [
         ("a session start was recorded (digest delivered)", any(s.get("event") == "started" for s in sessions)),
         ("a message reached the prompt hook", any(s.get("hook") == "prompt" for s in stats)),
         ("a session end was recorded", any(s.get("event") == "ended" and not s.get("unexpected") for s in sessions)),
         ("hooks within budget (session start under 1.5 s)",
          bool(stats) and all(s["ms"] < 1500 for s in stats if s.get("hook") == "session-start")),
     ]
+    return rows + [(name, True if seen_ok else None) for name, seen_ok in seen]

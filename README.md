@@ -13,15 +13,21 @@ You see it all in plain language, and you answer questions and approve plans in 
 
 ## Get started
 
-Needs git, [uv](https://docs.astral.sh/uv/) and one of the coding apps.
+Open your coding agent in your project's folder and paste:
+
+> Set up LAE for this project from https://github.com/jamestesting0/like-an-engineer. Follow the repository instructions and preserve my existing setup.
+
+It installs LAE (following [INSTALL.md](INSTALL.md)), then sets up a new project or learns an existing one. `lae open` opens the project's web app.
+
+Or in a terminal (needs git and [uv](https://docs.astral.sh/uv/)):
 
 ```sh
-uv tool install git+https://github.com/jamestesting0/like-an-engineer
+uv tool install git+https://github.com/jamestesting0/like-an-engineer@lae-0.1
 lae setup     # connect the coding apps installed here (Claude Code, Codex, Cursor, Antigravity)
 lae doctor    # check that everything works
 ```
 
-Then open a chat with your agent in your project's folder and say **"Set up LAE for this project"**. It sets up a new project or learns an existing one. `lae open` opens the project's web app.
+Then say **"Set up LAE for this project"** in a new chat.
 
 | Manage | |
 |---|---|

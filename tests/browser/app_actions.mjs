@@ -92,6 +92,24 @@ await step('report a problem on a requirement', async () => {
   await submit('[data-problem="ORD-3"]');
 }, s => feature(s).reqs.find(r => r.id === 'ORD-3').status === 'problem' && s.pending.some(p => p.request === 'problem'));
 
+await step('report a project problem with a screenshot', async () => {
+  await go('#/problem');
+  await fill('#pr-text', 'The order page is blank on my phone');
+  // A real PNG chosen in the file picker (the 1x1 image the page would read from disk).
+  await run(`(() => { const b = atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+    const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(b, c => c.charCodeAt(0))], 'shot.png', {type:'image/png'}));
+    document.getElementById('pr-img').files = dt.files; })()`);
+  await submit('#problem-form');
+}, s => s.log.some(l => l.type === 'Incident' && l.summary === 'The order page is blank on my phone' && l.image));
+
+await step('copy the client update, which names every known problem, and keep it as sent', async () => {
+  await go('#/report');
+  await run(`navigator.clipboard.writeText = t => { window.copied = t; return Promise.resolve(); }`);
+  await click('[data-copy-report]');
+  await submit('#sent-form');
+}, async s => { const problem = feature(s).reqs.find(r => r.id === 'ORD-3').text, copied = await run('window.copied');
+  return copied && copied.split('Known problems, being fixed:')[1]?.includes(problem) && s.reports.length === 1; });
+
 await step('add an idea', async () => {
   await go('#/features/new');
   await fill('#idea-form textarea', 'Gift cards customers can buy online');

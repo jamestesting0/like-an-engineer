@@ -137,6 +137,9 @@ def run(root: Path, local: Path) -> dict:
 def text(report: dict) -> str:
     if not report["ecosystems"]:
         return "No code here that LAE knows how to check yet (Python, JavaScript/TypeScript, Go or Rust)."
+    if not report["checks"]:
+        return ("No checks ran: nothing checks this code automatically yet (no formatter, linter or type checker is set "
+                "up). lae-engineer says what to propose adding.")
     lines = ["Code health, from the project's own tools:"]
     words = {"ok": "passes", "problems": "found problems", "unavailable": "set up, but the tool isn't installed here"}
     for c in report["checks"]:

@@ -277,6 +277,7 @@ parts: [website, booking-server]
 ```
 
 - **Step status** comes from the log entries listing the step: **To do**, **Doing**, **Done, not all checked**, **Done and checked**.
+- **Ready to approve** once it says what it does (`summary` or In short), has at least one step, and says what it costs (a cost, "none", or what isn't known yet). Until then it's **Being written**, and `lae freeze <KEY> plan` refuses it, so an empty template never collects a go-ahead.
 - **Feature plan or system plan?** If users of the software would notice the change, it's a feature plan. If only the system changes (backups, upgrades, cleanup), it's a system plan, shown on the pages of the parts it touches.
 
 ### 7.1 Versions

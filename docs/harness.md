@@ -204,7 +204,7 @@ Follow the repository instructions and preserve my existing setup.
 
 The repository's `README.md` starts with **"For AI agents: setup"**, pointing to `INSTALL.md`. That one-time bootstrap tells the agent to:
 1. check for `uv` and install it with the official installer if missing, explaining it in one line;
-2. run `uv tool install git+https://github.com/jamestesting0/like-an-engineer`;
+2. run `uv tool install git+https://github.com/jamestesting0/like-an-engineer@lae-0.1` (the pre-release branch);
 3. run `lae setup --host <current host>`;
 4. ask the owner to start a new session (in Codex, also approve the LAE hooks in `/hooks`);
 5. run `lae doctor` and the capability check.

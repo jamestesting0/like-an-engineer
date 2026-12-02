@@ -233,7 +233,7 @@ def feature_state(store: Store, engine: Engine, feature, people: People, baselin
 
 
 def plan_state(store: Store, engine: Engine, doc: Doc, people: People) -> dict:
-    from ..statements import body_hash, versions
+    from ..statements import body_hash, plan_gaps, versions
     key = doc.meta.get("key")
     scope = doc.meta.get("scope") or "feature"
     feature = next((f for f in store.features if f.key == key), None) if scope == "feature" else None
@@ -249,7 +249,8 @@ def plan_state(store: Store, engine: Engine, doc: Doc, people: People) -> dict:
                       "state": "doing" if b.id in doing else "done" if b.id in done_steps else "todo"})
     cost = first(doc.section("Cost"))
     out = {"key": key, "feature": feature.slug if feature else None, "title": doc.meta.get("title"), "rev": rev(doc.path),
-           "status": "approved" if approved_now else "waiting", "version": current.meta["version"] if current else 0,
+           "status": "approved" if approved_now else "drafting" if plan_gaps(doc) else "waiting",
+           "missing": plan_gaps(doc), "version": current.meta["version"] if current else 0,
            "approved": f"{short(current.meta.get('frozen_at'))} by {people.name(current.meta.get('frozen_by'))}" if current else None,
            "drafted": short(doc.meta.get("created")), "draftedAt": local(doc.meta.get("created")),
            "summary": doc.meta.get("summary") or first(doc.section("In short")), "inShort": doc.section("In short").strip() or None,
@@ -340,7 +341,7 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str]) -> dict:
            "tryIt": doc.section("Try it yourself").strip() or None, "details": doc.section("Technical details").strip() or None,
            "followUps": doc.section("Problems and follow-ups").strip() or None,
            "checkpoint": commit.sha[:7] if commit else None, "files": [f for f in (commit.files if commit else []) if not f.startswith(".lae/")],
-           "stamped": bool(m.get("stamp")), "flow": m.get("flow")}
+           "stamped": bool(m.get("stamp")), "flow": m.get("flow"), "image": m.get("image")}
     if recheck:
         out["recheck"] = recheck
     if m.get("origin") == "history":
@@ -704,7 +705,7 @@ def build(store: Store) -> dict:
     comps, scopes = map_state(store, engine)
     results = engine.all()
     sessions = read_jsonl(store.p.local / "sessions.jsonl")
-    from ..views import pending_sessions
+    from ..views import client_report, pending_sessions
     from .. import coverage
     cov = coverage.report(store)
     outside_commits = cov["commits"]["not_written_up"]
@@ -723,7 +724,8 @@ def build(store: Store) -> dict:
                      "places": settings.get("places") or [], "originals": settings["privacy"].get("raw_sources", "local")},
         "live": live,
         "reports": [{"date": local(d.meta.get("sent")), "to": people.name(d.meta.get("to")).capitalize(), "via": d.meta.get("via"),
-                     "version": live["version"] if live else "—"} for d in store.reports],
+                     "version": d.meta.get("version") or "—"} for d in store.reports],
+        "report": client_report(store) if any(p.get("role") == "client" for p in store.people().values()) else None,
         "studies": [study_state(store, d, flows) for d in store.studies],
         "playbook": playbook_state(store, people),
         "lastSeen": web.get("lastSeen"),

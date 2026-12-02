@@ -1,5 +1,6 @@
 """Hooks (harness.md §3) and setup / remove (§5): they never block the host, and remove leaves no trace."""
 
+import re
 import json
 import subprocess
 import sys
@@ -130,6 +131,14 @@ def test_installed_skills_point_at_commands_that_exist(repo):
     texts.append((Path(__file__).parents[1] / "INSTALL.md").read_text(encoding="utf-8"))
     used = {m for t in texts for m in re.findall(r"`lae ([a-z][a-z-]*)", t)}
     assert used and used <= commands, used - commands
+
+
+def test_every_published_install_command_names_the_branch_that_holds_the_program():
+    """The documented `uv tool install git+…` fetched the default branch, which has no package yet, and failed."""
+    root = Path(__file__).parents[1]
+    found = {m for name in ("README.md", "INSTALL.md", "docs/harness.md")
+             for m in re.findall(r"uv tool install (git\+\S+?)[`\s]", (root / name).read_text(encoding="utf-8"))}
+    assert found == {"git+https://github.com/jamestesting0/like-an-engineer@lae-0.1"}
 
 
 def test_skill_files_follow_the_agent_skills_format():

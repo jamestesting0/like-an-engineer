@@ -153,21 +153,19 @@ def run(store: Store, data: dict) -> str:
         msg = queued
     elif a == "incident":
         from ..store import LOG_SECTIONS, create_dated
+        image = save_image(store, "incident", data.get("image"))
         doc = create_dated(store, "LOG", "log", data["text"][:80],
                            {"kind": "log", "type": ["incident"], "outcome": "in-progress", "origin": "work", "summary": data["text"],
                             "features": [], "delivers": [], "checked": [], "evidence": [], "reported_by": "owner",
-                            "on": data.get("on") or "live", "started": ids.now_iso()}, LOG_SECTIONS, monthly=True)
-        doc.set_section("What happened", data["text"])
+                            "on": data.get("on") or "unsure", "started": ids.now_iso()}
+                           | ({"image": image} if image else {}), LOG_SECTIONS, monthly=True)
+        doc.set_section("What happened", data["text"] + (f"\n\nScreenshot: .lae/attachments/{image}" if image else ""))
         doc.save()
         st.inbox_add(store, "problem", data["text"], "owner", doc.meta["id"])
         msg = queued
     elif a == "report-sent":
-        from ..records import Doc
-        from ..views import report_text
-        rep = ids.dated("REP")
-        Doc(store.lae / "reports" / f"{rep}.md", {"id": rep, "kind": "report", "sent": ids.now_iso(),
-                                                  "to": data.get("to") or store_client(store), "via": data.get("via") or "email"},
-            report_text(store, True, None).splitlines()).save()
+        from ..views import save_sent_report
+        save_sent_report(store, data["text"], data.get("to") or store_client(store), data.get("via") or "email")
     elif a == "settings":
         settings = store.settings
         name, value = data["name"], data["value"]

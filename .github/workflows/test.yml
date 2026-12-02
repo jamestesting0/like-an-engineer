@@ -67,3 +67,20 @@ jobs:
           git config --global init.defaultBranch main
       - run: uv sync --python 3.13
       - run: uv run pytest -m browser
+
+  # The install command INSTALL.md gives agents, pointed at this commit: a package that can't be installed from git
+  # fails here, not on someone's computer.
+  install:
+    name: install as published
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: uv tool install git+…@<this commit>, then run it
+        run: |
+          cmd=$(grep -m1 '^uv tool install git+' INSTALL.md)
+          ${cmd%@*}@${GITHUB_SHA}
+          lae --version
+          lae help > /dev/null

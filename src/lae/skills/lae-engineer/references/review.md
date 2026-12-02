@@ -5,7 +5,7 @@ Before saving, read your whole diff (`git diff`) as a strict reviewer would (aft
 1. **Design:** does it belong where you put it, and does it fit how the project is built? Would the next person find it where they'd look?
 2. **Does what was asked:** each requirement it delivers, including the unhappy paths (empty input, a failed call, a double click). Nothing the owner didn't ask for.
 3. **Complexity:** could it be simpler? No options, layers or generality nobody needs yet; no clever code where plain code works.
-4. **Tests:** they fail when the behaviour breaks and pass when it works; a bug fix has a test that failed before the fix. Tests are code too: readable, no sleeps or randomness left uncontrolled.
+4. **Tests:** they fail when the behaviour breaks and pass when it works; a bug fix has a test that failed on the old code for the stated reason (not because a name didn't exist yet). A test for a hang has a time limit; a test of two things at once uses a barrier, not a sleep, and checks every response. Tests are code too: readable, no randomness left uncontrolled.
 5. **Names and comments:** names say what things are; comments say why, never what the code already says; no commented-out code.
 6. **Consistency:** the project's style and patterns, its formatter and linter (`lae quality`), its house rules and playbook (`lae context`).
 7. **Failure and safety:** `references/reliability.md` for anything touching data, money, accounts or outside services; no secrets anywhere.

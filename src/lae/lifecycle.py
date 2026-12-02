@@ -77,6 +77,7 @@ def update(local: bool) -> list[str]:
         if refresh.returncode != 0:
             raise LaeError("Refreshing your coding apps failed: " + (refresh.stderr or refresh.stdout).strip())
         done.append(f"refreshed LAE's skills and hooks in {', '.join(NAMES[h] for h in connected())}")
+        done += [line.strip().lstrip("-* ").strip() for line in refresh.stdout.splitlines() if "kept the files you added" in line]
     else:
         done.append("no coding app is connected yet: run `lae setup`")
     from .paths import project
@@ -160,6 +161,11 @@ def skill_diff(name: str, host: str) -> str:
         old = src.read_text(encoding="utf-8").splitlines()
         new = mine.read_text(encoding="utf-8").splitlines() if mine.is_file() else []
         lines += difflib.unified_diff(old, new, f"shipped/{name}/{rel}", f"{host}/{name}/{rel}", lineterm="")
+    shipped = skill_files(name)
+    added = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()
+                   and p.relative_to(folder).as_posix() not in shipped) if folder.is_dir() else []
+    if added:
+        lines.append(f"Added here, not part of LAE (kept when LAE updates): {', '.join(added)}")
     return "\n".join(lines) or f"{name} in {NAMES[host]} is exactly as shipped."
 
 

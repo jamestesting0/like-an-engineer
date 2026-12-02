@@ -234,6 +234,7 @@ details.more[open] summary{margin-bottom:8px}
 .entry time{font-size:13px;color:var(--ink3);padding-top:1px}
 .entry .t{font-weight:600}
 .entry .sum{color:var(--ink2);margin-top:3px}
+.entry .shot{display:block;max-width:min(100%,420px);margin-top:10px;border:1px solid var(--line);border-radius:8px}
 .proofline{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13.5px}
 .proofline svg{margin-top:3px}
 .proofline>span:first-child svg{width:14px;height:14px}
@@ -591,13 +592,13 @@ const BY = {agent:'Agent decided', found:'Found in the code', you:'You decided',
 /* ===== Needs-you model ===== */
 /* One item per card on the Needs you page, in the order of web-app.md §3. The sidebar count is items.length. */
 const needKey = it => it.kind + ':' + (it.q?.id || it.p?.key || it.fl?.id || it.f?.slug || it.r?.id || '');
-const blocks = it => it.kind === 'question' ? it.q.affects.some(id => { const r = findReq(id); return r && ['building','planned'].includes(delivery(r)); }) || it.f.status === 'building' : ['plan','flow'].includes(it.kind);
-function needSince(it){ return it.kind === 'question' ? it.q.asked : it.kind === 'plan' ? it.p.draftedAt : it.kind === 'flow' ? it.fl.draft.writtenAt : it.kind === 'client' ? it.qs.map(x => x.q.asked).filter(Boolean).sort()[0] : ['retry','try','blocked'].includes(it.kind) ? D.log.filter(l => l.delivers.includes(it.r.id)).map(l => l.date).sort().at(-1) : it.kind === 'playbook' ? it.since : it.kind === 'study' ? it.st.written : it.kind === 'learned' ? (D.adoption && D.adoption.joinedIso) : null; }
+const blocks = it => it.kind === 'question' ? it.q.affects.some(id => { const r = findReq(id); return r && ['building','planned'].includes(delivery(r)); }) || it.f.status === 'building' : it.kind === 'client' ? it.qs.some(x => blocks({kind:'question', ...x})) : it.kind === 'plan';
+function needSince(it){ return it.kind === 'question' ? it.q.asked : it.kind === 'plan' ? it.p.draftedAt : it.kind === 'flow' ? it.fl.draft.writtenAt : it.kind === 'flows' ? it.list.map(fl => fl.draft.writtenAt).sort()[0] : it.kind === 'client' ? it.qs.map(x => x.q.asked).filter(Boolean).sort()[0] : ['retry','try','blocked'].includes(it.kind) ? D.log.filter(l => l.delivers.includes(it.r.id)).map(l => l.date).sort().at(-1) : it.kind === 'playbook' ? it.since : it.kind === 'study' ? it.st.written : it.kind === 'learned' ? (D.adoption && D.adoption.joinedIso) : null; }
 function needs(){
   const items = [], q = openQs();
   q.filter(x => x.q.for !== 'client').forEach(x => items.push({kind:'question', ...x}));
   D.plans.filter(p => p.status === 'waiting').forEach(p => items.push({kind:'plan', p}));
-  D.flows.filter(fl => fl.draft && fl.steps.length).forEach(fl => items.push({kind:'flow', fl}));
+  const fls = D.flows.filter(fl => fl.draft && fl.steps.length); if (fls.length > 1) items.push({kind:'flows', list:fls}); else fls.forEach(fl => items.push({kind:'flow', fl}));
   (D.studies || []).filter(x => x.status === 'ready').forEach(st => items.push({kind:'study', st}));
   D.features.filter(f => f.draftChanges && !(f.questions||[]).some(x => x.status === 'open')).forEach(f => items.push({kind:'agree', f}));
   allReqs().filter(fixedAfterProblem).forEach(r => items.push({kind:'retry', r}));
@@ -725,6 +726,7 @@ function needRow(it){
   if (it.kind === 'question') { const q = it.q; return row('q', `#/needs/${q.id}`, esc(q.text), esc(it.f.title)); }
   if (it.kind === 'plan') return row('plan', `#/plans/${it.p.key}`, `Approve: ${esc(it.p.title)}`, it.p.costShort ? `Cost: ${esc(it.p.costShort)}` : esc(feat(it.p.feature)?.title || it.p.scope || ''));
   if (it.kind === 'study') return row('study', `#/studies/${it.st.slug}`, `Review: ${esc(it.st.question)}`, 'A study to read and try');
+  if (it.kind === 'flows') return row('map', `#/map/flows/${it.list[0].id}`, `Check ${it.list.length} step-by-step diagrams`, it.list.map(fl => esc(fl.title)).join(' · '));
   if (it.kind === 'flow') return row('map', `#/map/flows/${it.fl.id}`, `Approve the steps: ${esc(it.fl.title)}`, `How it works step by step (version ${it.fl.draft.v}), separate from the plan${it.fl.draft.note ? ' · ' + esc(it.fl.draft.note) : ''}`);
   if (it.kind === 'agree') return row('feature', `#/features/${it.f.slug}/versions`, `Agree: ${esc(it.f.title)}, draft version ${(it.f.versions[0]?.v || 0) + 1}`, esc(it.f.draftChanges));
   if (it.kind === 'retry') return row('try', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Try again: ${esc(it.r.text)}`, 'Fixed after your report');
@@ -760,14 +762,14 @@ function qCard({q, f}, need, compact){
 function vNeeds(){
   const n = needs(), answered = D.features.flatMap(f => (f.questions||[]).filter(q => q.status !== 'open').map(q => ({q, f})));
   const of = (...k) => n.filter(i => k.includes(i.kind));
-  const own = of('question'), appr = of('study','plan','flow','agree'), tries = of('retry','try','trygroup','blocked'), client = of('client')[0], review = of('ack','playbook','learned','reasons');
+  const own = of('question'), appr = of('plan','agree','study'), tries = of('retry','try','trygroup','blocked'), client = of('client')[0], review = of('flow','flows','ack','playbook','learned','reasons');
   const panel = (id, title, items) => items.length ? `<section class="panel" aria-labelledby="${id}"><div class="panel-h"><h2 id="${id}">${title}</h2></div><ul class="list">${items.map(needRow).join('')}</ul></section>` : '';
   return `<div class="page"><div class="head"><h1>Needs you</h1></div>
   ${UI.deferred.size ? `<p class="small soft" style="margin:-8px 0 16px">${plural(UI.deferred.size, 'thing')} put off until the next release · <button class="linkbtn" type="button" data-undefer="1">Show again</button></p>` : ''}<div class="stack">
     ${own.length ? `<section aria-labelledby="h-q"><h2 id="h-q" style="margin-bottom:12px">Questions for you</h2>${own.map((x, i) => qCard(x, true, own.length > 3 && i >= 3)).join('')}</section>` : ''}
+    ${client ? `<section aria-labelledby="h-c" id="client" data-need="client"><div class="panel-h" style="padding:0 0 12px"><h2 id="h-c">Questions for ${esc(D.project.client)}</h2><span class="small soft" style="margin-right:auto">Ask them, then record their answers here</span><button class="btn small" type="button" data-copy-client="1">${icon('copy')}Copy all as one message</button></div>${client.qs.map((x, i) => qCard(x, false, client.qs.length > 3 && i >= 3)).join('')}</section>` : ''}
     ${panel('h-p', 'Waiting for your go-ahead', appr)}
     ${panel('h-t', 'Try these', tries)}
-    ${client ? `<section aria-labelledby="h-c" id="client" data-need="client"><div class="panel-h" style="padding:0 0 12px"><h2 id="h-c">Questions for ${esc(D.project.client)}</h2><span class="small soft" style="margin-right:auto">Ask them, then record their answers here</span><button class="btn small" type="button" data-copy-client="1">${icon('copy')}Copy all as one message</button></div>${client.qs.map((x, i) => qCard(x, false, client.qs.length > 3 && i >= 3)).join('')}</section>` : ''}
     ${panel('h-r', 'To review', review)}
     ${answered.length ? `<section aria-labelledby="h-a"><h2 id="h-a" style="margin-bottom:12px">Answered · waiting for agent</h2>${answered.map(x => qCard(x)).join('')}</section>` : ''}
   </div></div>`;
@@ -844,7 +846,7 @@ function vFeature(slug, tab, focus, vnum, sub){
   return `<div class="page">
   <a class="crumb" href="#/features">${icon('back')}Features</a>
   <div class="head"><div><h1>${esc(f.title)} <span class="id" style="font-size:14px;vertical-align:middle">${f.key}</span></h1><p class="lede">${esc(f.summary)}</p>
-    <div class="meta" style="margin-top:12px">${fchip(f)}<span>${f.versions.length ? `Agreed version ${f.versions[0].v} (${f.versions[0].date}, ${esc(f.versions[0].by)})` : f.learned && !f.draftChanges ? `Already built when LAE started${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''} · described by your agent` : 'Not agreed yet'}${f.draftChanges ? ` · <a href="#/features/${f.slug}/versions">draft waiting for agreement</a>` : ''}</span>${plan ? `<span>${plan.status==='approved' ? `Plan approved ${esc(plan.approved)}` : 'Plan waiting for you'}</span>` : ['built','done'].includes(f.status) ? '' : '<span>No plan yet</span>'}</div>
+    <div class="meta" style="margin-top:12px">${fchip(f)}<span>${f.versions.length ? `Agreed version ${f.versions[0].v} (${f.versions[0].date}, ${esc(f.versions[0].by)})` : f.learned && !f.draftChanges ? `Already built when LAE started${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''} · described by your agent` : 'Not agreed yet'}${f.draftChanges ? ` · <a href="#/features/${f.slug}/versions">draft waiting for agreement</a>` : ''}</span>${plan ? `<span>${plan.status==='approved' ? `Plan approved ${esc(plan.approved)}` : plan.status === 'drafting' ? 'Plan being written' : 'Plan waiting for you'}</span>` : ['built','done'].includes(f.status) ? '' : '<span>No plan yet</span>'}</div>
     <details class="more"><summary>Why and how people will use it</summary><p>${md(f.why)}</p>${f.usage.length ? `<ul style="margin:6px 0 0;padding-left:18px">${f.usage.map(u => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}</details></div></div>
   ${Object.values(counts(f)).filter(Boolean).length > 1 ? `<div style="max-width:560px;margin:-4px 0 22px">${seg(f)}<p class="small soft" style="margin-top:6px">${legend(f)}</p></div>` : ''}
   <nav class="tabs" aria-label="${esc(f.title)}">${tabs.map(([k,l,n]) => `<a href="#/features/${slug}/${k}" ${tab===k?'aria-current="page"':''}>${l}${n!=='' ? `<span class="n">${n}</span>` : ''}</a>`).join('')}</nav>
@@ -929,8 +931,11 @@ function reqItem(r, open){
 }
 function planBody(p, top){
   const decs = (p.decisions||[]).map(id => D.decisions.find(d => d.id === id));
-  const ver = p.status === 'waiting'
-    ? `<div class="verrow"><span><strong>Version 1</strong> <span class="soft">· written ${esc(p.drafted)} by your agent · not approved yet${p.costShort ? ` · Cost: ${esc(p.costShort)}` : ''}</span></span><span class="actions"><button class="btn" type="button" data-changes="${p.key}">Ask for changes</button><button class="btn primary" type="button" data-approve="${p.key}">${icon('check')}Approve version 1</button></span>
+  const next = p.version + 1;
+  const ver = p.status === 'drafting'
+    ? `<div class="verrow"><span><strong>Being written</strong> <span class="soft">· your agent still has to add ${esc(p.missing.join(', '))}</span></span><span class="chip">Waiting for agent</span></div>`
+    : p.status === 'waiting'
+    ? `<div class="verrow"><span><strong>Version ${next}</strong> <span class="soft">· written ${esc(p.drafted)} by your agent · not approved yet${p.costShort ? ` · Cost: ${esc(p.costShort)}` : ''}</span></span><span class="actions"><button class="btn" type="button" data-changes="${p.key}">Ask for changes</button><button class="btn primary" type="button" data-approve="${p.key}">${icon('check')}Approve version ${next}</button></span>
        <form data-changes-form="${p.key}" hidden style="flex-basis:100%;max-width:640px"><label class="lbl" for="c-${p.key}">What should change?</label><textarea id="c-${p.key}" rows="3" required></textarea><div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Save request</button></div></form></div>`
     : `<div class="verrow"><span><strong>Version ${p.version}</strong> <span class="soft">· approved ${esc(p.approved)}</span></span><span class="actions"><span class="chip">Approved</span>${p.justApproved ? `<button class="btn small" type="button" data-withdraw-plan="${p.key}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`;
   return `<section class="panel">${ver}<div class="detail">
@@ -948,7 +953,7 @@ function planBody(p, top){
 function vPlans(){
   if (!D.plans.length) return `<div class="page"><div class="head"><h1>Plans</h1></div><section class="panel empty">No plans yet. Your agent writes one, and asks for your go-ahead, before building anything bigger than a small fix.</section></div>`;
   const row = p => { const done = p.steps.filter(s => stepStatus(s)[0].startsWith('Done')).length; return `<li><a class="rowlink" href="#/plans/${p.key}"><div class="feat-row"><span><span class="t" style="font-weight:600">${esc(p.title)}</span> <span class="id">${p.key}</span></span><span class="kind">${p.system ? 'System plan · ' + esc(p.scope) : esc(feat(p.feature).title)}</span><p class="small soft full">${esc(p.summary)} · ${done} of ${plural(p.steps.length,'step')} done</p></div></a></li>`; };
-  const groups = [['waiting','Waiting for you', p => p.status === 'waiting'],['progress','In progress', p => p.status === 'approved' && p.steps.some(s => stepStatus(s)[0] !== 'Done and checked')],['done','Done', p => p.status === 'approved' && p.steps.every(s => stepStatus(s)[0] === 'Done and checked')]];
+  const groups = [['waiting','Waiting for you', p => p.status === 'waiting'],['drafting','Being written', p => p.status === 'drafting'],['progress','In progress', p => p.status === 'approved' && p.steps.some(s => stepStatus(s)[0] !== 'Done and checked')],['done','Done', p => p.status === 'approved' && p.steps.every(s => stepStatus(s)[0] === 'Done and checked')]];
   return `<div class="page"><div class="head"><h1>Plans</h1></div><div class="stack">${groups.map(([k, title, test]) => { const ps = D.plans.filter(test); if (!ps.length) return '';
     if (k === 'done' && ps.length > 5) return groupBox('plans:done', 'Done', ps.length, `<ul class="list">${ps.map(row).join('')}</ul>`, true);
     const mk = 'plans:' + k + ':more', more = ps.length > 10 ? `<details class="group" data-keep="${mk}" ${UI.openGroups[mk] ? 'open' : ''}><summary class="panel-h"><span class="small">Show ${ps.length - 10} more</span>${icon('chev','i chev')}</summary><ul class="list">${ps.slice(10).map(row).join('')}</ul></details>` : '';
@@ -992,6 +997,7 @@ function entryFull(l){
   return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${fmtShort(l.date)}, ${fmtTime(l.date)}</time><div>
     <div class="meta" style="margin-bottom:4px"><span class="kind">${icon(TYPEICON[l.type] || 'activity')}${esc(l.type)}</span>${hist ? '<span class="chip accent">From project history</span>' : ''}${l.status==='in-progress' ? '<span class="chip info">In progress</span>' : ''}${l.undoRequested ? '<span class="chip">Undo requested · waiting for agent</span>' : ''}${f ? `<a href="#/features/${f.slug}">${esc(f.title)}</a>` : ''}</div>
     ${solo ? '' : `<p class="t">${esc(l.title)}</p>`}<p class="sum">${esc(l.summary)}</p>
+    ${l.image ? `<a href="/api/attachment/${encodeURIComponent(l.image)}" target="_blank" rel="noopener"><img class="shot" src="/api/attachment/${encodeURIComponent(l.image)}" alt="Screenshot you attached"></a>` : ''}
     ${l.release ? `<p class="proofline"><span class="t-ok">${icon('live')}</span><span><strong>Live</strong> at ${esc(l.release.where)} since ${fmtShort(l.date)} · version ${esc(l.release.tag.replace(/^v/, ''))}</span></p>` : ''}
     ${ev ? evLine(ev, 'Evidence attached:') : ''}
     ${l.how ? `<p class="proofline"><span class="t-ok">${glyph('reported')}</span><span><strong>Reported:</strong> ${esc(l.how)}</span></p>` : ''}
@@ -1412,49 +1418,19 @@ function vPlaybook(){
 function vProblem(){
   return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Report a problem</h1></div></div>
   <form class="panel" id="problem-form" style="padding:18px 20px;max-width:760px"><label class="lbl" for="pr-text">What happened?</label><textarea id="pr-text" rows="4" required placeholder="e.g. ${D.project.client ? esc(D.project.client) + ' says' : 'Someone says'} the site has been down since this morning"></textarea>
-    <div class="actions" style="margin-top:12px"><label class="lbl" for="pr-where" style="margin:0">Where?</label><select id="pr-where"><option value="live">On the live site</option><option value="local">On my computer</option><option value="unsure">Not sure</option></select></div>
+    <div class="actions" style="margin-top:12px"><label class="lbl" for="pr-where" style="margin:0">Where?</label><select id="pr-where"><option value="unsure" selected>Not sure</option><option value="live">On the live site</option><option value="local">On my computer</option></select></div>
     <label class="lbl" for="pr-img" style="margin-top:12px">Screenshot (optional)</label><input type="file" id="pr-img" accept="image/png,image/jpeg">
     <div class="actions" style="margin-top:14px"><button class="btn primary" type="submit">${icon('alert')}Report problem</button><a class="btn quiet" href="#/home">Cancel</a></div></form></div>`;
 }
-function reportData(){
-  const out = {done:[], building:[], problems:[], waiting:[]}, per = [];
-  D.features.forEach(f => { const g = {f, done:[], building:[]}; f.reqs.forEach(r => { const k = delivery(r);
-    if (['confirmed','stillpassing'].includes(k)) g.done.push(`${r.text} (tried and confirmed)`);
-    else if (k === 'evidence') g.done.push(`${r.text} (checked with automated tests)`);
-    else if (k === 'reported') g.done.push(`${r.text} (reported working; not yet tried by a person)`);
-    else if (k === 'problem') out.problems.push(r.text);
-    else if (['building','unsaved','recheck','stale'].includes(k)) g.building.push(r.text);
-    else if (k === 'built' && r.blockedBy) out.waiting.push(r.blockedBy); }); per.push(g); });
-  const many = per.reduce((n, g) => n + g.done.length + g.building.length, 0) > 15;
-  const since = D.reports && D.reports[0] ? D.reports[0].date : null, changed = g => !since || D.log.some(l => l.feature === g.f.slug && l.date > since);
-  const strengths = g => { const k = g.f.reqs.map(delivery), t = k.filter(x => ['confirmed','stillpassing'].includes(x)).length, a = k.filter(x => x === 'evidence').length, rp = k.filter(x => x === 'reported').length;
-    return [t && `${t} tried by a person`, a && `${a} checked by automated tests`, rp && `${rp} reported by the agent`].filter(Boolean).join(', '); };
-  const liveOf = r => D.live && D.log.some(l => l.checkpoint && l.delivers.includes(r.id) && l.date <= D.live.since);
-  out.live = D.features.flatMap(f => f.reqs.filter(r => WORKING.includes(delivery(r)) && liveOf(r)));
-  out.done = many ? per.filter(g => g.done.length && changed(g)).map(g => `${g.f.title}: ${g.done.length} of ${g.f.reqs.length} working (${strengths(g)})`) : per.flatMap(g => g.done);
-  out.building = many ? per.filter(g => g.building.length && changed(g)).map(g => `${g.f.title}: ${plural(g.building.length, 'item')} being built or checked`) : per.flatMap(g => g.building);
-  if (!many) { out.next = per.flatMap(g => g.done.filter((x, i) => !liveOf(g.f.reqs.filter(r => WORKING.includes(delivery(r)))[i] || {id:''}))); out.done = per.flatMap(g => g.done.filter((x, i) => liveOf(g.f.reqs.filter(r => WORKING.includes(delivery(r)))[i] || {id:''}))); } else out.next = [];
-  out.waiting = [...new Set(out.waiting)];
-  openQs().filter(x => x.q.for === 'client').forEach(x => out.waiting.push(x.q.text));
-  if (out.waiting.length > 5) out.waiting = [...out.waiting.slice(0, 5), `and ${out.waiting.length - 5} more questions`];
-  return out;
-}
-function reportText(){
-  const R = reportData(), L = D.live, li = a => a.map(x => `- ${x}`).join('\n');
-  return [`Hi ${D.project.client},`, '', `Here’s where ${D.project.name} stands.`, L ? `\nLive now: version ${L.version} at ${L.where} (since ${fmtShort(L.since)}).` : '',
-    R.done.length ? `\nWorking on the live site:\n${li(R.done)}` : '', R.next.length ? `\nReady for the next release:\n${li(R.next)}` : '', R.building.length ? `\nBeing built or checked:\n${li(R.building)}` : '', R.problems.length ? `\nKnown problems, being fixed:\n${li(R.problems)}` : '',
-    R.waiting.length ? `\nWaiting for you:\n${li(R.waiting)}` : '', '\nThanks!'].filter(x => x !== '').join('\n');
-}
 function vReport(){
-  if (!D.project.client) return `<div class="page"><div class="head"><h1>Progress report</h1></div><section class="panel empty">No client is set for this project.</section></div>`;
-  const R = reportData(), L = D.live, sec = (t, a) => a.length ? `<section><h3>${t}</h3><ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : '';
-  return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Update for ${esc(D.project.client)}</h1><p class="lede">Nothing is sent from here.</p></div>
+  if (!D.report) return `<div class="page"><div class="head"><h1>Progress report</h1></div><section class="panel empty">No client is set for this project.</section></div>`;
+  const R = D.report, last = (D.reports || [])[0];
+  return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Update for ${esc(D.project.client)}</h1><p class="lede">${last ? `What changed since your last update, ${fmtShort(last.date)}. ` : ''}Nothing is sent from here.</p></div>
     <span class="actions"><button class="btn primary" type="button" data-copy-report="1">${icon('copy')}Copy as a message</button><button class="btn" type="button" data-save-report="1">Save as a file</button></span></div>
-  ${D.reports && D.reports.length ? `<p class="small soft" style="margin:-8px 0 16px">Covers what changed since your last update on ${fmtShort(D.reports[0].date)} (${esc(D.reports[0].via)}).</p>` : ''}
-  <section class="panel detail report" style="max-width:760px">${L ? `<section><h3>Live now</h3><p>Version ${esc(L.version)} at ${esc(L.where)}, since ${fmtShort(L.since)}.</p></section>` : ''}
-    ${sec('Working on the live site', R.done)}${sec('Ready for the next release', R.next)}${sec('Being built or checked', R.building)}${sec('Known problems, being fixed', R.problems)}${sec(`Waiting for you, ${esc(D.project.client)}`, R.waiting)}</section>
+  <section class="panel detail report" style="max-width:760px">${R.live ? `<section><h3>Live now</h3><p>${esc(R.live)}.</p></section>` : ''}
+    ${R.sections.map(s => `<section><h3>${esc(s.title === 'Waiting for you' ? `Waiting for you, ${D.project.client}` : s.title)}</h3><ul>${s.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>`).join('') || '<p class="soft">Nothing new since the last update.</p>'}</section>
   <form class="actions" id="sent-form" style="margin-top:14px"><label class="lbl" for="sent-via" style="margin:0">Sent it?</label><select id="sent-via"><option value="email">By email</option><option value="message">By message</option><option value="in person">In person</option></select><button class="btn small" type="submit">Mark as sent</button></form>
-  ${(D.reports || []).length ? `<section class="panel" style="margin-top:22px;max-width:760px"><div class="panel-h"><h2>Earlier updates</h2></div><ul class="list">${D.reports.map(x => `<li>${fmtShort(x.date)} · to ${esc(x.to)} by ${esc(x.via)} · version ${esc(x.version)} was live</li>`).join('')}</ul></section>` : ''}</div>`;
+  ${(D.reports || []).length ? `<section class="panel" style="margin-top:22px;max-width:760px"><div class="panel-h"><h2>Earlier updates</h2></div><ul class="list">${D.reports.map(x => `<li>${fmtShort(x.date)} · to ${esc(x.to)} by ${esc(x.via)}${x.version !== '—' ? ` · version ${esc(x.version)} was live` : ''}</li>`).join('')}</ul></section>` : ''}</div>`;
 }
 function monthName(k){ return new Date(k + '-15T12:00').toLocaleDateString('en-GB', {month:'long', year:'numeric'}); }
 function layoutScope(ids, edges){
@@ -1476,7 +1452,7 @@ function searchAll(q){
     ['Features', D.features.filter(f => has(f.title, f.summary, f.key)).map(f => ({href:`#/features/${f.slug}`, title:f.title, sub:f.summary}))],
     ['Requirements', allReqs().filter(r => has(r.id, r.text)).map(r => ({href:`#/features/${r.feature.slug}/req/${r.id}`, title:`${r.id} · ${r.text}`, sub:`${r.feature.title} · ${ST[delivery(r)].label}`}))],
     ['Questions', D.features.flatMap(f => (f.questions || []).filter(x => has(x.id, x.text)).map(x => ({href:x.status === 'open' ? `#/needs/${x.id}` : `#/features/${f.slug}/questions`, title:`${x.id} · ${x.text}`, sub:`${f.title} · ${x.status === 'open' ? 'open' : x.status}`})))],
-    ['Plans', D.plans.filter(p => has(p.key, p.title, p.summary)).map(p => ({href:`#/plans/${p.key}`, title:p.title, sub:p.status === 'waiting' ? 'Waiting for you' : `Approved ${p.approved}`}))],
+    ['Plans', D.plans.filter(p => has(p.key, p.title, p.summary)).map(p => ({href:`#/plans/${p.key}`, title:p.title, sub:p.status === 'waiting' ? 'Waiting for you' : p.status === 'drafting' ? 'Being written' : `Approved ${p.approved}`}))],
     ['Decisions', D.decisions.filter(d => has(d.id, d.title, d.summary)).map(d => ({href:`#/decisions/${d.id}`, title:d.title, sub:`${REASON[d.reason][0]} · ${d.date}`}))],
     ['Activity', D.log.filter(l => has(l.id, l.title, l.summary)).map(l => ({href:`#/activity/${l.id}`, title:l.title, sub:`${l.type} · ${fmtShort(l.date)}`}))],
     ['Client notes', D.sources.filter(x => has(x.title, x.summary, ...x.quotes.map(y => y.q))).map(x => ({href:`#/notes/${x.id}`, title:x.title, sub:`${x.type} · ${x.date}`}))],
@@ -1646,7 +1622,7 @@ document.addEventListener('click', e => {
   if (t.dataset.seen) { act({action:'seen'}, 'Marked as seen'); return; }
   if (t.dataset.copyClient) { const qs = openQs().filter(x => x.q.for === 'client').map(x => x.q); copy(`Hi ${D.project.client},\n\nA few quick questions about ${D.project.name}:\n\n${qs.map((q, i) => `${i+1}. ${q.text}\n${q.options.map(o => `   - ${o.v}: ${o.c}`).join('\n')}\n   My suggestion: ${q.options.find(o => o.rec).v}.`).join('\n\n')}\n\nThanks!`, `Copied. Paste it into a message to ${D.project.client}.`); return; }
   if (t.dataset.exportVersion) { const [slug, v] = t.dataset.exportVersion.split(':'); download(`/api/export/${feat(slug)?.key || slug}?v=${v}`); return; }
-  if (t.dataset.copyReport) { copy(reportText(), `Copied. Paste it into a message to ${D.project.client}.`); return; }
+  if (t.dataset.copyReport) { copy(D.report.text, `Copied. Paste it into a message to ${D.project.client}.`); return; }
   if (t.dataset.saveReport) { download('/api/report.html'); return; }
   if (t.dataset.refresh) { reload().then(() => toast('Up to date')); return; }
   if (t.dataset.changes) { const f = document.querySelector(`[data-changes-form="${t.dataset.changes}"]`); f.hidden = false; f.querySelector('textarea').focus(); return; }
@@ -1703,11 +1679,12 @@ document.addEventListener('submit', async e => {
     act({action:'agree', key:feat(f.dataset.agree).key, rev:feat(f.dataset.agree).rev, ...who(how)}); return; }
   if (f.dataset.worksForm) { const how = f.querySelector('[name=who]').value, on = f.querySelector('[name=on]').value;
     act({action:'confirm', id:f.dataset.worksForm, on, ...who(how)}); return; }
-  if (f.id === 'problem-form') { const text = f.querySelector('textarea').value.trim(); if (!text) return;
-    if (await act({action:'incident', text, on:f.querySelector('#pr-where').value})) location.hash = '#/activity'; return; }
+  if (f.id === 'problem-form') { const text = f.querySelector('textarea').value.trim(); if (!text) return; let image = null;
+    try { image = await fileData(f.querySelector('#pr-img')); } catch { toast('Couldn’t read that picture.'); return; }
+    if (await act({action:'incident', text, image, on:f.querySelector('#pr-where').value})) location.hash = '#/activity'; return; }
   if (f.id === 'study-ask') { const text = f.querySelector('input').value.trim(); if (!text) return; const st = D.studies.find(x => x.slug === f.dataset.study);
     act({action:'study-ask', id:st.id, step:+f.dataset.step, text}); return; }
-  if (f.id === 'sent-form') { act({action:'report-sent', via:f.querySelector('select').value, to:D.project.clientSlug}); return; }
+  if (f.id === 'sent-form') { act({action:'report-sent', via:f.querySelector('select').value, to:D.project.clientSlug, text:D.report.text}); return; }
   if (f.id === 'idea-form') { const text = f.querySelector('textarea').value.trim(); if (!text) return;
     if (await act({action:'idea', text})) location.hash = '#/features'; }
 });

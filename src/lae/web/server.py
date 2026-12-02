@@ -149,10 +149,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, b"Not found", "text/plain")
 
     def _download(self, store: Store, url) -> None:
-        from ..views import export_feature, guide_markdown, report_text, to_html
+        from ..views import client_report, export_feature, guide_markdown, to_html
         q = parse_qs(url.query)
         if url.path == "/api/report.html":
-            body, name = to_html("Progress report", report_text(store, True, None)), "progress-report.html"
+            body, name = to_html("Progress report", client_report(store)["text"]), "progress-report.html"
         elif url.path == "/api/guide.html":
             body, name = to_html("Project guide", guide_markdown(store)), "project-guide.html"
         else:

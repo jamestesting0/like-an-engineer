@@ -16,10 +16,10 @@ Then open a new terminal, or follow the installer's note about `PATH`.
 ## 2. Install the `lae` command
 
 ```bash
-uv tool install git+https://github.com/jamestesting0/like-an-engineer
+uv tool install git+https://github.com/jamestesting0/like-an-engineer@lae-0.1
 ```
 
-From a local copy of this repository instead: `uv tool install /path/to/like-an-engineer`.
+`@lae-0.1` is the pre-release branch; the default branch doesn't hold the program yet. From a local copy of this repository instead: `uv tool install /path/to/like-an-engineer`.
 
 Check it: `lae --version`.
 

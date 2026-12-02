@@ -412,18 +412,13 @@ def cmd_questions(args):
 
 
 def cmd_report(args):
-    from . import ids
-    from .records import Doc
-    from .views import report_text, to_html
+    from .views import last_report_sent, report_text, save_sent_report, to_html
     store = store_here()
-    since = args.since
-    if args.since_last and store.reports:
-        since = str(store.reports[0].meta.get("sent"))
-    text = report_text(store, args.for_client, since)
+    # A sent report is kept as the client update since the last one sent, which is what `--for-client --since-last` printed.
+    since = args.since or (last_report_sent(store) if (args.since_last or args.sent) else None)
+    text = report_text(store, args.for_client or args.sent, since)
     if args.sent:
-        rep_id = ids.dated("REP")
-        Doc(store.lae / "reports" / f"{rep_id}.md", {"id": rep_id, "kind": "report", "sent": ids.now_iso(), "to": args.to,
-                                                     "via": args.via}, text.splitlines()).save()
+        rep_id = save_sent_report(store, text, args.to, args.via)
         committed(store, [store.lae], f"report sent to {args.to}")
         print(f"Kept the report as sent ({rep_id}).")
         return
@@ -451,7 +446,7 @@ def cmd_verify(args):
     if args.recheck:
         results = recheck(store, args.affected, args.allow_any)
         print("\n".join(f"{r['id']}: {r['summary']}" for r in results) or "Nothing needed re-checking.")
-        return
+        return 1 if any(r["exit"] != 0 for r in results) else 0
     cmd = args.command
     if cmd and cmd[0] == "--":
         cmd = cmd[1:]
@@ -785,7 +780,8 @@ def cmd_quality(args):
         out(args, {**report, "checks": [{k: v for k, v in c.items() if k != "output"} for c in report["checks"]]})
     else:
         print(quality.text(report))
-    if args.strict and any(c["state"] != "ok" for c in report["checks"]):
+    # Strict means something checked the code and all of it passed: no checks at all is not a pass.
+    if args.strict and (not report["checks"] or any(c["state"] != "ok" for c in report["checks"])):
         raise SystemExit(1)
 
 
@@ -850,15 +846,20 @@ def cmd_doctor(args):
     if args.host:
         rows = capability(root, args.host)
         for name, ok in rows:
-            print(f"{'pass' if ok else 'FAIL'}  {name}")
-        if not all(ok for _n, ok in rows):
-            print("To complete the check: start a session in the host here, send one message, end the session, run this again.")
+            print(f"{'pass' if ok else 'not yet' if ok is None else 'FAIL'}  {name}")
+        if any(ok is False for _n, ok in rows):
+            print(f"Fix: run `lae setup --host {args.host}`.")
+        if not root:
+            print("Run this inside a project to see whether this coding app's sessions reach LAE there.")
+        elif any(ok is None for _n, ok in rows):
+            print("To complete the check: start a session in the host here, send one message, end the session, run this again."
+                  + (" Codex runs the hooks only after you approve them with /hooks." if args.host == "codex" else ""))
         if args.host == "codex" and root:
             from .paths import git_local
             print("\nCodex's workspace-write sandbox keeps the git folder read-only, so saving checkpoints asks for approval "
                   "each time. To let LAE save them in this project without asking, add its git folder to "
                   f"~/.codex/config.toml:\n  [sandbox_workspace_write]\n  writable_roots = [\"{git_local(root).parent}\"]")
-        return
+        return 1 if any(ok is False for _n, ok in rows) else 0
     ok, problems = doctor(root)
     for line in ok:
         print(f"ok    {line}")
@@ -867,10 +868,14 @@ def cmd_doctor(args):
     if args.repo and root:
         from . import gitops
         from .paths import Project
-        print("ok    LAE records found" if Project(root).exists() else "FIX   No LAE records here: run `lae init`.")
+        found = Project(root).exists()
+        print("ok    LAE records found" if found else "FIX   No LAE records here: run `lae init`.")
         ignored = gitops.git(root, "ls-files", "--others", "--ignored", "--exclude-standard", "--", ".lae", check=False).split()
         if ignored:
             print(f"FIX   Git ignores {len(ignored)} record(s), so they'd never be saved; run `lae init` to repair.")
+        if not found or ignored:
+            return 1
+    return 1 if problems else 0
 
 
 def cmd_open(args):

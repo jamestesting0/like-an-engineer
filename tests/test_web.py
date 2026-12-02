@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import SESSION, deliver
+from conftest import SESSION, check_cmd, deliver
 
 
 @pytest.fixture
@@ -122,6 +122,35 @@ def test_agreeing_to_a_spec_that_changed_since_the_page_loaded_is_refused(server
     status, body, _ = request(port, "POST", "/api/act", {"action": "agree", "key": "ORD", "rev": seen}, auth(port, token, post=True))
     assert status == 409 and "changed since you opened it" in json.loads(body)["error"]
     assert len(list((repo.root / ".lae/features/order-a-cake/versions").glob("spec-v*.md"))) == 1
+
+
+def test_the_client_update_names_a_failing_check_everywhere_and_is_kept_exactly_as_copied(server):
+    """The page used to build its own copy of the update, which left out a check that now fails, while the download
+    and the sent archive were built differently again."""
+    repo, port, token = server
+    brief = repo.root / ".lae/project.md"
+    brief.write_text(brief.read_text(encoding="utf-8").replace("  - requirements\n", "  - requirements\n- id: dana\n  name: Dana Weber\n  role: client\n", 1), encoding="utf-8")
+    deliver(repo)
+    repo.write("shop/orders.py", "def summary(cake):\n    return 'broken'\n")
+    repo.lae("verify", "--covers", "ORD-1", *check_cmd(), ok=False)
+    title = repo.store().feature("ORD").reqs()[0].title
+    report = json.loads(request(port, "GET", "/api/state", headers=auth(port, token))[1])["report"]
+    assert f"- {title}" in report["text"].split("Known problems, being fixed:")[1]
+    assert title in request(port, "GET", "/api/report.html", headers=auth(port, token))[1].decode().split("Known problems")[1]
+    status, body, _ = request(port, "POST", "/api/act", {"action": "report-sent", "via": "email", "to": "dana", "text": report["text"]},
+                              auth(port, token, post=True))
+    assert status == 200, body
+    sent = next((repo.root / ".lae/reports").glob("REP-*.md")).read_text(encoding="utf-8")
+    assert sent.rstrip().endswith(report["text"].rstrip())
+
+
+def test_a_plan_with_nothing_in_it_waits_for_the_agent_and_cannot_be_approved(server):
+    repo, port, token = server
+    repo.lae("new", "plan", "--feature", "ORD")
+    plan = next(p for p in json.loads(request(port, "GET", "/api/state", headers=auth(port, token))[1])["plans"] if p["key"] == "ORD")
+    assert plan["status"] == "drafting" and "its steps" in plan["missing"]
+    status, body, _ = request(port, "POST", "/api/act", {"action": "approve-plan", "key": "ORD", "rev": plan["rev"]}, auth(port, token, post=True))
+    assert status == 409 and "isn't finished" in json.loads(body)["error"]
 
 
 def test_study_demo_is_served_sandboxed(server):

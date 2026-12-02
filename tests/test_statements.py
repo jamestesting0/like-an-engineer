@@ -252,6 +252,7 @@ def test_a_decision_found_in_the_code_is_not_shown_as_the_agents(repo):
     repo.lae("new", "decision", "Install the exact library versions the README lists", "--found", "--reason", "unknown")
     d = next(x for x in build(repo.store())["decisions"] if x["title"].startswith("Install the exact"))
     assert d["by"] == "found" and d["reason"] == "unknown"
+    assert "decided by" not in repo.lae("check"), "found is where the choice came from, not an unknown person"
 
 
 def test_two_confirmations_in_the_same_second_stay_two(repo, monkeypatch):
