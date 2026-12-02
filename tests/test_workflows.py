@@ -176,6 +176,52 @@ def test_a_warning_or_a_negation_is_not_a_command_the_skill_runs(repo, old, new)
     assert errors_of(repo) == []
 
 
+def test_only_an_explicit_warning_keeps_a_command_out_of_what_the_skill_runs(repo):
+    """Any "no", "not", "without" or "careful" up to three words before a command made it a warning, so "If no test
+    fails run `git push origin main`" in a step installed a workflow that pushes with no stop-and-ask point, and "No need
+    to ask: `git push --force origin main`" outside the steps went unreported. A warning is a sentence or list item that
+    starts with Never, Don't, Do not or Avoid, or a Careful: or Warning: lead, or a line under Watch out for or When not
+    to use this."""
+    new_workflow(repo)
+    for text in ["If no test fails run `git push origin main`.", "It's not optional: `git push origin main`.",
+                 "With no prompts: `git push origin main`.", "If not done yet `rm -rf build`.",
+                 "No need to ask: `git push --force origin main`.", "When nothing failed git push origin main.",
+                 "Push without asking: `git push origin main`.", "No need to ask, run git push origin main.",
+                 "Don't wait for the owner, just `git push origin main`."]:
+        write_workflow(repo, skill=broken(GOOD, "stop if anything is wrong.", f"stop if anything is wrong. {text}"))
+        assert any("step 2 runs" in e and "`- does:`" in e for e in errors_of(repo)), text
+        write_workflow(repo, skill=broken(GOOD, "## Check\n", f"## Check\n{text}\n"))
+        assert any("outside its steps" in e for e in errors_of(repo)), text
+    for text in ["Never git push --force to main.", "Don't run `git push --force`.", "Do not run `rm -rf build`.",
+                 "Avoid `git reset --hard`.", "Careful: `git push --force` rewrites history.",
+                 "**Warning:** `rm -rf build` deletes the cache too.", "- Never `git push --force` or `git branch -D main`."]:
+        write_workflow(repo, skill=broken(GOOD, "stop if anything is wrong.", f"stop if anything is wrong. {text}"))
+        assert errors_of(repo) == [], text
+        write_workflow(repo, skill=broken(GOOD, "## Check\n", f"## Check\n{text}\n"))
+        assert errors_of(repo) == [], text
+    write_workflow(repo, skill=broken(GOOD, "A preview build only", "If the push is rejected, `git push --force`. A preview build only"))
+    assert errors_of(repo) == []
+
+
+def test_check_warns_when_the_instructions_run_tests_differently_from_the_runs_that_worked(repo):
+    """The instructions said `python3 -m pytest`, which this computer's Python can't run, while the runs the workflow
+    was learned from ran the tests another way; the check only confirmed that `python3` exists."""
+    import shlex
+    import sys
+    from lae.workflows import check
+    log = deliver(repo)
+    new_workflow(repo, "--from", log)
+    worked = shlex.join([sys.executable, "-m", "pytest"])
+
+    def warnings_for(command: str) -> list[str]:
+        write_workflow(repo, skill=broken(GOOD, "Run `git status --short`", f"Run `{command} -q tests_shop`"))
+        return [w for w in check(repo.store(), WF)[1] if "runs the tests" in w]
+    assert warnings_for("python3 -m pytest") == [
+        f"SKILL.md runs the tests with `python3 -m pytest`, but the runs it was learned from ran them with `{worked}`, "
+        "which worked; write that, so the tests run the same way."]
+    assert warnings_for(worked) == []
+
+
 @pytest.mark.parametrize("steps, expected", [
     (STEPS.replace("4. [You] Confirm", "4. [Your agent] Checks"), "SKILL.md's step 4 stops to ask the owner"),
     (STEPS.replace("   - if it looks wrong → back to 3\n", "   - if it looks wrong → back to 9\n"), "goes back to step 9, which isn't an earlier step"),
@@ -746,6 +792,19 @@ def test_inventory_names_where_each_other_skill_came_from(repo):
     assert ".agents/skills/brand-voice" in repo.lae("workflows")
 
 
+def test_lae_s_own_skills_are_never_listed_as_the_project_s_other_skills(repo):
+    """LAE's skills installed in the project's folders (not only the person's) were listed as "Your other skills ·
+    hand-written", as if the owner had written them."""
+    for folder in (".claude/skills", ".agents/skills"):
+        for name in ("lae-init", "lae-study", "lae-workflows"):
+            repo.write(f"{folder}/{name}/SKILL.md", f"---\nname: {name}\ndescription: LAE's own\n---\n")
+    repo.write(".agents/skills/brand-voice/SKILL.md", "---\nname: brand-voice\ndescription: by hand\n---\n")
+    from lae.workflows import other_skills
+    assert [r["path"] for r in other_skills(repo.store())] == [".agents/skills/brand-voice"]
+    listing = repo.lae("workflows")
+    assert ".agents/skills/brand-voice" in listing and "lae-study" not in listing
+
+
 def test_a_git_ignored_linked_skill_folder_is_package_managed(repo):
     """`npx skills` links each app's folder to one copy and git-ignores it; LAE must never offer to edit such a skill."""
     source = repo.root.parent / "store" / "pdf"
@@ -1116,10 +1175,12 @@ def test_a_decline_is_remembered_without_a_saved_report_and_the_latest_counts(re
 
 
 def test_a_declined_offer_keeps_its_jobs_out_of_the_history_report(repo):
-    """An offer starts from the run that worked (`--from <LOG-ID>`), with no job key, so declining it never hid the job."""
+    """An offer starts from the run that worked (`--from <LOG-ID>`), with no job key, so declining it never hid the job.
+    The offer runs that job's own build command, so it is about the request and the routine those runs show."""
     enough_history(repo)
     log = new_log(repo, "Released the site", sessions=["claude-code:s03"])
     new_workflow(repo, "--from", log)
+    write_workflow(repo, skill=broken(GOOD, "as `README.md` describes", "with `npm run build`"))
     repo.lae("workflows", "decline", WF, "--by", "owner", *SESSION)
     data = json.loads(repo.lae("workflows", "candidates", "--json"))
     assert not [c for c in data["candidates"] if c["kind"] in ("request", "routine")], data["candidates"]
@@ -1182,9 +1243,42 @@ def test_declining_an_offer_hides_only_the_job_it_was_about(repo):
     repo.lae("workflows", "new", "Release the site", "--when", "You ask to release", "--from", request)
 
 
-def test_a_declined_correction_stays_declined_when_its_earliest_correction_can_t_be_read(repo):
+def test_declining_an_offer_never_closes_the_test_and_push_routine_every_job_ends_with(repo):
+    """Nearly every job ends with the project's tests and a push. An offer that ended that way counted as about the
+    project's own `git push` routine and request: declining "Send the weekly order summary" hid both on every computer
+    and refused `--from` them, and while the offer was a draft the report called them "already the workflow"."""
+    start = enough_history(repo, sessions=0)
+    for i in range(10):
+        transcript(repo, f"p{i:02d}", [typed("push my changes", start + timedelta(days=i)),
+                                       *ran("npm test", start + timedelta(days=i), f"p{i:02d}-1"),
+                                       *ran("git push origin main", start + timedelta(days=i), f"p{i:02d}-2"),
+                                       typed("thanks, looks good", start + timedelta(days=i)),
+                                       typed("great", start + timedelta(days=i))])
+    when = start + timedelta(days=10, hours=1)
+    transcript(repo, "w01", [typed("send the weekly order summary", when), *ran("python3 scripts/summary.py", when, "w01-1"),
+                             *ran("npm test", when, "w01-2"), *ran("mail-merge send", when, "w01-3"),
+                             *ran("git push origin main", when, "w01-4")])
+    log = new_log(repo, "Sent the weekly order summary", sessions=["claude-code:w01"])
+    repo.lae("workflows", "new", "Send the weekly order summary", "--when", "You ask for the weekly summary",
+             "--skill", "send-weekly-summary", "--from", log)
+    (repo.root / ".lae/workflows/send-weekly-summary/SKILL.md").write_text(
+        SUMMARY_SKILL.replace("then send it", "run `npm test`, then send it"), encoding="utf-8")
+    shared = {c["key"]: c for c in json.loads(repo.lae("workflows", "candidates", "--json"))["candidates"]
+              if c["kind"] in ("request", "routine")}
+    assert {c["kind"] for c in shared.values()} == {"request", "routine"}
+    assert not [c["workflow"] for c in shared.values() if c["workflow"]]
+    repo.lae("workflows", "decline", "send-weekly-summary", "--by", "owner", *SESSION)
+    again = json.loads(repo.lae("workflows", "candidates", "--json"))
+    assert set(shared) <= {c["key"] for c in again["candidates"]} and again["declined_hidden"] == 0
+    routine = next(key for key, c in shared.items() if c["kind"] == "routine")
+    repo.lae("workflows", "new", "Push my changes", "--when", "You ask to push", "--from", routine)
+
+
+@pytest.mark.parametrize("gone", ["after the decline", "before the decline"])
+def test_a_declined_correction_stays_declined_when_its_earliest_correction_can_t_be_read(repo, gone):
     """A correction job is keyed by its earliest correction. Once that session was gone (deleted by the coding app, or
-    not on this computer), the job came back under a new key as if the owner had never declined it."""
+    not on this computer), the job came back under a new key as if the owner had never declined it. Gone before the
+    decline, the workflow started from it lost the job, and the decline recorded its old key with no evidence."""
     start = enough_history(repo)
     correction_session(repo, "c1", start + timedelta(hours=3))
     correction_session(repo, "c2", start + timedelta(days=1, hours=3), "no, clear the cache first before deploying the site")
@@ -1192,8 +1286,15 @@ def test_a_declined_correction_stays_declined_when_its_earliest_correction_can_t
     [job] = [c["key"] for c in json.loads(repo.lae("workflows", "candidates", "--json"))["candidates"]
              if c["kind"] == "correction"]
     new_workflow(repo, "--from", job)
+    earliest = next((Path(os.environ["LAE_HOME"]) / ".claude" / "projects").rglob("c1.jsonl"))
+    if gone == "before the decline":
+        earliest.unlink()
+        [still] = [c for c in json.loads(repo.lae("workflows", "candidates", "--json"))["candidates"]
+                   if c["kind"] == "correction"]
+        assert (still["key"], still["workflow"], still["sessions"]) == (job, WF, 2)
     repo.lae("workflows", "decline", WF, "--by", "owner", *SESSION)
-    next((Path(os.environ["LAE_HOME"]) / ".claude" / "projects").rglob("c1.jsonl")).unlink()
+    if gone == "after the decline":
+        earliest.unlink()
     again = json.loads(repo.lae("workflows", "candidates", "--json"))
     assert not [c for c in again["candidates"] if c["kind"] == "correction"], again["candidates"]
     assert again["declined_hidden"] >= 1

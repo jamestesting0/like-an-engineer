@@ -306,12 +306,26 @@ def test_softer_rules_warn_without_stopping_ready(shop):
     assert "give_up" not in out
 
 
+def test_a_long_option_name_is_a_warning(shop):
+    """An option named in a whole sentence made the Adopt button repeat it; a name of eight words is fine."""
+    s = parts()
+    s["Options"] = (OPTIONS.replace("### O1 · Stripe", "### O1 · Take a 30 % deposit by Stripe link when the order is placed")
+                    .replace("### O3 · A card reader in the shop", "### O3 · A card reader on the shop's front counter"))
+    write_study(shop, s)
+    out = ready(shop)
+    assert "Ready for the owner" in out
+    assert "O1's name is 13 words; name it in a few words (it labels the table and the Adopt button)" in out
+    assert "O3's name" not in out
+
+
 @pytest.mark.parametrize("money", [
     "None.", "None: it runs on the computer you already have.", "Free: open source (MIT licence).", "€200 once.",
     "A tablet, about €200 once.", "€20 a month at any volume.", "€5 a month for up to 2 GB.",
     "No monthly fee; 1.5 % + 25 c per order (about €9 a month at 40 orders).", "€9 monthly at 40 orders.",
-    "€120 yearly at any volume."])
+    "€120 yearly at any volume.", "€9 a month for 5 extra seats.", "€9 a month for 10 more seats.",
+    "€9 a month for 100 total orders.", "€9 a month at 40 net orders.", "€15 bi-weekly at 40 orders."])
 def test_money_with_its_period_and_volume_passes(money):
+    """"5 extra seats" or "40 net orders" is a volume; it was refused as having none."""
     from lae.studies import money_problem
     assert money_problem(money) is None
 
@@ -321,10 +335,12 @@ def test_money_with_its_period_and_volume_passes(money):
     ("Free for now, paid later.", "period"), ("Free, then €9.", "period"),
     ("Nothing extra.", "period"), ("About €9 at 40 orders.", "period"), ("€9 monthly.", "volume"),
     ("€120 yearly.", "volume"), ("$5 weekly.", "volume"), ("€2 daily.", "volume"), ("€100 annually.", "volume"),
-    ("€15 monthly fee.", "volume"), ("€9 monthly, billed yearly.", "volume"), ("€9 per month.", "volume")])
+    ("€15 monthly fee.", "volume"), ("€9 monthly, billed yearly.", "volume"), ("€9 per month.", "volume"),
+    ("€15 bi-weekly.", "volume"), ("€50 semi-annually.", "volume"), ("€50 half-yearly.", "volume"),
+    ("€9 extra a month.", "volume")])
 def test_money_without_its_period_or_volume_is_refused(money, missing):
     """Options must compare at the owner's volume (studies.md §4); "None" or "Free" with a cost after it isn't free.
-    "€9 monthly" passed as if "monthly" were what the 9 counts."""
+    "€9 monthly" passed as if "monthly" were what the 9 counts, and "€15 bi-weekly" as if it counted "bi"."""
     from lae.studies import money_problem
     problem = money_problem(money) or ""
     assert ("its period" if missing == "period" else "the volume it assumes") in problem, problem
@@ -443,6 +459,33 @@ def test_measured_reads_measured_only_for_the_claim_its_own_receipt_tests(shop):
         assert label() == expected, named
     edit_body(shop, f"- tests: {previous}", "- tests: ORD-2")
     assert f"E2 reads “Measured · reported”: its receipt {receipt} didn't test ORD-2." in ready(shop)
+
+
+def test_measured_needs_its_receipt_to_have_run_the_named_test(repo):
+    """A test in a folder the receipt's command named read "Measured" even when `-k` left it out of the run, or when
+    no such test exists. A run that picks tests (`-k` and the like) covers only the tests its output lists; a test
+    inside a file or folder the run named must exist."""
+    import sys
+    from conftest import write_code
+    from lae.studies import Evidence, evidence_label
+    write_code(repo)
+    repo.write("tests_shop/test_orders.py", "from shop.orders import summary\n\n\ndef test_summary():\n"
+               "    assert summary('Tart').endswith('ordered')\n\n\ndef test_total():\n    assert summary('Tart')\n")
+    pytest_ = ["--", sys.executable, "-m", "pytest", "-p", "no:cacheprovider"]
+    picked = repo.lae("verify", "--covers", "ORD-1", *pytest_, "-q", "-k", "summary", "tests_shop").split(":")[0]
+    listed = repo.lae("verify", "--covers", "ORD-1", *pytest_, "-v", "-k", "summary", "tests_shop").split(":")[0]
+    whole = repo.lae("verify", "--covers", "ORD-1", *pytest_, "-q", "tests_shop").split(":")[0]
+
+    def label(receipt: str, test: str) -> str:
+        return evidence_label(repo.store(), Evidence("E2", "", "measured", "", "", "", False, "", receipt, False, [test]))
+    assert label(picked, "tests_shop/test_orders.py::test_total") == "Measured · reported"
+    assert label(picked, "tests_shop/test_orders.py::test_summary") == "Measured · reported", "its output lists no test"
+    assert label(picked, "ORD-1") == "Measured"
+    assert label(listed, "tests_shop/test_orders.py::test_summary") == "Measured"
+    assert label(listed, "tests_shop/test_orders.py::test_total") == "Measured · reported"
+    assert label(listed, "tests_shop") == "Measured · reported", "it ran one test of the folder"
+    assert label(whole, "tests_shop/test_orders.py::test_total") == "Measured"
+    assert label(whole, "tests_shop/test_orders.py::test_customers_prefer_to_pay_ahead") == "Measured · reported"
 
 
 def test_a_measurement_points_to_an_experiment_or_a_test_receipt(shop):

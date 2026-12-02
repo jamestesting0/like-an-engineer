@@ -12,6 +12,8 @@ The owner reads the top of the page and may read nothing else. Put the decision 
 - `decided_by_criterion:` the criterion that decided it (C2), and `against:` the strongest evidence against the recommendation, in one plain sentence. Both are shown beside it.
 
 ## Options (blocks under `## Options`)
+Name each option in a few words ("Stripe", "A 30 % deposit by Stripe link"): the name labels its column in the table and the Adopt button, so keep it under about 8 words and put the detail in `get`. `lae study ready` warns about a longer name.
+
 Every option gets the same rows, in this order, with the same level of detail:
 - `get`: what you get;
 - `money`: setup cost plus cost per month at the stated volume and period ("about €9 a month at 40 orders"), the same basis for every option, a range where uncertain; the brief's budget as the reference ("fits the €20 a month budget");

@@ -53,6 +53,11 @@ CHECK = re.compile(r"\b(pytest|unittest|jest|vitest|mocha|playwright|ruff|mypy|p
                    r"|clippy|go test|go vet|cargo test|npm (run )?(test|lint|check|typecheck)|pnpm (run )?(test|lint)"
                    r"|yarn (test|lint)|make (test|check|lint)|lae (verify|quality|check))\b")
 SAVES = ("git commit", "lae checkpoint")
+# Steps nearly every job in a project ends with, so they don't tell one job from another (nor do looking around and the
+# project's checks): saving and sharing the work, and LAE's own records.
+GENERIC = {"git add", "git commit", "git push", "git pull", "lae verify", "lae log", "lae checkpoint", "lae push"}
+# Programs that run a script: the script they run tells the job, not the program.
+RUNNERS = {"python", "python3", "node", "bash", "sh", "zsh", "ruby", "perl", "uv run", "deno run", "bun run"}
 MULTI = {"run", "exec", "compose", "x", "release", "s3", "-m", "dlx", "workspace"}
 VERBS = {"release", "deploy", "publish", "push", "commit", "ship", "upload", "update", "upgrade", "bump", "add", "create",
          "setup", "prepare", "generate", "build", "migrate", "backup", "sync", "send", "report", "export", "import",
@@ -405,8 +410,37 @@ def _steps(s: Session) -> list[dict]:
             sh = shape(simple)
             kind = category(simple, sh)
             if kind != "explore":
-                out.append({"line": c["line"], "shape": sh, "kind": kind, "ok": c["ok"], "time": c["time"]})
+                out.append({"line": c["line"], "shape": sh, "kind": kind, "ok": c["ok"], "time": c["time"],
+                            "command": simple})
     return out
+
+
+def _distinctive(simple: str, checks: set[str]) -> set[str]:
+    """What a command says about which job it belongs to: its shape and the files it names, or nothing for a step
+    every job shares (GENERIC, looking around, a check or one of the project's own checks)."""
+    from .workflows import FILE_LIKE
+    sh = shape(simple)
+    if category(simple, sh) in ("explore", "check") or sh in GENERIC or sh in checks:
+        return set()
+    files = set()
+    for word in _strip_quotes(simple).replace("\\", "/").split()[1:]:
+        if not word.startswith(("-", "$", "~")) and "://" not in word and "=" not in word and word.strip("./") \
+                and ("/" in word or FILE_LIKE.match(word)):
+            files.add(word.removeprefix("./"))
+    return files | ({sh} if sh not in RUNNERS else set())
+
+
+def _project_checks(store: Store) -> set[str]:
+    """The shapes of the playbook's own check commands (Checking a change): the project's tests, however they run."""
+    from .playbook import check_commands
+    from .workflows import simple_commands
+    return {shape(simple) for command in check_commands(store) for simple in simple_commands(command)}
+
+
+def _common(occurrences: list[set[str]]) -> set[str]:
+    """What at least half of the occurrences have."""
+    counted = Counter(x for occ in occurrences for x in occ)
+    return {x for x, n in counted.items() if 2 * n >= len(occurrences)}
 
 
 def _key(kind: str, ident: str) -> str:
@@ -560,7 +594,7 @@ def job_evidence(store: Store, wf) -> dict[str, dict]:
     Read fresh, so it never depends on a saved report."""
     readable, _left = readable_sessions(store)
     found = {c["key"]: c for c in _jobs(store, readable, gitops.history(store.p.root))}
-    captured = _captured(store, wf)
+    captured = _captured(store, wf, _project_checks(store))
     wanted = listed(wf.meta.get("jobs")) + [c["key"] for c in found.values() if _is_about(c, captured)]
     out = {}
     for key in dict.fromkeys(wanted):
@@ -571,36 +605,47 @@ def job_evidence(store: Store, wf) -> dict[str, dict]:
     return out
 
 
-def _captured(store: Store, wf) -> tuple[set[str], set[str], str]:
-    """What a workflow captured, to tell which job it is about: the sessions of the runs it cites, the shapes of the
-    commands its instructions run (looking around left out), and the key of the request its title names."""
+def _captured(store: Store, wf, checks: set[str]) -> tuple[set[str], set[str], str]:
+    """What a workflow captured, to tell which job it is about: the sessions of the runs it cites, what is distinctive
+    about the commands its instructions run (`_distinctive`), and the key of the request its title names."""
     from .workflows import run_commands, simple_commands
-    shapes = set()
-    for command in run_commands(wf.skill_text()):
-        for simple in simple_commands(command):
-            sh = shape(simple)
-            if category(simple, sh) != "explore":
-                shapes.add(sh)
+    marks = {m for command in run_commands(wf.skill_text()) for simple in simple_commands(command)
+             for m in _distinctive(simple, checks)}
     words = request_key(wf.title)
-    return _log_sessions(store, listed(wf.meta.get("evidence"))), shapes, _key("request", words) if words else ""
+    return _log_sessions(store, listed(wf.meta.get("evidence"))), marks, _key("request", words) if words else ""
 
 
 def _is_about(c: dict, captured: tuple[set[str], set[str], str]) -> bool:
     """Whether a request or routine seen in the sessions of a workflow's runs is the job that workflow is about: the
-    request its title names, or a job whose usual steps and the workflow's commands are at least half the same. A
-    session holds other jobs too, and a `git push` in nearly every one, so sharing a session isn't enough."""
-    runs, shapes, titled = captured
+    request its title names, or a job that has most of what is distinctive about the workflow's commands and files,
+    and whose own distinctive steps are mostly the workflow's. A session holds other jobs too, and nearly every job
+    ends with the same test-and-push steps, so neither sharing a session nor those steps is enough."""
+    runs, marks, titled = captured
     if c["kind"] not in ("request", "routine") or not c["_sessions"] & runs:
         return False
-    steps = set(c["steps"])
-    return c["key"] == titled or (bool(steps & shapes) and 2 * len(steps & shapes) >= len(steps | shapes))
+    shared = c["_marks"] & marks
+    return c["key"] == titled or (bool(shared) and 2 * len(shared) > len(marks) and 2 * len(shared) >= len(c["_marks"]))
+
+
+def correction_aliases(store: Store, keys: list[str]) -> dict[str, list[str]]:
+    """For each of these keys that is a correction job, every key it has had: the key of each correction in it. A
+    workflow started from it keeps them, so the job keeps its key, and stays that workflow's (or declined with it),
+    when its earliest correction can no longer be read here."""
+    readable, _left = readable_sessions(store)
+    found = {c["key"]: c for c in _jobs(store, readable, gitops.history(store.p.root)) if c["kind"] == "correction"}
+    return {key: found[key]["_aliases"] for key in keys if key in found}
 
 
 def _correction_aliases(store: Store) -> dict[str, str]:
-    """The key of each correction a decline recorded, mapped to the correction job it belonged to."""
+    """The key of each correction a workflow started from a correction job, or a decline, recorded, mapped to the
+    correction job it belonged to."""
     from .workflows import all_workflows
     out: dict[str, str] = {}
     for wf in all_workflows(store.lae):
+        started_from = wf.meta.get("aliases")
+        for key, aliases in started_from.items() if isinstance(started_from, dict) else []:
+            for alias in listed(aliases):
+                out.setdefault(alias, key)
         for entry in wf.meta.get("declined") or []:
             for key, counts in (entry.get("jobs") or {}).items():
                 for alias in listed(counts.get("aliases")) if isinstance(counts, dict) else []:
@@ -625,6 +670,9 @@ def _jobs(store: Store, readable: list[Session], commits) -> list[dict]:
     from .status import effective_reverts
     reverted = effective_reverts(commits)
     steps_of = {s.ref: _steps(s) for s in readable}
+    project_checks = _project_checks(store)
+    for st in (st for seq in steps_of.values() for st in seq):
+        st["marks"] = _distinctive(st["command"], project_checks)
     found: list[dict] = []
     # Check commands run before saving.
     checks: dict[str, list] = defaultdict(list)
@@ -643,16 +691,18 @@ def _jobs(store: Store, readable: list[Session], commits) -> list[dict]:
             if st["kind"] == "change":
                 anchors[st["shape"]].append((s, st))
     for sh, occ in anchors.items():
-        before = []
+        before, marks = [], []
         retried = 0
         for s, st in {s.ref: (s, st) for s, st in occ}.values():
-            seq = [x["shape"] for x in steps_of[s.ref] if x["line"] < st["line"]]
-            before.append(seq + [sh])
+            led_up = [x for x in steps_of[s.ref] if x["line"] < st["line"]]
+            before.append([x["shape"] for x in led_up] + [sh])
+            marks.append(set(st["marks"]).union(*(x["marks"] for x in led_up)))
             runs = [x for x in steps_of[s.ref] if x["shape"] == sh]
             retried += any(a["ok"] is False and b["ok"] for a, b in zip(runs, runs[1:]))
         failed = sum(1 for _s, st in occ if st["ok"] is False)
         c = _candidate("routine", sh, [(s, st["line"]) for s, st in occ], store, reverted, _ordered(before), failed)
         c["rederived"] = failed / max(len(occ), 1) >= 0.15 or retried >= 2 or len(set(c["steps"])) / max(c["sessions"], 1) >= 0.5
+        c["_marks"] = _common(marks)
         found.append(c)
     # Jobs the owner keeps asking for, with the steps that usually followed.
     asks: dict[str, list] = defaultdict(list)
@@ -665,12 +715,14 @@ def _jobs(store: Store, readable: list[Session], commits) -> list[dict]:
                 continue
             asks[words].append((s, line))
             end = turns[i + 1][0] if i + 1 < len(turns) else 10 ** 9
-            follows[words].append([st["shape"] for st in steps_of[s.ref] if line < st["line"] < end])
+            follows[words].append([st for st in steps_of[s.ref] if line < st["line"] < end])
     routine_anchors = {c["label"] for c in found if c["kind"] == "routine"}
     for words, occ in asks.items():
         # The key comes from the request's words; the report shows only the steps that followed.
-        c = _candidate("request", words, occ, store, reverted, _ordered(follows[words]), label="", terms=words.split())
+        c = _candidate("request", words, occ, store, reverted, _ordered([[st["shape"] for st in f] for f in follows[words]]),
+                       label="", terms=words.split())
         c["agrees"] = bool(set(c["steps"]) & routine_anchors)
+        c["_marks"] = _common([set().union(*(st["marks"] for st in f)) for f in follows[words]])
         found.append(c)
     # Corrections the owner repeated, grouped in the order they were made: the earliest of a group names it, so its
     # key stays the same as later corrections join. Each correction also has a key of its own; a decline records
@@ -754,10 +806,11 @@ def _mark(store: Store, found: list[dict]) -> tuple[list[dict], int]:
     workflows: dict[str, str] = {}
     captured: dict[str, tuple[set[str], set[str], str]] = {}
     declined: dict[str, tuple[datetime | None, dict]] = {}
+    checks = _project_checks(store)
     for wf in all_workflows(store.lae):
         if wf.status != "declined":
             workflows.update({key: wf.id for key in listed(wf.meta.get("jobs"))})
-            captured[wf.id] = _captured(store, wf)
+            captured[wf.id] = _captured(store, wf, checks)
         for entry in wf.meta.get("declined") or []:
             at = _when(entry.get("at"))
             for key, counts in (entry.get("jobs") or {}).items():

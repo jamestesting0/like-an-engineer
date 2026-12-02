@@ -35,22 +35,26 @@ BASELINE = {"choice": "keeping things as they are (for a new project, the simple
 # adopting or re-checking a study doesn't make it a different study.
 LIFECYCLE = ("status", "decision", "set_aside", "set_aside_by", "read", "answers_checked")
 VOLATILE_DAYS = 30
+OPTION_NAME_WORDS = 8  # an option's name labels the table and the Adopt button (presenting.md)
 # A likelihood word with no number beside it ("likely (about 70 %)" is fine): presenting.md asks for uncertainty to
 # be said once, in the confidence, not scattered through the text.
 HEDGE = re.compile(r"\b(maybe|perhaps|possibly|probably|likely|unlikely|might|arguably|potentially|presumably|"
                    r"seems?|apparently)\b(?![^.;]{0,20}\d)", re.I)
 # Money (studies.md §4): its period and the volume it assumes, so options compare at the owner's volume.
-RECURRING = re.compile(r"\b(a|an|per|each|every)\s+(day|week|month|quarter|year)\b|\b(daily|weekly|monthly|quarterly|"
-                       r"yearly|annual(ly)?)\b|/\s*(day|week|month|mo|year|yr)\b", re.I)
+# A period word, alone or halved or doubled ("monthly", "bi-weekly", "semi-annually", "half-yearly").
+PERIODIC = r"((bi|semi|half|tri)[-\s]?)?(hourly|daily|nightly|weekly|fortnightly|monthly|quarterly|yearly|annual|annually)"
+RECURRING = re.compile(r"\b(a|an|per|each|every)\s+(day|week|fortnight|month|quarter|year)\b|\b" + PERIODIC + r"\b"
+                       r"|/\s*(day|week|month|mo|year|yr)\b", re.I)
 ONE_OFF = re.compile(r"\b(one-off|one-time|once)\b", re.I)
-PER_UNIT = re.compile(r"%|\b(per|each|every)\s+(?!(day|week|month|quarter|year)\b)[a-z]", re.I)
-# A number with what it counts ("40 orders", "2 GB", "10k visits"), not an amount, a rate, a period ("€9 monthly")
-# or a length of time; or a cost that doesn't change with volume ("at any volume").
-VOLUME = re.compile(r"\b\d[\d,.]*\s*(k|thousand|million)?\s*(?!(a|an|and|or|to|then|in|on|of|for|if|with|from|plus|per|"
-                    r"each|every|once|k|m|euros?|eur|cents?|ct|c|dollars?|usd|pounds?|gbp|percent|days?|weeks?|months?|"
-                    r"quarters?|years?|yrs?|mo|hours?|hrs?|minutes?|mins?|seconds?|secs?|hourly|daily|nightly|weekly|"
-                    r"fortnightly|monthly|quarterly|yearly|annual|annually|p|pa|pm|at|billed|net|vat|incl|excl|"
-                    r"including|excluding|total|flat|extra|more|upfront)\b)[a-z]"
+PER_UNIT = re.compile(r"%|\b(per|each|every)\s+(?!(day|week|fortnight|month|quarter|year)\b)[a-z]", re.I)
+# A number with what it counts ("40 orders", "2 GB", "10k visits", "5 extra seats"), not an amount, a rate, a period
+# ("€9 monthly", "€15 bi-weekly") or a length of time; or a cost that doesn't change with volume ("at any volume").
+# A word such as "extra" or "net" right after an amount ("€9 extra a month") is part of the amount, not a volume.
+VOLUME = re.compile(r"\b\d[\d,.]*\s*(k|thousand|million)?\s*((more|extra|total|net|additional)\s+)?"
+                    r"(?!(a|an|and|or|to|then|in|on|of|for|if|with|from|plus|per|each|every|once|k|m|euros?|eur|cents?|"
+                    r"ct|c|dollars?|usd|pounds?|gbp|percent|days?|weeks?|fortnights?|months?|quarters?|years?|yrs?|mo|"
+                    r"hours?|hrs?|minutes?|mins?|seconds?|secs?|" + PERIODIC + r"|p|pa|pm|at|billed|net|vat|incl|excl|"
+                    r"including|excluding|total|flat|extra|more|additional|upfront)\b)[a-z]"
                     r"|\b(at any|any number of|whatever the|regardless of|no matter|however many|unlimited)\b", re.I)
 NOTHING = ("none", "nothing", "free", "free of charge", "no cost", "costs nothing", "zero", "0", "€0", "$0", "£0")
 # Words that make "Free" something less than free: "Free for a month, then …", "None, plus fees".
@@ -191,39 +195,76 @@ def _receipt_backs(store: Store, ev: Evidence) -> bool:
                 and not _not_covered(store, r, ev.tests))
 
 
-# Flags that pick tests by name: pytest's -k, jest's -t, go's -run, mocha's and playwright's --grep.
-NAME_FLAGS = ("-k", "-t", "-run", "--testNamePattern", "--grep", "-g")
+# Options that run only some of the tests a command names: by name or marker (pytest's -k, -m and --deselect, jest's
+# and vitest's -t, go's -run, mocha's and playwright's --grep), by leaving files out, or only the last failures.
+FILTERS = {"-k", "-m", "--deselect", "--ignore", "--ignore-glob", "--lf", "--last-failed", "--sw", "--stepwise", "-t",
+           "--testNamePattern", "--testPathPattern", "--testPathIgnorePatterns", "--onlyChanged", "-o", "--changedSince",
+           "-run", "-skip", "--skip", "--grep", "-g", "--grep-invert"}
+FILTER_SWITCHES = {"--lf", "--last-failed", "--sw", "--stepwise", "--onlyChanged", "-o"}
 
 
 def _not_covered(store: Store, receipt: dict, names: list[str]) -> list[str]:
     """Of the requirements or tests an item names, the ones the receipt didn't cover. A receipt covers the requirements
-    it was run for (`covers`) and the tests its command named: a file, a folder or a test by its ID, a name given to
-    `-k` and the like, and a test inside a file or folder it named that exists in the project. A run of the whole
-    suite names no test, so it covers only its requirements."""
+    it was run for (`covers`) and the tests its command ran: a file, a folder or a test it named by its ID, and a test
+    that exists inside a file or folder it named. A run that picked only some tests (`-k`, `-m`, `-t`, `--grep` and
+    the like) covers only the tests its saved output lists by ID. A run of the whole suite names no test, so it covers
+    only its requirements."""
     root = store.p.root
     try:
         words = shlex.split(str(receipt.get("command") or ""))
     except ValueError:
         words = []
-    picked, paths = set(), []
-    for i, word in enumerate(words):
-        flag, eq, value = word.partition("=")
-        if flag in NAME_FLAGS and eq:
-            picked.add(value)
-        elif i and words[i - 1] in NAME_FLAGS:
-            picked.add(word)
+    runner = str(receipt.get("runner") or "")
+    filtered, paths = False, []
+    args = iter(_runner_args(words, runner))
+    for word in args:
+        flag = word.partition("=")[0]
+        if flag in FILTERS or (runner == "pytest" and re.fullmatch(r"-[km].+", word)) \
+                or (runner == "cargo" and not word.startswith("-")):
+            filtered = True
+            if word == flag and flag in FILTERS - FILTER_SWITCHES:
+                next(args, None)  # its value: a name or an expression, not a path
         elif not word.startswith("-") and not Path(word.split("::")[0]).is_absolute() \
                 and os.path.exists(root / word.split("::")[0]):  # False, not an error, for a name too long to be a file
             paths.append(_test_id(word))
+    from .verify import output_of
+    output = (output_of(store, str(receipt.get("id") or "")) or "") if filtered else ""
     out = []
     for name in names:
-        if name in (receipt.get("covers") or {}) or name in picked or _test_id(name) in paths:
+        if name in (receipt.get("covers") or {}):
             continue
-        file, _sep, test = _test_id(name).partition("::")
-        inside = any(_inside(file, test, path) for path in paths)
-        if not (inside and os.path.exists(root / file)):
+        test_id = _test_id(name)
+        file, _sep, test = test_id.partition("::")
+        if filtered:
+            if not (test and re.search(rf"(?:^|\s){re.escape(test_id)}(?=[\s\[]|$)", output, re.M)):
+                out.append(name)
+        elif test_id not in paths and not (any(_inside(file, test, path) for path in paths)
+                                           and _test_exists(root, file, test)):
             out.append(name)
     return out
+
+
+def _runner_args(words: list[str], runner: str) -> list[str]:
+    """The words after the test runner in a command (`python -m pytest -k x` → `-k x`), or after `test` for go and
+    cargo, so a wrapper's own options aren't read as the runner's."""
+    for i, word in enumerate(words):
+        name = Path(word).name.lower().removesuffix(".exe")
+        if word == "-m" and words[i + 1:i + 2] == [runner]:
+            return words[i + 2:]
+        if name == runner or (runner == "pytest" and name == "py.test"):
+            return words[i + 2:] if runner in ("go", "cargo") and words[i + 1:i + 2] == ["test"] else words[i + 1:]
+    return words
+
+
+def _test_exists(root: Path, file: str, test: str) -> bool:
+    """Whether the file or folder exists and, for a test in a file (`file::test`), the file still has that test."""
+    if not test:
+        return os.path.exists(root / file)
+    if not os.path.isfile(root / file):
+        return False
+    name = test.split("::")[-1].split("[")[0]
+    text = (root / file).read_text(encoding="utf-8", errors="replace")
+    return bool(name) and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text) is not None
 
 
 def _test_id(name: str) -> str:
@@ -647,6 +688,10 @@ def _style_warnings(study: Study) -> list[str]:
     if hedged:
         out.append("Hedging words in " + ", ".join(hedged[:5]) + (" and more" if len(hedged) > 5 else "") + ": say how "
                    "sure you are once, in `confidence:`, or put a number beside the word (“likely (about 70 %)”).")
+    for o in study.shown:
+        if len(o.title.split()) > OPTION_NAME_WORDS:
+            out.append(f"{o.id}'s name is {len(o.title.split())} words; name it in a few words (it labels the table "
+                       "and the Adopt button) and put the detail in `get:`.")
     return out
 
 

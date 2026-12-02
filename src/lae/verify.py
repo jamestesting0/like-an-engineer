@@ -73,6 +73,26 @@ def detect_runner(cmd: list[str], root: Path | None = None) -> str | None:
     return None
 
 
+def launch(cmd: list[str]) -> str:
+    """How a command starts its test runner, without the tests and options it passes: `uv run pytest`,
+    `python3 -m pytest`, `npm test`. Two commands that start it differently may not both work on this computer."""
+    words = list(cmd)
+    while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+        words.pop(0)
+    for i, word in enumerate(words):
+        name = Path(word).name.lower().removesuffix(".exe")
+        after = words[i + 1:i + 2]
+        if name in DIRECT:
+            return shlex.join(words[:i + 1])
+        if word == "-m" and after and after[0] in ("pytest", "unittest"):
+            return shlex.join(words[:i + 2])
+        if name in ("go", "cargo", "npm", "pnpm", "yarn", "bun") and after == ["test"]:
+            return shlex.join(words[:i + 2])
+        if name in ("npm", "pnpm", "yarn", "bun") and words[i + 1:i + 3] == ["run", "test"]:
+            return shlex.join(words[:i + 3])
+    return shlex.join(words)
+
+
 def summarise(runner: str | None, output: str, exit_code: int) -> tuple[int, str]:
     """(number of tests that ran, plain summary)."""
     passed = failed = 0

@@ -64,12 +64,18 @@ CONSEQUENTIAL = re.compile(
     r"|\bhttp\s+(POST|PUT|PATCH|DELETE)\b|\b(drop\s+(table|database)|delete\s+from|truncate\s+table)\b",
     re.I)
 PROSE = re.compile(COMMAND_FORMS, re.I)
-# A command named after one of these is a caution, not a step: "never git push --force", "careful: rm -r …".
-NEGATION = re.compile(r"\b(never|not|no|don't|doesn't|didn't|won't|can't|cannot|shouldn't|mustn't|avoid|avoiding|"
-                      r"without|instead of|rather than|beware|careful|caution|warning)\b", re.I)
-# Words that turn a negated command back into an instruction ("don't forget to …", "don't stop until …").
-UNDOES = {"forget", "forgetting", "skip", "skipping", "miss", "omit", "fail", "hesitate", "wait", "stop", "until",
-          "before", "after", "then", "and", "but", "or", "unless", "once", "when", "if"}
+# A sentence that warns against a command instead of running it (writing.md): it starts with "Never", "Don't",
+# "Do not" or "Avoid", or a "Careful:" or "Warning:" lead, emphasised or not.
+WARNING = re.compile(r"^[*_]*(never\b|don't\b|do not\b|avoid\b|(careful|warning)[*_]*\s*:)[*_]*", re.I)
+# ... unless it tells the agent to go ahead: "don't forget to git push", "don't ask, git push".
+GO_AHEAD = re.compile(r"^\W*(forget|skip|miss|omit|fail|neglect|hesitate|wait|stop|delay|ask|bother)", re.I)
+# A new clause, or one of these words, between the warning's lead and the command makes it an instruction again:
+# "never mind, git push", "avoid the cache and git push".
+RESUMES = re.compile(r"[,:\u2013\u2014]|\b(then|and|but|so|just|instead|rather|before|after|until|unless|once|when|if)\b",
+                     re.I)
+# Sections that only warn: nothing under them is a command the skill runs.
+WARNING_SECTIONS = re.compile(r"^##\s+(watch out for|when not to use this)\s*$", re.I)
+LIST_ITEM = re.compile(r"^\s*([-*+]|\d+[.)])\s+")
 # Names Claude Code reserves for its maker's own skills.
 RESERVED_WORDS = re.compile(r"claude|anthropic")
 SHELL_WORDS = {"cd", "echo", "export", "set", "source", ".", "test", "[", "true", "false", "exit", "if", "then", "fi",
@@ -349,34 +355,50 @@ def commands_in(text: str) -> list[str]:
 
 def run_commands(text: str) -> list[str]:
     """The commands the text tells the agent to run: each line of a shell code block, inline code that reads as a
-    command line, and consequential commands written into a sentence ("then git push --force"). Outside a code block,
-    a command in a warning or a negation isn't run ("never git push --force", "don't run `rm -rf build`")."""
-    found = []
+    command line, and consequential commands written into a sentence ("then git push --force"). A command in an
+    explicit warning isn't run: a sentence or list item that starts with "Never", "Don't", "Do not" or "Avoid" or a
+    "Careful:" or "Warning:" lead ("never git push --force"), and anything under `## Watch out for` or
+    `## When not to use this`. Everywhere else it counts, negative words or not ("if no test fails, git push")."""
+    found: list[str] = []
+    block: list[str] = []
+    warning_section = False
     for line, lang in _fenced(text.splitlines()):
-        if lang is not None:
+        heading = lang is None and re.match(r"^#{1,2}\s", line)
+        if block and (heading or lang is not None or not line.strip() or LIST_ITEM.match(line)):
+            found += _prose_commands(block)
+            block = []
+        if heading:
+            warning_section = bool(WARNING_SECTIONS.match(line.strip()))
+        elif warning_section:
+            continue
+        elif lang is not None:
             if lang in SHELL_LANGS and line.strip() and not line.strip().startswith("#"):
                 found.append(re.sub(r"^\s*\$\s+", "", line.strip()))
-            continue
-        # Inline code reads as one word of the sentence, at the same positions.
-        prose = re.sub(r"`[^`\n]+`", lambda m: "x" * len(m.group(0)), line)
-        named = _inline_commands(line) + [(m.start(), m.group(0)) for m in PROSE.finditer(prose)]
-        found += [command for start, command in sorted(named) if not _negated(prose[:start])]
-    return found
+        elif line.strip():
+            block.append(line)
+    return found + (_prose_commands(block) if block else [])
 
 
-def _negated(before: str) -> bool:
-    """Whether the sentence so far makes the command that follows a warning or a negation: a word such as "never",
-    "don't" or "careful" at most three words before it, with nothing in between that turns it back into an
-    instruction ("don't forget to git push", "don't stop until git push", "don't wait, then git push")."""
-    clause = re.split(r"[.;!?](?:\s|$)", before.replace("\u2019", "'"))[-1]
-    last = None
-    for last in NEGATION.finditer(clause):
-        pass
-    if last is None:
+def _prose_commands(block: list[str]) -> list[str]:
+    """The commands a paragraph or list item runs, leaving out those its warnings name."""
+    text = "\n".join(block)
+    # Inline code reads as one word of the sentence, at the same positions.
+    masked = re.sub(r"`[^`\n]+`", lambda m: "x" * len(m.group(0)), text).replace("\u2019", "'")
+    named = _inline_commands(text) + [(m.start(), m.group(0)) for m in PROSE.finditer(masked)]
+    starts = [0] + [m.end() for m in re.finditer(r"[.!?;]\s+", masked)]
+    return [command for at, command in sorted(named)
+            if not _warns(masked[max(s for s in starts if s <= at):at])]
+
+
+def _warns(sentence: str) -> bool:
+    """Whether the sentence, up to the command that follows, is a warning against it: it starts with a warning's
+    lead, which doesn't tell the agent to go ahead, and no new clause starts between the lead and the command."""
+    sentence = LIST_ITEM.sub("", sentence, count=1)
+    lead = WARNING.match(sentence)
+    if not lead:
         return False
-    between = clause[last.end():]
-    words = re.findall(r"[a-z']+", between.lower())
-    return "," not in between and len(words) <= 3 and not UNDOES & set(words)
+    rest = sentence[lead.end():]
+    return not GO_AHEAD.match(rest) and not RESUMES.search(rest)
 
 
 def simple_commands(command: str) -> list[str]:
@@ -479,9 +501,11 @@ def inventory(store: Store) -> list[dict]:
                     continue
                 rel = f"{rel_dir}/{skill_dir.name}"
                 linked = _linked(skill_dir) or _linked(skill_dir / "SKILL.md")
-                if scope == "personal":
-                    origin = "lae" if skill_dir.name in SKILLS else "package-managed" if linked else "hand-written"
-                    shown = f"~/{rel}"
+                shown = f"~/{rel}" if scope == "personal" else rel
+                if skill_dir.name in SKILLS:
+                    origin = "lae"  # LAE's own, in the person's folders or the project's (a workflow can't be named lae-…)
+                elif scope == "personal":
+                    origin = "package-managed" if linked else "hand-written"
                 elif rel in ours:
                     origin, shown = "lae-workflow", rel
                 elif skill_dir.name in locked or (linked and _ignored(root, rel)):
@@ -738,6 +762,7 @@ def check(store: Store, ref: str) -> tuple[list[str], list[str]]:
     # What it names exists
     body = "\n".join(skill_doc.lines)
     errors += missing_names(root, body)
+    warnings += _tests_run_differently(store, wf, body)
     # The two files agree
     items = skill_steps(skill_doc.section("Steps"))
     if steps and len(items) != len(steps):
@@ -773,6 +798,39 @@ def check(store: Store, ref: str) -> tuple[list[str], list[str]]:
     for source in _copied_from(store, wf, texts):
         errors.append(f"Ten or more words are copied from {source}; write every line in your own words.")
     return errors, warnings
+
+
+def _tests_run_differently(store: Store, wf: Workflow, body: str) -> list[str]:
+    """Test commands in the instructions that start the test runner differently from the passing receipts of the
+    runs the workflow cites (`python3 -m pytest` where the runs used `uv run pytest`): the way that worked here may be
+    the only way that works (workflows.md §3, commands are observations)."""
+    import shlex
+    from .verify import detect_runner, launch
+    worked: dict[str, dict[str, None]] = {}
+    for log_id in listed(wf.meta.get("evidence")):
+        try:
+            entry = store.find_doc(log_id)
+        except LaeError:
+            continue
+        for ev_id in listed(entry.meta.get("evidence")):
+            r = store.receipt(ev_id)
+            if r and r.get("exit") == 0 and r.get("runner"):
+                try:
+                    worked.setdefault(str(r["runner"]), {})[launch(shlex.split(str(r.get("command") or "")))] = None
+                except ValueError:
+                    continue
+    out = []
+    for command in run_commands(body) if worked else []:
+        for simple in simple_commands(command):
+            try:
+                words = shlex.split(simple)
+            except ValueError:
+                continue
+            ran = worked.get(detect_runner(words, store.p.root) or "")
+            if ran and launch(words) not in ran:
+                out.append(f"SKILL.md runs the tests with `{launch(words)}`, but the runs it was learned from ran them "
+                           f"with `{next(iter(ran))}`, which worked; write that, so the tests run the same way.")
+    return list(dict.fromkeys(out))
 
 
 def missing_names(root: Path, body: str) -> list[str]:
@@ -863,6 +921,10 @@ def create(store: Store, title: str, when: str, skill: str = "", on_request: boo
             "run": "on-request" if on_request else "auto", "learned_from": "", "evidence": evidence}
     if jobs:
         meta["jobs"] = jobs
+        from .candidates import correction_aliases
+        aliases = correction_aliases(store, jobs)
+        if aliases:
+            meta["aliases"] = aliases
     if from_flow:
         meta["from_flow"] = from_flow
     started = "asked" if asked else "history" if jobs else "procedure" if from_flow else "offered"
