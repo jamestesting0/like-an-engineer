@@ -226,40 +226,46 @@ def checkpoint(store: Store, log_id: str, adopt: bool = False, no_commit: bool =
     return git(root, "rev-parse", "HEAD").strip()
 
 
-def earlier_same_job(store: Store, log_id: str, sha: str) -> Doc | None:
-    """A finished, saved piece of earlier work that changed largely the same files as the checkpoint just saved, when
-    no workflow covers either: a job the owner is asking for again, which the agent may offer to save as a workflow
-    (workflows.md §2). An agent starting a fresh session can't see that the job was done before; LAE can."""
-    from .status import Engine
+def job_hint(store: Store, log_id: str, sha: str) -> str | None:
+    """What the agent should hear after saving work that repeats a job (workflows.md §2, §5). An agent in a fresh
+    session can't see that the job was done before; LAE can, by the files the work changed. Work like a job an
+    installed workflow was learned from should cite that workflow; work like an earlier job no workflow covers is
+    a job the owner keeps asking for, which the agent may offer to save as one."""
     from .records import load as load_doc
-    code = lambda files: {f for f in files if not f.startswith(".lae/")}  # noqa: E731
+    from .status import Engine
+    doc = store.find_doc(log_id)
+    if doc.meta.get("workflow"):
+        return None  # the agent already said which workflow it used
     commits = {c.sha: c for c in gitops.history(store.p.root)}
-    now = code(commits[sha].files) if sha in commits else set()
+    now = {f for f in (commits[sha].files if sha in commits else []) if not f.startswith(".lae/")}
     if not now:
         return None
-    if store.find_doc(log_id).meta.get("workflow"):
-        return None  # the agent already used a workflow for it
     engine = Engine(store)
+    by_id = {d.meta.get("id"): d for d in store.log}
 
-    def files_of(d: Doc) -> set[str]:
-        c = engine.log_commit(d)
-        return code(c.files) if c and c.sha != sha else set()
+    def files_of(d: Doc | None) -> set[str]:
+        c = engine.log_commit(d) if d else None
+        return {f for f in c.files if not f.startswith(".lae/")} if c and c.sha != sha else set()
 
     def alike(files: set[str]) -> bool:
         return bool(files) and len(now & files) / len(now | files) >= 0.5
-    by_id = {d.meta.get("id"): d for d in store.log}
     covered = set()
-    for wf in sorted((store.lae / "workflows").glob("*/workflow.md")):
-        covered |= set(listed(load_doc(wf).meta.get("evidence")))
-    # A job any workflow was learned from is covered, whichever of its runs the workflow cites.
-    if log_id in covered or any(alike(files_of(by_id[e])) for e in covered if e in by_id):
-        return None
+    for path in sorted((store.lae / "workflows").glob("*/workflow.md")):
+        m = load_doc(path).meta
+        evidence = set(listed(m.get("evidence")))
+        covered |= evidence
+        installed = m.get("installed") or {}
+        if installed.get("version") and m.get("status") != "retired" and any(alike(files_of(by_id.get(e))) for e in evidence):
+            return (f"This work looks like the job the “{m.get('title')}” workflow covers. If you used it, say so and cite "
+                    f"it: `lae log set {log_id} --workflow {m.get('id')}@v{installed['version']}`.")
     for d in sorted(store.log, key=lambda d: str(d.meta.get("started")), reverse=True):
         m = d.meta
-        if m.get("id") == log_id or m.get("outcome") not in ("done", "partial"):
+        if m.get("id") in covered or m.get("id") == log_id or m.get("outcome") not in ("done", "partial"):
             continue
         if alike(files_of(d)):
-            return d
+            return (f"This looks like a job done before: “{m.get('title')}” ({m['id']}). If the owner will keep asking "
+                    "for it, offer in one line to save it as a workflow, unless they already said no "
+                    "(lae-workflows, references/capture.md).")
     return None
 
 

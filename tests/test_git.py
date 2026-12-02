@@ -703,10 +703,13 @@ def test_checkpoint_says_when_the_same_job_was_done_before(repo):
     assert "job done before" not in repo.lae("checkpoint", other), "different files: a different job"
     covered = repo.root / ".lae" / "workflows" / "add-a-cake" / "workflow.md"
     covered.parent.mkdir(parents=True)
-    covered.write_text(f"---\nkind: workflow\nid: add-a-cake\nevidence: [{second}]\n---\n## Steps\n", encoding="utf-8")
+    covered.write_text(f"---\nkind: workflow\nid: add-a-cake\ntitle: Add a cake\nstatus: in-use\nevidence: [{second}]\n"
+                       "installed:\n  version: 1\n---\n## Steps\n", encoding="utf-8")
     repo.write("shop/orders.py", "def summary(cake):\n    return f'{cake} ordered, thanks!'\n")
     repo.write("tests_shop/test_orders.py", "from shop.orders import summary\n\n\ndef test_summary():\n    assert 'thanks' in summary('Tart')\n")
     third = new_log(repo, "Add the plum cake")
     set_log(repo, third, outcome="done", delivers=["ORD-1"])
     repo.git("add", "shop", "tests_shop", ".lae/workflows")
-    assert "job done before" not in repo.lae("checkpoint", third), "a workflow already covers this job"
+    out = repo.lae("checkpoint", third)
+    assert "job done before" not in out, "a workflow already covers this job"
+    assert f"lae log set {third} --workflow add-a-cake@v1" in out, "…so the work should cite it (trial S19: it didn't)"
