@@ -207,7 +207,7 @@ The CLI computes status. **The first rule that matches wins.** Definitions:
 | 3 | **Check now fails** | Failing receipt, and no person has confirmed R since it ran |
 | 4 | **Checked · not saved yet** | The newest check of R is stamped with R's current text hash, but its checkpoint commit doesn't exist yet (checkpoints set to "ask" or "off") |
 | 5 | **Needs re-check** | R's text hash differs from the hash on its latest committed check or confirmation |
-| 6 | **Confirmed** | The latest confirmation is `works`, its hash matches, and there's no later change since it |
+| 6 | **Confirmed** | The latest confirmation is `works`, its hash matches, and there's no later change since it. A `works` the agent recorded for the owner from a chat counts only once the owner has checked it (§16); until then it shows as **Reported working** |
 | 7 | **Confirmed · still passing** | As 6, but with later changes, and a re-check passed after them |
 | 8 | **Checked · evidence attached** | The latest committed check has a receipt, and there's no later change (or a re-check passed after it) |
 | 9 | **Reported working** | The latest committed check has no receipt (the agent's written report), and there's no later change |

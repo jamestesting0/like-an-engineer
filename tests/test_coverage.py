@@ -123,3 +123,18 @@ def test_the_guide_shows_what_this_branch_has_that_main_does_not(repo):
     branch = build(repo.store())["guide"]["branch"]
     assert branch["name"] == "experiments" and branch["base"] == "main"
     assert branch["here"] == ["Add the variant comparison notes"] and branch["thereN"] == 0
+
+
+def test_a_finished_adoption_reads_as_finished_on_a_second_computer(repo, tmp_path):
+    """Gate B: in a fresh clone, `lae adopt status` said to run the survey, because progress lived only in local state."""
+    from conftest import new_log, set_log
+    import shutil
+    repo.lae("adopt", "plan", "standard")
+    log = new_log(repo, "LAE learned this project")
+    set_log(repo, log, outcome="no-code-change", type=["research"])
+    repo.lae("checkpoint", log, "--adopt")
+    shutil.rmtree(repo.store().p.local / ".." / "lae", ignore_errors=True)  # a new computer has no local state
+    from lae.paths import local_dir
+    local_dir.cache_clear()
+    out = repo.lae("adopt", "status")
+    assert "10 of 10 steps done" in out and "Adoption is finished" in out

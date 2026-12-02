@@ -114,6 +114,10 @@ class Engine:
         self.max_age = timedelta(days=self.settings["staleness"]["confirm_max_age_days"])
         self._log_commit: dict[str, gitops.Commit | None] = {}
         self.reverted = effective_reverts(self.commits)
+        # "It works" that the agent recorded for the owner from a chat counts once the owner has checked it
+        # (model.md §16); until then it is the agent's report of what they said, so an invented one can't turn green.
+        from .statements import unacknowledged
+        self.pending_works = {a["ref"] for a in unacknowledged(store) if a["kind"] == "confirm" and a["person"] == "owner"}
         self._blob_cache: dict[tuple, dict] = {}
         self._recorded: dict[tuple, gitops.Commit | None] = {}
         self._live = self._live_commits()
@@ -272,6 +276,9 @@ class Engine:
             return None
 
         works = last_conf if (last_conf and last_conf.works) else None
+        pending = None
+        if works and f"{rid}@{works.raw_time}" in self.pending_works:
+            pending, works = works, None
         # 6–7 confirmed by a person (when that is the newest proof)
         if works and (not last_check or works.time >= last_check[0]):
             old = datetime.now(works.time.tzinfo) - works.time > self.max_age
@@ -303,6 +310,8 @@ class Engine:
             if rc:
                 return Result("evidence", {**info, "recheck": rc})
             return Result("stale", info)
+        if pending:
+            return Result("reported", {**detail, "confirmation": pending, "pending": True})
         # 11–14
         if in_progress:
             return Result("building", detail)

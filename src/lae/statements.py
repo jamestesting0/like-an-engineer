@@ -243,6 +243,9 @@ def confirm(store: Store, rid: str, works: bool, note: str, said: Said, on: str,
     if not on or not re.fullmatch(r"[A-Za-z0-9._-]+", on):
         raise LaeError("Say where it was tried in one word: `--on local`, `--on live`, or a place's name from lae.yaml.")
     doc, block = store.find_block(rid)
+    if works and not any(rid in (d.meta.get("delivers") or []) for d in store.log):
+        raise LaeError(f"Nothing has built {rid} yet, so it can't be confirmed as working. If it exists, record the work "
+                       f"that built it first (`lae log set <LOG-ID> --delivers {rid}`).")
     when = ids.now_iso()
     line = f"{when} {said.by} {'works' if works else 'problem'} via {said.via} on {on} hash:{text_hash(block)}"
     if note:

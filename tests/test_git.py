@@ -116,7 +116,7 @@ def test_checkpoints_off_never_commits(repo):
     log = new_log(repo, "Order page", outcome="done", delivers=["ORD-1"], checked=["ORD-1"])
     before = head(repo)
     repo.lae("checkpoint", log)
-    repo.lae("confirm", "ORD-2", "works", "--by", "owner", "--on", "local", *SESSION)
+    repo.lae("confirm", "ORD-2", "problem", "Blank page", "--by", "owner", "--on", "local", *SESSION)
     assert head(repo) == before
     assert repo.status("ORD-1") == "unsaved"
 

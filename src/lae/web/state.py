@@ -33,6 +33,12 @@ def short(value) -> str:
     return f"{t.day} {t:%b}" + ("" if t.year == datetime.now().year else f" {t.year}")
 
 
+def short_name(name: str) -> str:
+    """The name to use in running text: the first name, or the whole name when it starts with a title."""
+    first = name.split(" ")[0]
+    return name if first.endswith(".") or first.lower() in ("dr", "prof", "mr", "mrs", "ms") else first
+
+
 def rev(path) -> str:
     """What the owner saw: actions that agree, approve or answer send it back, and are refused if it changed."""
     import hashlib
@@ -623,8 +629,13 @@ def branch_state(store: Store) -> dict | None:
         return None
 
     def side(spec: str) -> list[str]:
-        out = gitops.git(root, "log", "--no-merges", "--format=%s", spec, check=False).splitlines()
-        return [s for s in out if s and not s.startswith("LAE: ")]
+        out = gitops.git(root, "log", "--no-merges", "--format=%x1e%s", "--name-only", spec, check=False)
+        work = []
+        for chunk in out.split("\x1e")[1:]:
+            subject, *files = [line for line in chunk.splitlines() if line.strip()]
+            if files and not all(f.startswith(".lae/") for f in files):
+                work.append(subject)
+        return work
     here, there = side(f"{base}..HEAD"), side(f"HEAD..{base}")
     if not here and not there:
         return None
@@ -639,6 +650,13 @@ def health(store: Store, engine: Engine, results: dict, decisions: list[dict]) -
     remote = gitops.git(store.p.root, "remote", check=False).strip()
     if not remote:
         items.append(["warn", "No backup off this computer yet.", "Ask your agent: “Connect this project to a private GitHub repository.”"])
+    else:
+        upstream = gitops.git(store.p.root, "rev-parse", "--abbrev-ref", "@{u}", check=False).strip()
+        ahead = gitops.git(store.p.root, "rev-list", "--count", f"{upstream}..HEAD", check=False).strip() if upstream else ""
+        if not upstream or (ahead.isdigit() and int(ahead)):
+            items.append(["warn", f"Your latest work isn't copied to the backup ({remote.splitlines()[0]}) yet.",
+                          "Ask your agent: “Copy my project to the backup.”" if not store.settings["workflow"].get("push")
+                          else "It's copied after the next checkpoint."])
     no_reason = [d for d in decisions if d["reason"] == "unknown"]
     if no_reason:
         items.append(["warn", f"{len(no_reason)} decision{'s have' if len(no_reason) != 1 else ' has'} no recorded reason.", "#/decisions/review"])
@@ -683,7 +701,7 @@ def build(store: Store) -> dict:
     inbox = [d for d in store.inbox if d.meta.get("status") == "open"]
     state = {
         "project": {"name": project.get("name"), "summary": project.get("summary") or "",
-                    "client": client["name"].split(" ")[0] if client else None, "clientFull": client.get("name") if client else None,
+                    "client": short_name(client["name"]) if client else None, "clientFull": client.get("name") if client else None,
                     "clientSlug": people.client, "org": client.get("org") if client else None,
                     "owner": (store.people().get("owner") or {}).get("name", "Owner")},
         "people": [{"id": pid, **p} for pid, p in store.people().items()],

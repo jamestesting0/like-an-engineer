@@ -96,8 +96,9 @@ def test_changed_requirement_needs_a_recheck(repo):
 
 
 def test_confirmation_then_later_change_then_recheck(repo):
+    from conftest import owner_confirms
     deliver(repo)
-    repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "local", *SESSION)
+    owner_confirms(repo, "ORD-1")
     assert repo.status("ORD-1") == "confirmed"
 
     repo.write("shop/orders.py", "def summary(cake):\n    return cake + ' ordered'\n")
@@ -157,7 +158,8 @@ def test_feature_is_not_done_on_automated_checks_alone(repo):
     deliver(repo, "ORD-2", title="Email")
     feature = next(f for f in build(repo.store())["features"] if f["key"] == "ORD")
     assert feature["status"] != "done", "Done needs a person's confirmation"
-    repo.lae("confirm", "ORD-2", "works", "--by", "owner", "--on", "local", *SESSION)
+    from conftest import owner_confirms
+    owner_confirms(repo, "ORD-2")
     feature = next(f for f in build(repo.store())["features"] if f["key"] == "ORD")
     assert feature["status"] == "done"
 
@@ -275,3 +277,17 @@ def test_a_file_with_a_non_ascii_name_is_held_to_the_evidence_rule(repo):
     set_log(repo, log, outcome="done", delivers=["ORD-1"], checked=["ORD-1"], evidence=[ev])
     repo.git("add", "shop/__init__.py", "shop/orders.py", "tests_shop")
     assert "prüf.py" in repo.lae("checkpoint", log, ok=False)
+
+
+def test_an_invented_works_never_turns_green_until_the_owner_checks_it(repo):
+    """Gate B: a confirmation the agent recorded from a chat, quoting a session that never happened, showed as
+    Confirmed at once. Until the owner checks it, it is the agent's report of what they said."""
+    from conftest import owner_confirms
+    out = repo.lae("confirm", "ORD-2", "works", "--by", "owner", "--on", "local", *SESSION, ok=False)
+    assert "Nothing has built ORD-2 yet" in out
+    deliver(repo)
+    repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "local", "--via", "chat", "--session",
+             "claude-code:never-happened", "--quote", "Yes it all works great")
+    assert repo.status("ORD-1") == "evidence", "the tests' receipt, not the unchecked confirmation, is the proof"
+    owner_confirms(repo, "ORD-1")
+    assert repo.status("ORD-1") == "confirmed"

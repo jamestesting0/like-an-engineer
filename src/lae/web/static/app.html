@@ -888,6 +888,7 @@ function proofText(r, k){
   if (k === 'evidence') {
     if (P && P.recheck && L) return `Checked on ${fmtShort(L.date)}; re-checked after later changes ${when(P.date)}: ${esc(P.plain)}.${steps(P)}${evBox(P)}`;
     return `${esc(P.plain)} · ${when(P.date)}${where(P)}${P.out ? '' : ' · output not on this computer'}.${steps(P)}${fixed}${evBox(P)}`; }
+  if (k === 'reported' && c && !c.problem && !c.seen) return `${c.by === 'you' ? 'You' : who(c.by)} said it works, in a chat, ${fmtShort(c.date)}: your agent wrote this down${c.quote ? ` (“${esc(c.quote)}”)` : ''}. It counts as confirmed once you check it in Needs you.`;
   if (k === 'reported') return `Reported by the agent on ${fmtShort(L ? L.date : r.checkedAt)}${L && L.how ? `: “${esc(L.how)}”` : ''}. No test output was captured.${fixed}`;
   if (k === 'stale') { const base = r.basis === 'person' ? `Confirmed by ${who(c.by)} on ${fmtShort(c.date)}` : P ? `${esc(P.plain)} on ${fmtShort(P.date)}` : `Reported working by the agent${L ? ` on ${fmtShort(L.date)}` : ''}`;
     return `${base}. Later changes touched the files behind it: ${changes()}. It hasn’t been checked since. Ask your agent to re-check it.`; }
@@ -916,7 +917,7 @@ function reqItem(r, open){
         ${r.agreement === 'learned' ? '' : `<dt>Agreed?</dt><dd>${r.agreement === 'agreed' ? `Yes, in version ${r.feature.versions[0]?.v ?? 1}` : agreeChip(r)}${r.changed ? ` · changed ${fmtShort(r.changed)} (<a href="#/features/${r.feature.slug}/versions">see versions</a>)` : ''}</dd>`}
         <dt>How to check</dt><dd><ol>${r.check.map(s => `<li>${esc(s)}</li>`).join('')}</ol></dd>
         <dt>Came from</dt><dd>${r.src.quote ? `<p class="quote">“${esc(r.src.quote)}”</p><p class="small soft" style="margin-top:4px">${sourceText(r.src)}</p>` : sourceText(r.src)}</dd>
-        <dt>Proof</dt><dd>${proofText(r, k)}${['confirmed','stillpassing'].includes(k) ? `<div class="actions" style="margin-top:8px"><button class="btn small quiet" type="button" data-takeback="${r.id}">${icon('undo')}Take back</button></div>` : ''}</dd>
+        <dt>Proof</dt><dd>${proofText(r, k)}${r.confirmed && !r.confirmed.problem ? `<div class="actions" style="margin-top:8px"><button class="btn small quiet" type="button" data-takeback="${r.id}">${icon('undo')}Take back</button></div>` : ''}</dd>
         ${D.live ? `<dt>Live</dt><dd>${liveText(r)}</dd>` : ''}
         ${trail.length ? `<dt>Linked</dt><dd><div class="trail">${trail.join('')}</div></dd>` : ''}
       </dl>

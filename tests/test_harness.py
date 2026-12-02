@@ -153,7 +153,7 @@ def test_doctor_reports_the_command(repo):
 def test_digest_lists_owner_requests_first(repo):
     from lae.statements import inbox_add
     inbox_add(repo.store(), "plan-approved", "You approved the ORD plan", "owner", "ORD")
-    repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "local", *SESSION)
+    repo.lae("confirm", "ORD-1", "problem", "Blank page", "--by", "owner", "--on", "local", *SESSION)
     out = repo.lae("digest")
     lines = out.splitlines()
     assert any("You approved the ORD plan" in line for line in lines[:4])
@@ -338,3 +338,16 @@ def test_applying_the_playbook_is_not_work_outside_lae(repo):
     repo.git("add", "notes.txt")
     repo.git("commit", "-qm", "A change made by hand")
     assert [c.subject for c in outside(repo.root)] == ["A change made by hand"]
+
+
+def test_the_hooks_keep_a_branch_name_with_slashes(repo):
+    """Gate B: `lae-trial/2026-12-02` was recorded as `2026-12-02`, so coverage pointed at a branch that doesn't exist."""
+    from lae.hooks import branch
+    repo.git("switch", "-q", "-c", "lae-trial/2026-12-02")
+    assert branch(repo.root) == "lae-trial/2026-12-02"
+
+
+@pytest.mark.parametrize("name, short", [("Lena Brandt", "Lena"), ("Prof. Weber", "Prof. Weber"), ("Dr Ana Ruiz", "Dr Ana Ruiz")])
+def test_a_clients_short_name_keeps_a_title(name, short):
+    from lae.web.state import short_name
+    assert short_name(name) == short

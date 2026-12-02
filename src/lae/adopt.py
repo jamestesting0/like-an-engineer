@@ -158,7 +158,20 @@ def outside(root: Path) -> list[gitops.Commit]:
 
 
 def progress(proj: Project) -> dict:
-    return read_json(proj.local / "adoption.json", {"plan": None, "done": [], "joined": None})
+    """Adoption progress: this computer's notes, completed from the committed records, so a second computer (or a
+    fresh clone) doesn't think adoption never started. The baseline checkpoint means every step is done."""
+    data = read_json(proj.local / "adoption.json", {"plan": None, "done": [], "joined": None})
+    doc = proj.lae / "adoption.md"
+    if doc.is_file():
+        from .records import load
+        meta = load(doc).meta
+        data["plan"] = data.get("plan") or meta.get("plan")
+        data["joined"] = data.get("joined") or meta.get("joined")
+        if "survey" not in data["done"]:
+            data["done"] = ["survey"] + data["done"]
+        if gitops.has_head(proj.root) and any(c.trailers("LAE-Adopt") for c in gitops.history(proj.root)):
+            data["done"] = list(STEPS)
+    return data
 
 
 def set_plan(proj: Project, option: str) -> dict:

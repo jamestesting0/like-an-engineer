@@ -44,7 +44,7 @@ def branch(root: Path) -> str:
     head = root / ".git" / "HEAD"
     if head.is_file():
         text = head.read_text(encoding="utf-8").strip()
-        return text.rsplit("/", 1)[-1] if text.startswith("ref:") else text[:7]
+        return text.split("refs/heads/", 1)[-1] if text.startswith("ref:") else text[:7]
     return ""
 
 

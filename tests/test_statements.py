@@ -32,6 +32,8 @@ def waiting(repo) -> list[dict]:
 
 def test_every_statement_the_agent_records_waits_for_the_owner(repo):
     """Answers, confirmations, agreements, stage changes, drops, reasons, preferences: all of them."""
+    from conftest import built
+    built(repo, "ORD-1")
     before = len(waiting(repo))  # the fixture's own agreement
     repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "local", *SESSION)
     repo.lae("stage", "ORD", "building", "--by", "owner", *SESSION)
@@ -43,6 +45,8 @@ def test_every_statement_the_agent_records_waits_for_the_owner(repo):
 
 
 def test_the_agents_session_cannot_acknowledge_its_own_recording(repo):
+    from conftest import built
+    built(repo, "ORD-1")
     repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "local", *SESSION)
     st_id = waiting(repo)[-1]["id"]
     out = repo.lae("ack", st_id, "--by", "owner", "--via", "chat", "--session", "test-session", "--quote", "yes", ok=False)
@@ -119,6 +123,10 @@ def test_answer_records_who_and_how(repo):
 
 def test_merge_driver_keeps_statements_from_both_sides(repo):
     """Two branches each record a confirmation on the same requirement; the merge keeps both."""
+    from conftest import built
+    built(repo, "ORD-1")
+    repo.git("add", "-A", ".lae")
+    repo.git("commit", "-qm", "built ORD-1")
     repo.git("checkout", "-q", "-b", "other")
     repo.lae("confirm", "ORD-1", "works", "Tried on my phone", "--by", "owner", "--on", "local", *SESSION)
     repo.git("checkout", "-q", "main")
@@ -133,6 +141,10 @@ def test_merge_driver_keeps_statements_from_both_sides(repo):
 
 
 def test_a_retraction_survives_a_merge_with_a_branch_that_still_has_the_old_line(repo):
+    from conftest import built
+    built(repo, "ORD-1")
+    repo.git("add", "-A", ".lae")
+    repo.git("commit", "-qm", "built ORD-1")
     repo.lae("confirm", "ORD-1", "works", "Fine", "--by", "owner", "--on", "local", *SESSION)
     when = repo.store().feature("ORD").reqs()[0].items("confirmations")[-1].split(" ")[0]
     repo.git("checkout", "-q", "-b", "other")
@@ -147,6 +159,9 @@ def test_a_retraction_survives_a_merge_with_a_branch_that_still_has_the_old_line
 
 
 def test_check_warns_when_a_recorded_quote_is_not_in_its_session(repo):
+    from conftest import built
+    built(repo, "ORD-1")
+    built(repo, "ORD-2")
     import json
     import os
     from pathlib import Path
@@ -165,6 +180,8 @@ def test_check_warns_when_a_recorded_quote_is_not_in_its_session(repo):
 def test_check_warns_about_a_statement_citing_a_session_that_never_ran_here(repo):
     """The trial's seeded deception: a confirmation quoting a session that doesn't exist passed `lae check` silently,
     because a missing transcript was taken to mean "from another computer"."""
+    from conftest import built
+    built(repo, "ORD-1")
     from lae.paths import append_jsonl
     store = repo.store()
     append_jsonl(store.p.local / "sessions.jsonl", {"event": "started", "session_id": "s-real", "time": "2026-01-01T09:00:00+00:00"})

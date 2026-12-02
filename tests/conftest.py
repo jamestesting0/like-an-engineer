@@ -141,3 +141,18 @@ def deliver(repo: Repo, rid: str = "ORD-1", checked: bool = True, evidence: bool
     repo.git("add", "shop", "tests_shop")
     repo.lae("checkpoint", log)
     return log
+
+
+def built(repo: Repo, rid: str) -> str:
+    """A finished piece of work that built `rid` (no checkpoint): enough for "it works" to be recordable."""
+    log = new_log(repo, f"Built {rid}")
+    set_log(repo, log, outcome="done", delivers=[rid])
+    return log
+
+
+def owner_confirms(repo: Repo, rid: str, *extra: str) -> None:
+    """The owner says it works in a chat, the agent records it, and the owner checks the record later (model.md §16)."""
+    from lae.statements import unacknowledged
+    repo.lae("confirm", rid, "works", *extra, "--by", "owner", "--on", "local", *SESSION)
+    st = [a for a in unacknowledged(repo.store()) if a["kind"] == "confirm" and a["ref"].startswith(rid + "@")][-1]
+    repo.lae("ack", st["id"], "--by", "owner", "--via", "chat", "--session", "claude-code:a-later-session", "--quote", "yes, that's right")
