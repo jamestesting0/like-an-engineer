@@ -357,7 +357,7 @@ def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str]
     reason = m.get("reason") if isinstance(m.get("reason"), dict) else {"origin": "given", "text": str(m.get("reason") or "")}
     origin = reason.get("origin", "unknown")
     stated = None
-    if origin not in ("given", "added-later", "agent-draft", "unknown"):
+    if origin not in ("given", "added-later", "agent-draft", "unknown", "study"):
         # A reason written where its origin belongs (as `lae check` reports): show it as the reason given.
         origin, stated = "given", origin
     learned = m.get("learned_from")
@@ -365,9 +365,15 @@ def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str]
     by = m.get("decided_by") or "agent"
     if by == "agent" and baseline.before(m.get("created") or m.get("decided_at")):
         by = "found"
+    # `withdrawn: <time> <person> "<why>"`, as `studies.withdraw_decision` writes it.
+    gone = re.match(r"^(\S+)\s+(\S+)\s*(.*)$", str(m.get("withdrawn") or ""))
+    why_gone = unquote_all(gone.group(3)) if gone else []
     return {"id": m["id"], "iso": (local(when) or "")[:10], "date": short(when) + (", before LAE" if learned and "history" in str(learned) else ""),
             "learned": learned, "title": m.get("title"), "by": by if by in ("agent", "found") else people.who(by),
-            "reason": origin, "feature": known_feature(m, slugs), "comp": (m.get("parts") or [None])[0],
+            "reason": origin, "reasonBy": people.who(reason.get("by")) if origin == "study" else None,
+            "withdrawn": {"date": short(gone.group(1)), "by": people.who(gone.group(2)), "why": why_gone[0] if why_gone else gone.group(3)}
+            if gone and m.get("status") == "withdrawn" else None,
+            "feature": known_feature(m, slugs), "comp": (m.get("parts") or [None])[0],
             "status": m.get("status") or "accepted", "summary": m.get("summary") or "", "forYou": m.get("for_you") or "",
             "options": bullets(doc.section("Options we considered")), "why": first(doc.section("Why")) or stated or reason.get("text") or None,
             "revisit": first(doc.section("Revisit if")) or None, "must": bool(m.get("must")),
@@ -575,26 +581,66 @@ def flow_state(store: Store, doc: Doc, baseline: Baseline) -> dict:
             "justApproved": withdrawable(store, m["id"], "flow", vs), "learned": (baseline.when or "now") if learned else None}
 
 
+def criterion_source(store: Store, source: str) -> dict:
+    """Where a criterion came from, in words: a requirement, a section of the brief, a house rule, a decision, or the
+    agent's own assumption. A reference `lae check` reports as missing shows as written."""
+    source = source.strip()
+    if source in ("", "agent"):
+        return {"kind": "agent"}
+    if source.lower().startswith("brief "):
+        return {"kind": "brief", "text": source[6:].strip()}
+    try:
+        if ids.DATED.match(source):
+            found = store.find_doc(source)
+            return {"kind": "decision" if source.startswith("DEC-") else "record", "ref": source, "text": found.meta.get("title") or source}
+        _doc, block = store.find_block(source)
+    except LaeError:
+        return {"kind": "record", "text": source}
+    kind = "rule" if source.startswith(("RULE-", "PREF-")) else "req"
+    return {"kind": kind, "ref": source, "text": block.title}
+
+
+def evidence_strength(kind: str, label: str) -> str:
+    """The glyph and tone the page gives an evidence item: a measurement no test receipt backs reads as reported."""
+    if kind == "measured":
+        return "measured" if label == "Measured" else "reported"
+    return kind if kind in ("docs", "unknown") else "reasoning"
+
+
 def study_state(store: Store, doc: Doc, flows: dict) -> dict:
-    m = doc.meta
+    from .. import studies
+    m, study = doc.meta, studies.parse(doc)
+    review = studies.review(store, doc)
+    legacy = not study.shape  # written before studies had a shape (studies.md §6)
     steps, flow = [], None
-    for b in doc.blocks("Walkthrough"):
-        text_lines = [line for line in b.notes if line.strip()]
-        body = "\n".join(b.notes).strip().split("\n\n", 1)
+    for s in study.steps:
         # `picture: flow <id> step <n>` shows that flow with box n highlighted; the study's first flow stands in for
         # steps that picture something else.
-        at = re.match(r"^\s*flow\s+([^\s@]+)(?:@v?\d+)?(?:\s+step\s+(\d+))?\s*$", str(b.get("picture") or ""), re.I)
+        at = re.match(r"^\s*flow\s+([^\s@]+)(?:@v?\d+)?(?:\s+step\s+(\d+))?\s*$", s.picture, re.I)
         pictured = flows.get(at.group(1)) if at else None
         flow = flow or pictured
         n = int(at.group(2)) if at and at.group(2) else 0
-        steps.append({"title": b.title, "text": body[0].strip() if text_lines else "", "tech": body[1].strip() if len(body) > 1 else None,
-                      "picture": b.get("picture"), "flowId": pictured["id"] if pictured else None,
+        steps.append({"title": s.title, "text": s.text, "tech": s.technical, "flowId": pictured["id"] if pictured else None,
                       "flowStep": n - 1 if pictured and 1 <= n <= len(pictured["steps"]) else None})
+    blocks = {b.id: b for b in doc.blocks("Options")}
     options = []
-    for b in doc.blocks("Options"):
-        options.append({"name": b.title, "forYou": b.get("for_you") or "", "cost": b.get("cost") or "", "effort": b.get("effort") or "",
-                        "risk": b.get("risk") or "", "rec": b.get("recommended") == "true"})
-    evidence = [[b.get("kind") or "reasoning", b.title, b.get("source") or "", b.get("url") or ""] for b in doc.blocks("Evidence")]
+    for o in study.options:
+        rows = dict(o.rows)
+        if legacy:  # older studies said `for_you` and `cost`
+            rows.update(get=rows["get"] or str(blocks[o.id].get("for_you") or ""), money=rows["money"] or str(blocks[o.id].get("cost") or ""))
+        options.append({"id": o.id, "name": o.title, "rows": rows, "rec": o.recommended, "baseline": o.baseline,
+                        "ruledOut": o.ruled_out, "evidence": o.evidence, "givesUp": studies.gives_up(study, o)})
+    evidence = []
+    for ev, b in zip(study.evidence, doc.blocks("Evidence")):
+        label = studies.evidence_label(store, ev)
+        link = ev.url or (ev.source if re.match(r"^https?://", ev.source, re.I) else "")
+        evidence.append({"id": ev.id, "claim": ev.title, "label": label, "strength": evidence_strength(ev.kind, label),
+                         "url": link, "source": "" if ev.source == link else ev.source, "log": ev.log or None,
+                         "detail": " ".join(line.strip() for line in b.notes if line.strip())})
+    # The oldest date a price or version was checked: the page never sounds surer than its oldest such fact.
+    volatile = sorted(ev.checked_on for ev in study.evidence if ev.kind == "docs" and ev.volatile and ev.checked_on)
+    aside_by = str(m.get("set_aside_by") or "").split(" ", 1)
+    read = str(m.get("read") or "").split(" ", 1)
     changes = []
     for line in doc.section("What changes").splitlines():
         mm = re.match(r"^\s*-\s*(New|Changed|Removed)\s*[:·]\s*([^:—-]+?)\s*[:—-]\s*(.*)$", line)
@@ -602,11 +648,19 @@ def study_state(store: Store, doc: Doc, flows: dict) -> dict:
             changes.append([mm.group(1), mm.group(2).strip(), mm.group(3).strip()])
     qa = [{"step": int(b.get("step") or 1), "q": b.title, "a": b.get("answer") or None} for b in doc.blocks("Questions")]
     demo = (doc.path.parent / "demo.html").is_file()
-    return {"id": m["id"], "slug": doc.path.parent.name, "rev": rev(doc.path), "question": m.get("title"), "status": m.get("status") or "draft",
-            "written": local(m.get("written")), "feature": m.get("feature"), "reqs": m.get("requirements") or [],
-            "dependsOn": m.get("depends_on") or [], "short": m.get("short") or "", "flow": flow, "steps": steps,
-            "options": options, "changes": changes, "evidence": evidence, "qa": qa, "demo": demo,
-            "decision": m.get("decision"), "aside": m.get("set_aside")}
+    return {"id": m["id"], "slug": doc.path.parent.name, "fp": review.fingerprint, "question": m.get("title"), "status": review.status,
+            "explain": study.shape == "explain", "legacy": legacy, "written": local(m.get("written")), "feature": m.get("feature"),
+            "dependsOn": listed(m.get("depends_on")), "short": str(m.get("short") or ""), "strength": m.get("strength"),
+            "turnsOn": m.get("turns_on"), "confidence": m.get("confidence"), "confidenceWhy": m.get("confidence_why"),
+            "giveUp": m.get("give_up"), "undo": studies.UNDO.get(str(m.get("undo"))), "undoHow": m.get("undo_how"),
+            "revisit": [str(x) for x in listed(m.get("revisit_if"))], "decidedBy": m.get("decided_by_criterion"),
+            "against": m.get("against"), "waiting": m.get("waiting"), "reach": m.get("reach"),
+            "notResearched": m.get("not_researched"), "researched": volatile[0] if volatile else None,
+            "criteria": [{"id": c.id, "title": c.title, "must": c.must, "source": criterion_source(store, c.source)} for c in study.criteria],
+            "flow": flow, "steps": steps, "options": options, "changes": changes, "evidence": evidence, "qa": qa, "demo": demo,
+            "blockers": review.blockers, "adoptable": review.adoptable, "decision": m.get("decision"),
+            "aside": m.get("set_aside"), "asideAt": local(aside_by[0]) if aside_by[0] else None,
+            "readAt": local(read[0]) if read[0] else None}
 
 
 def uses_when(when: str) -> str:

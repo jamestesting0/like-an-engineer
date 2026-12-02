@@ -65,6 +65,89 @@ def finish_log(root: Path, log_id: str, **fields) -> Path:
     return path
 
 
+def legacy_study(root: Path) -> None:
+    """A study adopted before studies had a shape (studies.md §6): `for_you` and `cost` on its options, `recommended:
+    true`, an undated `kind: checked` source; and the decision it became, linked both ways."""
+    from datetime import datetime, timedelta
+    then = datetime.now().astimezone() - timedelta(days=12)
+    day, at = then.strftime("%y%m%d"), then.isoformat(timespec="seconds")
+    study_id, decision_id = f"STU-{day}-R3SN", f"DEC-{day}-D3SN"
+    write(root, ".lae/studies/which-service-should-send-the-order-emails/study.md", f"""---
+id: {study_id}
+kind: study
+title: Which service should send the order emails?
+status: adopted
+written: '{at}'
+feature: order-a-cake
+requirements: []
+depends_on: []
+short: Use Resend; it's free at the bakery's volume and its emails rarely land in spam.
+decision: {decision_id}
+demo: false
+---
+## Short answer
+
+## Walkthrough
+### Step 1 · The order is saved
+The server keeps the order first.
+
+### Step 2 · Resend sends the email
+The server asks Resend to send it to Lena.
+## Options
+### Resend · Resend
+- for_you: Free up to 3,000 emails a month.
+- cost: None
+- effort: Half a day
+- risk: Low
+- recommended: true
+### Mailbox · The shop's own mailbox
+- for_you: Uses the email address Lena has.
+- cost: None
+- effort: A day
+- risk: Emails may land in spam
+## Try it
+
+## What changes
+
+## Evidence
+### E1 · Resend's free plan covers 3,000 emails a month
+- kind: checked
+- source: Resend pricing
+- url: https://resend.com/pricing
+## Questions
+""")
+    write(root, f".lae/decisions/{decision_id}-send-order-emails-with-resend.md", f"""---
+id: {decision_id}
+kind: decision
+status: accepted
+decided_by: owner
+decided_at: '{at}'
+learned_from: study {study_id}
+reason:
+  origin: given
+  by: owner
+  at: '{at}'
+  reviewed_by: null
+summary: Order emails go out through Resend.
+for_you: No cost at the bakery's volume.
+features:
+- order-a-cake
+parts:
+- email-sender
+sessions: []
+replaces: []
+replaced_by: []
+title: Send order emails with Resend
+---
+## Why
+Adopted from the study {study_id}: it's free at the bakery's volume and its emails rarely land in spam.
+## Options we considered
+- The shop's own mailbox (emails may land in spam)
+## What it means later
+## Revisit if
+""")
+
+
 def build(root: Path) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     sh(root, "git", "init", "-q", "-b", "main")
@@ -264,6 +347,23 @@ def build(root: Path) -> Path:
           "const u=()=>o.textContent=n.value+' emails a day';n.oninput=u;u();</script></body>")
     lae(root, "study", "ready", study.parent.name)
     lae(root, "new", "study", "Should the bakery take card payments?", "--size", "standard")  # just started: no walkthrough yet
+    # An explain study: how the current design works, to read; no options.
+    explain = Path(json.loads(lae(root, "new", "study", "How does an order get saved?", "--size", "light", "--shape", "explain",
+                                  "--feature", "ORD", "--json"))["path"])
+    set_meta(explain, requirements=["ORD-1", "ORD-3"], reach="none", not_researched="What happens when two people order at the same moment.",
+             short="The order page sends the cake and the day to the server, which refuses closed days and keeps the rest.")
+    edit(explain, "## Walkthrough\n", "## Walkthrough\n### Step 1 · A customer picks a cake and a day\n- picture: flow someone-orders-a-cake step 1\n"
+         "The order page sends both to the server.\n"
+         "### Step 2 · The server checks the day\n- picture: flow someone-orders-a-cake step 2\nA day the shop is closed is refused, "
+         "and the customer sees “We're closed that day”.\n\nThe closed days are a list in the order code.\n"
+         "### Step 3 · The order is kept\n- picture: flow someone-orders-a-cake step 3\nThe order is saved before anything else happens, "
+         "so it isn't lost if the email is slow.\n")
+    edit(explain, "## Evidence\n", "## Evidence\n### E1 · Closed days are refused before an order is kept\n- kind: docs\n- source: shop/orders.py\n"
+         f"- checked_on: {__import__('datetime').date.today().isoformat()}\n"
+         "### E2 · Two orders at the same moment are both kept\n- kind: unknown\n"
+         "Not checked yet: a test with two orders at once would show it. Until then, the bakery confirms big orders by phone.\n")
+    lae(root, "study", "ready", explain.parent.name)
+    legacy_study(root)
     lae(root, "rule", "adopt", "RULE-1", "--by", "owner", "--via", "chat", "--session", SESSION, "--quote", "yes, always cents")
     lae(root, "playbook", "draft")
     # The agent replaces the draft's placeholder with what the change means for the owner (lae-init adopt.md).

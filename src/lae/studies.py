@@ -660,9 +660,9 @@ def review(store: Store, doc: Doc) -> Review:
 
 
 def adoption_blockers(store: Store, study: Study, errors: list[str]) -> list[str]:
-    """Why the owner can't adopt the study now, in words for the owner (no commands, no field names). Every question
-    it depends on must exist (a mistyped ID is never skipped), be answered, and have been answered before the agent
-    last checked the study."""
+    """Why the owner can't adopt the study now, in the owner's words: the web app shows these as they are, so they
+    name no command or field (`adopt` adds the details for the agent). Every question it depends on must exist (a
+    mistyped ID is never skipped), be answered, and have been answered before the agent last checked the study."""
     m = study.meta
     if study.shape == "explain":
         return ["It explains how something works, so there's nothing to adopt: you mark it as read."]
@@ -760,7 +760,8 @@ def adopt(store: Store, ref: str, said: Said, option: str | None = None, expecte
     errors, _warnings = problems(store, study)
     blockers = adoption_blockers(store, study, errors)
     if blockers:
-        raise LaeError(" ".join(blockers))
+        for_agent = "\nFix these, then run `lae study ready` again:\n- " + "\n- ".join(errors) if errors else ""
+        raise LaeError(" ".join(blockers) + for_agent)
     if expected_fingerprint is not None and expected_fingerprint != fingerprint(store, doc):
         raise LaeError("The study changed since it was shown (its research, or the answer to a question it depends on). "
                        "Read it again before adopting.")

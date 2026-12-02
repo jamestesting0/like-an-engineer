@@ -131,11 +131,22 @@ def run(store: Store, data: dict) -> str:
             st.inbox_add(store, "playbook-approved", f"You approved the playbook change {data['id']}", "owner", data["id"])
             msg = queued
     elif a == "study-adopt":
-        studies.adopt(store, data["id"], owner())
-        st.inbox_add(store, "study-adopted", "You adopted a study", "owner", data["id"])
+        # Why it can't be adopted, in the owner's words, before `adopt` adds the details meant for the agent.
+        blockers = studies.review(store, studies.find(store, data["id"])).blockers
+        if blockers:
+            raise LaeError(" ".join(blockers))
+        done = studies.adopt(store, data["id"], owner(), data.get("option"), data.get("fp"))
+        st.inbox_add(store, "study-adopted", f"You adopted “{done.decision.meta['title']}” from a study", "owner", data["id"])
         msg = queued
     elif a == "study-aside":
-        studies.set_aside(store, data["id"], data.get("why", ""))
+        why = data.get("why", "").strip()
+        studies.set_aside(store, data["id"], why, data.get("decision") or None, owner())
+        kept = {"keep": " Its decision stays.", "withdraw": " Its decision is withdrawn."}.get(data.get("decision"), "")
+        st.inbox_add(store, "study-set-aside", f"You set aside a study: {why.rstrip('.')}.{kept}", "owner", data["id"])
+        msg = queued
+    elif a == "study-read":
+        studies.read(store, data["id"], owner())
+        msg = "Marked as read"
     elif a == "study-ask":
         studies.ask(store, data["id"], int(data.get("step") or 1), data["text"], owner())
         st.inbox_add(store, "study-question", data["text"], "owner", data["id"])
@@ -235,8 +246,6 @@ def target_file(store: Store, data: dict):
         return store.plan(data["key"]).path
     if a == "approve-flow":
         return store.lae / "map" / "flows" / f"{data['id']}.md"
-    if a == "study-adopt":
-        return studies.find(store, data["id"]).path
     if a == "playbook":
         return next(d.path for d in playbook.proposals(store) if d.meta["id"] == data["id"])
     raise LaeError(f"`{a}` doesn't take a revision.")

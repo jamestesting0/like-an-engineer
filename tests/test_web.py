@@ -410,6 +410,115 @@ def test_study_demo_is_served_sandboxed(server):
     assert request(port, "GET", "/api/demo/..%2F..%2Flae.yaml", headers=auth(port, token))[0] == 404
 
 
+def study_page(repo, slug="which-payment-provider-should-the-shop-use"):
+    from lae.web.state import build
+    return next(s for s in build(repo.store())["studies"] if s["slug"] == slug)
+
+
+def act(port, token, **body):
+    status, out, _ = request(port, "POST", "/api/act", body, auth(port, token, post=True))
+    return status, json.loads(out)
+
+
+def test_a_study_in_the_new_format_reaches_the_page_whole(repo):
+    """The page read the older fields (`for_you`, `recommended: true`), so new-format option cells were empty and no
+    option was recommended; `docs` evidence had no label, which crashed the Evidence tab."""
+    from test_studies import TODAY, ready_study
+    ready_study(repo)
+    page = study_page(repo)
+    shown = [o for o in page["options"] if not o["ruledOut"]]
+    assert [o["id"] for o in shown] == ["O1", "O2", "O3"] and all(all(o["rows"].values()) for o in shown)
+    assert [o["id"] for o in page["options"] if o["rec"]] == ["O1"] and shown[0]["rows"]["money"] == "About €9 a month at 40 orders."
+    assert next(o for o in page["options"] if o["id"] == "O4")["ruledOut"].startswith("Fails C1")
+    labels = {e["id"]: (e["label"], e["strength"], e["url"]) for e in page["evidence"]}
+    assert labels == {"E1": (f"From the docs · opened {TODAY}", "docs", "https://stripe.com/en-de/pricing#pricing-details"),
+                      "E2": ("Agent's reasoning", "reasoning", "")}
+    sources = {c["id"]: c["source"] for c in page["criteria"]}
+    assert sources["C1"] == {"kind": "req", "ref": "ORD-1", "text": "A customer can pick a cake"}
+    assert sources["C2"] == {"kind": "brief", "text": "Must-haves and limits"} and sources["C3"] == {"kind": "agent"}
+    assert page["undo"] == "Takes work" and page["researched"] == TODAY and page["adoptable"] == ["O1", "O2", "O3"]
+
+
+def test_an_older_study_keeps_its_options_and_its_evidence_label(repo):
+    """Studies written before the format had `for_you` and `cost`, and `kind: checked` evidence (studies.md §6)."""
+    from test_studies import legacy
+    legacy(repo, adopted=True)
+    page = study_page(repo, "how-should-the-bakery-get-new-orders")
+    assert page["legacy"] and page["options"][0]["rows"]["get"] == "Works on any phone." and page["options"][0]["rows"]["money"] == "None"
+    assert page["options"][0]["rec"] and not page["options"][1]["rec"]
+    ev = page["evidence"][0]
+    assert (ev["label"], ev["url"], ev["source"]) == ("From the docs · date not recorded", "https://resend.com/docs", "Resend documentation")
+
+
+@pytest.mark.parametrize("case", ["older-format", "answered-after-the-check"])
+def test_what_holds_adoption_back_is_said_in_plain_words(repo, case):
+    """The owner saw "it doesn't pass `lae study ready` now: … `size: light` …" and "runs `lae study ready …`"."""
+    from test_studies import QUESTION, SLUG, legacy, parts, with_budget, write_study
+    if case == "older-format":
+        legacy(repo, adopted=False)
+        slug = "how-should-the-bakery-get-new-orders"
+    else:
+        with_budget(repo)
+        feature = repo.root / ".lae/features/order-a-cake/feature.md"
+        feature.write_text(feature.read_text(encoding="utf-8").replace("## Open questions\n", "## Open questions\n"
+                           "### ORD-Q1 · Do customers want to pay ahead?\n- for: owner\n- status: open\n"), encoding="utf-8")
+        s = parts()
+        s["meta"]["depends_on"] = ["ORD-Q1"]
+        write_study(repo, s, question=QUESTION)
+        repo.lae("study", "ready", SLUG)
+        repo.lae("answer", "ORD-Q1", "Yes, most do.", "--by", "owner", *SESSION)
+        slug = SLUG
+    blockers = study_page(repo, slug)["blockers"]
+    assert blockers and not any("`" in b or "lae " in b for b in blockers), blockers
+
+
+def test_the_owner_adopts_any_option_as_the_page_showed_it(server):
+    """Adopt names an option and carries the fingerprint of the study the page showed (studies.md §5)."""
+    from test_studies import ready_study
+    repo, port, token = server
+    ready_study(repo)
+    page = study_page(repo)
+    status, out = act(port, token, action="study-adopt", id=page["id"], option="O3", fp="0" * 16)
+    assert status == 409 and "changed since it was shown" in out["error"]
+    assert act(port, token, action="study-adopt", id=page["id"], option="O3", fp=page["fp"])[0] == 200
+    from lae.web.state import build
+    state = build(repo.store())
+    decision = next(d for d in state["decisions"] if d["study"] == page["id"])
+    assert decision["title"] == "A card reader in the shop" and decision["reason"] == "study" and decision["reasonBy"] == "you"
+    assert study_page(repo)["status"] == "adopted" and study_page(repo)["decision"] == decision["id"]
+
+
+def test_setting_a_study_aside_sends_the_reason_and_asks_about_its_decision(server):
+    """The app's Set aside sent no reason, so it was always refused; an adopted study also needs keep or withdraw."""
+    from test_studies import ready_study
+    repo, port, token = server
+    ready_study(repo)
+    page = study_page(repo)
+    act(port, token, action="study-adopt", id=page["id"], fp=page["fp"])
+    status, out = act(port, token, action="study-aside", id=page["id"], why="We take cash only for now")
+    assert status == 409 and "Say whether it stays" in out["error"]
+    assert act(port, token, action="study-aside", id=page["id"], why="We take cash only for now", decision="withdraw")[0] == 200
+    from lae.web.state import build
+    state = build(repo.store())
+    decision = next(d for d in state["decisions"] if d["study"] == page["id"])
+    assert decision["status"] == "withdrawn" and decision["withdrawn"]["why"] == "We take cash only for now" and decision["withdrawn"]["by"] == "you"
+    page = study_page(repo)
+    assert page["status"] == "aside" and page["aside"] == "We take cash only for now"
+    assert any(p["request"] == "study-set-aside" for p in state["pending"])
+
+
+def test_an_explain_study_is_marked_as_read_in_the_app(server):
+    from test_studies import parts, write_study
+    repo, port, token = server
+    write_study(repo, parts("explain"), "explain", question="How do order emails go out?")
+    repo.lae("study", "ready", "how-do-order-emails-go-out")
+    page = study_page(repo, "how-do-order-emails-go-out")
+    assert page["explain"] and page["status"] == "ready"
+    assert act(port, token, action="study-read", id=page["id"])[0] == 200
+    page = study_page(repo, "how-do-order-emails-go-out")
+    assert page["status"] == "read" and page["readAt"]
+
+
 BROWSER_TESTS = Path(__file__).parent / "browser"
 
 

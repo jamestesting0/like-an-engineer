@@ -484,6 +484,87 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .wfbar.notabs{border-bottom:0;margin:16px 0 10px}
 .wfbar.notabs>*{margin-bottom:0}
 @media (max-width:760px){.wfhead{grid-template-columns:minmax(0,1fr);padding:14px 16px 16px}.wfdetail{padding:14px 16px 16px}.wfgroup-note{padding:0 16px 10px}.wfbar{flex-wrap:nowrap}.wfbar .tabs{min-width:0}.wfbar>.small{display:none}}
+
+/* study page (studies.md §4) */
+.study-sec,.study-sec li[id]{scroll-margin-top:20px}
+.rec{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+.rec.solo{grid-template-columns:minmax(0,1fr)}
+.rec-main{padding:22px 24px 20px;min-width:0}
+.rec-side{padding:22px 24px 20px;border-left:1px solid var(--line2);font-size:14.5px}
+.rec-side h3{font-size:13px;color:var(--ink3);font-weight:600;margin-bottom:4px}
+.rec-side p+h3{margin-top:18px}
+.rec-short{font-size:18px;line-height:1.45;font-weight:600;letter-spacing:-.01em;max-width:62ch}
+.rec .how{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13.5px;color:var(--ink2)}
+.rec .how svg.i{width:15px;height:15px}
+.rec dl{display:grid;grid-template-columns:132px minmax(0,1fr);gap:9px 16px;margin:16px 0 0;font-size:14.5px;max-width:80ch}
+.rec dt{color:var(--ink3);font-size:13px;padding-top:2px}
+.rec dd{margin:0}
+.rec dd ul{margin:0;padding-left:18px}
+.rec-act{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:14px 24px;border-top:1px solid var(--line2)}
+.rec-act>[data-study-aside]{margin-left:auto}
+.rec-act .accept{flex:1 1 300px;font-size:13.5px;color:var(--ink2)}
+.rec-act .accept .muted,.pick .muted{display:block;margin-top:2px;font-size:12.5px}
+.waits{flex:1 1 320px;font-size:13.5px;color:var(--warn)}
+.waits p{display:flex;gap:6px;align-items:flex-start}
+.waits p+p{margin-top:4px}
+.waits svg.i{width:15px;height:15px;margin-top:2px}
+.waits a{color:inherit}
+.aside-form{flex:1 1 100%;max-width:600px}
+.aside-form .opts{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin:6px 0 0}
+.aside-form fieldset{border:0;padding:0;margin:14px 0 0}
+.cmpwrap{overflow-x:auto}
+table.cmp{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
+table.cmp th,table.cmp td{text-align:left;vertical-align:top;padding:10px 16px;border-top:1px solid var(--line2);overflow-wrap:break-word}
+table.cmp thead th,table.cmp thead td{border-top:0;padding-top:0;font-size:15px;font-weight:650}
+table.cmp thead td:first-child{width:170px}
+table.cmp tbody th{color:var(--ink3);font-size:13px;font-weight:550;padding-top:11px}
+table.cmp tfoot td{padding-top:12px;padding-bottom:14px}
+table.cmp .sel{background:var(--accent-soft)}
+.pick{padding:14px 20px 16px;border-top:1px solid var(--line2);font-size:14px}
+.pick .actions{margin-top:10px}
+.ruled{padding:12px 20px 16px;border-top:1px solid var(--line2)}
+.walk{display:grid;grid-template-columns:250px minmax(0,1fr);border-top:1px solid var(--line2)}
+.steplist{list-style:none;margin:0;padding:12px;border-right:1px solid var(--line2)}
+.steplist button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;align-items:start;width:100%;padding:8px 10px;border-radius:9px;cursor:pointer;font-size:14px;color:var(--ink2)}
+.steplist button:hover{background:var(--sunk);color:var(--ink)}
+.steplist button[aria-current=step]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.steplist button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.stepn{width:22px;height:22px;border-radius:50%;background:var(--sunk);border:1px solid var(--line);display:grid;place-items:center;font-size:12px;font-weight:650;color:var(--ink2)}
+.stepbody{padding:20px 24px 22px;min-width:0}
+.stepbody+.stepbody{border-top:1px solid var(--line2)}
+.stepbody h3{display:flex;align-items:center;gap:10px;font-size:17px;margin-bottom:6px}
+.stepbody>p{max-width:68ch}
+.stepbody form{margin-top:14px}
+.stepbody form input{max-width:420px}
+.flowline{padding:12px 20px 0}
+.evfoot{padding:12px 20px 16px;border-top:1px solid var(--line2)}
+.evfoot p+p{margin-top:4px}
+@media (max-width:1080px){.rec{grid-template-columns:minmax(0,1fr)}.rec-side{border-left:0;border-top:1px solid var(--line2);padding-top:16px}}
+@media (max-width:760px){
+  .rec-main,.rec-side{padding-left:16px;padding-right:16px}
+  .rec-act{padding:14px 16px}
+  .rec dl{grid-template-columns:minmax(0,1fr);gap:2px}
+  .rec dd+dt{margin-top:8px}
+  .rec-act>[data-study-aside]{margin-left:0}
+  .rec-act>.btn.primary,.pick .btn.primary{width:100%;justify-content:center}
+  table.cmp,table.cmp tbody,table.cmp tfoot,table.cmp tr,table.cmp th,table.cmp td{display:block;width:auto}
+  table.cmp thead{display:none}
+  table.cmp tr{padding:12px 16px;border-top:1px solid var(--line2)}
+  table.cmp tbody tr:first-child{border-top:0}
+  table.cmp th,table.cmp td{padding:0;border:0}
+  table.cmp tbody th{color:var(--ink);font-size:14px;font-weight:650;margin-bottom:4px}
+  table.cmp td+td{margin-top:6px}
+  table.cmp td[data-label]::before{content:attr(data-label) ': ';font-weight:600;color:var(--ink)}
+  table.cmp td:empty{display:none}
+  table.cmp .sel{background:none}
+  table.cmp tfoot td+td{margin-top:10px}
+  .walk{grid-template-columns:minmax(0,1fr)}
+  .steplist{border-right:0;border-bottom:1px solid var(--line2);padding:8px}
+  .steplist button{min-height:44px;align-items:center}
+  .stepbody{padding:18px 16px 20px}
+  .pick,.ruled,.evfoot{padding-left:16px;padding-right:16px}
+  .study-sec,.study-sec li[id]{scroll-margin-top:76px}
+}
 </style>
 </head>
 <body>
@@ -650,23 +731,27 @@ const badFeature = f => D.errors.unreadable && D.errors.unreadable.feature === f
 const errRow = f => { const u = D.errors.unreadable; return `<div class="errrow"><p><strong>${esc(f.title)}</strong> <span class="chip bad">Couldn’t read</span></p><p class="small soft" style="margin-top:4px">The file <span class="mono">${esc(u.file)}</span> has a problem on line ${u.line}. Ask your agent to run <span class="mono">lae check</span>. Everything else keeps working.</p></div>`; };
 const openQs = () => D.features.flatMap(f => (f.questions||[]).filter(q => q.status === 'open').map(q => ({q, f})));
 const TYPEICON = {'New feature':'feature', 'Bug fix':'bug', 'Setup & operations':'tool', 'Release':'live', 'Incident':'alert'};
-const REASON = {given:['Reason given at the time','muted'], 'added-later':['Your reason · added later','muted'], 'agent-draft':['Agent draft · added later','warn'], unknown:['Original reason unknown','warn']};
+const REASON = {given:['Reason given at the time','muted'], 'added-later':['Your reason · added later','muted'], 'agent-draft':['Agent draft · added later','warn'], unknown:['Original reason unknown','warn'], study:['From the study','muted']};
+// A decision adopted from a study says who adopted it (studies.md §5).
+const reasonLabel = d => d.reason === 'study' ? `From the study, adopted by ${d.reasonBy === 'you' ? 'you' : d.reasonBy === 'client' ? esc(D.project.client || 'your client') : esc(d.reasonBy)}` : REASON[d.reason][0];
+const decStateChip = d => d.status === 'proposed' ? '<span class="chip warn">Proposed</span>' : d.status === 'replaced' ? '<span class="chip">Replaced</span>' : d.status === 'withdrawn' ? '<span class="chip">Withdrawn</span>' : '';
 const BY = {agent:'Agent decided', found:'Found in the code', you:'You decided', get client(){ return `${D.project.client || 'Your client'} decided`; }};
 
 /* ===== Needs-you model ===== */
 /* One item per card on the Needs you page, in the order of web-app.md §3. The sidebar count is items.length. */
-const needKey = it => it.kind + ':' + (it.q?.id || it.p?.key || it.fl?.id || it.wf?.id || it.f?.slug || it.r?.id || '');
+const needKey = it => it.kind + ':' + (it.q?.id || it.p?.key || it.fl?.id || it.wf?.id || it.f?.slug || it.r?.id || it.st?.slug || '');
 // The page's groups, in its order. Within a group the most urgent card leads, so Home's first four cards are the
 // page's first four, in the same order.
-const NEED_GROUP = {question:0, client:1, plan:2, agree:2, study:2, workflow:2, retry:3, try:3, trygroup:3, blocked:3, flow:4, flows:4, ack:4, playbook:4, learned:4, reasons:4};
+const NEED_GROUP = {question:0, client:1, plan:2, agree:2, study:2, workflow:2, retry:3, try:3, trygroup:3, blocked:3, flow:4, flows:4, ack:4, playbook:4, learned:4, reasons:4, read:4};
 const blocks = it => it.kind === 'question' ? it.q.affects.some(id => { const r = findReq(id); return r && ['building','planned'].includes(delivery(r)); }) || it.f.status === 'building' : it.kind === 'client' ? it.qs.some(x => blocks({kind:'question', ...x})) : it.kind === 'plan';
-function needSince(it){ return it.kind === 'question' ? it.q.asked : it.kind === 'plan' ? it.p.draftedAt : it.kind === 'flow' ? it.fl.draft.writtenAt : it.kind === 'flows' ? it.list.map(fl => fl.draft.writtenAt).sort()[0] : it.kind === 'client' ? it.qs.map(x => x.q.asked).filter(Boolean).sort()[0] : ['retry','try','blocked'].includes(it.kind) ? D.log.filter(l => l.delivers.includes(it.r.id)).map(l => l.date).sort().at(-1) : it.kind === 'playbook' ? it.since : it.kind === 'study' ? it.st.written : it.kind === 'workflow' ? it.wf.waiting.at : it.kind === 'learned' ? (D.adoption && D.adoption.joinedIso) : null; }
+function needSince(it){ return it.kind === 'question' ? it.q.asked : it.kind === 'plan' ? it.p.draftedAt : it.kind === 'flow' ? it.fl.draft.writtenAt : it.kind === 'flows' ? it.list.map(fl => fl.draft.writtenAt).sort()[0] : it.kind === 'client' ? it.qs.map(x => x.q.asked).filter(Boolean).sort()[0] : ['retry','try','blocked'].includes(it.kind) ? D.log.filter(l => l.delivers.includes(it.r.id)).map(l => l.date).sort().at(-1) : it.kind === 'playbook' ? it.since : ['study','read'].includes(it.kind) ? it.st.written : it.kind === 'workflow' ? it.wf.waiting.at : it.kind === 'learned' ? (D.adoption && D.adoption.joinedIso) : null; }
 function needs(){
   const items = [], q = openQs();
   q.filter(x => x.q.for !== 'client').forEach(x => items.push({kind:'question', ...x}));
   D.plans.filter(p => p.status === 'waiting').forEach(p => items.push({kind:'plan', p}));
   const fls = D.flows.filter(fl => fl.draft && fl.steps.length); if (fls.length > 1) items.push({kind:'flows', list:fls}); else fls.forEach(fl => items.push({kind:'flow', fl}));
-  (D.studies || []).filter(x => x.status === 'ready').forEach(st => items.push({kind:'study', st}));
+  // A choice waits for the owner's go-ahead; an explain study is only to read.
+  (D.studies || []).filter(x => x.status === 'ready').forEach(st => items.push({kind:st.explain ? 'read' : 'study', st}));
   WFS().filter(wf => wf.waiting).forEach(wf => items.push({kind:'workflow', wf}));
   D.features.filter(f => f.draftChanges && !(f.questions||[]).some(x => x.status === 'open')).forEach(f => items.push({kind:'agree', f}));
   allReqs().filter(fixedAfterProblem).forEach(r => items.push({kind:'retry', r}));
@@ -691,7 +776,7 @@ const UI = {
     decisions:{q:'', sort:'date', dir:'desc', reason:'all', by:'all', feature:'all'},
     reqs:{q:'', sort:'id', dir:'asc', status:'all', feature:'all', agreement:'all'}
   },
-  visit:false, since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, flowView:matchMedia('(max-width: 700px)').matches ? 'steps' : 'map', mapView:matchMedia('(max-width: 700px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
+  visit:false, since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, flowView:matchMedia('(max-width: 700px)').matches ? 'steps' : 'map', mapView:matchMedia('(max-width: 700px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, studyAll:{}, studyPick:{}, studyAside:null, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
   openQ:new Set(), openGroups:{}, reqFilter:{}, reqLimit:{}, actLimit:20, allLimit:50, decLimit:30, noteLimit:30, showReplaced:false, showRetired:false, learnedAll:false
 };
 function formKey(f){ return f.dataset.q ? 'q:' + f.dataset.q : f.dataset.problem ? 'p:' + f.dataset.problem : f.dataset.changesForm ? 'c:' + f.dataset.changesForm : f.dataset.worksForm ? 'w:' + f.dataset.worksForm : f.dataset.agree ? 'a:' + f.dataset.agree : f.id ? 'id:' + f.id : null; }
@@ -728,7 +813,7 @@ function refocus(f){
 let COLL;
 function buildColl(){ COLL = {
   activity:{sorts:[['date','Date'],['type','Type'],['title','Title']], filters:[['type','Type',[['all','All types'],...[...new Set(D.log.map(l => l.type))].sort().map(t => [t, t])]],['month','Month',[['all','All months'],...[...new Set(D.log.map(l => l.date.slice(0, 7)))].sort().reverse().map(m => [m, monthName(m)])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'activity', noun:['piece of work','pieces of work']},
-  decisions:{sorts:[['date','Date'],['title','Title']], filters:[['reason','Reason',[['all','All reasons'],['given','Given at the time'],['added-later','Added later'],['agent-draft','Agent draft'],['unknown','Original reason unknown']]],['by','Decided by',[['all','Anyone'],['agent','Agent'],['you','You'],['client', D.project.client || 'Client']]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'decisions', noun:['decision']},
+  decisions:{sorts:[['date','Date'],['title','Title']], filters:[['reason','Reason',[['all','All reasons'],['given','Given at the time'],['study','From a study'],['added-later','Added later'],['agent-draft','Agent draft'],['unknown','Original reason unknown']]],['by','Decided by',[['all','Anyone'],['agent','Agent'],['you','You'],['client', D.project.client || 'Client']]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'decisions', noun:['decision']},
   reqs:{sorts:[['id','ID'],['status','Status'],['feature','Feature']], filters:[['status','Status',[['all','All statuses'],...ORDER.map(k => [k, ST[k].label])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]],['agreement','Agreement',[['all','Any agreement'],['agreed','Agreed'],['draft','Not agreed yet'],['changed','Changed'],['learned','Already built, not confirmed']]]], label:'requirements', noun:['requirement']},
   notes:{sorts:[['date','Date'],['title','Title']], filters:[['type','Type',[['all','All types'],...[...new Set(D.sources.map(x => x.type))].map(t => [t, t])]]], label:'client notes', noun:['client note']}
 }; }
@@ -844,7 +929,8 @@ function needRow(it, grouped){
   if (it.kind === 'question') { const q = it.q; return row('q', `#/needs/${q.id}`, esc(q.text), esc(it.f.title)); }
   if (it.kind === 'plan') return row('plan', `#/plans/${it.p.key}`, `Approve: ${esc(it.p.title)}`, it.p.costShort ? `Cost: ${esc(it.p.costShort)}` : esc(feat(it.p.feature)?.title || it.p.scope || ''));
   if (it.kind === 'workflow') return row('workflow', `#/workflows/${it.wf.id}`, `${it.wf.installed ? 'Your agent suggests a change to a workflow' : 'Your agent suggests a workflow'}: ${esc(it.wf.title)}`, wfNeedWhy(it.wf));
-  if (it.kind === 'study') return row('study', `#/studies/${it.st.slug}`, `Review: ${esc(it.st.question)}`, 'A study to read and try');
+  if (it.kind === 'study') { const rec = it.st.options.find(o => o.rec); return row('study', `#/studies/${it.st.slug}`, `Review: ${esc(it.st.question)}`, it.st.blockers.length ? 'Can’t be adopted yet' : rec ? `Recommends: ${esc(rec.name)}` : 'No recommendation yet'); }
+  if (it.kind === 'read') return row('study', `#/studies/${it.st.slug}`, `Read: ${esc(it.st.question)}`, '');
   if (it.kind === 'flows') return row('map', `#/map/flows/${it.list[0].id}`, `Check ${it.list.length} step-by-step diagrams`, it.list.map(fl => esc(fl.title)).join(' · '));
   if (it.kind === 'flow') return row('map', `#/map/flows/${it.fl.id}`, `Approve the steps: ${esc(it.fl.title)}`, `How it works step by step (version ${it.fl.draft.v}), separate from the plan${it.fl.draft.note ? ' · ' + esc(it.fl.draft.note) : ''}`);
   if (it.kind === 'agree') return row('feature', `#/features/${it.f.slug}/versions`, `Agree: ${esc(it.f.title)}, draft version ${it.f.nextVersion}`, esc(it.f.draftChanges));
@@ -895,7 +981,7 @@ function qCard({q, f}, need, compact, grouped){
 function vNeeds(){
   const n = needs(), answered = D.features.flatMap(f => (f.questions||[]).filter(q => q.status !== 'open').map(q => ({q, f})));
   const of = (...k) => n.filter(i => k.includes(i.kind));
-  const own = of('question'), appr = of('plan','agree','study','workflow'), tries = of('retry','try','trygroup','blocked'), client = of('client')[0], review = of('flow','flows','ack','playbook','learned','reasons');
+  const own = of('question'), appr = of('plan','agree','study','workflow'), tries = of('retry','try','trygroup','blocked'), client = of('client')[0], review = of('flow','flows','ack','playbook','learned','reasons','read');
   const panel = (id, title, items) => items.length ? `<section class="panel" aria-labelledby="${id}"><div class="panel-h"><h2 id="${id}">${title}</h2></div><ul class="list">${items.map(it => needRow(it, true)).join('')}</ul></section>` : '';
   return `<div class="page"><div class="head"><h1>Needs you</h1></div>
   ${UI.deferred.size ? `<p class="small soft" style="margin:-8px 0 16px">${plural(UI.deferred.size, 'thing')} put off until the next release · <button class="linkbtn" type="button" data-undefer="1">Show again</button></p>` : ''}<div class="stack">
@@ -967,15 +1053,16 @@ function vFeature(slug, tab, focus, vnum, sub){
   if (badFeature(f)) return `<div class="page"><a class="crumb" href="#/features">${icon('back')}Features</a><div class="head"><h1>${esc(f.title)}</h1></div><section class="panel detail">${errRow(f)}</section></div>`;
   tab = tab || 'reqs';
   const plan = D.plans.find(p => p.key === f.key), qs = (f.questions||[]).map(q => ({q, f}));
-  const logs = D.log.filter(l => l.feature === slug), decs = D.decisions.filter(d => d.feature === slug);
+  const logs = D.log.filter(l => l.feature === slug), decs = D.decisions.filter(d => d.feature === slug), sts = (D.studies || []).filter(st => st.feature === slug);
   const openN = qs.filter(x => x.q.status === 'open').length;
-  const tabs = [['reqs', f.learned && !f.draftChanges ? 'What it does' : 'What it should do', f.reqs.length || ''],['questions','Questions', openN || ''],['plan','Plan',''],['activity','Activity', logs.length || ''],['decisions','Decisions', decs.length || ''],['versions','Versions', f.versions.length || '']];
+  const tabs = [['reqs', f.learned && !f.draftChanges ? 'What it does' : 'What it should do', f.reqs.length || ''],['questions','Questions', openN || ''],['plan','Plan',''],['activity','Activity', logs.length || ''],['decisions','Decisions', decs.length || ''],...(sts.length ? [['studies','Studies', sts.length]] : []),['versions','Versions', f.versions.length || '']];
   let body = '';
   if (tab === 'reqs') body = f.reqs.length ? reqList(f, focus, sub) : `<section class="panel empty">Waiting for agent: requirements and questions will appear here.</section>`;
   if (tab === 'questions') body = qs.length ? qs.map(x => qCard(x)).join('') : `<section class="panel empty">No questions for this feature.</section>`;
   if (tab === 'plan') body = plan ? planBody(plan) : `<section class="panel empty">${f.learned && !f.draftChanges ? 'Built before LAE, so it has no plan.' : 'No plan yet. Your agent writes one once the requirements are agreed.'}</section>`;
   if (tab === 'activity') body = `<section class="panel">${logs.slice(0, 20).map(l => entry(l)).join('') || '<p class="empty">Nothing built yet.</p>'}</section>${logs.length > 20 ? `<div class="morerow"><button class="btn small" type="button" data-act-feature="${slug}">See all ${logs.length} in Activity</button></div>` : ''}`;
   if (tab === 'decisions') body = `<section class="panel"><ul class="list">${decs.slice(0, 30).map(d => `<li><a class="rowlink" href="#/decisions/${d.id}"><span class="t" style="font-weight:600">${esc(d.title)}</span><p class="small soft">${esc(d.forYou)}</p></a></li>`).join('') || '<li class="empty">No decisions yet.</li>'}</ul></section>${decs.length > 30 ? `<div class="morerow"><button class="btn small" type="button" data-dec-feature="${slug}">See all ${decs.length} in Decisions</button></div>` : ''}`;
+  if (tab === 'studies') body = `<section class="panel"><ul class="list">${sts.map(st => studyRow(st)).join('') || '<li class="empty">No studies for this feature.</li>'}</ul></section>`;
   if (tab === 'versions') body = vnum ? versionView(f, vnum) : versionsBody(f);
   return `<div class="page">
   <a class="crumb" href="#/features">${icon('back')}Features</a>
@@ -1205,7 +1292,7 @@ function vDecisions(id){
   return `<div class="page"><div class="head"><h1>Decisions</h1>${miss ? `<a class="btn primary" href="#/decisions/review">Add reasons (${miss})</a>` : ''}</div>
   ${decTabs('d')}${collBar('decisions', items.length, pool.length)}
   <div class="ld">
-    <section class="panel">${items.length ? `<ul class="list">${shown.map(x => `<li><a href="#/decisions/${x.id}" ${d && x.id===d.id?'aria-current="true"':''}><span class="t">${esc(x.title)}</span><span class="meta" style="margin-top:4px"><span>${BY[x.by]} · ${esc(x.date)}</span><span class="t-${REASON[x.reason][1]}">${REASON[x.reason][0]}</span>${x.status==='proposed' ? '<span class="chip warn">Proposed</span>' : x.status === 'replaced' ? '<span class="chip">Replaced</span>' : ''}</span></a></li>`).join('')}</ul>` : noResults()}
+    <section class="panel">${items.length ? `<ul class="list">${shown.map(x => `<li><a href="#/decisions/${x.id}" ${d && x.id===d.id?'aria-current="true"':''}><span class="t">${esc(x.title)}</span><span class="meta" style="margin-top:4px"><span>${BY[x.by]} · ${esc(x.date)}</span><span class="t-${REASON[x.reason][1]}">${reasonLabel(x)}</span>${decStateChip(x)}</span></a></li>`).join('')}</ul>` : noResults()}
       ${items.length > shown.length ? `<div class="morerow" style="padding:0 18px 14px"><button class="btn small" type="button" data-more="dec">Show ${Math.min(30, items.length - shown.length)} more</button><span class="small muted">${shown.length} of ${items.length}</span></div>` : ''}
       ${replaced ? `<p class="small" style="padding:0 18px 14px"><button class="linkbtn" type="button" data-replaced="1">${UI.showReplaced ? 'Hide' : 'Show'} replaced decisions (${replaced})</button></p>` : ''}</section>
     ${d ? decisionDetail(d) : one ? '' : `<section class="panel empty">${items.length ? 'Select a decision.' : 'No decision selected.'}</section>`}
@@ -1213,15 +1300,18 @@ function vDecisions(id){
 }
 /* `alone`: the decision is the whole page (one column), so its title is the page's heading. */
 function decisionDetail(d, alone){
-  const [rl, rt] = REASON[d.reason], comp = D.comps[d.comp], h = alone ? 'h1' : 'h2';
+  const [, rt] = REASON[d.reason], rl = reasonLabel(d), comp = D.comps[d.comp], h = alone ? 'h1' : 'h2', st = d.study && (D.studies || []).find(x => x.id === d.study), w = d.withdrawn;
+  const related = [d.feature && `<a href="#/features/${d.feature}/decisions">Feature: ${esc(feat(d.feature).title)}</a>`, st && `<a href="#/studies/${st.slug}">Study: ${esc(st.question)}</a>`,
+    comp && `<a href="#/map/${comp.parent || 'root'}/${d.comp}">Part: ${esc(comp.title)}</a>`].filter(Boolean);
   return `<article class="panel detail" aria-labelledby="dt">
-    <div class="meta"><span>${BY[d.by]} · ${esc(d.date)}</span>${rt === 'muted' ? `<span>${rl}</span>` : `<span class="chip ${rt}">${rl}</span>`}${d.status==='proposed' ? '<span class="chip warn">Proposed in a plan</span>' : ''}</div>
+    <div class="meta"><span>${BY[d.by]} · ${esc(d.date)}</span>${rt === 'muted' ? `<span>${rl}</span>` : `<span class="chip ${rt}">${rl}</span>`}${d.status==='proposed' ? '<span class="chip warn">Proposed in a plan</span>' : d.status === 'withdrawn' ? '<span class="chip">Withdrawn</span>' : ''}</div>
     <${h} id="dt">${esc(d.title)}</${h}><p class="soft" style="font-size:16px">${esc(d.summary)}</p>
+    ${w ? `<p class="small soft" style="margin-top:6px">Withdrawn ${esc(w.date)} by ${w.by === 'you' ? 'you' : w.by === 'client' ? esc(D.project.client || 'your client') : esc(w.by)}${w.why ? `: ${esc(w.why)}` : ''}</p>` : ''}
     ${d.forYou ? `<section><h3>What this means for you</h3><p class="callout">${esc(d.forYou)}</p></section>` : ''}
     <section><h3>Why</h3>${d.why ? `<p>${md(d.why)}</p>` : `<p class="soft">The reason wasn’t recorded when this was decided.</p><div class="actions" style="margin-top:10px"><a class="btn small" href="#/decisions/review">Add reasons</a></div>`}</section>
     ${d.options.length ? `<section><h3>Other options considered</h3><ul style="margin:0;padding-left:18px">${d.options.map(o => `<li>${esc(o)}</li>`).join('')}</ul></section>` : ''}
     ${d.revisit ? `<section><h3>Revisit if</h3><p>${esc(d.revisit)}</p></section>` : ''}
-    ${d.feature || comp ? `<section><h3>Related</h3><div class="trail">` : ''}${d.feature ? `<a href="#/features/${d.feature}/decisions">Feature: ${esc(feat(d.feature).title)}</a>` : ''}${comp ? `<a href="#/map/${comp.parent || 'root'}/${d.comp}">Part: ${esc(comp.title)}</a>` : ''}${d.feature || comp ? '</div></section>' : ''}
+    ${related.length ? `<section><h3>Related</h3><div class="trail">${related.join('')}</div></section>` : ''}
   </article>`;
 }
 function vReview(){
@@ -1662,38 +1752,134 @@ function vSearch(raw, kind){
     ${!one && a.length > cap ? `<p class="small" style="padding:0 20px 14px"><a href="#/search/${encodeURIComponent(q)}/${slugify(k)}">Show all ${a.length}</a></p>` : one && a.length > cap ? `<p class="small soft" style="padding:0 20px 14px">Showing the first ${cap}. Add words to narrow it down.</p>` : ''}</section>`).join('') || (q ? '<section class="panel empty">Nothing matches. Try fewer or different words.</section>' : '')}</div></div>`;
 }
 function resetLimits(k){ if (k === 'activity') UI.actLimit = 20; if (k === 'reqs') UI.allLimit = 50; if (k === 'decisions') UI.decLimit = 30; if (k === 'notes') UI.noteLimit = 30; }
+/* ----- studies (studies.md §4–6) ----- */
+const STUDY_STATE = {ready:['Ready for you','warn'], adopted:['Adopted',''], aside:['Set aside',''], read:['Read',''], draft:['Being written','info']};
+const studyChip = st => { const [l, t] = STUDY_STATE[st.status] || STUDY_STATE.draft; return `<span class="chip ${t}">${l}</span>`; };
+const studyRow = (st, chip = true) => `<li><a class="rowlink" href="#/studies/${st.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${esc(st.question)}</span>${chip ? studyChip(st) : ''}${st.short ? `<span class="small soft full clamp1">${esc(st.short)}</span>` : ''}</div></a></li>`;
 function vStudies(){
-  const L = D.studies || [], STS = {ready:['Ready for you','warn'], adopted:['Adopted','muted'], aside:['Set aside','muted'], draft:['Being written','info']};
-  return `<div class="page"><div class="head"><h1>Studies</h1></div>${L.length ? `<section class="panel"><ul class="list">${L.map(st => `<li><a class="rowlink" href="#/studies/${st.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${esc(st.question)}</span><span class="chip ${STS[st.status][1] === 'muted' ? '' : STS[st.status][1]}">${STS[st.status][0]}</span><span class="small soft full clamp1">${esc(st.short)}</span></div></a></li>`).join('')}</ul></section>` : `<section class="panel empty">No studies yet. Ask your agent “What are our options for …?” and it can lay them out here.</section>`}</div>`;
+  const L = (D.studies || []).slice().sort((a, b) => (b.written || '').localeCompare(a.written || '')), aside = L.filter(st => st.status === 'aside'), rest = L.filter(st => st.status !== 'aside');
+  if (!L.length) return `<div class="page"><div class="head"><h1>Studies</h1></div><section class="panel empty">No studies yet. Ask your agent “What are our options for …?” and it can lay them out here.</section></div>`;
+  return `<div class="page"><div class="head"><h1>Studies</h1></div><div class="stack">${rest.length ? `<section class="panel"><ul class="list">${rest.map(st => studyRow(st)).join('')}</ul></section>` : ''}
+    ${aside.length ? groupBox('studies:aside', 'Set aside', aside.length, `<ul class="list">${aside.map(st => studyRow(st, false)).join('')}</ul>`, true) : ''}</div></div>`;
 }
-function vStudy(slug, tab){
+const ROW_LABEL = {get:'What you get', money:'Money', time:'Time until it works', effort:'Your effort', risk:'What could go wrong', undo:'Changing your mind later'};
+const CONFIDENCE = {high:'High', moderate:'Moderate', low:'Low'};
+const REACH = {web:'Researched on the live web.', index:'Researched in a search index only; no page was opened live.', none:'Researched without the web.'};
+// An evidence item's glyph and tone: from the docs is neutral; only a test receipt makes a measurement green and solid.
+const EVSTYLE = {docs:['evidence','muted'], measured:['evidence','ok'], reported:['reported','ok'], reasoning:['reported','warn'], unknown:['notstarted','muted']};
+const evLabel = e => esc(e.label.replace(/opened (\d{4}-\d{2}-\d{2})$/, (m, d) => 'opened ' + fmtShort(d + 'T12:00')));
+const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
+const researchedNote = st => st.researched ? `<span class="muted">Researched on ${fmtShort(st.researched + 'T12:00')}; prices and versions may have changed.</span>` : '';
+function vStudy(slug){
   const st = (D.studies || []).find(x => x.slug === slug); if (!st) return notFound();
-  // A tab shows only when the study has something in it; the walkthrough says when it's still being written.
-  const has = {walkthrough:true, options:st.options.length, try:st.demo, changes:st.changes.length, evidence:st.evidence.length};
-  const tabs = [['walkthrough','Walkthrough'],['options','Options'],['try','Try it'],['changes','What changes'],['evidence','Evidence']].filter(([k]) => has[k]);
-  tab = tabs.some(([k]) => k === tab) ? tab : 'walkthrough';
-  const i = Math.max(0, Math.min(UI.studyStep[slug] || 0, st.steps.length - 1)), step = st.steps[i];
-  let body = '';
-  if (tab === 'walkthrough' && !step) body = '<section class="panel empty">Your agent is still writing this walkthrough.</section>';
-  else if (tab === 'walkthrough') { const fl = (step.flowId && D.flows.find(x => x.id === step.flowId)) || st.flow; const qa = st.qa.filter(x => x.step === i + 1);
-    body = `<section class="panel"><div class="stepper"><span class="n">Step ${i + 1} of ${st.steps.length}</span><button class="btn small" type="button" data-stepgo="${slug}:-1" ${i === 0 ? 'disabled' : ''}>${icon('back')}Back</button><button class="btn small" type="button" data-stepgo="${slug}:1" ${i === st.steps.length - 1 ? 'disabled' : ''}>Next${icon('chev')}</button></div>
-      ${!fl ? '' : matchMedia('(max-width: 700px)').matches ? (fl.id === step.flowId && step.flowStep != null ? `<p class="small soft" style="padding:12px 20px 0">Step ${step.flowStep + 1} of the flow · in ${esc(laneName(fl, fl.steps[step.flowStep].c))}</p>` : '') : `<div class="flowwrap">${flowSvg(fl, fl.steps, fl.branch && {...fl.branch, t:''}, fl.id === step.flowId ? step.flowStep : null)}</div>`}
-      <div class="detail"><h2 style="margin-top:0">${esc(step.title)}</h2><p style="max-width:68ch">${esc(step.text)}</p>
-        <details class="more"><summary>Technical detail</summary><p class="soft" style="margin-top:6px">${esc(step.tech)}</p></details>
-        ${qa.map(x => `<div class="qa"><p class="small"><strong>You asked:</strong> ${esc(x.q)}</p><p class="small soft">${x.a ? esc(x.a) : 'Waiting for agent'}</p></div>`).join('')}
-        <form id="study-ask" data-study="${slug}" data-step="${i + 1}" class="actions" style="margin-top:14px"><label class="sr" for="sq">Ask about this step</label><input type="text" id="sq" placeholder="Ask about this step" style="max-width:420px"><button class="btn small" type="submit">Ask</button></form></div></section>`; }
-  if (tab === 'options') body = `<section class="panel"><table class="reqs options"><thead><tr><th>Option</th><th>What it means for you</th><th>Cost</th><th>Effort</th><th>Risk</th></tr></thead><tbody>${st.options.map(o => `<tr><td><strong>${esc(o.name)}</strong>${o.rec ? ' <span class="chip">Recommended</span>' : ''}</td><td>${esc(o.forYou)}</td><td data-label="Cost">${esc(o.cost)}</td><td data-label="Effort">${esc(o.effort)}</td><td data-label="Risk">${esc(o.risk)}</td></tr>`).join('')}</tbody></table></section>`;
-  if (tab === 'try') body = `<section class="panel"><iframe class="demo-frame" title="Try it: ${esc(st.question)}" sandbox="allow-scripts" referrerpolicy="no-referrer" src="/api/demo/${encodeURIComponent(st.slug)}"></iframe></section>`;
-  if (tab === 'changes') body = `<section class="panel"><ul class="list">${st.changes.map(([k, part, what]) => `<li><span class="kind">${k}</span> <strong>${esc(part)}</strong><p class="small soft">${esc(what)}</p></li>`).join('')}</ul></section>`;
-  if (tab === 'evidence') { const EV = {checked:['Checked','muted','evidence'], measured:['Measured','ok','evidence'], reasoning:['Agent’s reasoning','warn','reported'], unknown:['Not known yet','muted','notstarted']};
-    body = `<section class="panel"><ul class="list">${st.evidence.map(([k, claim, src, url]) => `<li><p class="proofline" style="margin:0"><span class="t-${EV[k][1]}">${glyph(EV[k][2])}</span><span><strong>${EV[k][0]}:</strong> ${esc(claim)}${src ? `<br><span class="small soft">${url ? `<a href="${esc(url)}" rel="noreferrer">${esc(src)}</a>` : esc(src)}</span>` : ''}</span></p></li>`).join('')}</ul></section>`; }
-  const done = st.status !== 'ready', waitingOn = (st.dependsOn || []).map(id => D.features.flatMap(f => f.questions || []).find(q => q.id === id)).filter(q => q && q.status === 'open');
-  // The state is said once: by the line under the title while the study waits for you, otherwise by the chip.
-  const ctx = [done ? '' : 'Ready for you · ', `${st.status === 'draft' ? 'started' : 'written'} ${when(st.written)}`, st.feature ? ` · <a href="#/features/${st.feature}">${esc(feat(st.feature).title)}</a>` : ''].join('');
-  return `<div class="page"><a class="crumb" href="#/studies">${icon('back')}Studies</a><div class="head"><div><h1>${esc(st.question)}</h1><p class="lede">${esc(st.short)}</p><p class="small soft" style="margin-top:6px">${ctx.charAt(0).toUpperCase() + ctx.slice(1)}</p></div>
-    <span class="actions">${done ? `<span class="chip ${st.status === 'draft' ? 'info' : ''}">${({adopted:'Adopted · waiting for agent', aside:'Set aside', draft:'Being written'})[st.status]}</span>` : `<button class="btn primary" type="button" data-study-adopt="${slug}" ${waitingOn.length ? 'disabled' : ''}>${icon('check')}Adopt as decision</button><button class="btn quiet" type="button" data-study-aside="${slug}">Set aside</button>`}</span></div>
-  ${!done && waitingOn.length ? `<p class="note-amber" style="display:block;margin:0 0 16px">Adopting waits for ${esc(D.project.client)}’s answer: <a href="#/needs/${waitingOn[0].id}">${esc(waitingOn[0].text)}</a></p>` : ''}
-  ${tabs.length > 1 ? `<nav class="tabs" aria-label="Study">${tabs.map(([k, l]) => `<a href="#/studies/${slug}/${k}" ${tab === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>` : ''}${body}</div>`;
+  const f = st.feature && feat(st.feature), dec = st.decision && D.decisions.find(d => d.id === st.decision);
+  // The state is said once: by the action while the study waits for you, otherwise in this line (a draft by its chip).
+  const meta = [f && `<a href="#/features/${f.slug}">${esc(f.title)}</a>`, st.written && `${st.status === 'draft' ? 'Started' : 'Written'} ${when(st.written)}`,
+    st.status === 'adopted' && (dec ? `Adopted as <a href="#/decisions/${dec.id}">${esc(dec.title)}</a>` : 'Adopted'),
+    st.status === 'aside' && `Set aside${st.asideAt ? ' ' + fmtShort(st.asideAt) : ''}${st.aside ? ': ' + esc(st.aside) : ''}`,
+    st.status === 'read' && `Read${st.readAt ? ' ' + fmtShort(st.readAt) : ''}`].filter(Boolean);
+  const parts = [recPanel(st), optionsPanel(st), criteriaPanel(st), walkPanel(st), evidencePanel(st),
+    st.demo && `<section class="panel study-sec" id="study-try" aria-labelledby="h-try"><div class="panel-h"><h2 id="h-try">Try it</h2></div><iframe class="demo-frame" title="Try it: ${esc(st.question)}" sandbox="allow-scripts" referrerpolicy="no-referrer" src="/api/demo/${encodeURIComponent(st.slug)}"></iframe></section>`,
+    st.changes.length && `<section class="panel study-sec" id="study-changes" aria-labelledby="h-chg"><div class="panel-h"><h2 id="h-chg">What changes</h2></div><ul class="list">${st.changes.map(([k, part, what]) => `<li><span class="kind">${k}</span> <strong>${esc(part)}</strong><p class="small soft">${esc(what)}</p></li>`).join('')}</ul></section>`].filter(Boolean);
+  // Setting aside an adopted study is rare, so it sits quietly by the title; a ready one's sits beside Adopt.
+  const side = st.status === 'draft' ? studyChip(st) : st.status === 'adopted' && UI.studyAside !== st.slug ? `<button class="btn quiet" type="button" data-study-aside="${st.slug}">Set aside</button>` : '';
+  return `<div class="page"><a class="crumb" href="#/studies">${icon('back')}Studies</a><div class="head"><div><h1>${esc(st.question)}</h1>${meta.length ? `<p class="meta" style="margin-top:8px">${meta.map(x => `<span>${x}</span>`).join('')}</p>` : ''}</div>${side}</div>
+  ${parts.length ? `<div class="stack">${parts.join('')}</div>` : st.status === 'draft' ? '' : '<section class="panel empty">Nothing in this study yet.</section>'}</div>`;
+}
+/* The top of the page, always shown: the recommendation and how sure, what it costs you, how to undo it, what would
+   change it; beside it what decided it and the strongest point against; then the one action. */
+function recPanel(st){
+  const rec = st.options.find(o => o.rec), crit = st.criteria.find(c => c.id === st.decidedBy);
+  const act = studyActions(st, rec), adopting = act.includes('data-study-adopt');
+  const rows = [st.confidence && ['How sure', `<strong>${CONFIDENCE[st.confidence] || esc(st.confidence)}.</strong> ${esc(st.confidenceWhy)}`],
+    st.giveUp && !adopting && ['You give up', esc(st.giveUp)],   // beside Adopt it reads "You accept: …"
+    st.undo && ['Undo', `<strong>${esc(st.undo)}.</strong> ${esc(st.undoHow)}`],
+    st.revisit.length && ['Would change if', st.revisit.length > 1 ? `<ul>${st.revisit.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : esc(st.revisit[0])]].filter(Boolean);
+  const side = [crit && `<h3>What decided it</h3><p>${esc(crit.title)}${crit.must ? ' <span class="small muted">· a must</span>' : ''}</p>`,
+    st.against && `<h3>Strongest point against</h3><p>${esc(st.against)}</p>`].filter(Boolean).join('');
+  const how = st.strength === 'depends' ? `<p class="how t-warn">${icon('alert')}Depends on what matters more to you${st.turnsOn ? `: ${esc(st.turnsOn)}` : ''}</p>` : st.strength === 'clear' ? '<p class="how">Clear choice</p>' : '';
+  if (!st.short && !rows.length && !side && !act) return '';
+  return `<section class="panel rec${side ? '' : ' solo'}" aria-label="${st.explain ? 'In short' : 'Recommendation'}"><div class="rec-main">${st.short ? `<p class="rec-short">${esc(st.short)}</p>` : ''}${how}
+    ${rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}</div>${side ? `<div class="rec-side">${side}</div>` : ''}
+    ${act ? `<div class="rec-act">${act}</div>` : ''}</section>`;
+}
+function studyActions(st, rec){
+  const open = ['ready', 'adopted'].includes(st.status);
+  if (open && UI.studyAside === st.slug) return asideForm(st);
+  if (st.status !== 'ready') return '';
+  const aside = `<button class="btn quiet" type="button" data-study-aside="${st.slug}">Set aside</button>`;
+  if (st.explain) return `<button class="btn primary" type="button" data-study-read="${st.slug}">${icon('check')}Mark as read</button>${aside}`;
+  const wait = st.blockers.length ? st.blockers : [st.waiting].filter(Boolean);
+  const q = st.dependsOn.map(id => D.features.flatMap(x => x.questions || []).find(x => x.id === id)).find(x => x && x.status === 'open');
+  const waits = wait.length ? `<div class="waits">${wait.map(w => `<p>${icon('alert')}<span>${esc(w)}</span></p>`).join('')}${q ? `<p><a href="#/needs/${q.id}">Go to the question</a></p>` : ''}</div>` : '';
+  if (st.blockers.length || !rec) return waits + aside;
+  return `${waits}<button class="btn${UI.studyPick[st.slug] ? '' : ' primary'}" type="button" data-study-adopt="${st.slug}" data-option="${rec.id}" aria-describedby="accept-${st.slug}">${icon('check')}Adopt ${esc(rec.name)}</button>
+    <span class="accept" id="accept-${st.slug}">You accept: ${esc(rec.givesUp)}${researchedNote(st)}</span>${aside}`;
+}
+// Setting a study aside asks why; an adopted one also asks what happens to its decision (studies.md §5).
+function asideForm(st){
+  const dec = st.status === 'adopted' && D.decisions.find(d => d.id === st.decision);
+  return `<form id="study-aside" data-study="${st.slug}" class="aside-form"><label class="lbl" for="aside-why">Why set it aside?</label><input type="text" id="aside-why" placeholder="e.g. Not needed until next year">
+    ${st.status === 'adopted' ? `<fieldset><legend class="lbl">${dec ? `The decision “${esc(dec.title)}”` : 'Its decision'}</legend><div class="opts">
+      <label class="opt"><input type="radio" name="decision" value="keep"><span><b>Keep it</b><span class="c">It stays in force.</span></span></label>
+      <label class="opt"><input type="radio" name="decision" value="withdraw"><span><b>Withdraw it</b><span class="c">Plans built on it are flagged for you to check.</span></span></label></div></fieldset>` : ''}
+    <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Set aside</button><button class="btn quiet" type="button" data-aside-cancel="${st.slug}">Cancel</button></div></form>`;
+}
+/* Options side by side in fixed rows; on a phone each row lists every option, so the same row compares at a glance.
+   Every option looks alike: the recommendation is stated once, at the top. */
+function optionsPanel(st){
+  const shown = st.options.filter(o => !o.ruledOut), out = st.options.filter(o => o.ruledOut);
+  if (!shown.length && !out.length) return '';
+  const rec = shown.find(o => o.rec), rows = Object.keys(ROW_LABEL).filter(k => shown.some(o => o.rows[k])), cited = shown.some(o => o.evidence.length);
+  const can = st.status === 'ready' && !st.blockers.length ? shown.filter(o => st.adoptable.includes(o.id) && o !== rec) : [];
+  const pick = can.find(o => o.id === UI.studyPick[st.slug]), sel = o => o === pick ? ' class="sel"' : '';
+  const evCell = o => o.evidence.map(id => st.evidence.find(e => e.id === id)).filter(Boolean).map(e => `<button class="linkbtn small" type="button" data-jump="ev-${esc(e.id)}">${evLabel(e)}</button>`).join('<br>') || '<span class="muted">None cited</span>';
+  const table = shown.length ? `<div class="cmpwrap"><table class="cmp"><thead><tr><td></td>${shown.map(o => `<th scope="col"${sel(o)}>${esc(o.name)}</th>`).join('')}</tr></thead><tbody>
+    ${rows.map(k => `<tr><th scope="row">${ROW_LABEL[k]}</th>${shown.map(o => `<td data-label="${esc(o.name)}"${sel(o)}>${o.rows[k] ? esc(o.rows[k]) : '<span class="muted">Not stated</span>'}</td>`).join('')}</tr>`).join('')}
+    ${cited ? `<tr><th scope="row">Evidence</th>${shown.map(o => `<td data-label="${esc(o.name)}"${sel(o)}>${evCell(o)}</td>`).join('')}</tr>` : ''}</tbody>
+    ${can.length ? `<tfoot><tr><td></td>${shown.map(o => `<td${can.includes(o) ? ` data-label="${esc(o.name)}"` : ''}${sel(o)}>${can.includes(o) ? `<button class="btn small" type="button" data-study-pick="${st.slug}:${o.id}" aria-pressed="${o === pick}" aria-label="Adopt ${esc(o.name)}${rec ? ' instead' : ''}">Adopt this${rec ? ' instead' : ''}</button>` : ''}</td>`).join('')}</tr></tfoot>` : ''}</table></div>` : '';
+  const confirm = pick ? `<div class="pick" role="group" aria-label="Adopt ${esc(pick.name)}"><p><strong>Adopt ${esc(pick.name)}?</strong> You accept: ${esc(pick.givesUp)}${researchedNote(st)}</p>
+    <div class="actions"><button class="btn primary" type="button" data-study-adopt="${st.slug}" data-option="${pick.id}">${icon('check')}Adopt ${esc(pick.name)}</button><button class="btn quiet" type="button" data-study-pick="${st.slug}:">Cancel</button></div></div>` : '';
+  return `<section class="panel study-sec" id="study-options" aria-labelledby="h-opts"><div class="panel-h"><h2 id="h-opts">Options</h2></div>${table}${confirm}
+    ${out.length ? `<p class="ruled small soft">Ruled out early: ${out.map(o => `<strong>${esc(o.name)}</strong> (${esc(o.ruledOut)})`).join('; ')}</p>` : ''}</section>`;
+}
+function criteriaPanel(st){
+  if (!st.criteria.length) return '';
+  const from = s => { if (s.kind === 'agent') return '<span class="t-warn">Agent assumption</span>';
+    if (s.kind === 'brief') return `Project brief: ${esc(s.text)}`;
+    if (s.kind === 'rule') return `House rule: <a href="#/decisions/preferences">${esc(s.text)}</a>`;
+    if (s.kind === 'decision') return `Decision: <a href="#/decisions/${s.ref}">${esc(s.text)}</a>`;
+    const f = s.kind === 'req' && featOfId(s.ref);
+    return f ? `Requirement: <a href="#/features/${f.slug}/req/${s.ref}">${esc(s.text)}</a>` : esc(s.text); };
+  return `<section class="panel study-sec" id="study-criteria" aria-labelledby="h-crit"><div class="panel-h"><h2 id="h-crit">What matters here</h2></div><ul class="list">
+    ${st.criteria.map(c => `<li><span style="font-weight:600">${esc(c.title)}</span>${c.must ? ' <span class="small muted">· a must</span>' : ''}<p class="small soft">${from(c.source)}</p></li>`).join('')}</ul></section>`;
+}
+/* Every step title is listed; one step shows at a time with its picture, or all of them with Show all steps. */
+function walkPanel(st){
+  if (!st.steps.length) return '';
+  const slug = st.slug, all = !!UI.studyAll[slug], i = Math.max(0, Math.min(UI.studyStep[slug] || 0, st.steps.length - 1)), phone = matchMedia('(max-width: 700px)').matches;
+  const picture = s => { const fl = (s && s.flowId && D.flows.find(x => x.id === s.flowId)) || st.flow; if (!fl) return '';
+    const hi = s && fl.id === s.flowId ? s.flowStep : null;
+    if (phone) return hi != null ? `<p class="small soft flowline">Step ${hi + 1} of “${esc(fl.title)}” · in ${esc(laneName(fl, fl.steps[hi].c))}</p>` : '';
+    return `<div class="flowwrap">${flowSvg(fl, fl.steps, fl.branch && {...fl.branch, t:''}, hi)}</div>`; };
+  const body = n => { const s = st.steps[n], qa = st.qa.filter(x => x.step === n + 1);
+    return `<div class="stepbody"><h3><span class="stepn">${n + 1}</span>${esc(s.title)}</h3><p>${esc(s.text)}</p>
+      ${s.tech ? `<details class="more"><summary>Technical detail</summary><p class="soft">${esc(s.tech)}</p></details>` : ''}
+      ${qa.map(x => `<div class="qa"><p class="small"><strong>You asked:</strong> ${esc(x.q)}</p><p class="small soft">${x.a ? esc(x.a) : 'Waiting for agent'}</p></div>`).join('')}
+      <form id="study-ask-${n + 1}" data-study-ask="${slug}" data-step="${n + 1}" class="actions"><label class="sr" for="sq-${n + 1}">Ask about step ${n + 1}</label><input type="text" id="sq-${n + 1}" placeholder="Ask about this step"><button class="btn small" type="submit">Ask</button></form></div>`; };
+  return `<section class="panel study-sec" id="study-walkthrough" aria-labelledby="h-walk"><div class="panel-h"><h2 id="h-walk">${st.explain || ['adopted', 'read'].includes(st.status) ? 'How it works' : 'How it would work'}</h2>
+    ${st.steps.length > 1 ? `<button class="linkbtn small" type="button" data-steps-all="${slug}">${all ? 'Show one step at a time' : 'Show all steps'}</button>` : ''}</div>
+    ${all ? `${picture(null)}<div>${st.steps.map((_, n) => body(n)).join('')}</div>`
+      : `${picture(st.steps[i])}<div class="walk"><ol class="steplist">${st.steps.map((s, n) => `<li><button type="button" data-study-step="${slug}:${n}" ${n === i ? 'aria-current="step"' : ''}><span class="stepn">${n + 1}</span><span>${esc(s.title)}</span></button></li>`).join('')}</ol>${body(i)}</div>`}</section>`;
+}
+function evidencePanel(st){
+  if (!st.evidence.length && !st.notResearched) return '';
+  const item = e => { const [g, t] = EVSTYLE[e.strength] || EVSTYLE.reasoning;
+    const where = e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noreferrer">${esc(e.source || hostOf(e.url))}</a>` : e.log ? `<a href="#/activity/${e.log}">The experiment</a>` : esc(e.source);
+    return `<li id="ev-${esc(e.id)}"><p class="proofline" style="margin:0"><span class="t-${t}">${glyph(g)}</span><span>${esc(e.claim)}<br><span class="small soft">${evLabel(e)}${where ? ' · ' + where : ''}</span>${e.detail ? `<br><span class="small soft">${esc(e.detail)}</span>` : ''}</span></p></li>`; };
+  const foot = [REACH[st.reach], st.notResearched && `<strong>What wasn’t researched:</strong> ${esc(st.notResearched)}`].filter(Boolean);
+  return `<section class="panel study-sec" id="study-evidence" aria-labelledby="h-ev"><div class="panel-h"><h2 id="h-ev">Evidence</h2></div>${st.evidence.length ? `<ul class="list">${st.evidence.map(item).join('')}</ul>` : ''}
+    ${foot.length ? `<div class="evfoot small soft">${foot.map(x => `<p>${x}</p>`).join('')}</div>` : ''}</section>`;
 }
 /* ----- workflows (workflows.md §8, §9) ----- */
 const WFS = () => D.workflows || [];
@@ -1919,7 +2105,7 @@ function pendingText(p){
   const q = D.features.flatMap(x => x.questions || []).find(x => x.id === p.ref), r = p.ref && findReq(p.ref), st = (D.studies || []).find(x => x.id === p.ref), wf = wfOf(p.ref);
   const said = {agreed: f && `Agreed: ${f.title}`, 'plan-approved': plan && `Approved: ${plan.title}`, 'flow-approved': fl && `Approved: ${fl.title}`,
     'plan-changes': plan && `Changes asked for: ${plan.title}`, answer: q && `Answer: ${q.text}`, problem: r && `Problem: ${r.text}`,
-    'study-adopted': st && `Adopted: ${st.question}`, 'wrong-statement': 'Something it recorded that wasn’t said',
+    'study-adopted': st && `Adopted: ${st.question}`, 'study-set-aside': st && `Set aside: ${st.question}`, 'wrong-statement': 'Something it recorded that wasn’t said',
     'learned-corrected': 'A correction to what LAE learned', 'playbook-approved': 'A change you approved to how it works',
     'workflow-approved': wf && `Approved: ${wf.title}`, 'workflow-changes': wf && `Changes asked for: ${wf.title}`,
     'workflow-declined': wf && `Declined: ${wf.title}`, 'workflow-retired': wf && `Retired: ${wf.title}`}[p.request];
@@ -1966,7 +2152,7 @@ function render(keep){
   else if (route === 'needs') html = vNeeds();
   else if (route === 'guide') html = a === 'playbook' ? vPlaybook() : vGuide(a);
   else if (route === 'problem') html = vProblem();
-  else if (route === 'studies') html = a ? vStudy(a, b) : vStudies();
+  else if (route === 'studies') html = a ? vStudy(a) : vStudies();
   else if (route === 'features') html = (!a || a === 'all' || a === 'new') ? vFeatures(a) : vFeature(a, b === 'req' ? 'reqs' : b, b === 'req' ? c : null, b === 'versions' ? c : null, b === 'reqs' ? c : null);
   else if (route === 'plans') html = a ? vPlan(a) : vPlans();
   else if (route === 'activity') html = vActivity(a);
@@ -2004,12 +2190,14 @@ function render(keep){
   if (keep) { window.scrollTo(0, y); refocus(focus); return; }
   setMenu(false);
   const anchor = (b === 'req' && c) ? document.getElementById('req-' + c) : (['activity','needs','guide'].includes(route) && a) ? document.getElementById(a) : null;
+  // A study's sections are one page; `#/studies/<slug>/evidence` (and the others) opens it at that section.
+  const section = route === 'studies' && b ? document.getElementById('study-' + b) : null;
   // In one column a part's details sit below the map: a link or tap to the part brings them into view. Coming back
   // from a decision to the decisions list returns to where the list was left.
   const partDetail = route === 'map' && a !== 'flows' && b && single() ? document.getElementById('compdetail') : null;
   if (route === 'decisions' && a && lastHash === '#/decisions') UI.decListY = y;
   if (anchor) anchor.scrollIntoView({block:'center'});
-  else if (partDetail) partDetail.scrollIntoView({block:'start'});
+  else if (partDetail || section) (partDetail || section).scrollIntoView({block:'start'});
   else if (route === 'decisions' && !a && single() && lastHash.startsWith('#/decisions/') && UI.decListY != null) window.scrollTo(0, UI.decListY);
   else if ((route !== lastRoute || !['map'].includes(route)) && !(route === 'workflows' && a && lastHash.split('/')[2] === a)) window.scrollTo(0, 0);
   lastRoute = route; lastHash = location.hash;
@@ -2060,8 +2248,16 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button, g.node, g.wstep, [data-flowview], [data-mapview]'); if (!t) return;
   if (t.dataset.flowview) { e.preventDefault(); UI.flowView = t.dataset.flowview; render(true); return; }
   if (t.dataset.jump) { document.getElementById(t.dataset.jump)?.scrollIntoView({block:'start'}); return; }
-  if (t.dataset.stepgo) { const [sl, d] = t.dataset.stepgo.split(':'); UI.studyStep[sl] = Math.max(0, (UI.studyStep[sl] || 0) + Number(d)); render(true); document.querySelector(`[data-stepgo="${sl}:${d}"]:not([disabled])`)?.focus(); return; }
-  if (t.dataset.studyAdopt || t.dataset.studyAside) { const st = D.studies.find(x => x.slug === (t.dataset.studyAdopt || t.dataset.studyAside)); act(t.dataset.studyAdopt ? {action:'study-adopt', id:st.id, rev:st.rev} : {action:'study-aside', id:st.id}, t.dataset.studyAdopt ? null : 'Set aside', t); return; }
+  if (t.dataset.studyStep) { const [sl, n] = t.dataset.studyStep.split(':'); UI.studyStep[sl] = +n; render(true); document.querySelector(`[data-study-step="${sl}:${n}"]`)?.focus(); return; }
+  if (t.dataset.stepsAll) { const sl = t.dataset.stepsAll; UI.studyAll[sl] = !UI.studyAll[sl]; render(true); document.querySelector(`[data-steps-all="${sl}"]`)?.focus(); return; }
+  // Adoption carries the option and the study as the page showed it (its fingerprint): if either changed, it's refused.
+  if (t.dataset.studyAdopt) { const sl = t.dataset.studyAdopt, st = D.studies.find(x => x.slug === sl);
+    act({action:'study-adopt', id:st.id, option:t.dataset.option, fp:st.fp}, null, t).then(ok => { if (ok) { UI.studyPick[sl] = null; render(true); } }); return; }
+  if (t.dataset.studyPick) { const [sl, o] = t.dataset.studyPick.split(':'); UI.studyPick[sl] = o || null; render(true);
+    document.querySelector(o ? `.pick [data-study-adopt="${sl}"]` : `[data-study-adopt="${sl}"]`)?.focus(); return; }
+  if (t.dataset.studyAside) { UI.studyAside = t.dataset.studyAside; render(true); document.getElementById('aside-why')?.focus(); return; }
+  if (t.dataset.asideCancel) { UI.studyAside = null; render(true); document.querySelector(`[data-study-aside="${t.dataset.asideCancel}"]`)?.focus(); return; }
+  if (t.dataset.studyRead) { act({action:'study-read', id:D.studies.find(x => x.slug === t.dataset.studyRead).id}, null, t); return; }
   if (t.dataset.mapview) { e.preventDefault(); UI.mapView = t.dataset.mapview; render(true); return; }
   if (t.dataset.node) { if (UI.dragged) return; selectNode(t.dataset.node, UI.pointer !== 'touch'); return; }
   if (t.dataset.wstep) { if (!UI.dragged) wfSelect(+t.dataset.wstep); return; }
@@ -2180,8 +2376,12 @@ document.addEventListener('submit', async e => {
     if (!text) { toast(kind === 'retire' ? 'Say why you’re retiring it first.' : 'Write what should change first.'); f.querySelector('textarea').focus(); return; }
     if (await act(kind === 'retire' ? {action:'workflow-retire', id, why:text} : {action:'workflow-changes', id, text}, null, by)) { delete UI.wf.notes[k]; delete UI.wf.open[k]; wfKeep(); render(true); }
     return; }
-  if (f.id === 'study-ask') { const text = f.querySelector('input').value.trim(); if (!text) return; const st = D.studies.find(x => x.slug === f.dataset.study);
+  if (f.dataset.studyAsk) { const text = f.querySelector('input').value.trim(); if (!text) return; const st = D.studies.find(x => x.slug === f.dataset.studyAsk);
     act({action:'study-ask', id:st.id, step:+f.dataset.step, text}, null, by); return; }
+  if (f.id === 'study-aside') { const st = D.studies.find(x => x.slug === f.dataset.study), why = f.querySelector('#aside-why').value.trim(), decision = f.querySelector('input[name=decision]:checked')?.value;
+    if (!why) { toast('Say why you’re setting it aside.'); f.querySelector('#aside-why').focus(); return; }
+    if (st.status === 'adopted' && !decision) { toast('Choose whether its decision stays.'); f.querySelector('input[name=decision]').focus(); return; }
+    if (await act({action:'study-aside', id:st.id, why, decision}, null, by)) { UI.studyAside = null; render(true); } return; }
   if (f.id === 'sent-form') { const sent = UI.sent; UI.sent = null;
     if (!await act({action:'report-sent', via:f.querySelector('select').value, to:D.project.clientSlug, text:(sent || D.report).text}, null, by)) { UI.sent = sent; render(true); } return; }
   if (f.id === 'idea-form') { const text = f.querySelector('textarea').value.trim(); if (!text) return;
