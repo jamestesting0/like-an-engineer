@@ -5,9 +5,10 @@ from __future__ import annotations
 import base64
 import re
 from datetime import datetime
+from pathlib import Path
 
 from .. import ids, playbook, statements as st, studies, workflows
-from ..paths import LaeError, read_json, write_json
+from ..paths import LaeError, git, read_json, write_json
 from ..statements import Said
 from ..status import parse_confirmation
 from ..store import Store, create_feature
@@ -76,8 +77,9 @@ def run(store: Store, data: dict) -> str:
     elif a == "ack":
         st.ack(store, data["id"], owner())
     elif a == "ack-wrong":
+        shown = next((x for x in st.unacknowledged(store) if x["id"] == data["id"]), None)
         st.dispute(store, data["id"])
-        msg = queued
+        msg = workflow_taken_back(store, shown["ref"]) if shown and shown["kind"] == "workflow-approve" else queued
     elif a == "agree":
         said = person_said(store, data.get("who", "owner"), data.get("via", ""), "agreed")
         doc = st.freeze(store, data["key"], "spec", said)
@@ -210,10 +212,27 @@ def workflow_action(store: Store, a: str, data: dict) -> str:
     another checkout."""
     wf = workflows.find(store, data["id"])
     if a == "workflow-approve":
-        result = workflows.approve(store, wf.id, owner(), workflows.Seen(**data["binding"]))
+        seen = workflows.Seen(**data["binding"])
+        try:
+            result = workflows.approve(store, wf.id, owner(), seen)
+        except LaeError as e:
+            plain = approve_refused(store, wf.id, seen)
+            if plain:
+                raise plain from e
+            raise
         st.inbox_add(store, "workflow-approved", f"You approved version {result['version']} of the workflow “{wf.title}”",
                      "owner", wf.id)
         return "Installed. From now on your agent uses it; nothing runs now."
+    if a == "workflow-bring-back":
+        # A proposal the owner set aside waits for them again, checked as when the agent first proposed it.
+        try:
+            workflows.propose(store, wf.id)
+        except LaeError as e:
+            busy = sum(1 for w in workflows.waiting(store) if w.id != wf.id)
+            raise LaeError(f"{busy} workflows already wait for you. Decide on one of them first, then bring this back."
+                           if busy >= workflows.MAX_WAITING else
+                           "This version needs work from your agent before it can come back. Ask your agent to look at it.") from e
+        return "Waiting for you again"
     if a == "workflow-changes":
         text = (data.get("text") or "").strip()
         if not text:
@@ -231,10 +250,60 @@ def workflow_action(store: Store, a: str, data: dict) -> str:
         why = (data.get("why") or "").strip()
         if not why:
             raise LaeError("Say why you're retiring it first.")
-        workflows.retire(store, wf.id, why, owner())
+        try:
+            workflows.retire(store, wf.id, why, owner())
+        except LaeError as e:
+            if edited_copy(store, wf.id):
+                raise LaeError(EDITED_COPY) from e
+            raise
         st.inbox_add(store, "workflow-retired", f"You retired the workflow “{wf.title}”: {why}", "owner", wf.id)
         return "Retired · waiting for agent"
     raise LaeError(f"Unknown action `{a}`.")
+
+
+EDITED_COPY = ("Its instructions were changed outside LAE (see What your agent reads), so LAE left everything as it was. "
+               "Ask your agent to keep the change as a new version or to undo it, then try again.")
+
+
+def edited_copy(store: Store, wf_id: str) -> bool:
+    return any(c["state"] in ("changed", "unexpected") for c in workflows.installed_state(store, workflows.find(store, wf_id)))
+
+
+def approve_refused(store: Store, wf_id: str, seen: workflows.Seen) -> LaeError | None:
+    """Why Approve was refused, in the owner's words and with what to do next, where LAE's own reason names files
+    or commands, or would call the workflow changed when only other work was saved while the page was open."""
+    root = store.p.root
+    if Path(seen.root).resolve() != root.resolve():
+        return None
+    wf = workflows.find(store, wf_id)
+    proposed, fp = wf.meta.get("proposed"), workflows.fingerprints(wf)
+    if not proposed:
+        return LaeError("This workflow isn't waiting for your yes any more, so nothing was installed. The page now shows "
+                        "where it stands.")
+    if (seen.workflow, seen.skill) != (fp["workflow"], fp["skill"]):
+        return LaeError("This workflow changed since you opened it, so nothing was installed. The page now shows the "
+                        "latest version: look at it again, then approve.")
+    if (seen.branch, seen.head) != (git(root, "branch", "--show-current", check=False).strip(),
+                                    git(root, "rev-parse", "HEAD", check=False).strip()):
+        return LaeError("Other work was saved in the project while this page was open, so nothing was installed. This "
+                        "workflow is the same: approve again to install it.")
+    if (proposed.get("workflow"), proposed.get("skill")) != (fp["workflow"], fp["skill"]):
+        return LaeError("Your agent changed this workflow after suggesting it, so nothing was installed. Ask your agent "
+                        "to suggest it again.")
+    return LaeError(EDITED_COPY) if edited_copy(store, wf_id) else None
+
+
+def workflow_taken_back(store: Store, ref: str) -> str:
+    """What taking back an approval of a workflow did (workflows.md §4): the version before it is in use again, a
+    later approval stands, or nothing is installed."""
+    wf_id, _, v = ref.partition("@v")
+    inst = workflows.find(store, wf_id).installed()
+    now = int(inst["version"]) if inst else 0
+    if not now:
+        return "Approval taken back · your agent no longer uses it"
+    if now != int(v):
+        return f"Approval taken back · version {now} is in use{' again' if now < int(v) else ''}"
+    return "Approval taken back · your agent will take it out of your coding apps"
 
 
 def target_file(store: Store, data: dict):

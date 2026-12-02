@@ -690,16 +690,31 @@ def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict
                      "steps": workflows.workflow_steps(load(wf.version_dir(v["version"]) / "workflow.md").section("Steps"))[0]}
                     for v in reversed(p["versions"])]
         inst = p["installed"]
+        in_use = int(inst["version"]) if inst else 0
+        # A proposal the owner set aside with Not now: still a version of its own, so the page keeps showing it (a
+        # draft that went back to the version in use has nothing left to show).
+        aside = ({"version": workflows.next_version(wf), "date": short(p["aside"])}
+                 if p["aside"] and not p["waiting"] and (not inst or p["changes"]) else None)
+        # The owner took back an approval (a chat approval they checked in Needs you): the version before it went
+        # back in, or nothing is installed. Until the agent proposes a new version, the page says so.
+        taken = ([v for v in p["versions"] if v["withdrawn"] and v["version"] >= in_use]
+                 if not p["waiting"] and p["status"] not in ("retired", "declined") else [])
+        taken_back = {"version": taken[-1]["version"], "date": short(taken[-1]["withdrawn"])} if taken else None
+        words = p["status_words"]
+        if aside and inst:
+            words += f" · version {aside['version']} set aside"
+        elif taken_back and not inst:
+            words = "Approval taken back"
         out.append({
             "id": p["id"], "title": p["title"], "when": when, "run": p["run"], "status": p["status"],
-            "statusWords": p["status_words"], "notTried": p["not_tried"],
+            "statusWords": words, "notTried": p["not_tried"],
             "sentence": p["sentence"] if p["run"] == "on-request" else f"Your agent uses this when {when}.",
             "learnedFrom": p["learned_from"], "checkedRuns": p["checked"].rstrip(".") + "." if p["checked"] else "",
             "installed": {"version": int(inst["version"]),
                           "approved": f"{short(inst['at'])} by {people.who(inst.get('by'))}"} if inst else None,
             "waiting": {"version": p["waiting"]["version"], "at": local(p["waiting"].get("at")),
                         "date": short(p["waiting"].get("at"))} if p["waiting"] else None,
-            "aside": bool(p["aside"]), "steps": p["steps"], "installedSteps": p["installed_steps"],
+            "aside": aside, "takenBack": taken_back, "steps": p["steps"], "installedSteps": p["installed_steps"],
             "changes": p["changes"], "versions": versions, "people": p["people"],
             "notes": [x for x in (re.sub(r"^\s*[-*]\s+", "", line).strip() for line in p["notes"].splitlines())
                       if x and not x.lower().startswith("checked against")],
@@ -708,7 +723,9 @@ def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict
                           "outcome": u["outcome"], "undone": u["undone"], "corrected": u["corrected"]}
                          for u in p["activity"]],
             "skillText": p["skill_text"], "copies": p["copies"], "changedOutside": p["changed_outside"],
-            "antigravity": p["antigravity_note"], "binding": p["binding"], "asked": asked.get(p["id"], []),
+            # Only while it's installed, or would be on Approve: with nothing installed, no app can use it.
+            "antigravity": p["antigravity_note"] and bool(inst or p["waiting"]), "binding": p["binding"],
+            "asked": asked.get(p["id"], []),
         })
     return out
 

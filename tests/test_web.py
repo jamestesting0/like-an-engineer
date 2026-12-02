@@ -287,7 +287,9 @@ def workflow_of(port, token, wf_id) -> dict:
 
 def test_approving_a_workflow_on_its_page_is_bound_to_what_the_page_showed(server):
     """Approve sends back what the page showed. Once the project moved on (here another click in the app), or from
-    another checkout, it is refused in plain words and nothing is installed; the page's latest binding installs it."""
+    another checkout, it is refused in plain words and nothing is installed; the page's latest binding installs it.
+    The refusal says what moved: other work saved meanwhile isn't "this workflow changed", which sent the owner
+    looking for a difference that wasn't there."""
     from test_workflows import WF, new_workflow
     repo, port, token = server
     new_workflow(repo)
@@ -298,7 +300,11 @@ def test_approving_a_workflow_on_its_page_is_bound_to_what_the_page_showed(serve
     assert post({"action": "workflow-changes", "id": WF, "text": "Say which tests run"})[0] == 200
     assert repo.git("rev-parse", "HEAD") != head, "the request was committed, so the page's commit is out of date"
     status, body, _ = post({"action": "workflow-approve", "id": WF, "binding": shown["binding"]})
-    assert status == 409 and "changed since you opened it" in json.loads(body)["error"]
+    error = json.loads(body)["error"]
+    assert status == 409 and "Other work was saved" in error and "approve again" in error and "changed since" not in error
+    status, body, _ = post({"action": "workflow-approve", "id": WF, "binding": {**shown["binding"], "skill": "0" * 64}})
+    error = json.loads(body)["error"]
+    assert status == 409 and "This workflow changed since you opened it" in error and "look at it again" in error
     latest = workflow_of(port, token, WF)
     assert latest["asked"] == ["Say which tests run"]
     status, body, _ = post({"action": "workflow-approve", "id": WF, "binding": {**latest["binding"], "root": str(repo.root.parent / "another-clone")}})
@@ -351,6 +357,73 @@ def test_setting_aside_declining_and_retiring_from_the_page(repo):
     act(repo, action="workflow-retire", id=WF, why="We release from the hosting dashboard now")
     assert find(repo.store(), WF).status == "retired" and not (repo.root / ".claude/skills" / WF).exists()
     assert "workflow-retired" in {d.meta.get("request") for d in repo.store().inbox}
+
+
+def test_retiring_over_a_copy_edited_by_hand_is_refused_in_the_owners_words(repo):
+    """LAE never removes an edited copy. The owner is told so without file paths or a terminal command, and what
+    to do instead."""
+    from lae.paths import LaeError
+    from test_workflows import WF, approved
+    approved(repo)
+    copy = repo.root / f".agents/skills/{WF}/SKILL.md"
+    copy.write_text(copy.read_text(encoding="utf-8") + "\nAlways ask twice.\n", encoding="utf-8")
+    with pytest.raises(LaeError) as refused:
+        act(repo, action="workflow-retire", id=WF, why="Not needed")
+    said = str(refused.value)
+    assert "changed outside LAE" in said and "Ask your agent" in said and "`" not in said and "SKILL.md" not in said
+    assert copy.is_file()
+
+
+def wf_page(repo, wf_id: str) -> dict:
+    from lae.web.state import safe_build
+    return next(x for x in safe_build(repo.store())["workflows"] if x["id"] == wf_id)
+
+
+def test_a_change_set_aside_stays_on_the_page_and_can_be_brought_back(repo):
+    """Not now on a new version of a workflow in use used to leave no trace of that version on the page or in the
+    list. It stays, numbered, and Bring back puts it in front of the owner again."""
+    from test_workflows import GOOD, WF, approved, write_workflow
+    approved(repo)
+    write_workflow(repo, skill=GOOD.replace("Clear the build cache", "Wipe the build cache"))
+    repo.lae("workflows", "propose", WF)
+    act(repo, action="workflow-not-now", id=WF)
+    w = wf_page(repo, WF)
+    assert w["installed"]["version"] == 1 and w["waiting"] is None
+    assert w["aside"]["version"] == 2 and w["statusWords"] == "In use · version 1 · version 2 set aside"
+    assert act(repo, action="workflow-bring-back", id=WF) == "Waiting for you again"
+    w = wf_page(repo, WF)
+    assert w["waiting"]["version"] == 2 and w["aside"] is None
+
+
+@pytest.mark.parametrize("earlier", [False, True], ids=["only-approval", "earlier-version-in-use"])
+def test_taking_back_a_chat_approval_says_what_it_did(repo, earlier):
+    """After "That's not right" on an approval the agent recorded, the page said the agent was "still writing" the
+    workflow and the toast only "Saved". Now both say the approval was taken back and what is installed, and the
+    note that Antigravity may use it goes with the copies."""
+    from lae.statements import unacknowledged
+    from test_workflows import SESSION, SKILL, WF, new_workflow, write_workflow
+    receipt = repo.root.parent / "home" / ".lae" / "receipts" / "antigravity.json"
+    receipt.parent.mkdir(parents=True, exist_ok=True)
+    receipt.write_text("{}", encoding="utf-8")
+    new_workflow(repo, on_request=True)
+    repo.lae("workflows", "propose", WF)
+    if earlier:
+        act(repo, action="workflow-approve", id=WF, binding=wf_page(repo, WF)["binding"])
+        write_workflow(repo, on_request=True, skill=SKILL.format(extra="disable-model-invocation: true\n")
+                       .replace("Clear the build cache", "Wipe the build cache"))
+        repo.lae("workflows", "propose", WF)
+    repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
+    assert wf_page(repo, WF)["antigravity"]
+    said = next(a for a in unacknowledged(repo.store()) if a["kind"] == "workflow-approve")
+    message = act(repo, action="ack-wrong", id=said["id"])
+    w = wf_page(repo, WF)
+    if earlier:
+        assert message == "Approval taken back · version 1 is in use again"
+        assert w["installed"]["version"] == 1 and w["takenBack"]["version"] == 2 and w["antigravity"]
+    else:
+        assert message == "Approval taken back · your agent no longer uses it"
+        assert w["installed"] is None and w["takenBack"]["version"] == 1
+        assert w["statusWords"] == "Approval taken back" and not w["antigravity"]
 
 
 def test_two_screenshots_in_the_same_second_keep_their_own_files(repo, monkeypatch):

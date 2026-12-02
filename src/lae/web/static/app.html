@@ -474,6 +474,16 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .wfchanges .lvline svg.i{width:16px;height:16px;margin-top:2px;color:var(--ink2);flex:none}
 .wflist .t{font-weight:600}
 .wfsteps .who{font-size:13px;color:var(--ink3);white-space:nowrap}
+.wfsteps li{margin:0 -10px;padding:11px 10px;cursor:pointer}
+.wfsteps li.sel{background:var(--accent-soft);border-top-color:transparent;border-radius:8px}
+.wfsteps li.sel+li{border-top-color:transparent}
+.wfsteps li.sel::before{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.wfsteps li:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.wftop{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:12px}
+.wftop .crumb{margin:0}
+.wfpick{display:flex;align-items:center;gap:10px;min-width:0}
+.wfpick .lbl{margin:0}
+.wfpick select{max-width:min(420px,100%);text-overflow:ellipsis}
 .wfsteps .lvline{display:inline-flex;gap:6px;align-items:flex-start}
 .wfcopies{margin:8px 0;padding-left:18px;font-size:13.5px}
 .wfgroup-note{padding:0 20px 10px;margin-top:-6px}
@@ -483,7 +493,10 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .wfbar>.small,.wfbar>.seg-switch{margin-bottom:7px}
 .wfbar.notabs{border-bottom:0;margin:16px 0 10px}
 .wfbar.notabs>*{margin-bottom:0}
-@media (max-width:760px){.wfhead{grid-template-columns:minmax(0,1fr);padding:14px 16px 16px}.wfdetail{padding:14px 16px 16px}.wfgroup-note{padding:0 16px 10px}.wfbar{flex-wrap:nowrap}.wfbar .tabs{min-width:0}.wfbar>.small{display:none}}
+/* On a phone the tabs keep their full width: when Map and Steps don't fit beside them, they move to a line above, so
+   no tab is faded or cut. */
+@media (max-width:760px){.wfhead{grid-template-columns:minmax(0,1fr);padding:14px 16px 16px}.wfdetail{padding:14px 16px 16px}.wfgroup-note{padding:0 16px 10px}.wfbar{flex-wrap:wrap-reverse;align-items:flex-start}.wfbar .tabs{flex-shrink:0;mask-image:none;overflow:visible}.wfbar>.small{display:none}
+  .wfpick{flex:1 1 100%}.wfpick select{flex:1;min-width:0;max-width:none}}
 
 /* study page (studies.md §4) */
 .study-sec,.study-sec li[id]{scroll-margin-top:20px}
@@ -742,14 +755,16 @@ const BY = {agent:'Agent decided', found:'Found in the code', you:'You decided',
 const needKey = it => it.kind + ':' + (it.q?.id || it.p?.key || it.fl?.id || it.wf?.id || it.f?.slug || it.r?.id || it.st?.slug || '');
 // The page's groups, in its order. Within a group the most urgent card leads, so Home's first four cards are the
 // page's first four, in the same order.
-const NEED_GROUP = {question:0, client:1, plan:2, agree:2, study:2, workflow:2, retry:3, try:3, trygroup:3, blocked:3, flow:4, flows:4, ack:4, playbook:4, learned:4, reasons:4, read:4};
+const NEED_GROUP = {question:0, client:1, plan:2, agree:2, study:2, workflow:2, retry:3, try:3, trygroup:3, blocked:3, flow:4, flows:4, proc:4, procs:4, ack:4, playbook:4, learned:4, reasons:4, read:4};
 const blocks = it => it.kind === 'question' ? it.q.affects.some(id => { const r = findReq(id); return r && ['building','planned'].includes(delivery(r)); }) || it.f.status === 'building' : it.kind === 'client' ? it.qs.some(x => blocks({kind:'question', ...x})) : it.kind === 'plan';
-function needSince(it){ return it.kind === 'question' ? it.q.asked : it.kind === 'plan' ? it.p.draftedAt : it.kind === 'flow' ? it.fl.draft.writtenAt : it.kind === 'flows' ? it.list.map(fl => fl.draft.writtenAt).sort()[0] : it.kind === 'client' ? it.qs.map(x => x.q.asked).filter(Boolean).sort()[0] : ['retry','try','blocked'].includes(it.kind) ? D.log.filter(l => l.delivers.includes(it.r.id)).map(l => l.date).sort().at(-1) : it.kind === 'playbook' ? it.since : ['study','read'].includes(it.kind) ? it.st.written : it.kind === 'workflow' ? it.wf.waiting.at : it.kind === 'learned' ? (D.adoption && D.adoption.joinedIso) : null; }
+function needSince(it){ return it.kind === 'question' ? it.q.asked : it.kind === 'plan' ? it.p.draftedAt : ['flow','proc'].includes(it.kind) ? it.fl.draft.writtenAt : ['flows','procs'].includes(it.kind) ? it.list.map(fl => fl.draft.writtenAt).sort()[0] : it.kind === 'client' ? it.qs.map(x => x.q.asked).filter(Boolean).sort()[0] : ['retry','try','blocked'].includes(it.kind) ? D.log.filter(l => l.delivers.includes(it.r.id)).map(l => l.date).sort().at(-1) : it.kind === 'playbook' ? it.since : ['study','read'].includes(it.kind) ? it.st.written : it.kind === 'workflow' ? it.wf.waiting.at : it.kind === 'learned' ? (D.adoption && D.adoption.joinedIso) : null; }
 function needs(){
   const items = [], q = openQs();
   q.filter(x => x.q.for !== 'client').forEach(x => items.push({kind:'question', ...x}));
   D.plans.filter(p => p.status === 'waiting').forEach(p => items.push({kind:'plan', p}));
-  const fls = D.flows.filter(fl => fl.draft && fl.steps.length); if (fls.length > 1) items.push({kind:'flows', list:fls}); else fls.forEach(fl => items.push({kind:'flow', fl}));
+  // System flows are checked under How it works, documented procedures under Workflows: each card leads to its own.
+  const fls = systemFlows().filter(fl => fl.draft && fl.steps.length); if (fls.length > 1) items.push({kind:'flows', list:fls}); else fls.forEach(fl => items.push({kind:'flow', fl}));
+  const prs = procedures().filter(fl => fl.draft && fl.steps.length); if (prs.length > 1) items.push({kind:'procs', list:prs}); else prs.forEach(fl => items.push({kind:'proc', fl}));
   // A choice waits for the owner's go-ahead; an explain study is only to read.
   (D.studies || []).filter(x => x.status === 'ready').forEach(st => items.push({kind:st.explain ? 'read' : 'study', st}));
   WFS().filter(wf => wf.waiting).forEach(wf => items.push({kind:'workflow', wf}));
@@ -933,6 +948,8 @@ function needRow(it, grouped){
   if (it.kind === 'read') return row('study', `#/studies/${it.st.slug}`, `Read: ${esc(it.st.question)}`, '');
   if (it.kind === 'flows') return row('map', `#/map/flows/${it.list[0].id}`, `Check ${it.list.length} step-by-step diagrams`, it.list.map(fl => esc(fl.title)).join(' · '));
   if (it.kind === 'flow') return row('map', `#/map/flows/${it.fl.id}`, `Approve the steps: ${esc(it.fl.title)}`, `How it works step by step (version ${it.fl.draft.v}), separate from the plan${it.fl.draft.note ? ' · ' + esc(it.fl.draft.note) : ''}`);
+  if (it.kind === 'procs') return row('workflow', '#/workflows', `Check ${it.list.length} documented procedures`, it.list.map(fl => esc(fl.title)).join(' · '));
+  if (it.kind === 'proc') return row('workflow', `#/workflows/${it.fl.id}`, `Approve the steps: ${esc(it.fl.title)}`, `Documented procedure, version ${it.fl.draft.v}${it.fl.draft.note ? ' · ' + esc(it.fl.draft.note) : ''}`);
   if (it.kind === 'agree') return row('feature', `#/features/${it.f.slug}/versions`, `Agree: ${esc(it.f.title)}, draft version ${it.f.nextVersion}`, esc(it.f.draftChanges));
   if (it.kind === 'retry') return row('try', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Try again: ${esc(it.r.text)}`, 'Fixed after your report');
   if (it.kind === 'try') return row('try', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `${grouped ? '' : 'Try it: '}${esc(it.r.text)}`, `${ST[delivery(it.r)].label} · nobody has tried it yet`);
@@ -944,7 +961,7 @@ function needRow(it, grouped){
       !all && `<button class="linkbtn" type="button" data-ackmore="1">Show ${it.list.length - shown.length} more</button>`].filter(Boolean).join('');
     return `<li data-need="ack" data-card="ack:"><div class="need">${icon('check')}<div><span class="t">Check what your agent recorded for you</span>
     ${shown.map(x => `<div class="ackrow"><span>${esc(x.who)} ${esc(x.text)}${x.quote ? `, in ${x.who === 'You' ? 'your' : 'their'} words: “${esc(x.quote)}”` : ''} <span class="small muted">(${esc(x.how)})</span></span><span class="actions">${UI.ackConfirm === x.id
-      ? `<span class="small">${esc(withdrawQuestion(x))}</span><button class="btn small" type="button" data-ackno-sure="${esc(x.id)}">Withdraw</button><button class="btn quiet small" type="button" data-ackno-cancel="1">Cancel</button>`
+      ? `<span class="small">${esc(withdrawQuestion(x))}</span><button class="btn small" type="button" data-ackno-sure="${esc(x.id)}">${x.kind === 'workflow-approve' ? 'Take back' : 'Withdraw'}</button><button class="btn quiet small" type="button" data-ackno-cancel="1">Cancel</button>`
       : `<button class="btn small" type="button" data-ackyes="${esc(x.id)}">Right</button><button class="btn quiet small" type="button" data-ackno="${esc(x.id)}">That’s not right</button>`}</span></div>`).join('')}
     ${more ? `<div class="actions" style="margin-top:10px;gap:8px 16px">${more}</div>` : ''}</div></div></li>`; }
   if (it.kind === 'playbook') return row('guide', '#/guide/playbook', `${plural(it.n, 'suggested change')} to how your agent works`, '');
@@ -981,7 +998,7 @@ function qCard({q, f}, need, compact, grouped){
 function vNeeds(){
   const n = needs(), answered = D.features.flatMap(f => (f.questions||[]).filter(q => q.status !== 'open').map(q => ({q, f})));
   const of = (...k) => n.filter(i => k.includes(i.kind));
-  const own = of('question'), appr = of('plan','agree','study','workflow'), tries = of('retry','try','trygroup','blocked'), client = of('client')[0], review = of('flow','flows','ack','playbook','learned','reasons','read');
+  const own = of('question'), appr = of('plan','agree','study','workflow'), tries = of('retry','try','trygroup','blocked'), client = of('client')[0], review = of('flow','flows','proc','procs','ack','playbook','learned','reasons','read');
   const panel = (id, title, items) => items.length ? `<section class="panel" aria-labelledby="${id}"><div class="panel-h"><h2 id="${id}">${title}</h2></div><ul class="list">${items.map(it => needRow(it, true)).join('')}</ul></section>` : '';
   return `<div class="page"><div class="head"><h1>Needs you</h1></div>
   ${UI.deferred.size ? `<p class="small soft" style="margin:-8px 0 16px">${plural(UI.deferred.size, 'thing')} put off until the next release · <button class="linkbtn" type="button" data-undefer="1">Show again</button></p>` : ''}<div class="stack">
@@ -1889,12 +1906,19 @@ const systemFlows = () => D.flows.filter(fl => fl.kind !== 'Work procedure');
 const usesWords = n => n ? plural(n, 'recorded use') : 'No recorded uses yet';
 const cap = t => t ? t[0].toUpperCase() + t.slice(1) : '';
 const lc = t => t ? t[0].toLowerCase() + t.slice(1) : '';
-// What a refresh keeps, per workflow: the step last shown, the diagram's scroll position and notes not sent yet. The
-// address carries the step as well, so Back returns to it.
+// What a refresh keeps: per workflow, the step last shown, the diagram's scroll position, how far down the page was
+// scrolled and notes not sent yet; and whether the owner reads flows as a Map or as Steps. The address carries the
+// step as well, so Back returns to it.
 const WFKEEP = 'lae-workflows';
-UI.wf = (() => { const blank = {sel:{}, cam:{}, notes:{}, open:{}}; try { return {...blank, ...JSON.parse(sessionStorage.getItem(WFKEEP) || '{}')}; } catch { return blank; } })();
+UI.wf = (() => { const blank = {sel:{}, cam:{}, notes:{}, open:{}, y:{}}; try { return {...blank, ...JSON.parse(sessionStorage.getItem(WFKEEP) || '{}')}; } catch { return blank; } })();
+if (UI.wf.view) UI.flowView = UI.wf.view;
+// A refusal shows once, beside the version row whose button was pressed: {row: 'waiting' | 'inuse' | 'aside', text}.
 UI.wfRefused = {};
 const wfKeep = () => { try { sessionStorage.setItem(WFKEEP, JSON.stringify(UI.wf)); } catch {} };
+let wfKeepTimer;
+addEventListener('scroll', () => { const [r, id] = location.hash.replace(/^#\/?/, '').split('/');
+  if (r !== 'workflows' || !id || lastRoute !== 'workflows') return;
+  UI.wf.y[id] = Math.round(scrollY); clearTimeout(wfKeepTimer); wfKeepTimer = setTimeout(wfKeep, 200); }, {passive:true});
 // While a version waits, the page shows it (it's what the owner decides on); otherwise the version in use. A draft
 // the agent hasn't proposed yet isn't shown as if it were in use.
 const wfShown = w => w.waiting || !w.installed ? w.steps : w.installedSteps;
@@ -2002,8 +2026,9 @@ function wfStepDetail(w, steps, n){
 function wfFlow(w, steps, key, sel, top = ''){
   const changed = key.includes('@') ? new Set() : wfChanged(w), leaves = steps.some(s => s.does);
   if (!steps.length) return `<section class="panel">${top}<p class="empty">No steps yet. Your agent writes them.</p></section>`;
-  if (UI.flowView === 'steps') return `<section class="panel" aria-label="Steps">${top}<div style="padding:4px 20px 14px"><ol class="steps wfsteps">${steps.map(s => `<li><span>${md(s.text)}${changed.has(s.n) ? ' <span class="chip accent">Changed</span>' : ''}${s.branches.map(b => `<br><span class="small soft">${branchText(b)}</span>`).join('')}${s.does ? `<br><span class="small lvline">${icon('leaves')}<span>${esc(cap(s.does))}, only after ${esc(s.stop)}</span></span>` : ''}</span><span class="who">${esc(s.who || 'No one named')}</span></li>`).join('')}</ol></div></section>`;
   const n = steps.some(s => s.n === sel) ? sel : steps[0].n;
+  // The list marks the selected step too, and a click or Enter on another selects it, as on the map.
+  if (UI.flowView === 'steps') return `<section class="panel" aria-label="Steps">${top}<div style="padding:4px 20px 14px"><ol class="steps wfsteps" data-wf="${key}">${steps.map(s => `<li data-wstep="${s.n}" tabindex="0"${s.n === n ? ' class="sel" aria-current="step"' : ''}><span>${md(s.text)}${changed.has(s.n) ? ' <span class="chip accent">Changed</span>' : ''}${s.branches.map(b => `<br><span class="small soft">${branchText(b)}</span>`).join('')}${s.does ? `<br><span class="small lvline">${icon('leaves')}<span>${esc(cap(s.does))}, only after ${esc(s.stop)}</span></span>` : ''}</span><span class="who">${esc(s.who || 'No one named')}</span></li>`).join('')}</ol></div></section>`;
   return `<section class="panel" aria-label="Map">${top}<div class="flowwrap" data-wf="${key}">${wfSvg(w.title, steps, n, changed)}</div>
     ${leaves ? `<div class="legend"><span><svg class="i lv" style="width:15px;height:15px"><use href="#i-leaves"/></svg>Leaves this computer</span></div>` : ''}
     <div class="wfdetail" id="wfdetail" aria-live="polite">${wfStepDetail(w, steps, n)}</div></section>`;
@@ -2012,14 +2037,18 @@ function wfVersionRows(w){
   const form = (kind, label, button, hint) => { const k = `${kind}:${w.id}`, text = UI.wf.notes[k] || '';
     return `<form data-wf-form="${k}" class="note" ${text || UI.wf.open[k] ? '' : 'hidden'} style="max-width:640px"><label class="lbl" for="wf-${kind}">${label}</label>${hint ? `<p class="small soft" style="margin:-2px 0 6px">${hint}</p>` : ''}<textarea id="wf-${kind}" rows="3">${esc(text)}</textarea><div class="actions" style="margin-top:10px"><button class="btn small${kind === 'changes' ? ' primary' : ''}" type="submit">${button}</button></div></form>`; };
   const asked = w.asked.map(t => `<p class="small note">You asked for changes: “${esc(t)}” <span class="soft">· Waiting for agent</span></p>`).join('');
-  const refused = UI.wfRefused[w.id] ? `<p class="note-amber note" role="status" style="display:block">${esc(UI.wfRefused[w.id])}</p>` : '';
-  const rows = [];
+  const refused = row => UI.wfRefused[w.id]?.row === row ? `<p class="note-amber note" role="status" style="display:block">${esc(UI.wfRefused[w.id].text)}</p>` : '';
+  // The owner took back an approval: say what that did, until the agent proposes a new version.
+  const tb = w.takenBack, rows = [];
   if (w.waiting) rows.push(`<div class="verrow"><span><strong>Version ${w.waiting.version}</strong> <span class="soft">· proposed ${esc(w.waiting.date)} by your agent · not approved yet</span></span>
     <span class="actions"><button class="btn primary" type="button" data-wf-approve="${w.id}">${icon('check')}Approve version ${w.waiting.version}</button><button class="btn" type="button" data-wf-changes="${w.id}" aria-expanded="${!!(UI.wf.notes['changes:' + w.id] || UI.wf.open['changes:' + w.id])}">Ask for changes</button><button class="btn quiet" type="button" data-wf-decline="${w.id}">Decline</button></span>
-    <p class="small soft note">Approving installs it for every coding app you use. Nothing runs now.</p>${refused}${asked}${form('changes', 'What should change?', 'Save request')}</div>`);
+    <p class="small soft note">Approving installs it for every coding app you use. Nothing runs now.</p>${refused('waiting')}${asked}${form('changes', 'What should change?', 'Save request')}</div>`);
   if (w.installed) rows.push(`<div class="verrow"><span><strong>In use · version ${w.installed.version}</strong> <span class="soft">· approved ${esc(w.installed.approved)}</span></span>
-    <span class="actions"><button class="btn small" type="button" data-wf-retire="${w.id}" aria-expanded="${!!(UI.wf.notes['retire:' + w.id] || UI.wf.open['retire:' + w.id])}">Retire</button></span>${w.waiting ? '' : asked}${form('retire', 'Why retire it?', 'Retire', 'It comes out of every coding app; its record and versions stay.')}</div>`);
-  if (!rows.length) rows.push(`<div class="verrow"><span><strong>${esc(w.statusWords)}</strong> <span class="soft">· ${w.retired ? `${esc(w.retired.at)} · ${esc(w.retired.why)}` : w.status === 'declined' ? 'your agent won’t suggest it again without clearly new evidence' : w.aside ? 'your agent can suggest it again later' : 'your agent is still writing it'}</span></span>${asked}</div>`);
+    <span class="actions"><button class="btn small" type="button" data-wf-retire="${w.id}" aria-expanded="${!!(UI.wf.notes['retire:' + w.id] || UI.wf.open['retire:' + w.id])}">Retire</button></span>
+    ${tb ? `<p class="small note">${tb.version > w.installed.version ? `You took back your approval of version ${tb.version} on ${esc(tb.date)}, so version ${w.installed.version} is in use again.` : `You took back your approval on ${esc(tb.date)}. LAE couldn’t take it out of your coding apps; your agent will put it right.`}</p>` : ''}${refused('inuse')}${w.waiting ? '' : asked}${form('retire', 'Why retire it?', 'Retire', 'It comes out of every coding app; its record and versions stay.')}</div>`);
+  if (w.aside) rows.push(`<div class="verrow"><span><strong>Version ${w.aside.version}</strong> <span class="soft">· set aside ${esc(w.aside.date)}</span></span>
+    <span class="actions"><button class="btn small" type="button" data-wf-back="${w.id}">Bring back</button></span>${refused('aside')}${w.installed ? '' : asked}</div>`);
+  if (!rows.length) rows.push(`<div class="verrow"><span><strong>${tb ? `Version ${tb.version}` : esc(w.statusWords)}</strong> <span class="soft">· ${tb ? `approval taken back ${esc(tb.date)} · not installed` : w.retired ? `${esc(w.retired.at)} · ${esc(w.retired.why)}` : w.status === 'declined' ? 'your agent won’t suggest it again without clearly new evidence' : 'your agent is still writing it'}</span></span>${asked}</div>`);
   return rows.join('');
 }
 function vWorkflows(){
@@ -2034,20 +2063,31 @@ function vWorkflows(){
   const flowState = fl => fl.draft ? 'Waiting for approval' : fl.versions.length ? `Version ${fl.versions[0].v}` : '';
   return head + `<div class="stack">
     ${group('waiting', 'Waiting for you', waiting, w => w.installed ? `Version ${w.waiting.version} · replaces version ${w.installed.version}` : '')}
-    ${group('inuse', 'In use', inUse, w => `Version ${w.installed.version}${w.waiting ? ` · version ${w.waiting.version} waiting for you` : ''}`)}
-    ${group('drafts', 'Being written', drafts, w => w.statusWords === 'Being written' ? '' : w.statusWords)}
+    ${group('inuse', 'In use', inUse, w => `Version ${w.installed.version}${w.waiting ? ` · version ${w.waiting.version} waiting for you` : w.aside ? ` · version ${w.aside.version} set aside` : ''}`)}
+    ${group('drafts', 'Not in use yet', drafts, w => w.statusWords)}
     ${procs.length ? `<section class="panel"><div class="panel-h"><h2>Documented procedures</h2><span class="small muted">${procs.length}</span></div><p class="small soft wfgroup-note">Steps written down before workflows. Not installed for your agent.</p><ul class="list wflist">${procs.map(fl => `<li><a class="rowlink" href="#/workflows/${fl.id}"><span class="t">${esc(fl.title)}</span><p class="small soft">${[flowState(fl), fl.lanes.filter(Boolean).map(esc).join(' · ')].filter(Boolean).join(' · ')}</p></a></li>`).join('')}</ul></section>` : ''}
     ${group('gone', 'Retired and declined', gone, w => w.statusWords, true)}</div></div>`;
 }
+/* The way back to the list, and a selector that shows the workflow open and switches to another (UI-CLARITY §5.6),
+   grouped as the list is. */
+function wfTop(id){
+  const ws = WFS(), groups = [['Waiting for you', ws.filter(w => w.waiting)], ['In use', ws.filter(w => !w.waiting && w.status === 'in-use')],
+    ['Not in use yet', ws.filter(w => !w.waiting && ['draft', 'proposed'].includes(w.status))], ['Documented procedures', procedures()],
+    ['Retired and declined', ws.filter(w => ['retired', 'declined'].includes(w.status))]].filter(([, l]) => l.length);
+  const pick = ws.length + procedures().length > 1 ? `<span class="wfpick"><label class="lbl" for="wfsel">Workflow</label><select id="wfsel">${groups.map(([g, l]) => `<optgroup label="${g}">${l.map(x => `<option value="${x.id}" ${x.id === id ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</optgroup>`).join('')}</select></span>` : '';
+  return `<div class="wftop"><a class="crumb" href="#/workflows">${icon('back')}Workflows</a>${pick}</div>`;
+}
 function vProcedure(fl, vtag){
-  return `<div class="page"><a class="crumb" href="#/workflows">${icon('back')}Workflows</a><div class="head"><div><h1>${esc(fl.title)}</h1><p class="lede">A documented procedure: steps only, not installed for your agent.</p></div></div>${flowPanel(fl, vtag, true)}</div>`;
+  return `<div class="page">${wfTop(fl.id)}<div class="head"><div><h1>${esc(fl.title)}</h1><p class="lede">A documented procedure: steps only, not installed for your agent.</p></div></div>${flowPanel(fl, vtag, true)}</div>`;
 }
 function vWorkflow(id, tab, extra){
   const w = wfOf(id); if (!w) { const fl = procedures().find(x => x.id === id); return fl ? vProcedure(fl, tab) : notFound(); }
   const shown = wfShown(w), sel = tab === 'flow' && +extra ? +extra : UI.wf.sel[id] || shown[0]?.n;
   const tabs = [['flow', 'Flow'], ['activity', 'Activity'], ['versions', 'Versions']].filter(([k]) => k === 'flow' || (k === 'activity' ? w.activity.length : w.versions.length));
   tab = tabs.some(([k]) => k === tab) ? tab : 'flow';
-  const leaves = shown.filter(s => s.does), changes = w.waiting && w.installed ? w.changes : [];
+  // What leaves this computer is what the version in use does (or, before any is installed, what Approve would install);
+  // a waiting change says what it would add.
+  const leaves = (w.installed ? w.installedSteps : shown).filter(s => s.does), changes = w.waiting && w.installed ? w.changes : [];
   const uses = w.activity.length ? `${usesWords(w.activity.length)}, the last on ${fmtShort(w.activity[0].date)}` : usesWords(0);
   const old = tab === 'versions' && extra ? w.versions.find(v => v.version === +extra) : null;
   let body;
@@ -2061,11 +2101,11 @@ function vWorkflow(id, tab, extra){
       <p class="small muted" style="padding:0 20px 14px">Uses on another computer, or in sessions LAE didn’t record, don’t show here.</p></section>`; }
   else body = `<section class="panel">${w.versions.map(v => `<div class="verrow"><span><strong>Version ${v.version}</strong> <span class="soft">· approved ${esc(v.approved)}${v.withdrawn ? ' · approval taken back' : ''}${w.installed?.version === v.version ? ' · in use' : ''}</span></span>${w.installed?.version === v.version && !w.waiting ? '' : `<a class="btn small quiet" href="#/workflows/${id}/versions/${v.version}">View</a>`}${v.changes.length ? `<div class="note">${wfChanges(v.changes, v.steps)}</div>` : ''}</div>`).join('')}</section>`;
   const facts = [
-    !['retired', 'declined'].includes(w.status) && `<section><h3>What your agent will do that leaves this computer</h3>${leaves.length ? `<ul class="wfleaves">${leaves.map(s => `<li>${icon('leaves')}<span>Step ${s.n} · ${esc(cap(s.does))}, only after ${esc(s.stop)}</span></li>`).join('')}</ul>` : '<p class="soft">Nothing. Everything stays on this computer.</p>'}</section>`,
+    (w.installed || w.waiting) && `<section><h3>${changes.length ? `What version ${w.installed.version} does that leaves this computer` : 'What your agent will do that leaves this computer'}</h3>${leaves.length ? `<ul class="wfleaves">${leaves.map(s => `<li>${icon('leaves')}<span>Step ${s.n} · ${esc(cap(s.does))}, only after ${esc(s.stop)}</span></li>`).join('')}</ul>` : '<p class="soft">Nothing. Everything stays on this computer.</p>'}</section>`,
     (w.learnedFrom || w.checkedRuns) && `<section><h3>Learned from</h3>${w.learnedFrom ? `<p>${esc(cap(w.learnedFrom.replace(/\.$/, '')))}.</p>` : ''}${w.checkedRuns ? `<p class="small soft" style="margin-top:4px">${esc(w.checkedRuns)}</p>` : ''}</section>`,
-    changes.length && `<section class="wide"><h3>What changes from version ${w.installed.version}</h3>${wfChanges(changes, shown)}</section>`].filter(Boolean);
+    changes.length && `<section class="wide"><h3>What version ${w.waiting.version} would change</h3>${wfChanges(changes, shown)}</section>`].filter(Boolean);
   const copies = w.copies.filter(c => c.state !== 'same'), COPY = {changed:'Changed outside LAE', missing:'Missing', unexpected:'Not written by LAE'};
-  return `<div class="page"><a class="crumb" href="#/workflows">${icon('back')}Workflows</a>
+  return `<div class="page">${wfTop(id)}
     <div class="head"><div><h1>${esc(w.title)}</h1><p class="lede">${esc(w.sentence)}</p>
       ${w.antigravity ? `<p class="small t-warn" style="margin-top:6px;display:flex;gap:6px;align-items:center">${icon('alert')}Antigravity may still use it on its own.</p>` : ''}
       <p class="small soft" style="margin-top:6px">${[uses, w.notTried && 'Requested by you · not tried here yet'].filter(Boolean).join(' · ')}</p></div></div>
@@ -2077,21 +2117,33 @@ function vWorkflow(id, tab, extra){
       ${copies.length ? `<ul class="wfcopies">${copies.map(c => `<li><span class="mono">${esc(c.path)}</span> · ${COPY[c.state]}</li>`).join('')}</ul><p class="small soft">LAE never overwrites an edited copy. Your agent can turn the edit into the next version for you to approve.</p>` : ''}
       <pre style="margin-top:10px">${esc(w.skillText)}</pre></details></div>`;
 }
-/* Selecting a step changes the highlight and the details below the diagram, never the diagram's scroll position. */
+/* A decision on a workflow's page. A refusal (stale page, a copy edited by hand, LAE not running) shows once, in
+   the version row whose button was pressed; the next try clears it. */
+async function wfAct(id, row, payload, btn){
+  delete UI.wfRefused[id];
+  const ok = await act(payload, null, btn, true);
+  if (!ok) { UI.wfRefused[id] = {row, text:UI.lastError}; render(true); }
+  return ok;
+}
+/* Selecting a step changes the highlight (and, on the map, the details below it), never the diagram's scroll position. */
 function wfSelect(n){
-  const wrap = document.querySelector('.flowwrap[data-wf]'); if (!wrap) return;
-  const key = wrap.dataset.wf, [id, v] = key.split('@v'), w = wfOf(id), steps = v ? w.versions.find(x => x.version === +v).steps : wfShown(w);
+  const wrap = document.querySelector('.flowwrap[data-wf]'), list = document.querySelector('.wfsteps[data-wf]'); if (!wrap && !list) return;
+  const [id, v] = (wrap || list).dataset.wf.split('@v'), w = wfOf(id), steps = v ? w.versions.find(x => x.version === +v).steps : wfShown(w);
+  if (list) list.querySelectorAll('li[data-wstep]').forEach(li => { const on = +li.dataset.wstep === n; li.classList.toggle('sel', on); if (on) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
+  if (!v) { UI.wf.sel[id] = n; wfKeep(); history.replaceState(null, '', `#/workflows/${id}/flow/${n}`); lastHash = location.hash; }
+  if (!wrap) return;
   wrap.querySelectorAll('.wstep').forEach(g => { const on = +g.dataset.wstep === n; g.classList.toggle('sel', on && !g.classList.contains('branch')); if (g.hasAttribute('aria-pressed')) g.setAttribute('aria-pressed', on); });
   const detail = document.getElementById('wfdetail'); detail.innerHTML = wfStepDetail(w, steps, n);
-  if (!v) { UI.wf.sel[id] = n; wfKeep(); history.replaceState(null, '', `#/workflows/${id}/flow/${n}`); lastHash = location.hash; }
   const r = detail.getBoundingClientRect(); if (r.bottom > innerHeight || r.top < 0) detail.scrollIntoView({block:'nearest'});
 }
 function initWorkflow(){
   const wrap = document.querySelector('.flowwrap[data-wf]'); if (!wrap) return;
   const key = wrap.dataset.wf;
   if (UI.wf.cam[key] != null) wrap.scrollLeft = UI.wf.cam[key];
-  // A step linked to that lies off to the right is brought in just beside the row names, which stay in view.
-  else { const r = wrap.querySelector('.wstep.sel rect'), x = r ? +r.getAttribute('x') : 0; if (r && x + +r.getAttribute('width') > wrap.clientWidth) wrap.scrollLeft = x - WLW - 12; }
+  // A selected step out of sight (a link to it, or a step chosen in the Steps list) is brought in just beside the
+  // row names, which stay in view.
+  const r = wrap.querySelector('.wstep.sel rect'), x = r ? +r.getAttribute('x') : 0;
+  if (r && (x < wrap.scrollLeft + WLW || x + +r.getAttribute('width') > wrap.scrollLeft + wrap.clientWidth)) wrap.scrollLeft = x - WLW - 12;
   wrap.addEventListener('scroll', () => { UI.wf.cam[key] = wrap.scrollLeft; wfKeep(); }, {passive:true});
 }
 const notFound = () => `<div class="page"><h1>Page not found</h1><p class="lede"><a href="#/home">Go to Home</a></p></div>`;
@@ -2199,6 +2251,8 @@ function render(keep){
   if (anchor) anchor.scrollIntoView({block:'center'});
   else if (partDetail || section) (partDetail || section).scrollIntoView({block:'start'});
   else if (route === 'decisions' && !a && single() && lastHash.startsWith('#/decisions/') && UI.decListY != null) window.scrollTo(0, UI.decListY);
+  // A workflow's page opened by a refresh goes back to where it was read.
+  else if (route === 'workflows' && a && !lastRoute && UI.wf.y[a] != null) window.scrollTo(0, UI.wf.y[a]);
   else if ((route !== lastRoute || !['map'].includes(route)) && !(route === 'workflows' && a && lastHash.split('/')[2] === a)) window.scrollTo(0, 0);
   lastRoute = route; lastHash = location.hash;
   main.focus({preventScroll:true});
@@ -2208,20 +2262,21 @@ function render(keep){
 /* ===== Actions ===== */
 let toastTimer;
 function toast(msg){ const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600); }
-async function act(payload, okMsg, btn){
+async function act(payload, okMsg, btn, quiet){
   // While a change is being saved the page says so (for screen readers, and for anything waiting on the result), and
-  // the button that saves it says "Saving…" at once and takes no second click.
+  // the button that saves it says "Saving…" at once and takes no second click. `quiet`: the caller shows a refusal
+  // beside the button instead of in a toast, so it shows once.
   const main = document.getElementById('main'); main.setAttribute('aria-busy', 'true');
   const label = btn && btn.innerHTML;
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; } else toast('Saving…');
   try {
     const res = await fetch('/api/act', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
     const out = await res.json().catch(() => ({error:'LAE sent something unexpected. Reload the page.'}));
-    if (!res.ok || out.error) { UI.lastError = out.error || 'Couldn’t save. Try again.'; if (res.status === 409) await reload(); toast(UI.lastError); return false; }
+    if (!res.ok || out.error) { UI.lastError = out.error || 'Couldn’t save. Try again.'; if (res.status === 409) await reload(); if (!quiet) toast(UI.lastError); return false; }
     const form = btn && btn.form, k = form && formKey(form);
     if (k) { delete UI.drafts[k]; form.dataset.saved = '1'; }
     await reload(); toast(okMsg || out.message || 'Saved'); return true;
-  } catch { toast('LAE isn’t running. Ask your agent to run “lae open”.'); return false; }
+  } catch { UI.lastError = 'LAE isn’t running, so nothing was saved. Ask your agent to run “lae open”.'; if (!quiet) toast(UI.lastError); return false; }
   finally { main.removeAttribute('aria-busy'); if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; } }
 }
 // "All correct" on what your agent recorded: each statement is checked on its own, as the server records them, and
@@ -2245,8 +2300,8 @@ async function copy(text, msg){ try { await navigator.clipboard.writeText(text);
 // A file built from text the page already holds, so what's saved is exactly what's shown.
 function saveFile(text, name){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/html'})); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
 document.addEventListener('click', e => {
-  const t = e.target.closest('button, g.node, g.wstep, [data-flowview], [data-mapview]'); if (!t) return;
-  if (t.dataset.flowview) { e.preventDefault(); UI.flowView = t.dataset.flowview; render(true); return; }
+  const t = e.target.closest('button, g.node, g.wstep, li[data-wstep], [data-flowview], [data-mapview]'); if (!t) return;
+  if (t.dataset.flowview) { e.preventDefault(); UI.flowView = UI.wf.view = t.dataset.flowview; wfKeep(); render(true); return; }
   if (t.dataset.jump) { document.getElementById(t.dataset.jump)?.scrollIntoView({block:'start'}); return; }
   if (t.dataset.studyStep) { const [sl, n] = t.dataset.studyStep.split(':'); UI.studyStep[sl] = +n; render(true); document.querySelector(`[data-study-step="${sl}:${n}"]`)?.focus(); return; }
   if (t.dataset.stepsAll) { const sl = t.dataset.stepsAll; UI.studyAll[sl] = !UI.studyAll[sl]; render(true); document.querySelector(`[data-steps-all="${sl}"]`)?.focus(); return; }
@@ -2261,11 +2316,11 @@ document.addEventListener('click', e => {
   if (t.dataset.mapview) { e.preventDefault(); UI.mapView = t.dataset.mapview; render(true); return; }
   if (t.dataset.node) { if (UI.dragged) return; selectNode(t.dataset.node, UI.pointer !== 'touch'); return; }
   if (t.dataset.wstep) { if (!UI.dragged) wfSelect(+t.dataset.wstep); return; }
-  if (t.dataset.wfApprove) { const w = wfOf(t.dataset.wfApprove); delete UI.wfRefused[w.id];
-    act({action:'workflow-approve', id:w.id, binding:w.binding}, null, t).then(ok => { if (!ok) { UI.wfRefused[w.id] = UI.lastError; render(true); } }); return; }
+  if (t.dataset.wfApprove) { const w = wfOf(t.dataset.wfApprove); wfAct(w.id, 'waiting', {action:'workflow-approve', id:w.id, binding:w.binding}, t); return; }
   if (t.dataset.wfChanges || t.dataset.wfRetire) { const k = t.dataset.wfChanges ? 'changes:' + t.dataset.wfChanges : 'retire:' + t.dataset.wfRetire, f = document.querySelector(`[data-wf-form="${k}"]`);
     f.hidden = !f.hidden; UI.wf.open[k] = !f.hidden; wfKeep(); t.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.querySelector('textarea').focus(); return; }
-  if (t.dataset.wfDecline) { act({action:'workflow-decline', id:t.dataset.wfDecline}, null, t); return; }
+  if (t.dataset.wfDecline) { wfAct(t.dataset.wfDecline, 'waiting', {action:'workflow-decline', id:t.dataset.wfDecline}, t); return; }
+  if (t.dataset.wfBack) { wfAct(t.dataset.wfBack, 'aside', {action:'workflow-bring-back', id:t.dataset.wfBack}, t); return; }
   if (t.dataset.wfNotnow) { act({action:'workflow-not-now', id:t.dataset.wfNotnow}, null, t); return; }
   if (t.dataset.openq) { const id = t.dataset.openq; UI.openQ.add(id); render(true); document.querySelector(`form[data-q="${id}"] input`)?.focus(); return; }
   if (t.dataset.reqfilter) { const [sl, k] = t.dataset.reqfilter.split(':'); UI.reqFilter[sl] = k; UI.reqLimit[sl] = 25; render(true); document.querySelector(`[data-reqfilter="${sl}:${k}"]`)?.focus(); return; }
@@ -2331,7 +2386,7 @@ document.addEventListener('keydown', e => {
 });
 // A note to the agent being written is kept as it's typed, so leaving the page, Back or a refresh doesn't lose it.
 document.addEventListener('input', e => { const f = e.target.closest?.('form[data-wf-form]'); if (f) { UI.wf.notes[f.dataset.wfForm] = e.target.value; wfKeep(); } });
-document.addEventListener('keydown', e => { const g = e.target.closest?.('g.wstep'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); wfSelect(+g.dataset.wstep); } });
+document.addEventListener('keydown', e => { const g = e.target.closest?.('g.wstep, li[data-wstep]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); wfSelect(+g.dataset.wstep); } });
 document.addEventListener('input', e => {
   const el = e.target; if (!el.dataset.coll || el.dataset.key !== 'q') return;
   UI.coll[el.dataset.coll].q = el.value; resetLimits(el.dataset.coll); const pos = el.selectionStart; render(true);
@@ -2341,6 +2396,7 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.id === 'findpart') { const v = el.value.trim().toLowerCase(), hit = Object.entries(D.comps).find(([, c]) => c.title.toLowerCase() === v); if (hit) location.hash = `#/map/${hit[1].parent || 'root'}/${hit[0]}`; else if (v) toast('No part with that name. Pick one from the list.'); return; }
   if (el.id === 'flowsel') { location.hash = '#/map/flows/' + el.value; return; }
+  if (el.id === 'wfsel') { location.hash = '#/workflows/' + el.value; return; }
   if (el.type === 'radio' && el.name.startsWith('a-')) { const f = el.form, b = f.querySelector('button[type=submit]'), q = D.features.flatMap(x => x.questions || []).find(x => x.id === f.dataset.q); if (q && q.for !== 'client') b.innerHTML = `${icon('check')}Save: ${esc(el.value === '__own' ? 'my own answer' : el.value)}`; return; }
   if (el.dataset.coll && el.dataset.key !== 'q') { UI.coll[el.dataset.coll][el.dataset.key] = el.value; resetLimits(el.dataset.coll); render(true); document.getElementById(el.id)?.focus(); return; }
   if (el.closest('#settings')) { if (el.name === 'theme') { setTheme(el.value); toast('Saved'); return; } act({action:'settings', name:el.name, value:el.value}); }
@@ -2374,7 +2430,7 @@ document.addEventListener('submit', async e => {
     if (await act({action:'incident', text, image, on:f.querySelector('#pr-where').value}, null, by)) location.hash = '#/activity'; return; }
   if (f.dataset.wfForm) { const k = f.dataset.wfForm, [kind, id] = k.split(':'), text = f.querySelector('textarea').value.trim();
     if (!text) { toast(kind === 'retire' ? 'Say why you’re retiring it first.' : 'Write what should change first.'); f.querySelector('textarea').focus(); return; }
-    if (await act(kind === 'retire' ? {action:'workflow-retire', id, why:text} : {action:'workflow-changes', id, text}, null, by)) { delete UI.wf.notes[k]; delete UI.wf.open[k]; wfKeep(); render(true); }
+    if (await wfAct(id, kind === 'retire' ? 'inuse' : 'waiting', kind === 'retire' ? {action:'workflow-retire', id, why:text} : {action:'workflow-changes', id, text}, by)) { delete UI.wf.notes[k]; delete UI.wf.open[k]; wfKeep(); render(true); }
     return; }
   if (f.dataset.studyAsk) { const text = f.querySelector('input').value.trim(); if (!text) return; const st = D.studies.find(x => x.slug === f.dataset.studyAsk);
     act({action:'study-ask', id:st.id, step:+f.dataset.step, text}, null, by); return; }

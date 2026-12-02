@@ -1,8 +1,9 @@
 // The Workflows section with real mouse, keyboard and typing, the way the owner uses it (Chrome DevTools protocol):
-// the list, a procedure's old link, selecting a step with the mouse and the keyboard, the diagram's scroll position
-// and the selected step surviving a refresh and Back, a note to the agent surviving both, Not now, Decline, an
-// approval refused for a page that's out of date and then installed, a copy edited outside LAE, Retire with a
-// reason, taking back an approval the agent recorded, and the phone layout.
+// the list, a procedure's old link, the workflow selector, selecting a step with the mouse and the keyboard, the
+// diagram's scroll position and the selected step surviving a refresh and Back, a note to the agent surviving both,
+// Not now and Bring back, Decline, an approval refused for a page that's out of date (and with LAE stopped) and then
+// installed, a copy edited outside LAE, Retire with a reason, taking back an approval the agent recorded, and the
+// phone layout, where the Map or Steps choice, the step and the diagram's position survive a refresh.
 // Built for the sample project in tests/sample_project.py. Usage: node app_workflows.mjs <login-url> <project-folder> <python>
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -90,6 +91,24 @@ check('an old link to the procedure opens it under Workflows', await run('locati
 await go('#/needs');
 const cards = await run(`[...document.querySelectorAll('#main [data-card^="workflow:"]')].map(c => c.dataset.card)`);
 check('Needs you has a card for each workflow waiting', cards.sort().join() === 'workflow:add-a-cake,workflow:put-it-live', cards.join());
+// The diagrams card counted the documented procedure too, and led to How it works, which no longer lists it.
+check('the diagrams card counts the system\'s flows only and leads to How it works', (await text('[data-card="flows:"] .t')) === 'Check 3 step-by-step diagrams'
+  && !(await text('[data-card="flows:"]')).includes('morning orders') && (await run(`document.querySelector('[data-card="flows:"] a').getAttribute('href')`)).startsWith('#/map/flows/'), await text('[data-card="flows:"]'));
+check('…and a documented procedure waiting has its own card, leading to Workflows', await run(`document.querySelector('[data-card="proc:the-bakery-packs-the-morning-orders"] a')?.getAttribute('href')`) === '#/workflows/the-bakery-packs-the-morning-orders');
+
+// --- the version in use, and the selector ---
+await go('#/workflows/add-a-cake');
+const heads = await run(`[...document.querySelectorAll('.wfhead h3')].map(h => h.parentElement.innerText)`);
+check('what leaves this computer describes the version in use, and the waiting one says what it would change',
+  heads[0].startsWith('What version 1 does that leaves this computer') && heads[0].includes('Nothing') && !heads[0].includes('email')
+  && heads.some(h => h.startsWith('What version 2 would change') && h.includes('email')), heads.join(' | '));
+check('the selector at the top shows the workflow open', await run(`document.getElementById('wfsel').selectedOptions[0].textContent`) === await text('#main h1'));
+await run(`document.getElementById('wfsel').focus()`);
+await key('p', 'KeyP', 80);
+// Typing into a select opens the system's menu, which hides the page and stops its scroll events until it's in front.
+await send('Page.bringToFront'); await sleep(200);
+check('…and choosing another opens it', await run('location.hash') === '#/workflows/put-it-live' && await text('#main h1') === 'Put a new version live'
+  && await run(`document.getElementById('wfsel').selectedOptions[0].textContent`) === 'Put a new version live', await run('location.hash'));
 
 // --- selecting a step ---
 await go('#/workflows/put-it-live');
@@ -149,7 +168,17 @@ await go('#/needs');
 await press('[data-wf-notnow="put-it-live"]'); await settle();
 let w = await wf('put-it-live');
 check('Not now on the Needs card sets the workflow aside', !w.waiting && w.aside && !await run(`!!document.querySelector('[data-card="workflow:put-it-live"]')`));
+// A new version of a workflow in use, set aside: it stays on the page and in the list, and can be brought back.
+await go('#/needs');
+await press('[data-wf-notnow="add-a-cake"]'); await settle();
 await go('#/workflows/add-a-cake');
+check('a change set aside stays on the workflow\'s page', (await run(`[...document.querySelectorAll('.verrow')].map(r => r.innerText).join(' | ')`)).includes('Version 2 · set aside')
+  && await run(`!!document.querySelector('[data-wf-back="add-a-cake"]')`), await run(`[...document.querySelectorAll('.verrow')].map(r => r.innerText).join(' | ')`));
+await go('#/workflows');
+check('…and in the list', (await run(`document.querySelector('#main a[href="#/workflows/add-a-cake"]').innerText`)).includes('Version 1 · version 2 set aside'));
+await go('#/workflows/add-a-cake');
+await press('[data-wf-back="add-a-cake"]'); await settle();
+check('Bring back puts it in front of you again', (await wf('add-a-cake')).waiting?.version === 2 && await run(`!!document.querySelector('[data-wf-approve="add-a-cake"]')`));
 await press('[data-wf-decline="add-a-cake"]'); await settle();
 w = await wf('add-a-cake');
 check('Decline on a waiting version keeps the version in use', !w.waiting && w.installed?.version === 1 && (await text('.verrow')).startsWith('In use · version 1'));
@@ -161,9 +190,16 @@ await go('#/workflows/put-it-live');
 // This page stops noticing updates, and another tab saves something: the project moves on to a new commit.
 await run(`(() => { const real = window.fetch; window.realFetch = real; window.fetch = (u, o) => String(u).startsWith('/api/version') ? Promise.resolve(new Response(JSON.stringify({v: version}))) : real(u, o); })()`);
 await run(`realFetch('/api/act', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'workflow-changes', id:'add-a-cake', text:'Use the shop photo size'})}).then(r => r.status)`);
+await run(`document.getElementById('toast').textContent = ''`);
 await press('[data-wf-approve="put-it-live"]'); await settle();
-check('Approve on a page that is out of date is refused, in plain words beside the button', !(await wf('put-it-live')).installed
-  && (await text('.verrow .note-amber') || '').includes('This workflow changed since you opened it'), await text('.verrow'));
+// Only other work moved the project on: the workflow itself is the same, so the owner isn't sent looking for a change.
+check('Approve on a page that is out of date is refused, in plain words beside the button, once', !(await wf('put-it-live')).installed
+  && (await text('.verrow .note-amber') || '').includes('Other work was saved in the project while this page was open')
+  && !(await text('#main')).includes('This workflow changed') && !/Other work|changed since/.test(await text('#toast')), `${await text('.verrow')} | toast: ${await text('#toast')}`);
+// With LAE stopped, Approve says so, not the refusal before it.
+await run(`window.fetch = (u, o) => String(u).startsWith('/api/act') ? Promise.reject(new TypeError('Failed to fetch')) : window.realFetch(u, o)`);
+await press('[data-wf-approve="put-it-live"]'); await settle();
+check('Approve while LAE isn\'t running says that beside the button', (await text('.verrow .note-amber') || '').includes('LAE isn’t running'), await text('.verrow .note-amber'));
 // Noticing updates again, the page first catches up, so no update redraws it under the next click.
 await run('window.fetch = window.realFetch; reload()');
 await press('[data-wf-approve="put-it-live"]'); await settle();
@@ -181,10 +217,20 @@ check('a copy edited by hand shows as Changed outside LAE, with which file', (aw
   && (await text('#main details.tech')).includes('.claude/skills/add-a-cake/SKILL.md · Changed outside LAE'));
 writeFileSync(copy, was);
 
-// --- Retire, with a reason ---
+// --- Retire, with a reason: first refused over a copy edited by hand, then done ---
+const liveCopy = join(root, '.agents/skills/put-it-live/SKILL.md'), liveWas = readFileSync(liveCopy, 'utf8');
+writeFileSync(liveCopy, liveWas + '\nAlways ask twice.\n');
+await run('reload()');
 await go('#/workflows/put-it-live');
 await press('[data-wf-retire="put-it-live"]');
 await type('We release from the hosting dashboard now');
+await run(`document.getElementById('toast').textContent = ''`);
+await press('[data-wf-form="retire:put-it-live"] button[type=submit]'); await settle();
+const refusal = await text('.verrow .note-amber') || '';
+check('Retire over a copy edited by hand is refused beside Retire, once, in plain words with what to do', (await wf('put-it-live')).status === 'in-use'
+  && refusal.includes('changed outside LAE') && refusal.includes('Ask your agent') && !refusal.includes('`') && !refusal.includes('SKILL.md')
+  && !(await text('#toast')).includes('outside LAE'), `${refusal} | toast: ${await text('#toast')}`);
+writeFileSync(liveCopy, liveWas);
 await press('[data-wf-form="retire:put-it-live"] button[type=submit]'); await settle();
 w = await wf('put-it-live');
 check('Retire with a reason takes it out of every coding app and keeps the record', w.status === 'retired' && !existsSync(join(root, '.claude/skills/put-it-live'))
@@ -197,14 +243,24 @@ const ack = (await state()).acks.find(a => a.kind === 'workflow-approve');
 await go('#/needs');
 if (!await run(`!!document.querySelector('[data-ackno="${ack.id}"]')`)) await press('[data-ackmore]');
 await press(`[data-ackno="${ack.id}"]`);
-check('“That’s not right” on a recorded approval asks first', (await text(`[data-card="ack:"]`)).includes('Take back your approval of Prepare the weekly order summary, version 1?'));
+check('“That’s not right” on a recorded approval asks first, and the button says what the question asks', (await text(`[data-card="ack:"]`)).includes('Take back your approval of Prepare the weekly order summary, version 1?')
+  && await text(`[data-ackno-sure="${ack.id}"]`) === 'Take back', await text(`[data-ackno-sure="${ack.id}"]`));
 await press(`[data-ackno-sure="${ack.id}"]`); await settle();
-check('…and confirming takes the workflow out of the coding apps', !(await wf('weekly-order-summary')).installed && !existsSync(join(root, '.claude/skills/weekly-order-summary')));
+check('…and confirming takes the workflow out of the coding apps, and says so', !(await wf('weekly-order-summary')).installed && !existsSync(join(root, '.claude/skills/weekly-order-summary'))
+  && (await text('#toast')).includes('Approval taken back'), await text('#toast'));
+await go('#/workflows/weekly-order-summary');
+check('the workflow\'s page says the approval was taken back, not that your agent is still writing it',
+  (await text('.verrow')).includes('Version 1 · approval taken back') && !(await text('#main')).includes('still writing'), await text('.verrow'));
+await go('#/workflows');
+check('…and the list files it under Not in use yet', await run(`(() => { const s = [...document.querySelectorAll('#main section, #main details')].find(x => x.querySelector('h2')?.textContent === 'Not in use yet');
+  return !!s && s.innerText.includes('Prepare the weekly order summary') && s.innerText.includes('Approval taken back'); })()`));
 
 // --- phone ---
 await screen(390, 844, true);
 await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 await go('#/workflows/add-a-cake/flow');
+// Closed again, as a refresh leaves it, so the page is as long before the refresh below as after it.
+if (await run(`document.querySelector('#main details.tech').open`)) await press('#main details.tech > summary');
 const sw = await rect('[data-flowview="map"]'); await tap(sw[0] + sw[2] / 2, sw[1] + sw[3] / 2);
 check('phone: tabs and the Map switch share one line', await run(`(() => { const t = document.querySelector('.wfbar .tabs').getBoundingClientRect(), s = document.querySelector('.wfbar .seg-switch').getBoundingClientRect(); return s.top < t.bottom && s.bottom > t.top; })()`));
 // The second step, moved into view beside the row names the way a swipe would.
@@ -214,6 +270,22 @@ const other = await run(`(() => { const w = document.querySelector('.flowwrap[da
 await sleep(200);
 await tap(other[0], other[1]);
 check('phone: tapping a step shows its details', await selected() === other[2] && (await text('#wfdetail')).startsWith(`Step ${other[2]}`), `${await selected()} ≠ ${other[2]}`);
+check('phone: no tab is faded or cut when the tabs fit', await run(`(() => { const t = document.querySelector('.wfbar .tabs'); return getComputedStyle(t).maskImage === 'none' && t.scrollWidth <= t.clientWidth
+  && [...t.querySelectorAll('a')].every(a => a.getBoundingClientRect().right <= innerWidth); })()`));
+// A refresh used to turn the map back into the Steps list, with no step marked.
+await sleep(300);
+const camPhone = await scrollLeft(), yPhone = await run('scrollY');
+await reload();
+check('phone: after a refresh the map, the selected step and its position are as they were, down the page too', await run(`document.querySelector('[data-flowview="map"]').getAttribute('aria-current')`) === 'page'
+  && await selected() === other[2] && Math.abs(await scrollLeft() - camPhone) < 2 && yPhone > 200 && Math.abs(await run('scrollY') - yPhone) < 2,
+  `${await selected()} ${await scrollLeft()} vs ${camPhone}, ${await run('scrollY')} vs ${yPhone}`);
+const st = await rect('[data-flowview="steps"]'); await tap(st[0] + st[2] / 2, st[1] + st[3] / 2);
+check('phone: the Steps list marks the selected step', await run(`document.querySelector('.wfsteps li.sel')?.dataset.wstep`) === other[2]
+  && await run(`document.querySelector('.wfsteps li.sel').getAttribute('aria-current')`) === 'step');
+await screen(320, 700, true); await run('render(true)'); await sleep(300);
+check('phone at 320 px: every tab shows in full', await run(`(() => { const t = document.querySelector('.wfbar .tabs'); return t.scrollWidth <= t.clientWidth
+  && [...t.querySelectorAll('a')].every(a => a.getBoundingClientRect().right <= innerWidth) && document.documentElement.scrollWidth <= innerWidth + 1; })()`));
+await screen(390, 844, true);
 check('phone: no sideways scrolling of the page', await run('document.documentElement.scrollWidth <= innerWidth + 1'));
 check('no script errors', !errors.length, errors.join(' | '));
 ws.close(); chrome.kill();
