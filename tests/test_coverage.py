@@ -86,3 +86,26 @@ def test_a_session_without_hooks_is_named_by_its_write_up(repo, report):
     entry = next((repo.root / ".lae/log").rglob(f"{log}*.md"))
     assert "claude-code:codex-like" in entry.read_text(encoding="utf-8")
     assert not report()["conversations"]["open"]
+
+
+@pytest.mark.parametrize("lines, edited", [
+    # Claude Code lists its tools, Edit included, in every session: that alone is not an edit.
+    ([{"tools": [{"name": "Edit", "description": "Performs exact string replacement"}]},
+      {"message": {"content": [{"type": "tool_use", "name": "Read", "input": {"file_path": "a.py"}}]}}], False),
+    ([{"message": {"content": [{"type": "tool_use", "name": "Edit", "input": {"file_path": "a.py"}}]}}], True),
+    ([{"message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "sed -i 's/a/b/' a.py"}}]}}], True),
+    ([{"message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "cat a.py | head -5; lae status"}}]}}], False),
+    ([{"message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "echo hi > notes.txt"}}]}}], True),
+    # Codex edits through apply_patch inside its exec tool.
+    ([{"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec",
+       "input": "text(await tools.apply_patch(`*** Begin Patch\n*** Update File: a.py`))"}}], True),
+    ([{"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec",
+       "input": "text(await tools.exec_command({cmd: 'git log --oneline -3'}))"}}], False),
+])
+def test_a_session_counts_as_changing_files_only_when_a_tool_call_did(tmp_path, lines, edited):
+    """Matching "Edit" anywhere in the transcript made every Claude Code session look like it changed files, so
+    conversations that only talked were reported as not written up."""
+    from lae.sessions import edited_files
+    path = tmp_path / "s.jsonl"
+    path.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    assert edited_files("codex" if "payload" in json.dumps(lines) else "claude-code", path) is edited

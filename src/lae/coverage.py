@@ -65,13 +65,25 @@ def conversations(store: Store, since: float) -> dict[str, list[dict]]:
             out["recorded"].append(s)
         elif marks and (not ends or marks[-1][0] > ends[-1]):
             out["talk"].append(s)  # marked skipped: nothing to write up
-        elif path.is_file() and now - path.stat().st_mtime < RUNNING_S and (not ends or events[-1] == "started"):
+        elif path.is_file() and now - path.stat().st_mtime < RUNNING_S and (not ends or events[-1] == "started") \
+                and not finished(s.get("host") or "", path):
             out["running"].append(s)
         elif path.is_file() and not sessions.edited_files(s.get("host") or "", path):
             out["talk"].append(s)
         else:
             out["open"].append(s)
     return out
+
+
+def finished(host: str, path: Path) -> bool:
+    """Whether the host's own file says the session is over (Codex ends a run with `task_complete`)."""
+    if host != "codex":
+        return False
+    with path.open("rb") as f:
+        f.seek(max(0, path.stat().st_size - 4096))
+        tail = f.read().decode("utf-8", "replace")
+    last = [line for line in tail.splitlines() if '"event_msg"' in line]
+    return bool(last) and '"task_complete"' in last[-1]
 
 
 def report(store: Store) -> dict:

@@ -209,13 +209,53 @@ def _generic(item: dict, with_output: bool) -> list[str]:
     return out
 
 
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "edit_file", "search_replace", "write_to_file",
+              "replace_file_content", "multi_replace_file_content", "write", "apply_patch", "str_replace_editor"}
+# Shell commands that change files. LAE's own commands aren't here: what they change, LAE accounts for itself.
+SHELL_WRITE = re.compile(r"\bsed\s+-i|\bperl\s+-pi|\btee\b|(^|[\s;&|(])(mv|cp|rm|touch|mkdir|truncate)\s|"
+                         r"\bgit\s+(apply|checkout|restore|reset|revert|stash|am|cherry-pick)\b|"
+                         r"(^|[\s;&|])\d?>>?\s*(?!/dev/null|&)[\w./~\-]")
+
+
+def _tool_calls(obj):
+    """Every tool call in a transcript line, whatever the host: (name, what it was given as text)."""
+    if isinstance(obj, dict):
+        kind = obj.get("type")
+        if kind == "tool_use":  # Claude Code (and hosts using its format)
+            yield obj.get("name") or "", json.dumps(obj.get("input") or {})
+        elif kind in ("custom_tool_call", "function_call", "local_shell_call"):  # Codex
+            yield obj.get("name") or "", str(obj.get("input") or obj.get("arguments") or obj.get("action") or "")
+        for v in obj.values():
+            yield from _tool_calls(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _tool_calls(v)
+
+
 def edited_files(host: str, path: Path) -> bool:
-    """Whether the session changed any files, so sessions that only talked can be skipped."""
-    markers = ('"name":"Edit"', '"name":"Write"', '"name":"MultiEdit"', '"name": "Edit"', '"name": "Write"',
-               "apply_patch", '"name":"NotebookEdit"', "edit_file", "search_replace", "write_to_file",
-               "replace_file_content", "multi_replace_file_content", '"name":"write"', '"name": "write"')
-    with path.open(encoding="utf-8") as f:
-        return any(any(m in line for m in markers) for line in f)
+    """Whether the session changed any files, so sessions that only talked can be skipped. Judged from the tool
+    calls actually made, not from the transcript's text: transcripts also list the tools available (an "Edit"
+    tool appears in every Claude Code session) and quote files that mention editing."""
+    with path.open(encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if '"tool_use"' not in line and "tool_call" not in line:
+                continue
+            try:
+                obj = json.loads(line)
+            except ValueError:
+                continue
+            for name, given in _tool_calls(obj):
+                if name in EDIT_TOOLS or "*** Begin Patch" in given or "apply_patch" in given:
+                    return True
+                if name in ("Bash", "shell", "exec_command", "local_shell") or host == "codex":
+                    command = given
+                    try:
+                        command = json.loads(given).get("command", given) if given.startswith("{") else given
+                    except ValueError:
+                        pass
+                    if SHELL_WRITE.search(str(command)):
+                        return True
+    return False
 
 
 def main(argv: list[str]) -> int:
