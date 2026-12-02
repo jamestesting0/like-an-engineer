@@ -740,10 +740,12 @@ def more_studies(root):
         subprocess.run([sys.executable, "-m", "lae", "study", "ready", path.parent.name], cwd=root, capture_output=True, check=True)
 
 
-@pytest.mark.browser
-@pytest.mark.skipif(not shutil.which("node"), reason="node isn't installed")
-def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_path, monkeypatch):
-    """The full sample project in headless Chrome: every route, then the owner's actions end to end."""
+@pytest.fixture
+def sample_app(tmp_path, monkeypatch):
+    """A fresh sample project served by `lae open`: (root, url). Each browser test gets its own, so the two run in
+    parallel and neither depends on what the other's clicks changed."""
+    if not shutil.which("node"):
+        pytest.skip("node isn't installed")
     import sys
     from sample_project import build
     monkeypatch.setenv("LAE_HOME", str(tmp_path / "home"))
@@ -753,39 +755,53 @@ def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_p
     out = subprocess.run([sys.executable, "-m", "lae", "open", "--no-browser"], cwd=root, capture_output=True, text=True, encoding="utf-8")
     url = out.stdout.split()[-1]
     try:
-        study = "how-should-the-bakery-get-new-orders"
-        source = next((root / ".lae/sources").rglob("SRC-*.md")).name[:15]
-        log = next((root / ".lae/log").rglob("LOG-*.md")).name[:15]
-        f = "#/features/order-a-cake"
-        routes = ["#/home", "#/guide", "#/needs", "#/features", "#/features/all", "#/features/new", f, f + "/questions",
-                  f + "/plan", f + "/activity", f + "/versions", f + "/req/ORD-1", "#/plans", "#/plans/ORD", "#/notes",
-                  f"#/notes/{source}", "#/activity", f"#/activity/{log}", "#/decisions", "#/decisions/review",
-                  "#/map/root", "#/map/flows", "#/map/flows/someone-orders-a-cake", "#/map/flows/the-bakery-packs-the-morning-orders", "#/map/flows/the-bakery-cancels-an-order", "#/map/flows/the-bakery-moves-a-pickup-day",
-                  "#/workflows", "#/workflows/put-it-live", "#/workflows/add-a-cake", "#/workflows/add-a-cake/activity",
-                  "#/workflows/add-a-cake/versions", "#/workflows/add-a-cake/versions/1", "#/workflows/weekly-order-summary",
-                  "#/workflows/the-bakery-packs-the-morning-orders",
-                  "#/report", "#/settings", "#/studies",
-                  f"#/studies/{study}", f"#/studies/{study}/try", f"#/studies/{study}/evidence", "#/studies/should-the-bakery-take-card-payments",
-                  "#/studies/how-does-an-order-get-saved", "#/studies/which-service-should-send-the-order-emails",
-                  "#/studies/which-tablet-should-the-shop-buy", "#/problem", "#/guide/playbook", "#/search/order"]
-        (tmp_path / "routes.json").write_text(json.dumps(routes), encoding="utf-8")
-        smoke = subprocess.run(["node", str(BROWSER_TESTS / "app_smoke.mjs"), url, str(tmp_path / "routes.json")],
-                               capture_output=True, text=True, timeout=300, encoding="utf-8")
-        if "SKIP" in smoke.stdout:
-            pytest.skip("Chrome isn't installed")
-        assert smoke.returncode == 0, smoke.stdout + smoke.stderr
-        flows = subprocess.run(["node", str(BROWSER_TESTS / "app_workflows.mjs"), url, str(root), sys.executable],
-                               capture_output=True, text=True, timeout=300, encoding="utf-8")
-        assert flows.returncode == 0, flows.stdout + flows.stderr
-        actions = subprocess.run(["node", str(BROWSER_TESTS / "app_actions.mjs"), url, str(root)], capture_output=True, text=True, timeout=300, encoding="utf-8")
-        assert actions.returncode == 0, actions.stdout + actions.stderr
-        # Real mouse input on the map and a flow. A busy map (more than 8 connections) redraws when a part is
-        # selected, which once left dragging, zoom and Fit moving a detached copy.
-        busy_map(root)
-        moves = subprocess.run(["node", str(BROWSER_TESTS / "app_interact.mjs"), url], capture_output=True, text=True, timeout=300, encoding="utf-8")
-        assert moves.returncode == 0, moves.stdout + moves.stderr
+        yield root, url
     finally:
         subprocess.run([sys.executable, "-m", "lae", "open", "--stop"], cwd=root, capture_output=True)
+
+
+@pytest.mark.browser
+def test_every_page_renders_and_the_workflow_views_work_in_a_real_browser(sample_app, tmp_path):
+    """Every route renders without script errors or leaked placeholders, and the Workflows section's views work."""
+    import sys
+    root, url = sample_app
+    study = "how-should-the-bakery-get-new-orders"
+    source = next((root / ".lae/sources").rglob("SRC-*.md")).name[:15]
+    log = next((root / ".lae/log").rglob("LOG-*.md")).name[:15]
+    f = "#/features/order-a-cake"
+    routes = ["#/home", "#/guide", "#/needs", "#/features", "#/features/all", "#/features/new", f, f + "/questions",
+          f + "/plan", f + "/activity", f + "/versions", f + "/req/ORD-1", "#/plans", "#/plans/ORD", "#/notes",
+          f"#/notes/{source}", "#/activity", f"#/activity/{log}", "#/decisions", "#/decisions/review",
+          "#/map/root", "#/map/flows", "#/map/flows/someone-orders-a-cake", "#/map/flows/the-bakery-packs-the-morning-orders", "#/map/flows/the-bakery-cancels-an-order", "#/map/flows/the-bakery-moves-a-pickup-day",
+          "#/workflows", "#/workflows/put-it-live", "#/workflows/add-a-cake", "#/workflows/add-a-cake/activity",
+          "#/workflows/add-a-cake/versions", "#/workflows/add-a-cake/versions/1", "#/workflows/weekly-order-summary",
+          "#/workflows/the-bakery-packs-the-morning-orders",
+          "#/report", "#/settings", "#/studies",
+          f"#/studies/{study}", f"#/studies/{study}/try", f"#/studies/{study}/evidence", "#/studies/should-the-bakery-take-card-payments",
+          "#/studies/how-does-an-order-get-saved", "#/studies/which-service-should-send-the-order-emails",
+          "#/studies/which-tablet-should-the-shop-buy", "#/problem", "#/guide/playbook", "#/search/order"]
+    (tmp_path / "routes.json").write_text(json.dumps(routes), encoding="utf-8")
+    smoke = subprocess.run(["node", str(BROWSER_TESTS / "app_smoke.mjs"), url, str(tmp_path / "routes.json")],
+                           capture_output=True, text=True, timeout=300, encoding="utf-8")
+    if "SKIP" in smoke.stdout:
+        pytest.skip("Chrome isn't installed")
+    assert smoke.returncode == 0, smoke.stdout + smoke.stderr
+    flows = subprocess.run(["node", str(BROWSER_TESTS / "app_workflows.mjs"), url, str(root), sys.executable],
+                           capture_output=True, text=True, timeout=300, encoding="utf-8")
+    assert flows.returncode == 0, flows.stdout + flows.stderr
+
+
+@pytest.mark.browser
+def test_every_owner_action_and_map_interaction_works_in_a_real_browser(sample_app):
+    """The owner's actions end to end through clicks and forms, then real mouse input on the map and a flow."""
+    root, url = sample_app
+    actions = subprocess.run(["node", str(BROWSER_TESTS / "app_actions.mjs"), url, str(root)], capture_output=True, text=True, timeout=300, encoding="utf-8")
+    assert actions.returncode == 0, actions.stdout + actions.stderr
+    # Real mouse input on the map and a flow. A busy map (more than 8 connections) redraws when a part is
+    # selected, which once left dragging, zoom and Fit moving a detached copy.
+    busy_map(root)
+    moves = subprocess.run(["node", str(BROWSER_TESTS / "app_interact.mjs"), url], capture_output=True, text=True, timeout=300, encoding="utf-8")
+    assert moves.returncode == 0, moves.stdout + moves.stderr
 
 
 def test_the_page_only_runs_its_own_script(server):

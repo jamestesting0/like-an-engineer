@@ -75,7 +75,7 @@ jobs:
           git config --global user.email "ci@example.com"
           git config --global init.defaultBranch main
       - run: uv sync --python 3.13
-      - run: uv run pytest -m browser
+      - run: uv run pytest -m browser -n 2
 
   # The install command INSTALL.md gives agents, pointed at this commit: a package that can't be installed from git
   # fails here, not on someone's computer.
