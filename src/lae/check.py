@@ -201,7 +201,33 @@ def run(store: Store) -> tuple[list[str], list[str]]:
         if origin not in ("given", "added-later", "agent-draft", "unknown"):
             errors.append(f"{d.meta['id']}: reason.origin must be given, added-later, agent-draft or unknown; put the "
                           "reason itself under ## Why.")
+    workflow_errors, workflow_warnings = check_workflows(store)
+    errors += workflow_errors
+    warnings += workflow_warnings
     warnings += quotes_not_in_transcripts(store)
+    return errors, warnings
+
+
+def check_workflows(store: Store) -> tuple[list[str], list[str]]:
+    """Every workflow against workflows.md §3, and its approved versions against what was approved. A draft's
+    problems are errors; for a workflow whose draft is still exactly the installed version, they're warnings about
+    that version (a command missing on this computer, a skill of the same name installed here since)."""
+    from . import workflows as wfs
+    errors = wfs.frozen_problems(store)
+    warnings: list[str] = []
+    for wf in wfs.all_workflows(store.lae):
+        if wf.status in ("retired", "declined"):
+            continue
+        found, notes = wfs.check(store, wf.id)
+        where = store.p.rel(wf.folder)
+        inst = wf.installed()
+        as_installed = bool(inst) and not wf.meta.get("proposed") and \
+            wfs.fingerprints(wf)["skill"] == wfs.fingerprint(wf.version_skill(int(inst["version"])))
+        if as_installed:
+            warnings += [f"{where} (installed version {inst['version']}): {e}" for e in found]
+        else:
+            errors += [f"{where}: {e}" for e in found]
+        warnings += [f"{where}: {w}" for w in notes]
     return errors, warnings
 
 

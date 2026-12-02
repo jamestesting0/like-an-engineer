@@ -254,8 +254,40 @@ def context(store: Store, topic: str, max_chars: int) -> str:
     recent = [d for d in store.log if topic_l in (d.meta.get("title", "") + " ".join(d.meta.get("parts") or [])).lower()][:5]
     for d in recent:
         out.append(f"- Work {d.meta['id']}: {d.meta.get('title')} ({d.meta.get('outcome')})")
+    out += context_workflows(store, topic_l) + context_studies(store, topic_l, {r.id for f, r in store.all_reqs()
+                                                                               if topic_l in (r.id + " " + r.title).lower()})
     text = "\n".join(out) or f"Nothing in the records mentions `{topic}` yet."
     return text if len(text) <= max_chars else text[:max_chars - 40] + "\n… (more: narrow the topic)"
+
+
+def context_workflows(store: Store, topic_l: str) -> list[str]:
+    """Workflows whose job, trigger, name or named files match the topic: the project's own way of doing that job."""
+    from . import workflows as wfs
+    out = []
+    for wf in wfs.all_workflows(store.lae):
+        if wf.status in ("retired", "declined"):
+            continue
+        inst = wf.installed()
+        text = wf.version_skill(int(inst["version"])) if inst else wf.skill_text()
+        hay = " ".join([wf.id, wf.skill, wf.title, str(wf.meta.get("when") or "")] + wfs.paths_in(text)).lower()
+        if topic_l in hay:
+            state = f"in use, version {inst['version']}: use it" if inst else wfs.status_words(wf).lower()
+            out.append(f"- Workflow `{wf.skill}`: {wf.title} ({state}" +
+                       ("; only when the owner asks for it by name" if wf.on_request else "") + ")")
+    return out
+
+
+def context_studies(store: Store, topic_l: str, reqs: set[str]) -> list[str]:
+    """Studies whose question, feature or requirements match the topic: why things are the way they are."""
+    out = []
+    for d in store.studies:
+        m = d.meta
+        feature = str(m.get("feature") or "")
+        if topic_l in str(m.get("title", "")).lower() or (feature and topic_l in feature.lower()) or \
+                set(m.get("requirements") or []) & (reqs | {topic_l.upper()}):
+            out.append(f"- Study {m.get('id')}: {m.get('title')} ({m.get('status')})"
+                       + (f" — {m.get('short')}" if m.get("short") else "") + (f", decision {m['decision']}" if m.get("decision") else ""))
+    return out
 
 
 def trace(store: Store, rid: str) -> str:

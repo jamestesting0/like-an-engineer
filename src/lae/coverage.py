@@ -97,7 +97,10 @@ def report(store: Store) -> dict:
         if start and c.sha == start.sha:
             break
     from .adopt import LAE_TRAILERS
-    by_lae = [c for c in commits if any(c.trailers(t) for t in LAE_TRAILERS) or (start and c.sha == start.sha)]
+    from .workflows import own_commit, own_paths
+    installed = own_paths(store)
+    by_lae = [c for c in commits if any(c.trailers(t) for t in LAE_TRAILERS) or (start and c.sha == start.sha)
+              or own_commit(store, c, installed)]
     others = [c for c in commits if c not in by_lae and not all(f.startswith(".lae/") for f in c.files)]
     named = written_up_commits(store) if others else set()
     status = gitops.git(root, "status", "--porcelain", "--untracked-files=all", check=False).splitlines()

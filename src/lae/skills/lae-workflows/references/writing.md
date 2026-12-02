@@ -1,7 +1,7 @@
 # Writing a workflow
 
 ## Start
-`lae workflows new "<the job, as the owner says it>" --when "<when it applies, in the owner's words>" [--on-request] [--from <LOG-IDs>]` creates `.lae/workflows/<id>/workflow.md` and `SKILL.md`. Write both; LAE checks they agree.
+`lae workflows new "<the job, as the owner says it>" --when "<when it applies, in the owner's words>" [--skill <name>] [--on-request] [--from <LOG-IDs and job-keys>]` creates `.lae/workflows/<id>/workflow.md` and `SKILL.md`. Write both; LAE checks they agree. To start from a documented procedure, add `--from-flow <flow-id>`: its steps become the first draft, and the procedure stays as it is.
 
 ## The steps (`workflow.md`), for the owner
 ```markdown
@@ -51,9 +51,9 @@ metadata:
 ## When not to use this
 ```
 - **Description:** what it does, then *Use when* in the owner's words, then *Don't use for*. No file paths, no examples, no summary of the steps: agents that read a summary in the description skip the body. Aim for under 600 characters.
-- **Steps** follow `workflow.md` one to one, in the same order, with the same stop-and-ask points, plus the exact commands that worked. Every command that publishes, deploys, sends or deletes sits under the step marked `does:`, after its stop point. Give one default, not a menu.
+- **Steps** follow `workflow.md` one to one, in the same order, with the same stop-and-ask points (write them as "Stop and ask the owner …", and only there), plus the exact commands that worked. A branch that goes back says so in the same step ("…; if it looks wrong, go back to step 3"). Every command that publishes, deploys, sends or deletes sits under the step marked `does:`, after its stop point. Give one default, not a menu.
 - A command from a past run is what worked then: check it still exists and still does that before writing it in.
-- **Only these fields:** `name`, `description`, `metadata`. For an on-request workflow LAE adds `disable-model-invocation: true` itself.
+- **Only these fields:** `name`, `description`, `metadata` (with `lae-id: <id>`). For an on-request workflow, `lae workflows new --on-request` puts `disable-model-invocation: true` in for you; keep it. No `!` with backticks or ```` ```! ```` blocks: they run commands before any agent reads the skill.
 - **Short:** what an agent needs and nothing it already knows; under 500 lines. No README, changelog or dates.
 - Every command and path you name must exist now.
 

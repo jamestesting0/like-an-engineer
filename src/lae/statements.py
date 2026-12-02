@@ -153,7 +153,11 @@ def dispute(store: Store, st_id: str) -> Doc:
     doc.save()
     kind, ref, was = block.get("kind"), str(block.get("ref") or ""), block.get("was")
     owner_click = Said(by="owner", via="app")
-    if kind == "confirm" and "@" in ref:
+    done = ""
+    if kind == "workflow-approve" and "@v" in ref:
+        from .workflows import approval_disputed
+        done = " " + approval_disputed(store, ref)
+    elif kind == "confirm" and "@" in ref:
         rid, when = ref.split("@", 1)
         _doc, req = store.find_block(rid)
         line = next((x for x in req.items("confirmations") if x.startswith(when + " ")), "")
@@ -209,7 +213,7 @@ def dispute(store: Store, st_id: str) -> Doc:
                 item.fields[field_name] = was
             pdoc.put_block(item)
             pdoc.save()
-    inbox_add(store, "wrong-statement", f"The owner says this wasn't said: {block.title}. Put it right.", "owner", st_id)
+    inbox_add(store, "wrong-statement", f"The owner says this wasn't said: {block.title}. Put it right.{done}", "owner", st_id)
     return doc
 
 

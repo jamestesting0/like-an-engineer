@@ -22,6 +22,7 @@ This file specifies what LAE stores and how. Everything lives as plain text in a
 | **Part** | A part of the system ("Booking server"): its purpose and connections | `.lae/map/parts/<slug>.md` |
 | **Flow** | How one action moves through the system, or a procedure people follow | `.lae/map/flows/<slug>.md` |
 | **Study** | The agent's visual explanation of one technical question, with options and evidence; adopting it records a decision | `.lae/studies/<slug>/` |
+| **Workflow** | A job the project keeps needing, as steps the owner approved and the agent's instructions installed for every coding app (`workflows.md`, §20) | `.lae/workflows/<id>/` |
 | **Adoption record** | What LAE learned when it joined an existing project, and the project's health findings | `.lae/adoption.md` |
 
 ```mermaid
@@ -57,6 +58,7 @@ Two rules hold this together:
     plan.md
     versions/spec-v1.md  versions/plan-v1.md
   studies/waitlist-offers/         # study.md, optional demo.html and figures/ (studies.md)
+  workflows/release-the-site/      # workflow.md, SKILL.md, versions/v1/ (§20)
   plans/nightly-backups/
     plan.md  versions/plan-v1.md
   sources/SRC-261128-K2QD-kickoff-call-with-dana.md
@@ -381,6 +383,7 @@ checked: [BK-4]
 evidence: [EV-261201-3MXA]
 steps: [BK-S3]
 flow: book-a-class@v1
+workflow: release-the-site@v1   # the workflow this work used (`lae log set --workflow`, §20)
 decisions: []
 parts: [website, booking-server]
 sessions: [claude-code:afbf5db4-…]
@@ -557,6 +560,7 @@ Local overrides (for example `me`, the web-app port) live in local state, not he
 | `stats.jsonl` | Hook timings and counters for `lae stats` |
 | `web/` | The web app's port, token, launcher and built data |
 | `hook-errors.log` | Hook failures: the time, hook and host, then the traceback. It only grows; `lae doctor` warns while it holds any and says how to clear it (`lae doctor --host` shows whether the hooks still fail; deleting the file clears the warning) |
+| `workflow-candidates.json` | The last `lae workflows candidates` report: counts, `job-…` keys and evidence pointers, no copied text; deleted after 90 days or by `--forget` (§20) |
 
 ## 14. Trace and impact
 
@@ -607,7 +611,7 @@ The owner and client often answer in chat rather than in the web app. These comm
 
 **Statements recorded by the agent are visible and checkable.**
 - Anything recorded `--via chat` (or `email`, `call`… for a client) by the agent must carry `--session <id>` and `--quote "<their words>"`.
-- Every such statement (answers, confirmations and retractions, agreements and approvals and their withdrawals, stage changes, drops, plan-change requests, reasons, preferences and house rules, must-never-break marks, reviews of learned items, study adoptions, incidents) is also kept in the **statement register**, `.lae/statements/<YYYY-MM>.md`: one `ST-…` block with what was recorded, what it's about (`ref`), who, the channel, the session, their words and when. The owner's check is written there (`seen`), or their denial (`disputed`). What was recorded is written in the owner's words, never by record keys, so the app and `lae list statements` read the same: "approved version 1 of the Gift cards plan", "said “A customer can pick a cake” works", "said to start building Order a cake", "adopted the house rule “Prices are stored in cents”".
+- Every such statement (answers, confirmations and retractions, agreements and approvals and their withdrawals, stage changes, drops, plan-change requests, reasons, preferences and house rules, must-never-break marks, reviews of learned items, study adoptions, incidents, workflow approvals, declines and retirements) is also kept in the **statement register**, `.lae/statements/<YYYY-MM>.md`: one `ST-…` block with what was recorded, what it's about (`ref`), who, the channel, the session, their words and when. The owner's check is written there (`seen`), or their denial (`disputed`). What was recorded is written in the owner's words, never by record keys, so the app and `lae list statements` read the same: "approved version 1 of the Gift cards plan", "said “A customer can pick a cake” works", "said to start building Order a cake", "adopted the house rule “Prices are stored in cents”".
 - `lae check` looks for the quote in that session's transcript while the transcript still exists, and warns when it can't find it.
 - An acknowledgement comes from the owner: the web app's **Right**, or their words in a later chat recorded with `lae ack` (never from the session that recorded the statement, and never under the allow rule).
 - Until the owner acknowledges it, the app shows each such statement as **Recorded by your agent from chat** and lists it on one Needs-you card, "Check what your agent recorded for you": **Right** or **That's not right** on each, three at a time, with **All correct** for the ones shown. A denial undoes what can be undone (a confirmation is retracted, an answer reopened, an agreement or approval withdrawn, after the app asks first) and tells the agent to put the rest right.
@@ -642,6 +646,7 @@ The owner and client often answer in chat rather than in the web app. These comm
 - finished entries with `checked` but no stamp, or without a checkpoint
 - checkpoints found only by the fallback
 - conflicting adopted preferences
+- a workflow breaking a rule of `workflows.md` §3 (an error while it's a draft; a warning while its draft is still exactly the installed version), or an approved workflow version whose frozen files changed (an error)
 - flows the diagram can't draw as written: no steps, a step with no text, a step or branch without a tag, a tag that isn't a part (system flows), more than one branch, a line under Steps that is neither a step nor a branch
 - an `Accounts and costs` line that looks like it contains a key, or a renewal date in the next 30 days
 - an agent-recorded statement whose quote isn't in the cited transcript
@@ -684,3 +689,57 @@ It proposes a fix for each, and never edits on its own schedule.
 - **Releases** (`lae release <version> --place live`) record a tag per place, and a check against the place when the agent ran one (`release.verified`).
 - **Per requirement,** the app shows **Live since v0.3** when the commit that delivered it is contained in the latest release to `live`, and **Not live yet** otherwise.
 - **Confirmations and receipts** record where they were seen (`on`), so "It works" on the owner's computer is never mistaken for "it works on the live site".
+
+## 20. Workflows (`workflows/`)
+
+A workflow (`workflows.md`) is one folder per job: the owner's steps and the agent's instructions, written by the agent, approved together and frozen together.
+
+```text
+.lae/workflows/release-the-site/
+  workflow.md          # the steps and the fields below
+  SKILL.md             # the agent's instructions, exactly as they will be installed
+  versions/v1/workflow.md  versions/v1/SKILL.md   # frozen at each approval, never edited
+```
+
+```markdown
+---
+kind: workflow
+id: release-the-site           # the folder's name
+title: Put a new version live
+when: You ask to release, publish or put the latest version live
+skill: release-the-site        # the installed skill's name (usually the id)
+run: auto                      # auto | on-request
+learned_from: You asked for this 4 times; the upload failed twice until the cache was cleared first
+evidence: [LOG-261103-4KQA]    # runs it was learned from
+jobs: [job-3f9a12c0]           # `lae workflows candidates` keys it was learned from, if any
+from_flow: release-steps       # the documented procedure it started from, if any
+# Written by LAE, never by hand:
+status: in-use                 # draft | proposed | in-use | retired | declined
+installed: {version: 1, sha256: "sha256:…", at: …}     # the installed SKILL.md's fingerprint
+proposed: {version: 2, workflow: "sha256:…", skill: "sha256:…", at: …}   # a version waiting for the owner
+aside: 2026-12-02T10:00+01:00  # set aside with Not now
+approvals:                     # one per approved version
+  - {version: 1, by: owner, via: chat, session: …, quote: …, at: …, branch: main, head: <commit it was approved on>,
+     workflow: "sha256:…", skill: "sha256:…", name: release-the-site, on_request: false, withdrawn: <time, if disputed>}
+declined: [{at: …, by: owner, via: app, version: 1, jobs: {job-3f9a12c0: {sessions: 4, corrections: 0}}}]
+retired: {at: …, by: owner, why: "…", version: 1}
+edit_taken: {from: .claude/skills/release-the-site/SKILL.md, at: …}
+adopted_from: {path: .agents/skills/brand-voice, origin: hand-written, sha256: "sha256:…", at: …}
+---
+## Steps
+1. [You] Say which version to put live, or "the latest".
+4. [You] Confirm the preview looks right.
+   - if it looks wrong → back to 3
+5. [Your agent] Uploads the build and records the release.
+   - does: publishes the site to the hosting service
+   - stop: you said yes in step 4
+## Checks
+## Watch out for
+## Notes                       (one line: "Checked against the last 3 times: same steps")
+```
+
+- **Fingerprints.** A file's fingerprint is the SHA-256 of its text with Windows line endings read as Unix ones, so it's the same on every computer. `workflow.md`'s fingerprint covers what the owner reads (its own fields and its text), not the fields LAE writes, so setting a workflow aside and proposing it again doesn't change it.
+- **What an approval binds.** `proposed` keeps the fingerprints of both files as proposed, and `lae workflows approve` refuses if either changed since. An approval from the web app also sends the checkout, branch, commit and fingerprints its page showed, and LAE refuses under its write lock if any of them differs.
+- **Installed files.** `.agents/skills/<skill>/SKILL.md` and `.claude/skills/<skill>/SKILL.md`, both identical to `versions/v<n>/SKILL.md`, plus `.agents/skills/<skill>/agents/openai.yaml` (`policy: {allow_implicit_invocation: false}`) for an on-request workflow. They go into one commit with the trailer `LAE-Workflow: <id>@v<n>`, together with the records and the index lines in `AGENTS.md` and `CLAUDE.md`; `lae coverage` and the map count those exact paths as LAE's own work.
+- **Recorded uses** are log entries with `workflow: <id>@v<n>` (`lae log set <LOG-ID> --workflow <id>@v<n>`; a version that was never approved is refused).
+- **The history report** (`lae workflows candidates`) lives only in local state (§13).

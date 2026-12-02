@@ -213,6 +213,9 @@ def cmd_log(args):
     doc = store.find_doc(args.id)
     if doc.meta.get("kind") != "log":
         raise LaeError(f"{args.id} isn't a log entry.")
+    if args.workflow:
+        from .workflows import cite
+        doc.meta["workflow"] = cite(store, args.workflow)  # an unknown workflow or version is refused here
     lists = {"delivers": args.delivers, "checked": args.checked, "evidence": args.evidence, "steps": args.steps,
              "decisions": args.decisions, "parts": args.parts}
     for name, value in lists.items():
@@ -236,7 +239,7 @@ def cmd_log(args):
     saved = gitops.checkpoint_of(store.p.root, args.id, store.p.rel(doc.path))
     if saved and doc.meta.get("outcome") in FINISHED:
         refresh_saved(store, doc, saved)  # already-saved work: its proof follows the corrected record at once
-    shown = {k: doc.meta.get(k) for k in ("outcome", "delivers", "checked", "evidence", "steps") if doc.meta.get(k)}
+    shown = {k: doc.meta.get(k) for k in ("outcome", "delivers", "checked", "evidence", "steps", "workflow") if doc.meta.get(k)}
     print(f"{args.id}: " + "; ".join(f"{k} {', '.join(v) if isinstance(v, list) else v}" for k, v in shown.items()))
 
 
@@ -964,6 +967,71 @@ def cmd_study(args):
     print(f"Done ({args.action}).")
 
 
+def cmd_workflows(args):
+    """`lae workflows …` (workflows.md §10)."""
+    from . import workflows as wfs
+    store = store_here()
+    action = args.action or "list"
+    if action == "list":
+        data = wfs.overview(store)
+        out(args, data, wfs.overview_text(data))
+    elif action == "candidates":
+        from . import candidates
+        if args.forget:
+            print("Deleted the history report." if candidates.forget(store) else "There was no history report to delete.")
+            return 0
+        data = candidates.report(store)
+        out(args, data, candidates.text(data))
+    elif action == "check":
+        errors, warnings = wfs.check(store, args.id)
+        out(args, {"errors": errors, "warnings": warnings},
+            "\n".join([f"ERROR {e}" for e in errors] + [f"warn  {w}" for w in warnings]
+                      + [f"{len(errors)} error(s), {len(warnings)} warning(s)."]))
+        return 1 if errors else 0
+    elif action == "status":
+        data = wfs.status_report(store)
+        out(args, data, wfs.status_text(data))
+    elif action == "new":
+        wf = wfs.create(store, args.title, args.when or "", args.skill or "", args.on_request, args.from_ or "",
+                        args.from_flow or "")
+        committed(store, [store.lae], f"workflow {wf.id} started")
+        out(args, {"id": wf.id, "workflow": str(wf.folder / "workflow.md"), "skill": str(wf.skill_file)},
+            f"Created the workflow `{wf.id}`: write {store.p.rel(wf.folder / 'workflow.md')} and "
+            f"{store.p.rel(wf.skill_file)}, then `lae workflows check {wf.id}`.")
+    elif action == "propose":
+        result = wfs.propose(store, args.id)
+        committed(store, [store.lae], f"workflow {args.id} proposed")
+        lines = [f"Version {result['version']} of `{args.id}` is waiting for the owner on the Workflows page."]
+        lines += [f"warn  {w}" for w in result["warnings"]]
+        out(args, result, "\n".join(lines))
+    elif action == "approve":
+        result = wfs.approve(store, args.id, said(args))
+        out(args, result, f"Installed version {result['version']} of `{args.id}` ({result['commit'][:7]}): "
+                          + ", ".join(result["installed"]) + ".")
+    elif action == "decline":
+        wfs.decline(store, args.id, said(args))
+        committed(store, [store.lae], f"workflow {args.id} declined")
+        print(f"Declined `{args.id}`; it won't be suggested again without clearly new evidence.")
+    elif action == "not-now":
+        wfs.not_now(store, args.id)
+        committed(store, [store.lae], f"workflow {args.id} set aside")
+        print(f"Set `{args.id}` aside; propose it again when the owner wants to decide.")
+    elif action == "retire":
+        result = wfs.retire(store, args.id, args.why or "", said(args))
+        out(args, result, f"Retired `{args.id}` ({result['commit'][:7]}); its record and versions stay.")
+    elif action == "take-edit":
+        wf = wfs.take_edit(store, args.id)
+        committed(store, [store.lae], f"workflow {args.id} edit taken in")
+        print(f"The edit in {wf.meta['edit_taken']['from']} is now the draft of the next version. Make workflow.md agree, "
+              f"then `lae workflows propose {wf.id}`.")
+    elif action == "adopt":
+        wf = wfs.adopt(store, args.folder)
+        committed(store, [store.lae], f"workflow {wf.id} adopted")
+        print(f"`{args.folder}` is now the draft workflow `{wf.id}`. Write its steps in "
+              f"{store.p.rel(wf.folder / 'workflow.md')}, then `lae workflows check {wf.id}`.")
+    return 0
+
+
 def cmd_private_export(args):
     import shutil
     from pathlib import Path
@@ -1026,7 +1094,8 @@ def build_parser() -> argparse.ArgumentParser:
                        ("--delivers", "requirement IDs this work built, comma-separated"),
                        ("--checked", "requirement IDs whose check steps you checked (tests listed in --evidence count by themselves)"),
                        ("--evidence", "receipt IDs from lae verify"), ("--steps", "plan step IDs"), ("--decisions", "decision IDs"),
-                       ("--parts", "part IDs"), ("--summary", "one plain sentence")):
+                       ("--parts", "part IDs"), ("--summary", "one plain sentence"),
+                       ("--workflow", "the workflow this work used, as <id>@v<n>")):
         s.add_argument(flag, help=what)
 
     s = p("next", cmd_next, help="the next free ID for a key")
@@ -1261,6 +1330,40 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("more", nargs="*", help="answer: the answer")
     s.add_argument("--step", type=int)
     add_said(s, by_required=False)
+    s = p("workflows", cmd_workflows, help="the project's workflows: recurring jobs installed as skills for every coding app")
+    w = s.add_subparsers(dest="action", metavar="<action>")
+
+    def wp(name, sentence):
+        sp = w.add_parser(name, help=sentence, description=sentence, allow_abbrev=False)
+        sp.add_argument("--json", action="store_true", help="structured output")
+        return sp
+    wp("list", "List the project's workflows and their status, and the other skills in the project.")
+    c = wp("candidates", "List jobs that recur in this project's history, with evidence pointers, for you to judge.")
+    c.add_argument("--forget", action="store_true", help="delete the saved history report from this computer")
+    wp("check", "Check a workflow against every rule its two files must follow.").add_argument("id")
+    wp("status", "Report what needs attention in the installed workflows: edits, copies, staleness, index.")
+    c = wp("new", "Start a workflow: both files, ready for you to write.")
+    c.add_argument("title", help="the job, as the owner says it")
+    c.add_argument("--when", help="when it applies, in the owner's words")
+    c.add_argument("--skill", help="the installed skill's name (default: from the title)")
+    c.add_argument("--on-request", action="store_true", help="used only when the owner asks for it by name")
+    c.add_argument("--from", dest="from_", help="log entries (LOG-…) and candidate jobs (job-…) it was learned from")
+    c.add_argument("--from-flow", help="start its steps from this documented procedure, which stays as it is")
+    wp("propose", "Check a workflow and put it in front of the owner for their yes.").add_argument("id")
+    c = wp("approve", "Record the owner's yes and install the workflow for every coding app.")
+    c.add_argument("id")
+    add_said(c)
+    c = wp("decline", "Record the owner's no; the job isn't suggested again without clearly new evidence.")
+    c.add_argument("id")
+    add_said(c)
+    wp("not-now", "Set a waiting workflow aside without deciding.").add_argument("id")
+    c = wp("retire", "Remove an installed workflow from the coding apps, keeping its record and versions.")
+    c.add_argument("id")
+    c.add_argument("--why", help="why it is retired")
+    add_said(c)
+    wp("take-edit", "Turn an edit someone made to an installed copy into the draft of the next version.").add_argument("id")
+    wp("adopt", "Make one of the project's other skills a workflow draft, from its existing text.").add_argument(
+        "folder", help="the skill's folder, as `lae workflows` lists it")
     s = p("private", cmd_private_export, help="copy private material to a safe folder")
     s.add_argument("export", choices=["export"])
     s.add_argument("folder")
@@ -1272,6 +1375,8 @@ def build_parser() -> argparse.ArgumentParser:
 READ_ONLY = {"next", "status", "list", "show", "search", "context", "trace", "impact", "questions", "stats", "digest",
              "diff", "doctor", "survey", "history", "hook", "merge-driver", "verify", "setup", "open", "guide",
              "export", "private", "update", "uninstall", "skills", "version", "help", "coverage", "quality"}
+# Subcommands that never write `.lae/` either (`candidates` writes only its report in local state).
+READ_ONLY_ACTIONS = {"workflows": {None, "list", "candidates", "check", "status"}}
 
 
 def utf8_output() -> None:
@@ -1303,7 +1408,8 @@ def main(argv: list[str] | None = None) -> int:
 def run_command(args) -> int:
     from .paths import LaeError, project, write_lock
     try:
-        if args.cmd in READ_ONLY or (args.cmd == "init" and args.dry_run):
+        if args.cmd in READ_ONLY or (args.cmd == "init" and args.dry_run) \
+                or getattr(args, "action", "") in READ_ONLY_ACTIONS.get(args.cmd, ()):
             result = args.handler(args)
         else:
             with write_lock(project().local):

@@ -33,6 +33,11 @@ ALLOWED = ["status", "list", "show", "search", "context", "trace", "impact", "qu
            "freeze", "unfreeze", "recording", "index", "incident", "coverage"]
 ALLOWED_EXACT = ["report", "report --for-client", "report --since-last", "report --for-client --since-last", "guide",
                  "doctor", "doctor --repo", "open", "open --no-browser", "open guide", "--help"]
+# Workflows (workflows.md §10): reading them and writing their records are covered; `approve` and `retire`, which
+# change files every coding app reads, never are.
+ALLOWED += ["workflows list", "workflows status", "workflows check", "workflows candidates", "workflows new",
+            "workflows propose", "workflows decline", "workflows not-now", "workflows take-edit", "workflows adopt"]
+ALLOWED_EXACT += ["workflows", "workflows --json"]
 # Files the operating system writes into any folder someone opens: neither LAE's nor the person's work.
 SYSTEM_FILES = {".DS_Store", "Thumbs.db", "desktop.ini"}
 

@@ -46,7 +46,7 @@ skill: release-the-site      # the installed skill's name: [a-z0-9-], at most 64
 run: auto                    # auto: the agent uses it when the situation comes up | on-request: only when you ask for it
 learned_from: You asked for this 4 times between 3 Nov and 2 Dec; the upload failed twice until the cache was cleared first
 evidence: [LOG-261103-4KQA, LOG-261118-7PDE, LOG-261202-1ZHN]
-status: proposed             # draft | proposed | in-use | retired
+status: proposed             # draft | proposed | in-use | retired | declined
 installed: null              # {version, sha256 of the installed SKILL.md, at}
 ---
 ## Steps
@@ -165,7 +165,7 @@ The owner approves on the workflow's page, or in chat (recorded like any approva
 
 > **Approve version 1.** From now on, your agent uses this workflow when you ask to release, publish or put the latest version live. Nothing runs now.
 
-**What the approval binds.** The page sends the branch, the commit it was showing, and the fingerprints of both files as the owner saw them. LAE re-checks all of them under its write lock and refuses with a plain message if anything changed ("This workflow changed since you opened it"), or if the page belongs to another checkout of the project. A chat approval names the version and the person, like `lae freeze`.
+**What the approval binds.** The page sends the branch, the commit it was showing, and the fingerprints of both files as the owner saw them. LAE re-checks all of them under its write lock and refuses with a plain message if anything changed ("This workflow changed since you opened it"), or if the page belongs to another checkout of the project. A chat approval names the version and the person, like `lae freeze`, and binds to what was proposed: if either file changed since `lae workflows propose`, it's refused until the agent proposes it again.
 
 Approval:
 1. freezes both files as `versions/v<n>/`;
@@ -234,13 +234,13 @@ Procedures written as flows before this feature (`type: procedure` in `map/flows
 | Command | Purpose |
 |---|---|
 | `lae workflows` | The project's workflows and their status, and the other skills in the project |
-| `lae workflows candidates [--json]` | Jobs that recur in this project's history, with evidence, for the agent to judge |
-| `lae workflows new "<title>" --when "<…>" [--skill <name>] [--on-request] [--from <ids>] [--from-flow <id>]` | Start a workflow: both files, ready for the agent to write |
+| `lae workflows candidates [--json] [--forget]` | Jobs that recur in this project's history, with evidence, for the agent to judge; `--forget` deletes the report |
+| `lae workflows new "<title>" --when "<…>" [--skill <name>] [--on-request] [--from <ids>] [--from-flow <id>]` | Start a workflow: both files, ready for the agent to write. `--from` takes the log entries of the runs it was learned from and the `job-…` keys of the history report's jobs, so a later decline is remembered against them |
 | `lae workflows check <id>` | The rules in §3 |
 | `lae workflows propose <id>` | Check it and put it in front of the owner |
 | `lae workflows approve <id> --by <person> --via <channel> [--session … --quote …]` | Approve and install (§4) |
-| `lae workflows decline <id> --by <person>` · `not-now <id>` | Close a proposal and remember it · set it aside |
-| `lae workflows retire <id> --why "<…>" --by <person>` | Remove the installed copies; keep the record |
+| `lae workflows decline <id> --by <person> --via <channel> …` · `not-now <id>` | Close a proposal and remember it · set it aside |
+| `lae workflows retire <id> --why "<…>" --by <person> --via <channel> …` | Remove the installed copies; keep the record |
 | `lae workflows status` · `take-edit <id>` | §6 |
 | `lae workflows adopt <folder>` | Make one of the project's other skills a workflow draft, from its existing text (§7) |
 | `lae log set <LOG-ID> --workflow <id>@v<n>` | Cite the workflow a piece of work used |

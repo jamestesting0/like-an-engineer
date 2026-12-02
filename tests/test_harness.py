@@ -133,6 +133,33 @@ def test_installed_skills_point_at_commands_that_exist(repo):
     assert used and used <= commands, used - commands
 
 
+def test_the_workflow_skill_names_only_actions_and_flags_that_exist():
+    """lae-workflows told the agent to run `decline … --by owner` and `retire … --by owner`, which the CLI refuses
+    without `--via`; every action, flag and required flag it names must work as written."""
+    from importlib import resources
+    from lae.cli import build_parser
+    workflows = build_parser()._subparsers._group_actions[0].choices["workflows"]
+    actions = workflows._subparsers._group_actions[0].choices
+    log_set = build_parser()._subparsers._group_actions[0].choices["log"]
+    texts = [p.read_text(encoding="utf-8") for p in Path(str(resources.files("lae") / "skills" / "lae-workflows")).rglob("*.md")]
+    used = [m for t in texts for m in re.findall(r"`lae (workflows|log set)([^`]*)`", t)]
+    assert used
+    for command, rest in used:
+        words = rest.split()
+        if command == "log set":
+            parser = log_set
+        elif words and not words[0].startswith(("-", "<", "[")):
+            assert words[0] in actions, words[0]
+            parser = actions[words[0]]
+        else:
+            parser = workflows
+        known = {o for a in parser._actions for o in a.option_strings}
+        flags = set(re.findall(r"(--[a-z-]+)", rest))
+        assert flags <= known, (command, rest, flags - known)
+        required = {"--via"} if "--by" in flags else set()
+        assert required <= flags, f"`lae {command}{rest}` records a statement without saying how it was said"
+
+
 def test_every_published_install_command_names_the_branch_that_holds_the_program():
     """The documented `uv tool install git+…` fetched the default branch, which has no package yet, and failed."""
     root = Path(__file__).parents[1]
@@ -253,8 +280,9 @@ def test_the_allow_rule_never_covers_commands_the_table_says_must_ask():
     from lae.setup import ALLOWED, ALLOWED_EXACT
     never = {"undo", "allow-once", "push", "release", "verify", "checkpoint", "ack", "setup", "init", "migrate",
              "playbook apply", "playbook approve", "playbook check", "session other", "private", "export", "report",
-             "guide", "doctor", "open"}
+             "guide", "doctor", "open", "workflows", "workflows approve", "workflows retire"}
     assert not never & set(ALLOWED), never & set(ALLOWED)
+    assert not [rule for rule in ALLOWED_EXACT if rule.startswith("workflows ") and rule != "workflows --json"]
     risky = ("--out", "--export", "--host", "--new-token", "--stop", "--sent")
     assert not any(flag in rule for rule in ALLOWED_EXACT for flag in risky)
 

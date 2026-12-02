@@ -74,10 +74,16 @@ PROJECT_FILES = ["README*", "AGENTS.md", "**/AGENTS.md", "CLAUDE.md", "**/CLAUDE
 
 
 def coverage(store: Store) -> list[str]:
+    from .workflows import own_paths, skill_folders_ignored
     ignore = store.settings["map"]["ignore"] + PROJECT_FILES
     covered = set()
     for part in store.parts:
         covered |= set(gitops.expand(store.p.root, part.meta.get("paths") or []))
+    # LAE's own installed workflow copies (their exact paths) are LAE's work, like its records; a skill folder git
+    # ignores belongs to a package manager. Other committed skills are the project's work and stay on the map.
+    lae_owned = own_paths(store)
+    ignored = skill_folders_ignored(store)
     # Hidden files at the top (.env.example, .editorconfig, tool settings) configure the project; they're no part of it.
     return [f for f in gitops.tracked_files(store.p.root) if f not in covered and not gitops.matches(f, ignore)
-            and not f.startswith((".lae/", ".git")) and not (f.startswith(".") and "/" not in f)]
+            and not f.startswith((".lae/", ".git")) and not (f.startswith(".") and "/" not in f)
+            and f not in lae_owned and not f.startswith(ignored)]

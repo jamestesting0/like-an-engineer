@@ -71,6 +71,8 @@ current. Plain language; explain any technical word you can't avoid. LAE command
 <!-- lae:end -->
 ```
 
+When the project has workflows in use (`workflows.md`), the block ends with their index, one line each ("Put a new version live: use the project's `release-the-site` workflow."; for one used only when asked, "use it only when the owner asks for it by name"). `lae init` and `lae update` rebuild it from the approved records; with no workflows there are no index lines. `lae init --remove-block` removes the index with the block and leaves the installed workflows alone.
+
 ## 3. Hooks
 
 Claude Code and Codex share the same model: a JSON event on stdin, and plain stdout added as context. Each host's actual support is confirmed by the **capability check** (§5) and never assumed.

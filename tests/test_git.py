@@ -582,3 +582,41 @@ def test_the_spec_says_what_happens_to_the_hook_errors_log(repo):
     model = (Path(__file__).parents[1] / "docs" / "model.md").read_text(encoding="utf-8")
     row = next(line for line in model.splitlines() if line.startswith("| `hook-errors.log`"))
     assert "rotated" not in row and "lae doctor" in row and "delet" in row
+
+
+def test_committing_lae_s_own_change_leaves_unsaved_and_staged_edits_alone(repo):
+    """Approving a workflow named a dirty AGENTS.md: committing the working-tree file would have published the owner's
+    unfinished edits. LAE's change is applied to HEAD's version for the commit, and nothing else is staged."""
+    from lae import gitops
+    repo.write("notes.md", "line one\n")
+    commit_all(repo, "notes")
+    repo.write("notes.md", "line one\nmy unsaved line\n")
+    repo.write("staged.md", "staged by the agent\n")
+    repo.git("add", "staged.md")
+
+    def add_footer(old):
+        return (old or "") + "LAE footer\n"
+    sha = gitops.commit_files(repo.root, {"notes.md": add_footer, "new/SKILL.md": lambda _old: "copy\n"}, "LAE change")
+    assert repo.git("show", f"{sha}:notes.md") == "line one\nLAE footer\n"
+    assert repo.git("show", f"{sha}:new/SKILL.md") == "copy\n"
+    assert set(repo.git("show", "--name-only", "--format=", sha).split()) == {"notes.md", "new/SKILL.md"}
+    assert (repo.root / "notes.md").read_text(encoding="utf-8") == "line one\nmy unsaved line\n", "the working tree is the caller's"
+    assert repo.git("diff", "--cached", "--name-only").split() == ["staged.md"], "the agent's staging is untouched"
+
+
+def test_a_staged_version_of_the_same_file_gets_lae_s_change_too(repo):
+    """Without this, the staged edit's next commit would quietly remove LAE's line again."""
+    from lae import gitops
+    repo.write("notes.md", "one\n")
+    commit_all(repo, "notes")
+    repo.write("notes.md", "one\nstaged two\n")
+    repo.git("add", "notes.md")
+    sha = gitops.commit_files(repo.root, {"notes.md": lambda old: (old or "") + "LAE\n"}, "LAE change")
+    assert repo.git("show", f"{sha}:notes.md") == "one\nLAE\n"
+    assert repo.git("show", ":notes.md") == "one\nstaged two\nLAE\n"
+
+
+def test_lae_s_change_that_changes_nothing_makes_no_commit(repo):
+    from lae import gitops
+    before = repo.git("rev-parse", "HEAD").strip()
+    assert gitops.commit_files(repo.root, {"README.md": lambda old: old}, "nothing") == before

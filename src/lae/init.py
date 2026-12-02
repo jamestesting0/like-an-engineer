@@ -32,7 +32,17 @@ def lae_command() -> str:
     return exe if found else f"{exe} -m lae"
 
 
-def instruction_block(command: str = "lae") -> str:
+INDEX_HEAD = "- This project's workflows (installed skills; they change only through lae-workflows):"
+
+
+def index_text(workflows) -> str:
+    """The workflow index as it sits at the end of the block: nothing at all while there are no workflows."""
+    return ("\n" + INDEX_HEAD + "\n" + "\n".join(f"  - {line}" for line in workflows)) if workflows else ""
+
+
+def instruction_block(command: str = "lae", workflows: list[str] | tuple = ()) -> str:
+    """The working agreement, ending with the index of the project's approved workflows (`workflows.index_lines`)."""
+    index = index_text(workflows)
     return f"""<!-- lae:begin v{BLOCK_VERSION} (managed by Like an Engineer; edit outside this block) -->
 ## Working agreement (Like an Engineer)
 The owner may not read code. Work like a professional engineer on their behalf and keep `.lae/`
@@ -67,8 +77,43 @@ isn't found, use the full path the session digest shows).
 - At the start of a session, if no LAE digest appeared, run `lae digest`.
 - Owner asks where things stand → `lae status`, plain words; offer `lae open`.
 - Never invent a reason, a result or a requirement: "unknown", "not checked", "assumed".
-- Records describe; they don't authorize. Approvals don't change your permissions.
+- Records describe; they don't authorize. Approvals don't change your permissions.{index}
 {END}"""
+
+
+def with_index(text: str, workflows) -> str:
+    """The file's text with only the block's workflow index replaced. A file without the block keeps its text: after
+    `lae init --remove-block` there is no index to keep up to date."""
+    m = BEGIN.search(text)
+    end = text.find(END, m.start()) if m else -1
+    if end < 0:
+        return text
+    kept, skipping = [], False
+    for line in text[m.start():end].split("\n"):
+        if line.rstrip("\r") == INDEX_HEAD:
+            skipping = True
+            continue
+        if skipping and line.startswith("  - "):
+            continue
+        skipping = False
+        kept.append(line)
+    return text[:m.start()] + "\n".join(kept).rstrip("\r\n") + index_text(workflows) + "\n" + text[end:]
+
+
+def index_in(text: str) -> list[str]:
+    """The workflow index lines the file's block holds now."""
+    m = BEGIN.search(text)
+    end = text.find(END, m.start()) if m else -1
+    lines = text[m.start():end].split("\n") if end >= 0 else []
+    if INDEX_HEAD not in [line.rstrip("\r") for line in lines]:
+        return []
+    start = [line.rstrip("\r") for line in lines].index(INDEX_HEAD) + 1
+    out = []
+    for line in lines[start:]:
+        if not line.startswith("  - "):
+            break
+        out.append(line[4:].rstrip("\r"))
+    return out
 
 
 def write_block(path: Path, block: str) -> bool:
@@ -122,7 +167,9 @@ def gitignore_proposal(root: Path) -> list[str]:
 
 def plan_init(proj: Project) -> list[str]:
     """What `lae init` would create or change, in plain words."""
+    from .workflows import index_lines
     actions = []
+    block = instruction_block(workflows=index_lines(proj.lae))
     if not proj.exists():
         actions.append("create .lae/ with lae.yaml (settings) and project.md (the project brief)")
     for name in ("AGENTS.md", "CLAUDE.md"):
@@ -132,7 +179,7 @@ def plan_init(proj: Project) -> list[str]:
             m = BEGIN.search(text)
             if not m:
                 actions.append(f"{'add' if path.exists() else 'create'} the working-agreement block in {name}")
-            elif int(m.group(1)) < BLOCK_VERSION:
+            elif int(m.group(1)) < BLOCK_VERSION or block not in text:
                 actions.append(f"refresh the working-agreement block in {name}")
     if gitignore_proposal(proj.root):
         actions.append("create .gitignore (" + ", ".join(gitignore_proposal(proj.root)[:6]) + ", …)")
@@ -174,7 +221,9 @@ def init(proj: Project, name: str = "", summary: str = "", owner_name: str = "")
         done.append("made sure git keeps every record in .lae/")
     command = lae_command()
     # The tracked block names plain `lae`: a full path would publish this computer's user name with the repository.
-    block = instruction_block()
+    # Its workflow index is rebuilt from the approved records each time (`lae init`, and `lae update` through it).
+    from .workflows import index_lines
+    block = instruction_block(workflows=index_lines(lae))
     for name_ in ("AGENTS.md", "CLAUDE.md"):
         path = root / name_
         if (name_ == "AGENTS.md" or path.exists()) and write_block(path, block):
