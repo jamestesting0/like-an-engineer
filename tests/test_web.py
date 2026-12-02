@@ -415,7 +415,7 @@ def study_page(repo, slug="which-payment-provider-should-the-shop-use"):
     return next(s for s in build(repo.store())["studies"] if s["slug"] == slug)
 
 
-def act(port, token, **body):
+def post_act(port, token, **body):
     status, out, _ = request(port, "POST", "/api/act", body, auth(port, token, post=True))
     return status, json.loads(out)
 
@@ -478,9 +478,9 @@ def test_the_owner_adopts_any_option_as_the_page_showed_it(server):
     repo, port, token = server
     ready_study(repo)
     page = study_page(repo)
-    status, out = act(port, token, action="study-adopt", id=page["id"], option="O3", fp="0" * 16)
+    status, out = post_act(port, token, action="study-adopt", id=page["id"], option="O3", fp="0" * 16)
     assert status == 409 and "changed since it was shown" in out["error"]
-    assert act(port, token, action="study-adopt", id=page["id"], option="O3", fp=page["fp"])[0] == 200
+    assert post_act(port, token, action="study-adopt", id=page["id"], option="O3", fp=page["fp"])[0] == 200
     from lae.web.state import build
     state = build(repo.store())
     decision = next(d for d in state["decisions"] if d["study"] == page["id"])
@@ -494,10 +494,10 @@ def test_setting_a_study_aside_sends_the_reason_and_asks_about_its_decision(serv
     repo, port, token = server
     ready_study(repo)
     page = study_page(repo)
-    act(port, token, action="study-adopt", id=page["id"], fp=page["fp"])
-    status, out = act(port, token, action="study-aside", id=page["id"], why="We take cash only for now")
+    post_act(port, token, action="study-adopt", id=page["id"], fp=page["fp"])
+    status, out = post_act(port, token, action="study-aside", id=page["id"], why="We take cash only for now")
     assert status == 409 and "Say whether it stays" in out["error"]
-    assert act(port, token, action="study-aside", id=page["id"], why="We take cash only for now", decision="withdraw")[0] == 200
+    assert post_act(port, token, action="study-aside", id=page["id"], why="We take cash only for now", decision="withdraw")[0] == 200
     from lae.web.state import build
     state = build(repo.store())
     decision = next(d for d in state["decisions"] if d["study"] == page["id"])
@@ -514,7 +514,7 @@ def test_an_explain_study_is_marked_as_read_in_the_app(server):
     repo.lae("study", "ready", "how-do-order-emails-go-out")
     page = study_page(repo, "how-do-order-emails-go-out")
     assert page["explain"] and page["status"] == "ready"
-    assert act(port, token, action="study-read", id=page["id"])[0] == 200
+    assert post_act(port, token, action="study-read", id=page["id"])[0] == 200
     page = study_page(repo, "how-do-order-emails-go-out")
     assert page["status"] == "read" and page["readAt"]
 
