@@ -307,10 +307,11 @@ def map_state(store: Store, engine: Engine) -> tuple[dict, dict]:
     for f in store.features:
         for p in f.doc.meta.get("parts") or []:
             by_feature.setdefault(p, []).append(f.slug)
+    slugs = {f.slug for f in store.features}
     for d in store.log:
         for p in d.meta.get("parts") or []:
             for slug in d.meta.get("features") or []:
-                if slug not in by_feature.setdefault(p, []):
+                if slug in slugs and slug not in by_feature.setdefault(p, []):
                     by_feature[p].append(slug)
     building = {p for d in store.log if d.meta.get("outcome") == "in-progress" for p in d.meta.get("parts") or []}
     for part in store.parts:
@@ -608,8 +609,9 @@ def describe_source(src: str, people: People) -> str:
 
 # Values the page uses as IDs, in links and data attributes. Records are hand-editable, so anything that isn't
 # shaped like an ID is replaced before it reaches the page (the page escapes text, and its CSP blocks scripts).
+# Not `lanes`: a procedure's lanes are people and tools ("Label printer"), and the page only ever escapes them.
 ID_KEYS = {"id", "key", "slug", "affects", "covers", "delivers", "checked", "dependsOn", "decisions", "conflict",
-           "comp", "feature", "features", "usedBy", "lanes", "parent", "forSlug", "clientSlug", "log", "replaces",
+           "comp", "feature", "features", "usedBy", "parent", "forSlug", "clientSlug", "log", "replaces",
            "replacedBy", "study", "decision", "checkpoint", "ref", "reqs"}
 ID_SHAPE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,120}$")
 

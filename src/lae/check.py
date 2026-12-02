@@ -119,6 +119,26 @@ def run(store: Store) -> tuple[list[str], list[str]]:
     for d in store.decisions:
         if d.meta.get("decided_by") not in people:
             errors.append(f"{store.p.rel(d.path)}: decided by `{d.meta.get('decided_by')}`, who isn't in project.md.")
+    # Everything that links work to a feature matches on the folder name, so a key or a typo silently unlinks it.
+    slug_of_key = {f.key: f.slug for f in store.features}
+    for d in [*store.log, *store.decisions]:
+        bad = [ref for ref in d.meta.get("features") or [] if ref not in slug_of_key.values()]
+        if bad:
+            fixes = [f"{ref} → {slug_of_key[ref]}" for ref in bad if ref in slug_of_key]
+            errors.append(f"{store.p.rel(d.path)}: `features:` takes feature folder names, not {', '.join(bad)}"
+                          + (f" ({', '.join(fixes)})" if fixes else "") + ".")
+    part_ids = {p.meta.get("id") for p in store.parts}
+    for flow in store.flows:
+        where = store.p.rel(flow.path)
+        steps = [line for line in flow.section("Steps").splitlines() if re.match(r"^\d+\.\s", line)]
+        untagged = [line.split(".")[0] for line in steps if not re.match(r"^\d+\.\s+\[[^\]]+\]", line)]
+        if untagged:
+            warnings.append(f"{where}: the diagram can't place steps without a [part] tag ({', '.join(untagged)}); "
+                            "write `1. [part-id] what happens`.")
+        if flow.meta.get("type") != "procedure":  # a procedure's steps name people and tools, not parts
+            tags = {m.group(1) for line in flow.section("Steps").splitlines() if (m := re.search(r"^\s*(?:\d+\.|- if .*?→)\s*\[([^\]]+)\]", line))}
+            if tags - part_ids:
+                warnings.append(f"{where}: {', '.join(sorted(tags - part_ids))} isn't a part on the map (`lae list parts`).")
 
     # Statements are only added or marked, never deleted.
     if gitops.has_head(root):

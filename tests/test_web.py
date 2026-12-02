@@ -155,7 +155,8 @@ def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_p
         routes = ["#/home", "#/guide", "#/needs", "#/features", "#/features/all", "#/features/new", f, f + "/questions",
                   f + "/plan", f + "/activity", f + "/versions", f + "/req/ORD-1", "#/plans", "#/plans/ORD", "#/notes",
                   f"#/notes/{source}", "#/activity", f"#/activity/{log}", "#/decisions", "#/decisions/review",
-                  "#/map/root", "#/map/flows", "#/map/flows/someone-orders-a-cake", "#/report", "#/settings", "#/studies",
+                  "#/map/root", "#/map/flows", "#/map/flows/someone-orders-a-cake", "#/map/flows/the-bakery-packs-the-morning-orders",
+                  "#/report", "#/settings", "#/studies",
                   f"#/studies/{study}", f"#/studies/{study}/try", "#/problem", "#/guide/playbook", "#/search/order"]
         (tmp_path / "routes.json").write_text(json.dumps(routes), encoding="utf-8")
         smoke = subprocess.run(["node", str(BROWSER_TESTS / "app_smoke.mjs"), url, str(tmp_path / "routes.json")],

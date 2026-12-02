@@ -179,6 +179,11 @@ def build(root: Path) -> Path:
     edit(flow, "## Steps\n", "## Steps\n1. [order-pages] Picks a cake and a pickup day.\n"
          "2. [order-server] Checks the shop is open that day.\n   - if the shop is closed → [order-pages] Shows \"We're closed that day\".\n"
          "3. [order-server] Saves the order.\n4. [email-sender] Emails the bakery.\n")
+    # A procedure with no branch: its steps name a person and a tool, not parts.
+    lae(root, "new", "flow", "The bakery packs the morning orders", "--procedure")
+    edit(root / ".lae" / "map" / "flows" / "the-bakery-packs-the-morning-orders.md", "## Steps\n",
+         "## Steps\n1. [Lena] Opens the order list on the shop laptop.\n2. [Label printer] Prints a label for each cake.\n"
+         "3. [Lena] Boxes each cake and ticks it off.\n")
 
     # Work: the order page, checked with evidence, checkpointed, confirmed.
     write(root, "shop/__init__.py", "")

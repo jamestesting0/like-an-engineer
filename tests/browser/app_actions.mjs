@@ -51,9 +51,11 @@ async function step(name, action, check) {
   } catch (e) { fail++; console.log(`FAIL ${name} :: ${e.message}`); }
 }
 const q = sel => JSON.stringify(sel);
-const click = sel => run(`(() => { const el = document.querySelector(${q(sel)}); if (!el) throw new Error('missing ' + ${q(sel)}); el.click(); })()`);
-const fill = (sel, value) => run(`(() => { const el = document.querySelector(${q(sel)}); if (!el) throw new Error('missing ' + ${q(sel)}); el.value = ${q(value)}; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); })()`);
-const submit = sel => run(`(() => { const f = document.querySelector(${q(sel)}); if (!f) throw new Error('missing ' + ${q(sel)}); f.requestSubmit(); })()`);
+// Each step waits for its element (up to 5 s) rather than sleeping a fixed time: CI machines render slower.
+const waitFor = async sel => { for (let i = 0; i < 50; i++) { if (await run(`!!document.querySelector(${q(sel)})`)) return; await sleep(100); } throw new Error('missing ' + sel); };
+const click = async sel => { await waitFor(sel); await run(`document.querySelector(${q(sel)}).click()`); };
+const fill = async (sel, value) => { await waitFor(sel); await run(`(() => { const el = document.querySelector(${q(sel)}); el.value = ${q(value)}; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); })()`); };
+const submit = async sel => { await waitFor(sel); await run(`document.querySelector(${q(sel)}).requestSubmit()`); };
 const feature = s => s.features.find(f => f.slug === 'order-a-cake');
 
 await step('answer a client question (by email)', async () => {
