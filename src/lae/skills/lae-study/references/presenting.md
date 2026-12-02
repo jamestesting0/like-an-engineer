@@ -19,7 +19,8 @@ Every option gets the same rows, in this order, with the same level of detail:
 - `effort`: the owner's own effort, once and ongoing;
 - `risk`: what could go wrong;
 - `undo`: changing your mind later;
-- `evidence`: the evidence items behind its facts.
+- `evidence`: the evidence items behind its facts;
+- `revisit_if`: the signs to look at the choice again if the owner adopts this option (the recommended option's are the `revisit_if:` at the top).
 
 Mark exactly one `recommended: yes` and the keep-as-is option `baseline: yes`. Options ruled out early get `ruled_out: <the must they fail>` and no rows.
 

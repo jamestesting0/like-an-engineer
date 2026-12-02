@@ -38,6 +38,8 @@ ALLOWED_EXACT = ["report", "report --for-client", "report --since-last", "report
 ALLOWED += ["workflows list", "workflows status", "workflows check", "workflows candidates", "workflows new",
             "workflows propose", "workflows decline", "workflows not-now", "workflows take-edit", "workflows adopt"]
 ALLOWED_EXACT += ["workflows", "workflows --json"]
+# A person's yes to a proposed decision is a statement like an answer: the owner checks it (model.md §16).
+ALLOWED += ["decision accept"]
 # Files the operating system writes into any folder someone opens: neither LAE's nor the person's work.
 SYSTEM_FILES = {".DS_Store", "Thumbs.db", "desktop.ini"}
 

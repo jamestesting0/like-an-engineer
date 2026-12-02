@@ -119,7 +119,8 @@ def run(store: Store) -> tuple[list[str], list[str]]:
         if m.get("outcome") in ("done", "partial") and m.get("checked") and not m.get("stamp"):
             warnings.append(f"{m.get('id')} is finished but not saved as a checkpoint (`lae checkpoint {m.get('id')}`).")
     for d in store.decisions:
-        if d.meta.get("decided_by") not in people | {"found"}:  # "found": a choice already in the code (`--found`)
+        proposed = d.meta.get("status") == "proposed" and not d.meta.get("decided_by")  # nobody's yes yet
+        if d.meta.get("decided_by") not in people | {"found"} and not proposed:  # "found": already in the code (`--found`)
             errors.append(f"{store.p.rel(d.path)}: decided by `{d.meta.get('decided_by')}`, who isn't in project.md.")
     # Everything that links work to a feature matches on the folder name, so a key or a typo silently unlinks it.
     slug_of_key = {f.key: f.slug for f in store.features}

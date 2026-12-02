@@ -142,12 +142,19 @@ def cmd_new(args):
         origin = "unknown" if args.reason == "unknown" and not args.why else "given"
         if origin == "given" and not why and args.reason != "given":
             raise LaeError('Give the reason with --why "<the reason, as stated at the time>", or --reason unknown.')
+        proposed = args.status == "proposed"
+        if proposed and (args.by or args.found):
+            raise LaeError("A proposed decision is nobody's yet: leave out --by and --found, and when the owner says yes, "
+                           "record it with `lae decision accept <DEC-ID> --by <person> --via <channel>`.")
         doc = create_dated(store, "DEC", "decisions", args.title,
                            # --found: a choice already made in the code or docs, which the agent records but didn't make.
-                           # --status proposed: a choice waiting for the owner's yes (model.md §9).
-                           {"kind": "decision", "status": args.status or "accepted", "decided_by": args.by or ("found" if args.found else "agent"),
+                           # --status proposed: a choice waiting for the owner's yes (model.md §9), decided by nobody
+                           # until `lae decision accept`.
+                           {"kind": "decision", "status": args.status or "accepted",
+                            "decided_by": None if proposed else args.by or ("found" if args.found else "agent"),
                             **({"learned_from": "code"} if args.found else {}),
-                            "decided_at": ids.now_iso(), "reason": {"origin": origin, "by": args.by or "agent",
+                            **({"created": ids.now_iso()} if proposed else {}),
+                            "decided_at": None if proposed else ids.now_iso(), "reason": {"origin": origin, "by": args.by or "agent",
                                                                     "at": ids.now_iso(), "reviewed_by": None},
                             "summary": args.summary or "", "for_you": "", "features": [store.feature(args.feature).slug] if args.feature else [],
                             "parts": [], "sessions": [args.session or current_session(store)] if (args.session or current_session(store)) else [],
@@ -945,8 +952,19 @@ def cmd_playbook(args):
             print(f"{cmd}: {r['summary']}")
 
 
+def cmd_decision(args):
+    """`lae decision accept <DEC-ID> --by <person> --via <channel>`: the owner's yes to a proposed decision."""
+    from .statements import accept_decision
+    store = store_here()
+    doc = accept_decision(store, args.id, said(args))
+    committed(store, [store.lae], f"decision accept {args.id}")
+    out(args, {"id": args.id, "status": "accepted", "decided_by": doc.meta["decided_by"]},
+        f"Accepted: “{doc.meta.get('title')}”, by {doc.meta['decided_by']}.")
+
+
 def cmd_study(args):
     from . import studies
+    from .paths import LaeError
     store = store_here()
     action, data = args.action, {"id": args.id}
     if action == "ready":
@@ -955,7 +973,10 @@ def cmd_study(args):
         data["warnings"] = warnings
         text = f"Ready for the owner: {title}" + "".join(f"\nwarn  {w}" for w in warnings)
     elif action == "adopt":
-        result = studies.adopt(store, args.id, said(args), option=args.option)
+        try:
+            result = studies.adopt(store, args.id, said(args), option=args.option)
+        except LaeError as e:  # the owner's reasons leave out what the agent must fix
+            raise LaeError(str(e) + studies.agent_details(store, args.id)) from None
         decision = result.decision.meta
         data.update({"decision": decision["id"], "option": result.option, "earlier": result.earlier, "warnings": result.warnings})
         text = (f"{'Already adopted' if result.earlier else 'Adopted'}: the decision {decision['id']} “{decision['title']}”."
@@ -969,8 +990,8 @@ def cmd_study(args):
         studies.read(store, args.id, said(args))
         text = "Marked as read."
     elif action == "ask":
-        studies.ask(store, args.id, args.step, args.text, said(args))
-        from .statements import inbox_add
+        from .statements import Said, inbox_add
+        studies.ask(store, args.id, args.step, args.text, Said(args.by))  # a question, not a statement to check
         inbox_add(store, "study-question", args.text, args.by, args.id)
         text = "Question added."
     else:  # answer
@@ -1364,10 +1385,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp = study_action("ask", "Add a person's question on a walkthrough step; it reaches the agent's inbox.")
     sp.add_argument("text", help="the question")
     sp.add_argument("--step", type=int, default=1, help="the step it's about (default 1)")
-    add_said(sp)
+    sp.add_argument("--by", required=True, help="who asked it (a person's slug from project.md)")
     sp = study_action("answer", "Answer a question on a step, in place.")
     sp.add_argument("n", type=int, help="the question's number")
     sp.add_argument("text", nargs="+", help="the answer")
+    s = p("decision", cmd_decision, help="accept a decision the agent proposed, as the person who said yes")
+    sp = s.add_subparsers(dest="action", required=True, metavar="accept").add_parser(
+        "accept", allow_abbrev=False, help="Record that a person accepted a proposed decision.",
+        description="Record that a person accepted a proposed decision. Their statement: the agent never accepts one itself.")
+    sp.add_argument("id", metavar="DEC-ID", help="the proposed decision")
+    sp.add_argument("--json", action="store_true", help="structured output")
+    add_said(sp)
     s = p("workflows", cmd_workflows, help="the project's workflows: recurring jobs installed as skills for every coding app")
     w = s.add_subparsers(dest="action", metavar="<action>")
 

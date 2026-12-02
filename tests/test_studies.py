@@ -47,13 +47,17 @@ OPTIONS = """### O1 · Stripe
 - effort: None.
 - risk: Some customers won't order.
 - undo: Easy.
+- revisit_if: Customers ask to pay by card.
 ### O3 · A card reader in the shop
 - get: Cards, but only at pickup.
-- money: €30 once, plus 1.4 % per order.
+- money: €30 once, plus 1.4 % per order (about €8 a month at 40 orders).
 - time: A week for the reader to arrive.
 - effort: You take payments at the till.
 - risk: Orders still aren't paid ahead.
 - undo: Easy: put the reader away.
+- revisit_if:
+    - Customers ask to pay ahead.
+    - Card fees pass €40 a month.
 ### O4 · PayPal only
 - ruled_out: Fails C1: customers need a PayPal account.
 """
@@ -156,7 +160,8 @@ def waiting_on_priority() -> dict:
     s["meta"].update(strength="depends", turns_on="whether paying at pickup matters to your customers",
                      waiting="Your answer on whether paying at pickup matters.",
                      short="Stripe if customers pay ahead, a card reader if they pay at pickup; we need your priority.")
-    s["Options"] = s["Options"].replace("- recommended: yes\n", "")
+    # Nothing is recommended, so Stripe carries its own signs, like every option.
+    s["Options"] = s["Options"].replace("- recommended: yes\n", "- revisit_if: Monthly card fees pass €40.\n")
     del s["Walkthrough"]
     return s
 
@@ -201,6 +206,8 @@ RULES = [
     ("six-criteria", lambda s: s.update(Criteria=CRITERIA + "".join(f"### C{n} · More\n- source: agent\n" for n in (4, 5, 6))), "3 to 5 criteria"),
     ("criterion-source", lambda s: s.update(Criteria=without(CRITERIA, "- source: agent\n")), "C3 needs `source:`"),
     ("criterion-source-missing-record", lambda s: s.update(Criteria=CRITERIA.replace("source: agent", "source: RULE-9")), "`RULE-9` isn't in the records"),
+    ("criterion-source-is-a-question", lambda s: s.update(Criteria=CRITERIA.replace("source: agent", "source: ORD-Q1")),
+     "`ORD-Q1` isn't a requirement, a house rule or a decision"),
     ("criterion-brief-section-empty", lambda s: s.update(Criteria=CRITERIA.replace("brief Must-haves and limits", "brief Not doing")), "missing or empty"),
     ("one-option", lambda s: s.update(Options=OPTIONS.split("### O2")[0].replace("- recommended: yes\n", "- recommended: yes\n- baseline: yes\n")), "at least two options"),
     ("no-baseline", lambda s: s.update(Options=without(OPTIONS, "- baseline: yes\n")), "`baseline: yes`"),
@@ -212,6 +219,14 @@ RULES = [
     ("recommended-ruled-out", lambda s: s.update(Options=OPTIONS.replace("### O4 · PayPal only\n", "### O4 · PayPal only\n- recommended: yes\n")), "O4 is recommended but ruled out"),
     ("row-missing", lambda s: s.update(Options=without(OPTIONS, "- risk: Orders still aren't paid ahead.\n")), "O3 (A card reader in the shop) needs every row; missing: risk"),
     ("money-without-period", lambda s: s.update(Options=OPTIONS.replace("About €9 a month at 40 orders.", "About €9 at 40 orders.")), "O1's money doesn't say its period"),
+    ("money-without-volume", lambda s: s.update(Options=OPTIONS.replace("About €9 a month at 40 orders.", "No monthly fee; 2 % per order.")),
+     "O1's money doesn't say the volume it assumes"),
+    ("money-free-then-paid", lambda s: s.update(Options=OPTIONS.replace("About €9 a month at 40 orders.", "Free for now, paid later.")),
+     "O1's money doesn't say its period"),
+    ("money-nothing-extra", lambda s: s.update(Options=OPTIONS.replace("About €9 a month at 40 orders.", "Nothing extra.")),
+     "O1's money doesn't say its period"),
+    ("option-without-signs", lambda s: s.update(Options=without(OPTIONS, "- revisit_if: Customers ask to pay by card.\n")),
+     "O2 (Keep cash on pickup) needs `revisit_if:`"),
     ("option-evidence-missing", lambda s: s.update(Options=OPTIONS.replace("    - E1\n", "    - E9\n")), "O1 cites E9"),
     ("short-missing", lambda s: s["meta"].update(short=""), "Write the recommendation in `short:`"),
     ("short-it-depends", lambda s: s["meta"].update(short="It depends on how many orders you get."), "opens with “it depends”"),
@@ -233,6 +248,8 @@ RULES = [
     ("evidence-kind", lambda s: s.update(Evidence=EVIDENCE.replace("- kind: reasoning", "- kind: hunch")), "E2 needs `kind: docs`"),
     ("evidence-older-checked", lambda s: s.update(Evidence=EVIDENCE.replace("- kind: docs", "- kind: checked")), "older `kind: checked`"),
     ("docs-home-page", lambda s: s.update(Evidence=EVIDENCE.replace("https://stripe.com/en-de/pricing#pricing-details", "https://stripe.com/")), "deep link"),
+    ("docs-locale-home-page", lambda s: s.update(Evidence=EVIDENCE.replace("https://stripe.com/en-de/pricing#pricing-details", "https://stripe.com/en-de")), "deep link"),
+    ("docs-folder", lambda s: s.update(Evidence=EVIDENCE.replace("https://stripe.com/en-de/pricing#pricing-details", ".")), "deep link"),
     ("docs-not-a-link-or-file", lambda s: s.update(Evidence=EVIDENCE.replace("https://stripe.com/en-de/pricing#pricing-details", "Stripe documentation")), "deep link"),
     ("docs-without-date", lambda s: s.update(Evidence=without(EVIDENCE, f"- checked_on: {TODAY}\n")), "E1 needs `checked_on:`"),
     ("docs-dated-in-the-future", lambda s: s.update(Evidence=EVIDENCE.replace(TODAY, (date.today() + timedelta(days=3)).isoformat())), "in the future"),
@@ -289,6 +306,193 @@ def test_softer_rules_warn_without_stopping_ready(shop):
     assert "give_up" not in out
 
 
+@pytest.mark.parametrize("money", [
+    "None.", "None: it runs on the computer you already have.", "Free: open source (MIT licence).", "€200 once.",
+    "A tablet, about €200 once.", "€20 a month at any volume.", "€5 a month for up to 2 GB.",
+    "No monthly fee; 1.5 % + 25 c per order (about €9 a month at 40 orders)."])
+def test_money_with_its_period_and_volume_passes(money):
+    from lae.studies import money_problem
+    assert money_problem(money) is None
+
+
+@pytest.mark.parametrize("money, missing", [
+    ("No monthly fee; 2 % per order.", "volume"), ("€20 a month.", "volume"), ("€30 once, plus 1.4 % per order.", "volume"),
+    ("Free for now, paid later.", "period"), ("Free, then €9.", "period"),
+    ("Nothing extra.", "period"), ("About €9 at 40 orders.", "period")])
+def test_money_without_its_period_or_volume_is_refused(money, missing):
+    """Options must compare at the owner's volume (studies.md §4); "None" or "Free" with a cost after it isn't free."""
+    from lae.studies import money_problem
+    problem = money_problem(money) or ""
+    assert ("its period" if missing == "period" else "the volume it assumes") in problem, problem
+
+
+@pytest.mark.parametrize("text, n", [
+    ("Use Stripe, e.g. for cards and Apple Pay.", 1), ("Pick up at the St. Pauli market.", 1),
+    ("Dr. Weber signs it off, i.e. the accountant.", 1), ("Use Stripe. It has no monthly fee.", 2),
+    ("It costs €9 a month. 40 orders fit in it.", 2)])
+def test_sentences_end_at_full_stops_but_not_after_abbreviations(text, n):
+    from lae.studies import sentences
+    assert len(sentences(text)) == n
+
+
+def test_a_one_sentence_recommendation_with_an_abbreviation_is_ready(shop):
+    s = parts()
+    s["meta"]["short"] = "Use Stripe, e.g. for cards and Apple Pay."
+    write_study(shop, s)
+    assert "Ready for the owner" in ready(shop)
+
+
+def test_a_waiting_choice_with_no_recommendation_needs_no_short(shop):
+    """Nothing can be recommended yet, so there's no recommendation to write in one sentence."""
+    s = waiting_on_priority()
+    s["meta"]["short"] = None
+    write_study(shop, s)
+    assert "Ready for the owner" in ready(shop)
+
+
+def test_a_criterion_cites_a_requirement_a_house_rule_or_a_decision_not_a_preference(shop):
+    import re
+    pref = re.search(r"PREF-\d+", shop.lae("pref", "add", "Keep things simple", "--by", "owner", *SESSION)).group()
+    rule = re.search(r"RULE-\d+", shop.lae("rule", "propose", "Prices are stored in cents", "--source", "code shop/prices.py")).group()
+    dec = json.loads(shop.lae("new", "decision", "Use SQLite", "--why", "One file.", "--json"))["id"]
+    write_study(shop, {**parts(), "Criteria": CRITERIA.replace("source: agent", f"source: {pref}")})
+    assert f"`{pref}` isn't a requirement, a house rule or a decision" in ready(shop, ok=False)
+    edit_body(shop, f"source: {pref}", f"source: {rule}")
+    edit_body(shop, "source: ORD-1", f"source: {dec}")
+    assert "Ready for the owner" in ready(shop)
+
+
+def edit_body(repo, old: str, new: str) -> None:
+    path = repo.root / ".lae/studies" / SLUG / "study.md"
+    text = path.read_text(encoding="utf-8")
+    assert old in text, old
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+def test_a_docs_source_must_be_a_file_inside_the_project(shop, tmp_path):
+    """`/etc/hosts`, `.` and `../home` all passed as "a file in the project"."""
+    outside = tmp_path / "notes.md"
+    outside.write_text("Fees\n", encoding="utf-8")
+    write_study(shop, parts())
+    for source in (str(outside), "../notes.md", ".lae"):
+        edit_body(shop, "https://stripe.com/en-de/pricing#pricing-details", source)
+        assert "E1's `source:` must be a deep link" in ready(shop, ok=False), source
+        edit_body(shop, source, "https://stripe.com/en-de/pricing#pricing-details")
+    edit_body(shop, "https://stripe.com/en-de/pricing#pricing-details", "README.md")
+    assert "Ready for the owner" in ready(shop)
+
+
+# ----- measured evidence -----
+
+def experiment(repo, title: str = "Timed the order page", kind: str = "experiment") -> str:
+    from conftest import new_log
+    return new_log(repo, title, type=[kind])
+
+
+def passing_receipt(repo) -> str:
+    """A passing run of a recognised test runner, covering ORD-1 (as `lae verify` writes it)."""
+    from conftest import check_cmd, write_code
+    write_code(repo)
+    return repo.lae("verify", "--covers", "ORD-1", *check_cmd()).split(":")[0]
+
+
+def test_measured_reads_measured_only_for_the_claim_its_own_receipt_tests(shop):
+    """A passing receipt that the log entry cites, for other requirements, used to make any claim "Measured"."""
+    from lae import studies
+    receipt = passing_receipt(shop)
+    log = experiment(shop)
+    from conftest import set_log
+    set_log(shop, log, evidence=[receipt])
+    s = parts()
+    s["Evidence"] = EVIDENCE.replace("- kind: reasoning", f"- kind: measured\n- log: {log}")
+    write_study(shop, s)
+    assert "Ready for the owner" in ready(shop)
+    item = studies.parse(study_doc(shop)).evidence[1]
+    assert studies.evidence_label(shop.store(), item) == "Measured · reported"
+    edit_body(shop, f"- log: {log}", f"- receipt: {receipt}")
+    item = studies.parse(study_doc(shop)).evidence[1]
+    assert studies.evidence_label(shop.store(), item) == "Measured"
+
+
+def test_a_measurement_points_to_an_experiment_or_a_test_receipt(shop):
+    feature_log = experiment(shop, "Order page", kind="feature")
+    s = parts()
+    s["Evidence"] = EVIDENCE.replace("- kind: reasoning", f"- kind: measured\n- log: {feature_log}")
+    write_study(shop, s)
+    assert f"E2's `log:` {feature_log} isn't an experiment" in ready(shop, ok=False)
+    edit_body(shop, f"- log: {feature_log}", "- receipt: EV-261202-ZZZZ")
+    assert "E2's `receipt:` EV-261202-ZZZZ isn't a receipt in the records" in ready(shop, ok=False)
+
+
+# ----- deep studies -----
+
+def deep(repo, evidence: str = EVIDENCE) -> dict:
+    s = parts()
+    s["meta"]["size"] = "deep"
+    s["Evidence"] = evidence
+    return s
+
+
+def test_a_deep_study_needs_a_measurement_and_a_fresh_review(shop):
+    """A deep study with one docs item, no measurement and no reviewer passed `lae study ready`."""
+    write_study(shop, deep(shop))
+    out = ready(shop, ok=False)
+    assert "A deep study measures the deciding unknown" in out and "fresh reviewer" in out
+    assert "reasoning alone" not in out
+
+
+def test_a_deep_study_cant_rest_on_reasoning_alone(shop):
+    s = deep(shop, "### E1 · Stripe is cheaper\n- kind: reasoning\n### E2 · Fees at volume\n- kind: unknown\n")
+    s["Options"] = OPTIONS.replace("- evidence:\n    - E1\n", "")
+    write_study(shop, s)
+    out = ready(shop, ok=False)
+    assert "A deep study can't rest on reasoning alone" in out and "measures the deciding unknown" not in out
+
+
+def test_a_deep_study_with_its_measurement_and_review_is_ready(shop):
+    log, review = experiment(shop), experiment(shop, "Fresh review of the payment study", kind="research")
+    s = deep(shop, EVIDENCE.replace("- kind: reasoning", f"- kind: measured\n- log: {log}"))
+    s["meta"]["review"] = review
+    write_study(shop, s)
+    assert "Ready for the owner" in ready(shop)
+    edit(study_doc(shop).path, review="LOG-261202-ZZZZ")
+    assert "`review:` LOG-261202-ZZZZ isn't a log entry" in ready(shop, ok=False)
+
+
+def test_a_deep_study_with_stale_prices_is_refused_before_adopting(shop):
+    """It was adopted first and then told to re-check the prices "before adopting"."""
+    from lae import studies
+    log, review = experiment(shop), experiment(shop, "Fresh review", kind="research")
+    old = (date.today() - timedelta(days=45)).isoformat()
+    s = deep(shop, EVIDENCE.replace(TODAY, old).replace("- kind: reasoning", f"- kind: measured\n- log: {log}"))
+    s["meta"]["review"] = review
+    write_study(shop, s)
+    assert "a deep study can't be adopted until then" in ready(shop)
+    out = adopt(shop, ok=False)
+    assert "checked more than 30 days ago" in out and "E1 (Stripe's fees for European cards): open it again" in out
+    assert not decisions(shop)
+    blockers = studies.review(shop.store(), study_doc(shop)).blockers
+    assert blockers and all("`" not in b and "lae " not in b for b in blockers)
+    edit_body(shop, old, TODAY)
+    adopt(shop)
+    assert len(decisions(shop)) == 1
+
+
+def test_researched_on_is_the_oldest_price_the_chosen_option_rests_on(shop):
+    """It gave the newest date, hiding an older price behind a fresh one."""
+    older, newer = (date.today() - timedelta(days=10)).isoformat(), TODAY
+    s = parts()
+    s["Options"] = OPTIONS.replace("    - E1\n", "    - E1\n    - E3\n", 1)
+    s["Evidence"] = (EVIDENCE.replace(TODAY, older) + f"### E3 · Stripe's payout times\n- kind: docs\n"
+                     f"- source: https://stripe.com/en-de/payouts\n- checked_on: {newer}\n- volatile: yes\n"
+                     f"### E4 · Card reader prices\n- kind: docs\n- source: https://example.com/readers/prices\n"
+                     f"- checked_on: {(date.today() - timedelta(days=20)).isoformat()}\n- volatile: yes\n")
+    write_study(shop, s)
+    ready(shop)
+    adopt(shop)
+    assert f"Researched on {older};" in decisions(shop)[0].section("What it means later")
+
+
 # ----- adopting -----
 
 def test_only_a_ready_study_is_adopted(shop):
@@ -340,6 +544,8 @@ def test_the_owner_may_adopt_another_option_that_passes_the_musts(shop):
     assert "confidence" not in decision.meta, "the agent's confidence was in its recommendation, not this option"
     assert decision.section("What it means later").startswith("Easy: put the reader away.")
     assert "A card reader in the shop (chosen)" in decision.section("Options we considered")
+    # Its own signs: the recommendation's ("Monthly card fees pass €40.") are about Stripe.
+    assert decision.section("Revisit if") == "- Customers ask to pay ahead.\n- Card fees pass €40 a month."
 
 
 def test_a_waiting_study_without_a_recommendation_needs_the_chosen_option(shop):
@@ -423,7 +629,9 @@ def test_adoption_waits_for_the_answer_it_depends_on_and_its_recheck(shop):
     assert before.adoptable == [] and before.blockers
     shop.lae("answer", "ORD-Q1", "Yes, most do.", "--by", "owner", *SESSION)
     assert studies.review(shop.store(), study_doc(shop)).fingerprint != before.fingerprint
-    assert "answered after the study was checked" in adopt(shop, ok=False)
+    out = adopt(shop, ok=False)
+    assert "was answered after your agent last checked the study" in out
+    assert "Check the recommendation against the answer to ORD-Q1" in out, "the agent is told what to do"
     ready(shop)
     assert studies.review(shop.store(), study_doc(shop)).adoptable == ["O1", "O2", "O3"]
     adopt(shop)
@@ -458,7 +666,9 @@ def test_volatile_evidence_older_than_30_days_warns_at_adoption(shop):
     write_study(shop, s)
     assert "warn" not in ready(shop)
     assert any("45 days ago" in w for w in studies.review(shop.store(), study_doc(shop)).warnings)
-    assert "warn  E1 (Stripe's fees for European cards) was checked on" in adopt(shop)
+    out = adopt(shop)
+    assert "warn  E1 (Stripe's fees for European cards) was checked on" in out
+    assert "Re-check" not in out, "it was adopted already"
 
 
 # ----- explain studies, setting aside, disputes -----
@@ -468,7 +678,7 @@ def test_an_explain_study_is_marked_as_read_not_adopted(shop):
     write_study(shop, parts("explain"), "explain")
     assert "only a ready study" in shop.lae("study", "read", SLUG, "--by", "owner", *SESSION, ok=False).lower()
     ready(shop)
-    assert "isn't adopted; the owner marks it as read" in adopt(shop, ok=False)
+    assert "nothing to adopt: you mark it as read" in adopt(shop, ok=False)
     shop.lae("study", "read", SLUG, "--by", "owner", *SESSION)
     assert study_doc(shop).meta["status"] == "read"
     assert any(w["kind"] == "study-read" for w in unacknowledged(shop.store()))
@@ -517,7 +727,15 @@ def test_setting_aside_an_adopted_study_asks_what_happens_to_its_decision(shop):
     assert "plans flagged for the owner: ORD" in out
     decision = shop.store().find_doc(dec_id)
     assert decision.meta["status"] == "withdrawn" and "We're closing the shop." in decision.meta["withdrawn"]
-    assert "“Stripe” this plan builds on was withdrawn" in plan.read_text(encoding="utf-8")
+    [flag] = shop.store().plan("ORD").meta["flagged"]
+    assert f"{dec_id} “Stripe”, which this plan builds on, was withdrawn (We're closing the shop.)" in flag
+    # The flag sits outside the approved text: a changed plan body made the app ask to approve "version 3".
+    assert shop.store().plan("ORD").lines == shop.store().feature("ORD").versions("plan")[-1].lines
+    # The reason reaches the owner too, among what's waiting for the agent (the change log isn't shown anywhere).
+    [item] = [d for d in shop.store().inbox if d.meta.get("request") == "plan-flagged"]
+    assert item.meta["ref"] == "ORD" and item.meta["status"] == "open"
+    assert item.meta["title"] == "“Stripe” withdrawn: check the Order a cake plan", "the app shows the title whole"
+    assert "“Stripe” was withdrawn" in "\n".join(item.lines) and "We're closing the shop." in "\n".join(item.lines)
     assert not any(v.meta.get("withdrawn") for v in shop.store().feature("ORD").versions("plan")), "the approval stays"
     assert study_doc(shop).meta["status"] == "aside"
 
@@ -543,11 +761,162 @@ def test_a_disputed_adoption_withdraws_the_decision_and_flags_the_plans_built_on
     dispute(shop.store(), st["id"])
     assert shop.store().find_doc(dec_id).meta["status"] == "withdrawn"
     assert study_doc(shop).meta["status"] == "ready" and study_doc(shop).meta["decision"] is None
-    assert "builds on was withdrawn (the owner says they didn't adopt it)" in plan.read_text(encoding="utf-8")
+    assert "was withdrawn (the owner says they didn't adopt it)" in plan.read_text(encoding="utf-8")
     assert not any(v.meta.get("withdrawn") for v in shop.store().feature("ORD").versions("plan"))
     assert any(d.meta.get("request") == "wrong-statement" for d in shop.store().inbox)
     adopt(shop)
     assert [d.meta["status"] for d in decisions(shop)].count("accepted") == 1
+
+
+def test_review_offers_nothing_when_every_option_fails_a_must(shop):
+    """Its blockers were empty, which means "can be adopted", while there was nothing to adopt."""
+    from lae import studies
+    write_study(shop, waiting_every_option_fails())
+    ready(shop)
+    r = studies.review(shop.store(), study_doc(shop))
+    assert r.adoptable == [] and r.blockers == ["Every option fails a must, so there's nothing to adopt yet."]
+
+
+def test_review_after_an_interrupted_adoption_offers_only_finishing_it(shop, monkeypatch):
+    """It offered every option again; choosing another one then failed with "adopted once already"."""
+    from lae import studies
+    from lae.statements import Said
+    write_study(shop, parts())
+    ready(shop)
+    monkeypatch.setattr(studies, "_finish", lambda *a, **k: (_ for _ in ()).throw(Interrupted()))
+    with pytest.raises(Interrupted):
+        studies.adopt(shop.store(), SLUG, Said("owner", "app"), option="O3")
+    monkeypatch.undo()
+    r = studies.review(shop.store(), study_doc(shop))
+    assert r.adoptable == ["O3"] and r.blockers == [] and r.decision == decisions(shop)[0].meta["id"]
+    studies.adopt(shop.store(), SLUG, Said("owner", "app"), option="O3")
+    assert study_doc(shop).meta["status"] == "adopted" and len(decisions(shop)) == 1
+
+
+def test_what_stops_adoption_is_said_without_commands_or_field_names(shop):
+    """The app shows these to the owner: "…then runs `lae study ready …` again" and "`size: light`" leaked into them."""
+    from lae import studies
+    s = parts()
+    s["meta"]["depends_on"] = ["ORD-Q1"]
+    path = write_study(shop, s)
+    ready(shop)
+    shop.lae("answer", "ORD-Q1", "Yes.", "--by", "owner", *SESSION)
+    answered = studies.review(shop.store(), study_doc(shop)).blockers
+    edit(path, give_up="")
+    broken = studies.review(shop.store(), study_doc(shop)).blockers
+    for blocker in answered + broken:
+        assert "`" not in blocker and "lae " not in blocker, blocker
+    assert answered and broken == ["Your agent has to fix it before it can be adopted: it no longer meets the rules for a study."]
+
+
+# ----- asking, accepting, disputing -----
+
+def test_the_ask_command_works_as_the_spec_writes_it(shop):
+    """`lae study ask <id> "<question>" --step <n> --by <person>` was refused for a missing --via."""
+    write_study(shop, parts())
+    ready(shop)
+    assert "Question added" in shop.lae("study", "ask", SLUG, "Why a week?", "--step", "3", "--by", "owner")
+    q = study_doc(shop).block("Q1")
+    assert q.title == "Why a week?" and q.get("step") == "3" and q.get("by") == "owner"
+    assert any(d.meta.get("request") == "study-question" for d in shop.store().inbox)
+    assert "isn't one of the people" in shop.lae("study", "ask", SLUG, "Why?", "--by", "nobody", ok=False)
+
+
+def proposed(repo) -> str:
+    return json.loads(repo.lae("new", "decision", "Use Stripe", "--status", "proposed", "--why", "No monthly fee.", "--json"))["id"]
+
+
+def test_a_proposed_decision_is_nobodys_until_a_person_accepts_it(repo):
+    """It was written as decided by the agent, and nothing could turn it into the owner's yes."""
+    from lae.statements import dispute, unacknowledged
+    dec = proposed(repo)
+    m = repo.store().find_doc(dec).meta
+    assert m["status"] == "proposed" and m["decided_by"] is None and m["decided_at"] is None and m["created"]
+    assert "0 error(s)" in repo.lae("check")
+    assert "nobody's yet" in repo.lae("new", "decision", "Use PayPal", "--status", "proposed", "--why", "x", "--by", "owner", ok=False)
+    assert "Only a person accepts" in repo.lae("decision", "accept", dec, "--by", "agent", *SESSION, ok=False)
+    assert "--via" in repo.lae("decision", "accept", dec, "--by", "owner", ok=False)
+    assert "Accepted" in repo.lae("decision", "accept", dec, "--by", "owner", *SESSION)
+    m = repo.store().find_doc(dec).meta
+    assert m["status"] == "accepted" and m["decided_by"] == "owner" and m["decided_at"]
+    assert "isn't waiting for anyone's yes" in repo.lae("decision", "accept", dec, "--by", "owner", *SESSION, ok=False)
+    [st] = [w for w in unacknowledged(repo.store()) if w["kind"] == "decision-accept"]
+    assert st["text"] == "accepted the decision “Use Stripe”"
+    dispute(repo.store(), st["id"])
+    m = repo.store().find_doc(dec).meta
+    assert m["status"] == "proposed" and m["decided_by"] is None
+
+
+def test_disputing_a_set_aside_puts_the_study_and_its_decision_back(shop):
+    """A disputed set-aside left the study aside and its decision withdrawn."""
+    from lae.statements import dispute, unacknowledged
+    write_study(shop, parts())
+    ready(shop)
+    adopt(shop)
+    dec_id = decisions(shop)[0].meta["id"]
+    plan = approved_plan_citing(shop, dec_id)
+    shop.lae("study", "set-aside", SLUG, "--why", "We're closing.", "--decision", "withdraw", "--by", "owner", *SESSION)
+    [st] = [w for w in unacknowledged(shop.store()) if w["kind"] == "study-set-aside"]
+    dispute(shop.store(), st["id"])
+    assert shop.store().find_doc(dec_id).meta["status"] == "accepted" and "withdrawn" not in shop.store().find_doc(dec_id).meta
+    meta = study_doc(shop).meta
+    assert meta["status"] == "adopted" and meta["decision"] == dec_id and "set_aside" not in meta
+    assert "flagged" not in shop.store().plan("ORD").meta
+    assert not [d for d in shop.store().inbox if d.meta.get("request") == "plan-flagged" and d.meta.get("status") == "open"]
+
+
+def test_disputing_a_set_aside_of_a_study_never_adopted_puts_it_back_in_front_of_the_owner(shop):
+    from lae.statements import dispute, unacknowledged
+    write_study(shop, parts())
+    ready(shop)
+    shop.lae("study", "set-aside", SLUG, "--why", "Not now.", "--by", "owner", *SESSION)
+    [st] = [w for w in unacknowledged(shop.store()) if w["kind"] == "study-set-aside"]
+    dispute(shop.store(), st["id"])
+    assert study_doc(shop).meta["status"] == "ready"
+
+
+def test_disputing_a_read_puts_the_study_back_in_front_of_the_owner(shop):
+    from lae.statements import dispute, unacknowledged
+    write_study(shop, parts("explain"), "explain")
+    ready(shop)
+    shop.lae("study", "read", SLUG, "--by", "owner", *SESSION)
+    [st] = [w for w in unacknowledged(shop.store()) if w["kind"] == "study-read"]
+    dispute(shop.store(), st["id"])
+    meta = study_doc(shop).meta
+    assert meta["status"] == "ready" and "read" not in meta
+
+
+def test_disputing_an_adoption_keeps_a_decision_someone_said_to_keep_later(shop):
+    """Lena adopted; later she said to keep the decision when closing the study. The owner's "I didn't say that" on
+    the adoption withdrew it anyway."""
+    from lae.records import load
+    from lae.statements import dispute, unacknowledged
+    project = load(shop.root / ".lae/project.md")
+    project.meta["people"].append({"id": "lena", "name": "Lena Brandt", "role": "client"})
+    project.save()
+    write_study(shop, parts())
+    ready(shop)
+    shop.lae("study", "adopt", SLUG, "--by", "lena", "--via", "email", "--session", "mail:1", "--quote", "Stripe it is")
+    dec_id = decisions(shop)[0].meta["id"]
+    shop.lae("study", "set-aside", SLUG, "--why", "Done.", "--decision", "keep", "--by", "lena", "--via", "email",
+             "--session", "mail:2", "--quote", "keep Stripe, close it")
+    [st] = [w for w in unacknowledged(shop.store()) if w["kind"] == "study-adopt"]
+    dispute(shop.store(), st["id"])
+    assert shop.store().find_doc(dec_id).meta["status"] == "accepted"
+    inbox = {d.meta.get("request"): "\n".join(d.lines) for d in shop.store().inbox}
+    assert inbox["decision-conflict"] == "“Stripe” stays until you choose: you say it wasn't adopted, but Lena Brandt later said to keep it."
+    assert "Ask the owner which stands" in inbox["wrong-statement"]
+    assert [d.meta["title"] for d in shop.store().inbox if d.meta.get("request") == "decision-conflict"] == ["Choose whether “Stripe” stands"]
+
+
+@pytest.mark.parametrize("demo", [
+    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><rect width="4" height="4"/></svg>',
+    "<script>document.createElementNS('http://www.w3.org/2000/svg', 'rect')</script>"], ids=["inline-svg", "drawn-svg"])
+def test_check_accepts_a_demonstration_that_names_the_svg_namespace(shop, demo):
+    """The namespace is a name, never loaded; `lae check` called such a demonstration not self-contained."""
+    write_study(shop, parts())
+    (shop.root / ".lae/studies" / SLUG / "demo.html").write_text(demo, encoding="utf-8")
+    assert "0 error(s)" in shop.lae("check")
 
 
 # ----- studies written before this format -----

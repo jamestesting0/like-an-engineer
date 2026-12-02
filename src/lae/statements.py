@@ -144,8 +144,9 @@ def ack(store: Store, st_id: str, said: Said) -> Doc:
 
 def dispute(store: Store, st_id: str) -> Doc:
     """The owner says a recorded statement wasn't said: undo what it did where that's still what stands (a study's
-    adoption withdraws its decision and flags the plans that cite it), and tell the agent, who puts right anything
-    else (an incident entry)."""
+    adoption withdraws its decision and flags the plans that cite it, unless someone said to keep it later; a study's
+    set-aside or read puts it back; an accepted decision is proposed again), and tell the agent, who puts right
+    anything else (an incident entry)."""
     doc, block = _statement(store, st_id)
     if block.get("seen") or block.get("disputed"):
         raise LaeError(f"{st_id} was already checked.")
@@ -177,7 +178,16 @@ def dispute(store: Store, st_id: str) -> Doc:
             qdoc.save()
     elif kind == "study-adopt":
         from .studies import disputed
-        disputed(store, ref)
+        note = disputed(store, ref)
+        done = f" {note}" if note else ""
+    elif kind == "study-set-aside":
+        from .studies import set_aside_disputed
+        set_aside_disputed(store, ref, was)
+    elif kind == "study-read":
+        from .studies import read_disputed
+        read_disputed(store, ref)
+    elif kind == "decision-accept":
+        _acceptance_disputed(store, ref, str(block.get("by") or ""))
     elif kind in ("freeze", "unfreeze") and ref.count(":") == 2:
         key, what, n = ref.split(":")
         version = _version(store, key, what, int(n))
@@ -385,6 +395,34 @@ def reason(store: Store, dec_id: str, text: str, said: Said, keep_draft: bool = 
     title = _named(doc.meta.get("title") or dec_id)
     register(store, said, "reason", dec_id, f"kept the drafted reason for {title}" if keep_draft else f"gave the reason for {title}: {text}")
     return doc
+
+
+def accept_decision(store: Store, dec_id: str, said: Said) -> Doc:
+    """A person accepts a decision the agent proposed (studies.md §1). It is their statement: the agent proposes, and
+    never accepts for them."""
+    if said.by == "agent":
+        raise LaeError("Only a person accepts a decision: record who said yes with --by <person>.")
+    said.check(store)
+    doc = store.find_doc(dec_id)
+    if doc.meta.get("kind") != "decision":
+        raise LaeError(f"{dec_id} isn't a decision.")
+    if doc.meta.get("status") != "proposed":
+        raise LaeError(f"{dec_id} isn't waiting for anyone's yes: it's {doc.meta.get('status') or 'accepted'}.")
+    doc.meta.update({"status": "accepted", "decided_by": said.by, "decided_at": ids.now_iso()})
+    doc.save()
+    register(store, said, "decision-accept", dec_id, f"accepted the decision {_named(doc.meta.get('title') or dec_id)}")
+    return doc
+
+
+def _acceptance_disputed(store: Store, dec_id: str, by: str) -> None:
+    """The owner says the decision wasn't accepted: it's proposed again, if that acceptance still stands."""
+    try:
+        doc = store.find_doc(dec_id)
+    except LaeError:
+        return
+    if doc.meta.get("status") == "accepted" and doc.meta.get("decided_by") == by:
+        doc.meta.update({"status": "proposed", "decided_by": None, "decided_at": None})
+        doc.save()
 
 
 def pref_add(store: Store, text: str, said: Said, rule: bool = False, status: str = "adopted") -> tuple[Doc, str]:

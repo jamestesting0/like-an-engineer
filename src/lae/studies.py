@@ -7,6 +7,7 @@ import hashlib
 import re
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import yaml
@@ -14,7 +15,7 @@ import yaml
 from . import ids
 from .paths import LaeError
 from .records import Block, Doc, new_doc, one_line, quote
-from .statements import Said, register, statement_docs
+from .statements import Said, _plan_name, inbox_add, inbox_done, register, statement_docs
 from .store import DECISION_SECTIONS, STUDY_SECTIONS, Store, listed
 
 SIZES = ("light", "standard", "deep")
@@ -35,9 +36,20 @@ VOLATILE_DAYS = 30
 # be said once, in the confidence, not scattered through the text.
 HEDGE = re.compile(r"\b(maybe|perhaps|possibly|probably|likely|unlikely|might|arguably|potentially|presumably|"
                    r"seems?|apparently)\b(?![^.;]{0,20}\d)", re.I)
-PERIOD = re.compile(r"\b(a|an|per|each|every)\s+(day|week|month|quarter|year)\b|\b(daily|weekly|monthly|quarterly|"
-                    r"yearly|annual(ly)?|one-off|one-time|once)\b|/\s*(day|week|month|mo|year|yr)\b", re.I)
-COSTS_NOTHING = re.compile(r"^\W*(none|nothing|free|no cost|[€$£]\s?0)\b", re.I)
+# Money (studies.md §4): its period and the volume it assumes, so options compare at the owner's volume.
+RECURRING = re.compile(r"\b(a|an|per|each|every)\s+(day|week|month|quarter|year)\b|\b(daily|weekly|monthly|quarterly|"
+                       r"yearly|annual(ly)?)\b|/\s*(day|week|month|mo|year|yr)\b", re.I)
+ONE_OFF = re.compile(r"\b(one-off|one-time|once)\b", re.I)
+PER_UNIT = re.compile(r"%|\b(per|each|every)\s+(?!(day|week|month|quarter|year)\b)[a-z]", re.I)
+# A number with what it counts ("40 orders", "2 GB", "10k visits"), not an amount, a rate or a length of time; or a
+# cost that doesn't change with volume ("at any volume").
+VOLUME = re.compile(r"\b\d[\d,.]*\s*(k|thousand|million)?\s*(?!(a|an|and|or|to|then|in|on|of|for|if|with|from|plus|per|"
+                    r"each|every|once|k|m|euros?|eur|cents?|ct|c|dollars?|usd|pounds?|gbp|percent|days?|weeks?|months?|"
+                    r"quarters?|years?|yrs?|mo|hours?|hrs?|minutes?|mins?|seconds?|secs?)\b)[a-z]"
+                    r"|\b(at any|any number of|whatever the|regardless of|no matter|however many|unlimited)\b", re.I)
+NOTHING = ("none", "nothing", "free", "free of charge", "no cost", "costs nothing", "zero", "0", "€0", "$0", "£0")
+# Words that make "Free" something less than free: "Free for a month, then …", "None, plus fees".
+LATER_COST = re.compile(r"\d|[€$£]|\b(paid|fees?|charges?|subscriptions?|later|after|until|trial|then|plus)\b", re.I)
 
 
 # ----- the record, read -----
@@ -59,6 +71,7 @@ class Option:
     recommended: bool
     baseline: bool
     ruled_out: str              # the must it fails; empty for an option on the page
+    revisit_if: list[str]       # when to look at it again if it's adopted (see signs())
 
 
 @dataclass
@@ -79,7 +92,8 @@ class Evidence:
     url: str                    # older studies kept the link here and a description in `source`
     checked_on: str
     volatile: bool
-    log: str
+    log: str                    # a measurement's experiment log entry
+    receipt: str                # a measurement's test receipt: the run that tests exactly this claim
     legacy: bool                # written as `kind: checked`, before dated sources: read as docs with no date
 
 
@@ -117,7 +131,8 @@ def yes(value) -> bool:
 def parse(doc: Doc) -> Study:
     criteria = [Criterion(b.id, b.title, str(b.get("source") or ""), yes(b.get("must"))) for b in doc.blocks("Criteria")]
     options = [Option(b.id, b.title, {row: str(b.get(row) or "").strip() for row in ROWS}, b.items("evidence"),
-                      yes(b.get("recommended")), yes(b.get("baseline")), str(b.get("ruled_out") or "").strip())
+                      yes(b.get("recommended")), yes(b.get("baseline")), str(b.get("ruled_out") or "").strip(),
+                      _sign_list(b.get("revisit_if")))
                for b in doc.blocks("Options")]
     steps = [_step(doc, b) for b in doc.blocks("Walkthrough")]
     evidence = []
@@ -125,8 +140,15 @@ def parse(doc: Doc) -> Study:
         kind = str(b.get("kind") or "")
         evidence.append(Evidence(b.id, b.title, "docs" if kind == "checked" else kind, str(b.get("source") or ""),
                                  str(b.get("url") or ""), str(b.get("checked_on") or ""), yes(b.get("volatile")),
-                                 str(b.get("log") or ""), kind == "checked"))
+                                 str(b.get("log") or ""), str(b.get("receipt") or ""), kind == "checked"))
     return Study(doc, criteria, options, steps, evidence)
+
+
+def _sign_list(value) -> list[str]:
+    # One sign written on the field's own line stays whole, commas and all; several are indented items.
+    if isinstance(value, list):
+        return [str(v).strip() for v in value if str(v).strip()]
+    return [str(value).strip()] if value and str(value).strip() else []
 
 
 def _step(doc: Doc, block: Block) -> Step:
@@ -148,20 +170,17 @@ def evidence_label(store: Store, ev: Evidence) -> str:
     if ev.kind == "docs":
         return f"From the docs · opened {ev.checked_on}" if ev.checked_on else "From the docs · date not recorded"
     if ev.kind == "measured":
-        return "Measured" if _receipt_backs(store, ev.log) else "Measured · reported"
+        return "Measured" if _receipt_backs(store, ev.receipt) else "Measured · reported"
     if ev.kind == "unknown":
         return "Not known yet"
     return "Agent's reasoning"
 
 
-def _receipt_backs(store: Store, log_id: str) -> bool:
-    """A measurement reads as Measured only when its log entry cites a passing run of a recognised test runner (D28)."""
-    try:
-        log = store.find_doc(log_id)
-    except LaeError:
-        return False
-    receipts = [store.receipt(ev) for ev in log.meta.get("evidence") or []]
-    return any(r and r.get("runner") and r.get("tests") and r.get("exit") == 0 for r in receipts)
+def _receipt_backs(store: Store, receipt_id: str) -> bool:
+    """A measurement reads as Measured only for the claim its own test tests: the item names that run in `receipt:`,
+    a passing run of a recognised test runner (D28). A passing receipt elsewhere on its log entry tested other claims."""
+    r = store.receipt(receipt_id) if receipt_id else None
+    return bool(r and r.get("runner") and r.get("tests") and r.get("exit") == 0)
 
 
 def gives_up(study: Study, option: Option) -> str:
@@ -190,6 +209,8 @@ def create(store: Store, question: str, size: str | None, shape: str, feature: s
     if shape in CHOICES:
         meta.update({"strength": "", "confidence": "", "confidence_why": "", "give_up": "", "undo": "", "undo_how": "",
                      "revisit_if": [], "decided_by_criterion": "", "against": ""})
+    if size == "deep":  # the log entry of the fresh reviewer's check (method.md step 9)
+        meta["review"] = ""
     meta.update({"reach": "", "not_researched": "", "written": ids.now_iso(), "decision": None})
     sections = [s for s in STUDY_SECTIONS if shape in CHOICES or s not in ("Criteria", "Options")]
     doc = new_doc(path, meta, sections)
@@ -227,6 +248,8 @@ def problems(store: Store, study: Study) -> tuple[list[str], list[str]]:
     if study.shape != "explain":
         errors += _criteria_problems(store, study) + _option_problems(study) + _recommendation_problems(study)
     errors += _walkthrough_problems(study) + _evidence_problems(store, study)
+    if m.get("size") == "deep":
+        errors += _deep_problems(study)
     if m.get("reach") not in ("web", "index", "none"):
         errors.append("Say how you researched it: `reach: web` (pages opened live), `index` (a search index or cached "
                       "results only) or `none`.")
@@ -253,18 +276,42 @@ def reference_problems(store: Store, study: Study) -> list[str]:
             out.append(f"`depends_on:` names {qid}, which isn't a question.")
     for c in study.criteria:
         source = c.source.strip()
-        if source and source != "agent" and not source.lower().startswith("brief ") and not _exists(store, source):
-            out.append(f"{c.id}'s source `{source}` isn't in the records: cite a requirement, `brief <section>`, a house "
-                       "rule, a decision, or `agent` for your own assumption.")
+        if not source or source == "agent" or source.lower().startswith("brief "):
+            continue
+        problem = ("isn't in the records" if not _exists(store, source) else
+                   "isn't a requirement, a house rule or a decision" if not _criterion_source(store, source) else "")
+        if problem:
+            out.append(f"{c.id}'s source `{source}` {problem}: cite a requirement, `brief <section>`, a house rule "
+                       "(RULE-n), a decision, or `agent` for your own assumption.")
     evidence = {ev.id for ev in study.evidence}
     for o in study.options:
         missing = [e for e in o.evidence if e not in evidence]
         if missing:
             out.append(f"{o.id} cites {', '.join(missing)}, which {'isn' if len(missing) == 1 else 'aren'}'t under ## Evidence.")
     for ev in study.evidence:
-        if ev.kind == "measured" and ev.log and not (ev.log.startswith("LOG-") and _exists(store, ev.log)):
+        if ev.kind != "measured":
+            continue
+        if ev.log and not (ev.log.startswith("LOG-") and _exists(store, ev.log)):
             out.append(f"{ev.id}'s `log:` {ev.log} isn't a log entry in the records.")
+        elif ev.log and "experiment" not in listed(store.find_doc(ev.log).meta.get("type")):
+            out.append(f"{ev.id}'s `log:` {ev.log} isn't an experiment: record what you ran with "
+                       "`lae new log \"<what you tried>\" --type experiment`.")
+        if ev.receipt and not store.receipt(ev.receipt):
+            out.append(f"{ev.id}'s `receipt:` {ev.receipt} isn't a receipt in the records (`lae list evidence`).")
+    review = str(study.meta.get("review") or "").strip()
+    if review and not (review.startswith("LOG-") and _exists(store, review)):
+        out.append(f"`review:` {review} isn't a log entry in the records.")
     return out
+
+
+def _criterion_source(store: Store, source: str) -> bool:
+    """A criterion comes from a requirement (or a system plan's goal), a house rule or a decision."""
+    if source.startswith("RULE-"):
+        return any(b.id == source for b in store.prefs())
+    if source.startswith("DEC-"):
+        return any(d.meta.get("id") == source for d in store.decisions)
+    kind = ids.split_keyed(source)
+    return source in {b.id for _f, b in store.all_reqs()} or bool(kind and kind[1] == "G")
 
 
 def _exists(store: Store, ref: str) -> bool:
@@ -332,21 +379,74 @@ def _option_problems(study: Study) -> list[str]:
         missing = [row for row in ROWS if not o.rows[row]]
         if missing:
             out.append(f"{o.id} ({o.title}) needs every row; missing: {', '.join(missing)}.")
-        elif not (PERIOD.search(o.rows["money"]) or COSTS_NOTHING.match(o.rows["money"])):
-            out.append(f"{o.id}'s money doesn't say its period: write the cost a month, a year or once (“about €9 a "
-                       "month at 40 orders”), or “None” when it costs nothing.")
+        elif problem := money_problem(o.rows["money"]):
+            out.append(f"{o.id}'s money {problem}")
+        if not signs(study, o):
+            out.append("Add at least one sign that would change the answer under `revisit_if:`." if o.recommended else
+                       f"{o.id} ({o.title}) needs `revisit_if:`: at least one sign that would make the owner look at "
+                       "this choice again if they adopt it.")
     return out
 
 
+def money_problem(money: str) -> str | None:
+    """What the money row lacks: its period, and the volume it assumes unless it's a one-off. "None" or "Free" (and
+    nothing paid after it) needs neither."""
+    first, _sep, rest = _first_clause(money)
+    if first.lower() in NOTHING and not LATER_COST.search(rest):
+        return None
+    if not (RECURRING.search(money) or ONE_OFF.search(money)):
+        return ("doesn't say its period: write the cost a month, a year or once, at the volume it assumes (“about €9 a "
+                "month at 40 orders”), or “None” when it costs nothing.")
+    if (RECURRING.search(money) or PER_UNIT.search(money)) and not VOLUME.search(money):
+        return ("doesn't say the volume it assumes: add it to the cost (“about €9 a month at 40 orders”), or say the "
+                "cost stays the same at any volume (“€20 a month at any volume”).")
+    return None
+
+
+def _first_clause(text: str) -> tuple[str, str, str]:
+    """("None", ":", " it runs on what you have") for "None: it runs on what you have"."""
+    m = re.match(r"^\W*(.*?)\s*([.:;,(—–]|$)(.*)$", text.strip(), re.S)
+    return (m.group(1), m.group(2), m.group(3)) if m else ("", "", "")
+
+
+def signs(study: Study, option: Option) -> list[str]:
+    """When to look at this choice again, if the owner adopts this option: its own `revisit_if`, or for the
+    recommended option the study's `revisit_if` (the recommendation's "Would change if…")."""
+    if option.revisit_if:
+        return option.revisit_if
+    rec = study.recommended
+    return listed(study.meta.get("revisit_if")) if rec and option.id == rec.id else []
+
+
+# Abbreviations that never end a sentence: "e.g. for cards", "St. Pauli", "Dr. Weber".
+ABBREVIATIONS = {"e.g", "i.e", "eg", "ie", "vs", "cf", "ca", "approx", "incl", "excl", "esp", "st", "dr", "mr", "mrs",
+                 "ms", "prof", "jr", "sr", "mt", "nr", "fig"}
+
+
 def sentences(text: str) -> list[str]:
-    return [s for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s]
+    """The sentences of a text. A full stop after an abbreviation, or before a word in lower case, doesn't end one."""
+    out: list[str] = []
+    for piece in re.split(r"(?<=[.!?])\s+", text.strip()):
+        if out and out[-1].endswith(".") and _continues(out[-1], piece):
+            out[-1] += " " + piece
+        elif piece:
+            out.append(piece)
+    return out
+
+
+def _continues(before: str, after: str) -> bool:
+    last = before.split()[-1].rstrip(".").lstrip("(“\"'‘").lower()
+    return last in ABBREVIATIONS or after[:1].islower()
 
 
 def _recommendation_problems(study: Study) -> list[str]:
     m, out = study.meta, []
     short = str(m.get("short") or "").strip()
     if not short:
-        out.append("Write the recommendation in `short:`: one sentence naming the option and the main reason.")
+        # A waiting choice with nothing to recommend yet has no recommendation to write (_option_problems requires
+        # `waiting:` when no option is recommended).
+        if study.recommended is not None:
+            out.append("Write the recommendation in `short:`: one sentence naming the option and the main reason.")
     elif re.match(r"^\W*it\s+depends\b", short, re.I):
         out.append("`short:` opens with “it depends”: name the option you recommend, and put the one priority it "
                    "turns on in `turns_on:` with `strength: depends`.")
@@ -368,8 +468,6 @@ def _recommendation_problems(study: Study) -> list[str]:
         out.append("Say how easy it is to undo: `undo: easy`, `work` or `hard`.")
     if not str(m.get("undo_how") or "").strip():
         out.append("Say what undoing it would take in `undo_how:`.")
-    if not listed(m.get("revisit_if")):
-        out.append("Add at least one sign that would change the answer under `revisit_if:`.")
     if m.get("decided_by_criterion") not in [c.id for c in study.criteria]:
         out.append("Name the criterion that decided it in `decided_by_criterion:` (a C-ID under ## Criteria).")
     if not str(m.get("against") or "").strip():
@@ -410,17 +508,46 @@ def _evidence_problems(store: Store, study: Study) -> list[str]:
                 out.append(f"{ev.id} needs `checked_on:`, the date you opened it (YYYY-MM-DD).")
             elif opened > date.today():
                 out.append(f"{ev.id}'s `checked_on:` {ev.checked_on} is in the future.")
-        elif ev.kind == "measured" and not ev.log:
+        elif ev.kind == "measured" and not (ev.log or ev.receipt):
             out.append(f"{ev.id} is a measurement: name its experiment log entry in `log:` "
-                       "(`lae new log \"<what you tried>\" --type experiment`).")
+                       "(`lae new log \"<what you tried>\" --type experiment`), or the receipt of the test that measures "
+                       "exactly this claim in `receipt:`.")
     return out
 
 
+def _deep_problems(study: Study) -> list[str]:
+    """A deep study (studies.md §3) rests on more than reasoning: a measurement of the deciding unknown (or an
+    explicit record that it couldn't be measured) and a fresh reviewer's check, recorded in a log entry."""
+    out = []
+    kinds = {ev.kind for ev in study.evidence}
+    if study.evidence and not kinds & {"docs", "measured"}:
+        out.append("A deep study can't rest on reasoning alone: add the pages you read (`kind: docs`) or what you "
+                   "measured (`kind: measured`).")
+    if study.shape != "explain" and not kinds & {"measured", "unknown"}:
+        out.append("A deep study measures the deciding unknown: add a `kind: measured` item. If it can't be measured, "
+                   "add a `kind: unknown` item saying what's missing, how it could be found out and what's safe meanwhile.")
+    if not str(study.meta.get("review") or "").strip():
+        out.append("A deep study has a fresh reviewer (a new session that hasn't seen your reasoning) check each claim "
+                   "against its source and look for a missed option: record it in a log entry and name it in "
+                   "`review: <LOG-ID>`.")
+    return out
+
+
+# A path that is only a language or region ("/en", "/en-de", "/de_DE/") is a site's home page in that language.
+LOCALE = re.compile(r"^[a-z]{2}([-_][a-z]{2,4})?$", re.I)
+HOME_PAGES = ("index.html", "index.htm", "index.php", "home", "default.aspx")
+
+
 def _deep_link_or_file(store: Store, source: str) -> bool:
+    """A link to the page itself, not a site's home page; or a file inside the project, by its path from the root."""
     if re.match(r"^https?://", source, re.I):
-        path = urlsplit(source).path.strip("/").lower()
-        return bool(path) and path not in ("index.html", "index.htm", "home")
-    return bool(source) and (store.p.root / source).exists()
+        segments = [s for s in urlsplit(source).path.lower().split("/") if s]
+        return any(not LOCALE.match(s) and s not in HOME_PAGES for s in segments)
+    if not source or Path(source).is_absolute() or re.match(r"^[a-z]:[\\/]|^~", source, re.I):
+        return False
+    root = store.p.root.resolve()
+    path = (root / source).resolve()
+    return path.is_relative_to(root) and path.is_file() and ".git" not in path.relative_to(root).parts
 
 
 def _date(text: str) -> date | None:
@@ -459,15 +586,24 @@ def _style_warnings(study: Study) -> list[str]:
     return out
 
 
-def _volatile_warnings(study: Study) -> list[str]:
+def _stale(study: Study) -> list[tuple[Evidence, int]]:
+    """Volatile facts (prices, limits, versions) checked more than 30 days ago, with their age in days."""
     out = []
     for ev in study.evidence:
         opened = _date(ev.checked_on)
         age = (date.today() - opened).days if opened else 0
         if ev.kind == "docs" and ev.volatile and age > VOLATILE_DAYS:
-            out.append(f"{ev.id} ({ev.title}) was checked on {ev.checked_on}, {age} days ago; prices and versions may "
-                       "have changed. Re-check it before adopting" + (" (a deep study must)." if study.meta.get("size") == "deep" else "."))
+            out.append((ev, age))
     return out
+
+
+def _volatile_warnings(study: Study, adopted: bool = False) -> list[str]:
+    """Before adoption: re-check them first (a deep study can't be adopted until then). After: they may have changed."""
+    deep = study.meta.get("size") == "deep"
+    then = ("" if adopted else " Re-check it before the owner adopts" + (": a deep study can't be adopted until then."
+                                                                          if deep else "."))
+    return [f"{ev.id} ({ev.title}) was checked on {ev.checked_on}, {age} days ago; prices and versions may have changed "
+            f"since.{then}" for ev, age in _stale(study)]
 
 
 # ----- what adoption is bound to -----
@@ -514,35 +650,64 @@ def review(store: Store, doc: Doc) -> Review:
     status = str(doc.meta.get("status") or "draft")
     if status == "ready" and study.shape in CHOICES:
         warnings += _volatile_warnings(study)
+    earlier = _decision_of(store, doc) if status == "ready" else None
+    if earlier:  # an adoption was interrupted: adopting again finishes it, with the option already chosen
+        return Review(status, errors, warnings, fingerprint(store, doc), [], [str(earlier.meta.get("study_option"))],
+                      earlier.meta["id"])
     blockers = adoption_blockers(store, study, errors)
     return Review(status, errors, warnings, fingerprint(store, doc), blockers,
                   [] if blockers else [o.id for o in study.shown], doc.meta.get("decision"))
 
 
 def adoption_blockers(store: Store, study: Study, errors: list[str]) -> list[str]:
-    """Why the owner can't adopt the study now. Every question it depends on must exist (a mistyped ID is never
-    skipped), be answered, and have been answered before the agent last checked the study."""
+    """Why the owner can't adopt the study now, in words for the owner (no commands, no field names). Every question
+    it depends on must exist (a mistyped ID is never skipped), be answered, and have been answered before the agent
+    last checked the study."""
     m = study.meta
     if study.shape == "explain":
-        return ["An explain study isn't adopted; the owner marks it as read."]
+        return ["It explains how something works, so there's nothing to adopt: you mark it as read."]
     status = str(m.get("status") or "draft")
     if status != "ready":
         return [{"draft": "Your agent is still writing it.", "adopted": "It's adopted already.",
-                 "aside": "It was set aside."}.get(status, f"Its status is `{status}`.")]
+                 "aside": "It was set aside."}.get(status, "It can't be adopted as it stands.")]
     if errors:
         older = any(ev.legacy for ev in study.evidence) or not m.get("shape")
-        return [("It was written in the older format, so " if older else "") + "it doesn't pass `lae study ready` now: "
-                + " ".join(errors[:3]) + (f" (and {len(errors) - 3} more)" if len(errors) > 3 else "")]
+        return ["It was written in an older format, so your agent brings it up to date before it can be adopted."
+                if older else "Your agent has to fix it before it can be adopted: it no longer meets the rules for a study."]
+    if not study.shown:
+        return ["Every option fails a must, so there's nothing to adopt yet."]
     out = []
+    if m.get("size") == "deep" and _stale(study):
+        out.append("Some prices or versions in it were checked more than 30 days ago; your agent checks them again "
+                   "before you adopt it.")
     checked = m.get("answers_checked") if isinstance(m.get("answers_checked"), dict) else {}
     for qid in listed(m.get("depends_on")):  # each one exists: a missing one is among the errors above
         _doc, q = store.find_block(qid)
         if q.get("status") in (None, "", "open", "kept-open"):
             out.append(f"It waits for the answer to “{q.title}”: a study decides how; that answer decides what.")
         elif checked.get(qid) != _answer_mark(store, qid):
-            out.append(f"“{q.title}” was answered after the study was checked: your agent re-checks the recommendation "
-                       f"against the answer, then runs `lae study ready {study.doc.path.parent.name}` again.")
+            out.append(f"“{q.title}” was answered after your agent last checked the study; your agent checks the "
+                       "recommendation against the answer first.")
     return out
+
+
+def agent_details(store: Store, ref: str) -> str:
+    """For the agent, after adoption was refused: what to fix, which the owner's blockers leave out."""
+    doc = find(store, ref)
+    study = parse(doc)
+    errors, _warnings = problems(store, study)
+    todo = list(errors)
+    if doc.meta.get("size") == "deep":
+        todo += [f"{ev.id} ({ev.title}): open it again and update `checked_on:`." for ev, _age in _stale(study)]
+    checked = doc.meta.get("answers_checked") if isinstance(doc.meta.get("answers_checked"), dict) else {}
+    for qid in listed(doc.meta.get("depends_on")):
+        if not _exists(store, qid):
+            continue  # among the errors
+        status = store.find_block(qid)[1].get("status")
+        if status not in (None, "", "open", "kept-open") and checked.get(qid) != _answer_mark(store, qid):
+            todo.append(f"Check the recommendation against the answer to {qid}, then run `lae study ready "
+                        f"{doc.path.parent.name}` again.")
+    return ("\nWhat to fix:\n- " + "\n- ".join(todo)) if todo else ""
 
 
 # ----- lifecycle -----
@@ -558,6 +723,8 @@ def ready(store: Store, ref: str) -> list[str]:
     errors, warnings = problems(store, study)
     if errors:
         raise LaeError("Not ready yet. Fix these in the study, then run `lae study ready` again:\n- " + "\n- ".join(errors))
+    if doc.meta.get("size") == "deep":  # these hold adoption back until re-checked, so say so now
+        warnings += _volatile_warnings(study)
     doc.meta["status"] = "ready"
     # The answers the agent checked the recommendation against: one answered later means checking again first.
     answers = {qid: _answer_mark(store, qid) for qid in listed(doc.meta.get("depends_on"))}
@@ -660,11 +827,13 @@ def _write_decision(store: Store, study: Study, chosen: Option, said: Said) -> D
                      f"- {label}: {o.rows['get']} Money: {o.rows['money']} What could go wrong: {o.rows['risk']}")
     doc.set_section("Options we considered", "\n".join(lines))
     later = f"{UNDO[m['undo']]}: {m.get('undo_how')}" if is_rec else chosen.rows["undo"]
-    dated = sorted(ev.checked_on for ev in study.evidence if ev.kind == "docs" and ev.volatile and ev.checked_on)
+    # Never surer than the weakest load-bearing claim: the oldest price or version the chosen option rests on.
+    dated = sorted(ev.checked_on for ev in study.evidence
+                   if ev.id in chosen.evidence and ev.kind == "docs" and ev.volatile and ev.checked_on)
     if dated:
-        later += f"\n\nResearched on {dated[-1]}; prices and versions may have changed since."
+        later += f"\n\nResearched on {dated[0]}; prices and versions may have changed since."
     doc.set_section("What it means later", later)
-    doc.set_section("Revisit if", "\n".join(f"- {item}" for item in listed(m.get("revisit_if"))))
+    doc.set_section("Revisit if", "\n".join(f"- {item}" for item in signs(study, chosen)))
     doc.save()
     store.__dict__.pop("decisions", None)
     return doc
@@ -685,7 +854,7 @@ def _finish(store: Store, study: Study, decision: Doc, said: Said, option: str |
                      for sd in statement_docs(store) for b in sd.blocks("Statements"))
     if not registered:
         register(store, said, "study-adopt", m["id"], f"adopted “{m.get('title')}” from the study “{doc.meta.get('title')}”")
-    return Adoption(decision, m["study_option"], _volatile_warnings(study), earlier)
+    return Adoption(decision, m["study_option"], _volatile_warnings(study, adopted=True), earlier)
 
 
 def read(store: Store, ref: str, said: Said) -> Doc:
@@ -733,9 +902,10 @@ def set_aside(store: Store, ref: str, why: str, decision: str | None = None, sai
     doc.meta["set_aside"] = one_line(why)
     doc.meta["set_aside_by"] = f"{ids.now_iso()} {said.by if said else 'agent'}"
     doc.save()
-    if said:
+    if said:  # `was`: the status it had, which the owner's "That's not right" puts back
         register(store, said, "study-set-aside", doc.meta["id"], f"set aside the study “{doc.meta.get('title')}”: {why}"
-                 + (" (its decision withdrawn)" if decision == "withdraw" else " (its decision stays)" if decision else ""))
+                 + (" (its decision withdrawn)" if decision == "withdraw" else " (its decision stays)" if decision else ""),
+                 was=status)
     return flagged
 
 
@@ -746,48 +916,152 @@ def _decision_title(store: Store, doc: Doc) -> str:
         return str(doc.meta.get("decision"))
 
 
+def _plans_citing(store: Store, decision: Doc) -> list[Doc]:
+    dec_id = decision.meta["id"]
+    return [plan for plan in store.plans()
+            if dec_id in "\n".join(plan.lines) or plan.meta.get("key") in listed(decision.meta.get("plans"))]
+
+
 def withdraw_decision(store: Store, decision: Doc, by: str, why: str) -> list[str]:
     """Withdraw a decision and flag the plans that cite it, for the owner to check: they are never changed or
-    unapproved silently. Returns the keys of the flagged plans. Withdrawing twice changes nothing."""
+    unapproved silently. The flag goes in each plan's frontmatter (`flagged:`), outside the text the owner approved,
+    and an inbox item gives the owner the reason among what's waiting for the agent. Returns the flagged plans' keys.
+    Withdrawing twice changes nothing."""
     if decision.meta.get("status") != "accepted":
         return []
-    now, dec_id = ids.now_iso(), decision.meta["id"]
+    now, dec_id, title = ids.now_iso(), decision.meta["id"], decision.meta.get("title")
     decision.meta["status"] = "withdrawn"
     decision.meta["withdrawn"] = f"{now} {by} {quote(why)}"
     decision.save()
     flagged = []
-    for plan in store.plans():
+    for plan in _plans_citing(store, decision):
         key = plan.meta.get("key")
-        if dec_id in "\n".join(plan.lines) or key in listed(decision.meta.get("plans")):
-            plan.append_to_section("Change log", f"- {now} the decision “{decision.meta.get('title')}” this plan builds "
-                                                 f"on was withdrawn ({one_line(why)}); check this plan with the owner.")
-            plan.save()
-            flagged.append(key)
+        plan.meta["flagged"] = listed(plan.meta.get("flagged")) + [
+            f"{now} {dec_id} “{title}”, which this plan builds on, was withdrawn ({one_line(why)}); check it with the owner"]
+        plan.save()
+        plan_name = _plan_name(store, key)
+        _owner_item(store, "plan-flagged", f"“{title}” withdrawn: check {plan_name}",
+                    f"“{title}” was withdrawn, and {plan_name} builds on it: check the plan with the owner. "
+                    f"The reason: {one_line(why)}", by, key, decision=dec_id)  # putting the decision back closes it
+        flagged.append(key)
     return flagged
 
 
-def disputed(store: Store, ref: str) -> list[str]:
+def _owner_item(store: Store, request: str, title: str, text: str, by: str, ref: str, **meta) -> None:
+    """An inbox item the owner sees among what's waiting for the agent: the app shows its title, at most 59 letters,
+    so the title is written to read whole; the text holds the rest."""
+    item = inbox_add(store, request, text, by, ref)
+    item.meta.update({"title": title if len(title) < 60 else title[:58].rsplit(" ", 1)[0] + "…", **meta})
+    item.save()
+
+
+def _restore_decision(store: Store, decision: Doc) -> None:
+    """Undo a withdrawal the owner says wasn't asked for: the decision stands again, and the plans' flags for it and
+    their inbox items are cleared."""
+    dec_id = decision.meta["id"]
+    decision.meta["status"] = "accepted"
+    decision.meta.pop("withdrawn", None)
+    decision.save()
+    for plan in _plans_citing(store, decision):
+        flags = [f for f in listed(plan.meta.get("flagged")) if f" {dec_id} " not in f]
+        plan.meta.pop("flagged", None)
+        if flags:
+            plan.meta["flagged"] = flags
+        plan.save()
+    for item in store.inbox:
+        if item.meta.get("request") == "plan-flagged" and item.meta.get("decision") == dec_id \
+                and item.meta.get("status") == "open":
+            inbox_done(store, item.meta["id"])
+
+
+def _study_of(store: Store, decision: Doc) -> Doc | None:
+    study_id = str(decision.meta.get("learned_from") or "").removeprefix("study ")
+    return next((d for d in store.studies if d.meta.get("id") == study_id), None)
+
+
+def _adoption_disputed(store: Store, study: Doc, decision: Doc) -> bool:
+    return any(b.get("kind") == "study-adopt" and b.get("ref") in (decision.meta["id"], study.meta.get("id"))
+               and b.get("disputed") for sd in statement_docs(store) for b in sd.blocks("Statements"))
+
+
+def _kept_later(study: Doc | None, decision: Doc) -> str | None:
+    """Who said to keep the decision after it was adopted: they set its study aside with the decision kept (only an
+    adopted study is set aside that way, so it came later). Denying the adoption doesn't override that."""
+    if study is None or decision.meta.get("status") != "accepted" or study.meta.get("status") != "aside" \
+            or study.meta.get("decision") != decision.meta["id"]:
+        return None
+    return str(study.meta.get("set_aside_by") or "").partition(" ")[2] or None
+
+
+def disputed(store: Store, ref: str) -> str:
     """The owner says they didn't adopt the study (`ref` is the decision, or the study in statements recorded before
     the decision was named). The decision is withdrawn, the study is back in front of them, and plans that cite the
-    decision are flagged. Returns the flagged plans' keys."""
+    decision are flagged. If someone said to keep the decision later, it stays: the conflict goes to the owner, and
+    the returned note tells the agent."""
     if ref.startswith("STU-"):
         ref = str(find(store, ref).meta.get("decision") or "")
     try:
         decision = store.find_doc(ref)
     except LaeError:
-        return []  # nothing was written from it
-    flagged = withdraw_decision(store, decision, "owner", "the owner says they didn't adopt it")
-    study_id = str(decision.meta.get("learned_from") or "").removeprefix("study ")
-    study = next((d for d in store.studies if d.meta.get("id") == study_id), None)
+        return ""  # nothing was written from it
+    study = _study_of(store, decision)
+    kept_by = _kept_later(study, decision)
+    if kept_by:
+        title = decision.meta.get("title")
+        who = "you" if kept_by == "owner" else (store.people().get(kept_by) or {}).get("name", kept_by)
+        _owner_item(store, "decision-conflict", f"Choose whether “{title}” stands",
+                    f"“{title}” stays until you choose: you say it wasn't adopted, but {who} later said to keep it.",
+                    "owner", decision.meta["id"])
+        return (f"“{title}” stays: {who} said to keep it after the adoption the owner disputes. Ask the owner which "
+                "stands.")
+    withdraw_decision(store, decision, "owner", "the owner says they didn't adopt it")
     if study and study.meta.get("status") == "adopted" and study.meta.get("decision") == decision.meta["id"]:
         study.meta["status"] = "ready"
         study.meta["decision"] = None
         study.save()
-    return flagged
+    return ""
+
+
+def set_aside_disputed(store: Store, ref: str, was: str | None) -> None:
+    """The owner says the study wasn't set aside: while it still is, it goes back to how it was (`was`, its status
+    then), and a decision that setting it aside withdrew stands again, unless the owner also disputes its adoption."""
+    try:
+        doc = find(store, ref)
+    except LaeError:
+        return
+    if doc.meta.get("status") != "aside":
+        return
+    status = was if was in ("draft", "ready") else "ready"
+    linked = doc.meta.get("decision")
+    decision = next((d for d in store.decisions if d.meta.get("id") == linked), None) if linked else None
+    if decision is not None:
+        if decision.meta.get("status") == "withdrawn" and not _adoption_disputed(store, doc, decision):
+            _restore_decision(store, decision)
+        if decision.meta.get("status") == "accepted":
+            status = "adopted"
+        else:
+            doc.meta["decision"] = None
+    doc.meta["status"] = status
+    doc.meta.pop("set_aside", None)
+    doc.meta.pop("set_aside_by", None)
+    doc.save()
+
+
+def read_disputed(store: Store, ref: str) -> None:
+    """The owner says they didn't read the study: it's back in front of them, if it's still marked as read."""
+    try:
+        doc = find(store, ref)
+    except LaeError:
+        return
+    if doc.meta.get("status") == "read":
+        doc.meta["status"] = "ready"
+        doc.meta.pop("read", None)
+        doc.save()
 
 
 def ask(store: Store, ref: str, step: int, question: str, said: Said) -> Doc:
-    said.check(store)
+    """A person's question on a step. It isn't a statement for the owner to check, so only who asked is recorded."""
+    Said(said.by).check(store)
     doc = find(store, ref)
     n = len(doc.blocks("Questions")) + 1
     block = Block(f"Q{n}", question, {"step": str(step), "by": said.by, "at": ids.now_iso(), "answer": ""})
@@ -809,9 +1083,14 @@ def answer(store: Store, ref: str, n: int, text: str) -> Doc:
 
 # ----- `lae check` -----
 
+# XML namespace names in inline SVG (`xmlns="http://www.w3.org/2000/svg"`, `createElementNS(…)`): names, never loaded.
+NAMESPACES = re.compile(r"https?://www\.w3\.org/(2000/svg|1999/xlink|1999/xhtml|1998/Math/MathML|XML/1998/namespace|"
+                        r"2000/xmlns/?)(?=[\"'\s])", re.I)
+
+
 def demo_problem(path) -> str | None:
     data = path.read_bytes()
-    text = data.decode("utf-8", errors="replace")
+    text = NAMESPACES.sub("", data.decode("utf-8", errors="replace"))
     if len(data) > 1_000_000 or any(x in text for x in ("http://", "https://", "fetch(", "XMLHttpRequest")):
         return "the demonstration must be self-contained, under 1 MB, and load nothing from outside its own file."
     return None

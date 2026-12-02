@@ -249,9 +249,11 @@ def build(root: Path) -> Path:
          "- undo: Easy: a screen can be added later.\n- evidence:\n    - E1\n"
          "### O2 · Keep taking orders by phone\n- baseline: yes\n- get: Nothing changes.\n- money: None.\n- time: None.\n"
          "- effort: Lena keeps answering calls.\n- risk: Orders written on paper still get lost.\n- undo: Easy.\n"
+         "- revisit_if: A paper order goes missing.\n"
          "### O3 · An order screen in the shop\n- get: Orders show on a tablet by the till.\n- money: A tablet, about €200 once.\n"
          "- time: Two days.\n- effort: Lena checks the tablet.\n- risk: Nobody sees orders while the shop is closed.\n"
-         "- undo: Takes work: the tablet stays.\n- evidence:\n    - E2\n")
+         "- undo: Takes work: the tablet stays.\n- revisit_if: Lena misses an order while the shop is closed.\n"
+         "- evidence:\n    - E2\n")
     edit(study, "## Evidence\n", "## Evidence\n### E1 · Resend sends an email as soon as it's asked\n- kind: docs\n"
          "- source: https://resend.com/docs/api-reference/emails/send-email\n"
          f"- checked_on: {__import__('datetime').date.today().isoformat()}\n"

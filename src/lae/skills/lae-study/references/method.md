@@ -22,7 +22,7 @@ Count the budget in sources and runs, not minutes. Research costs the owner's qu
 6. **Look for evidence against the favourite.** Search for its known problems and limits; write one premortem line: "It's a year later and this failed. Why?"
 7. **Try it only when the docs can't answer the deciding question.** Throwaway code in a scratch folder or a separate worktree, never in the product; record the result with `lae new log "<what you tried>" --type experiment`. Measure only when a requirement states a number: the project's own data, several runs, the median, and what limited the result. A vendor's benchmark is never your measurement.
 8. **Stop when the answer is stable:** when no remaining unknown would change the recommendation. If the budget runs out first, recommend the most reversible option that passes every must, propose a try-out, or ask the owner whether more research is worth it.
-9. **Write it up, answer first** (`presenting.md`, `record.md`). For a deep study, ask a fresh reviewer (a new session or a sub-agent that hasn't seen your reasoning) to check each claim against its source and look for a missed option; record that it happened in the study's log entry.
+9. **Write it up, answer first** (`presenting.md`, `record.md`). For a deep study, ask a fresh reviewer (a new session or a sub-agent that hasn't seen your reasoning) to check each claim against its source and look for a missed option; record it in a log entry (`lae new log "Fresh review of <the question>" --type research`) and name that entry in the study's `review:`.
 10. **Hand off.** After adoption, the plan or the revised requirements follow (`lae-draft`). If a question the study waited on gets answered, re-check the recommendation before adopting.
 
 ## Other shapes
