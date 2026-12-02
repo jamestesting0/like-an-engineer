@@ -357,10 +357,13 @@ fieldset.setting .opt:has(input:checked){background:var(--accent-soft)}
   .top button{border:1px solid var(--line);background:var(--surface);border-radius:9px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
   .top strong{font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .top .count{margin-left:auto;flex:none;font-size:12.5px;font-weight:650;background:var(--accent);color:var(--on-accent);border-radius:999px;padding:7px 12px;text-decoration:none}
-  /* Tap targets: 44 px for actions, at least 24 px for inline links (WCAG 2.2 target size). */
+  /* Tap targets: 44 px for actions, at least 24 px for every link and disclosure (WCAG 2.2 target size). A link in a
+     line of text gets the room from padding, which leaves the line where it is; one laid out as a box gets what it lacks. */
   .btn,textarea,input[type=text],input[type=search],select{min-height:44px}
   .btn.icon{min-width:44px;justify-content:center}
   .nav{min-height:44px}
+  :where(#main a),.ld .detail .list a{padding-block:5px}
+  :where(#main :is(.crumb,.panel-h a,.trail>a,.meta>a,.kind>a,.scope>a,a.rowlink:not(.since a),summary)){padding-block:max(0px,(24px - 1lh) / 2)}
   .main{padding:20px 16px 72px}
   h1{font-size:24px}
   .head{flex-direction:column;margin-bottom:18px}
@@ -649,7 +652,7 @@ const UI = {
     decisions:{q:'', sort:'date', dir:'desc', reason:'all', by:'all', feature:'all'},
     reqs:{q:'', sort:'id', dir:'asc', status:'all', feature:'all', agreement:'all'}
   },
-  since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, flowView:matchMedia('(max-width: 700px)').matches ? 'steps' : 'map', mapView:matchMedia('(max-width: 700px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
+  visit:false, since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, flowView:matchMedia('(max-width: 700px)').matches ? 'steps' : 'map', mapView:matchMedia('(max-width: 700px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
   openQ:new Set(), openGroups:{}, reqFilter:{}, reqLimit:{}, actLimit:20, allLimit:50, decLimit:30, noteLimit:30, showReplaced:false, showRetired:false, learnedAll:false
 };
 function formKey(f){ return f.dataset.q ? 'q:' + f.dataset.q : f.dataset.problem ? 'p:' + f.dataset.problem : f.dataset.changesForm ? 'c:' + f.dataset.changesForm : f.dataset.worksForm ? 'w:' + f.dataset.worksForm : f.dataset.agree ? 'a:' + f.dataset.agree : f.id ? 'id:' + f.id : null; }
@@ -661,9 +664,10 @@ function restoreDrafts(){ document.querySelectorAll('#main form').forEach(f => {
 function editing(){
   const a = document.activeElement;
   if (a && a.closest('#main') && a.matches('input,textarea,select')) return true;
+  // A choice list nobody touched shows the option marked selected, or else its first one, without marking it chosen.
   return [...document.querySelectorAll('#main form')].some(f => [...f.elements].some(el => el.type === 'file' ? el.files.length > 0
     : el.type === 'radio' || el.type === 'checkbox' ? el.checked !== el.defaultChecked
-    : el.tagName === 'SELECT' ? [...el.options].some(o => o.selected !== o.defaultSelected)
+    : el.tagName === 'SELECT' ? el.selectedIndex !== Math.max(0, [...el.options].findIndex(o => o.defaultSelected))
     : ['INPUT','TEXTAREA'].includes(el.tagName) && el.value !== el.defaultValue));
 }
 // Where the focus is, so a redraw can put it back: a field by its id or its place in its form, a button by its data.
@@ -745,13 +749,24 @@ function liveLine(){
   const newer = D.log.filter(l => l.checkpoint && l.status === 'done' && l.date > L.since).length;
   return `<p class="small soft" style="margin-top:8px">Live since ${fmtShort(L.since)}: <a href="#/activity/${L.log}">version ${esc(L.version)}</a>${L.verified ? '' : ' · reported, not checked'}${newer ? ` · ${plural(newer,'newer change')} not live yet` : ''}</p>`;
 }
-// Opening Home records the visit; the panel shows what changed since the visit before, for as long as this one lasts.
+/* A visit lasts until the app is opened again, or until the owner comes back to it after half an hour with the page
+   hidden. Its first look at Home compares with when the owner last looked before, and keeps that for the whole visit,
+   so following one of the panel's links and coming back finds it still there. Leaving Home records the look. */
 function visitHome(){
+  if (UI.visit) return;
+  UI.visit = true;
   UI.since = D.lastSeen || null;
-  D.lastSeen = new Date().toISOString();
   markSeen();
 }
-const markSeen = () => fetch('/api/act', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'seen'})}).catch(() => {});
+const markSeen = () => { D.lastSeen = new Date().toISOString();
+  fetch('/api/act', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'seen'})}).catch(() => {}); };
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (!hiddenAt || Date.now() - hiddenAt < 30 * 60e3) return;
+  UI.visit = false;
+  if (lastRoute === 'home' && !FATAL) { visitHome(); render(true); }
+});
 function sinceItems(){
   // Exact times (`at`, `readyAt`, `raw`), not the minutes shown: a change in the same minute as the visit is placed right.
   const since = UI.since && Date.parse(UI.since); if (!since) return [];
@@ -1019,12 +1034,15 @@ function reqItem(r, open){
 function planBody(p, top){
   const decs = (p.decisions||[]).map(id => D.decisions.find(d => d.id === id));
   // One version row says each fact once: which version, its state, and the action on it (web-app.md, Plans).
-  const withdraw = p.justApproved && p.justApproved === p.version ? `<button class="btn small" type="button" data-withdraw-plan="${p.key}" data-v="${p.version}">${icon('undo')}Withdraw approval</button>` : '';
+  // A change ready to approve heads its row as the next version, beside full-size buttons; there the button names the
+  // version it withdraws.
+  const ready = p.status === 'waiting';
+  const withdraw = p.justApproved && p.justApproved === p.version ? `<button class="btn${ready ? '' : ' small'}" type="button" data-withdraw-plan="${p.key}" data-v="${p.version}">${icon('undo')}Withdraw approval${ready ? ` of version ${p.version}` : ''}</button>` : '';
   const asked = (p.asked || []).map(t => `<p class="small" style="flex-basis:100%">You asked for changes: “${esc(t)}” <span class="soft">· Waiting for agent</span></p>`).join('');
   const ver = p.status === 'drafting'
     ? `<div class="verrow"><span>${p.changedSince ? `<strong>Version ${p.version}</strong> <span class="soft">· approved ${esc(p.approved)} · changed since; before you can approve the change, your agent still has to add ${esc(p.missing.join(', '))}</span>` : `<strong>Being written</strong> <span class="soft">· your agent still has to add ${esc(p.missing.join(', '))}</span>`}</span><span class="actions">${withdraw}<span class="chip">Waiting for agent</span></span>${asked}</div>`
     : p.status === 'waiting'
-    ? `<div class="verrow"><span><strong>Version ${p.next}</strong> <span class="soft">· ${p.changedSince ? `changed since version ${p.changedSince}, approved ${esc(p.approved)}` : `written ${esc(p.drafted)} by your agent`} · not approved yet${p.costShort ? ` · Cost: ${esc(p.costShort)}` : ''}</span></span><span class="actions"><button class="btn" type="button" data-changes="${p.key}">Ask for changes</button><button class="btn primary" type="button" data-approve="${p.key}">${icon('check')}Approve version ${p.next}</button></span>${asked}
+    ? `<div class="verrow"><span><strong>Version ${p.next}</strong> <span class="soft">· ${p.changedSince ? `changed since version ${p.changedSince}, approved ${esc(p.approved)}` : `written ${esc(p.drafted)} by your agent`} · not approved yet${p.costShort ? ` · Cost: ${esc(p.costShort)}` : ''}</span></span><span class="actions">${withdraw}<button class="btn" type="button" data-changes="${p.key}">Ask for changes</button><button class="btn primary" type="button" data-approve="${p.key}">${icon('check')}Approve version ${p.next}</button></span>${asked}
        <form data-changes-form="${p.key}" hidden style="flex-basis:100%;max-width:640px"><label class="lbl" for="c-${p.key}">What should change?</label><textarea id="c-${p.key}" rows="3" required></textarea><div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Save request</button></div></form></div>`
     : `<div class="verrow"><span><strong>Version ${p.version}</strong> <span class="soft">· approved ${esc(p.approved)}</span></span>${withdraw ? `<span class="actions">${withdraw}</span>` : ''}${asked}</div>`;
   // On the feature's own page the feature needs no naming; the Plans page links to it. A kind is muted text, not a pill.
@@ -1041,8 +1059,12 @@ function planBody(p, top){
 }
 function vPlans(){
   if (!D.plans.length) return `<div class="page"><div class="head"><h1>Plans</h1></div><section class="panel empty">No plans yet. Your agent writes one, and asks for your go-ahead, before building anything bigger than a small fix.</section></div>`;
-  const row = p => { const done = p.steps.filter(s => stepStatus(s)[0].startsWith('Done')).length; return `<li><a class="rowlink" href="#/plans/${p.key}"><div class="feat-row"><span><span class="t" style="font-weight:600">${esc(p.title)}</span> <span class="id">${p.key}</span></span><span class="kind">${p.system ? 'System plan · ' + esc(p.scope) : esc(feat(p.feature).title)}</span><p class="small soft full">${esc(p.summary)} · ${done} of ${plural(p.steps.length,'step')} done</p></div></a></li>`; };
-  const groups = [['waiting','Waiting for you', p => p.status === 'waiting'],['drafting','Being written', p => p.status === 'drafting'],['progress','In progress', p => p.status === 'approved' && p.steps.some(s => stepStatus(s)[0] !== 'Done and checked')],['done','Done', p => p.status === 'approved' && p.steps.every(s => stepStatus(s)[0] === 'Done and checked')]];
+  // A plan approved before and changed since is still being built as approved, so its progress is that version's; until
+  // the change is ready to approve, it's filed by that version too.
+  const steps = p => p.approvedSteps || p.steps, built = p => p.status === 'approved' || (p.status === 'drafting' && p.changedSince);
+  const changed = p => !p.changedSince ? '' : p.status === 'drafting' ? ' · being changed' : ` · changed since version ${p.changedSince}`;
+  const row = p => { const done = steps(p).filter(s => stepStatus(s)[0].startsWith('Done')).length; return `<li><a class="rowlink" href="#/plans/${p.key}"><div class="feat-row"><span><span class="t" style="font-weight:600">${esc(p.title)}</span> <span class="id">${p.key}</span></span><span class="kind">${p.system ? 'System plan · ' + esc(p.scope) : esc(feat(p.feature).title)}</span><p class="small soft full">${esc(p.summary)} · ${done} of ${plural(steps(p).length,'step')} done${changed(p)}</p></div></a></li>`; };
+  const groups = [['waiting','Waiting for you', p => p.status === 'waiting'],['drafting','Being written', p => p.status === 'drafting' && !p.changedSince],['progress','In progress', p => built(p) && steps(p).some(s => stepStatus(s)[0] !== 'Done and checked')],['done','Done', p => built(p) && steps(p).every(s => stepStatus(s)[0] === 'Done and checked')]];
   return `<div class="page"><div class="head"><h1>Plans</h1></div><div class="stack">${groups.map(([k, title, test]) => { const ps = D.plans.filter(test); if (!ps.length) return '';
     if (k === 'done' && ps.length > 5) return groupBox('plans:done', 'Done', ps.length, `<ul class="list">${ps.map(row).join('')}</ul>`, true);
     const mk = 'plans:' + k + ':more', more = ps.length > 10 ? `<details class="group" data-keep="${mk}" ${UI.openGroups[mk] ? 'open' : ''}><summary class="panel-h"><span class="small">Show ${ps.length - 10} more</span>${icon('chev','i chev')}</summary><ul class="list">${ps.slice(10).map(row).join('')}</ul></details>` : '';
@@ -1375,7 +1397,7 @@ function initCanvas(){
     const r = cv.getBoundingClientRect(), maxX = Math.max(...Object.values(S.nodes).map(n => n[0])) + NW; cue.hidden = (k.x + maxX * k.k) <= r.width - 8; };
   cue.onclick = () => { UI.cam[scope].x -= cv.getBoundingClientRect().width * .6; apply(); };
   UI.mapActive = false;
-  cv.addEventListener('pointerdown', () => { UI.mapActive = true; cv.classList.add('active'); });
+  cv.addEventListener('pointerdown', e => { UI.mapActive = true; UI.pointer = e.pointerType; cv.classList.add('active'); });
   // Fit what is drawn: the parts and their connections, which run through the gaps around them (also above the top row).
   const fit = () => { const r = cv.getBoundingClientRect(), pts = [...Object.values(S.nodes).flatMap(([x, y]) => [[x, y], [x + NW, y + NH]]), ...routes(S).flat()];
     const x0 = Math.min(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), bw = Math.max(...pts.map(p => p[0])) - x0, bh = Math.max(...pts.map(p => p[1])) - y0, pad = 40;
@@ -1404,11 +1426,12 @@ function initCanvas(){
   cv.addEventListener('wheel', e => { const r = cv.getBoundingClientRect();
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .0025), e.clientX - r.left, e.clientY - r.top); }
     else if (UI.mapActive) { e.preventDefault(); UI.cam[scope].x -= e.deltaX; UI.cam[scope].y -= e.deltaY; apply(); } }, {passive:false});
-  cv.addEventListener('dblclick', e => { const n = e.target.closest('.node'); if (n && children(n.dataset.node).length && !n.dataset.ctx) location.hash = '#/map/' + n.dataset.node; });
+  cv.addEventListener('dblclick', e => { const n = e.target.closest('.node'); if (n && children(n.dataset.node).length && !n.dataset.ctx) { clearTimeout(detailScroll); location.hash = '#/map/' + n.dataset.node; } });
   document.querySelector('[data-fit]').onclick = fit;
   document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => { const r = cv.getBoundingClientRect(); zoomAt(b.dataset.zoom > 0 ? 1.2 : 1/1.2, r.width/2, r.height/2); });
 }
-function selectNode(id){
+let detailScroll;
+function selectNode(id, mouse){
   const cv = document.getElementById('canvas'), scope = cv.dataset.scope, S = scopeOf(scope);
   if (S.nodes[id][2] === 'ctx') { location.hash = `#/map/${D.comps[id].parent || 'root'}/${id}`; return; }
   UI.mapSel[scope] = id;
@@ -1419,7 +1442,10 @@ function selectNode(id){
   const detail = document.getElementById('compdetail');
   detail.innerHTML = compDetail(id, scope);
   history.replaceState(null, '', `#/map/${scope}/${id}`);
-  if (single()) detail.scrollIntoView({block:'start'});
+  // In one column the details sit below the map. After a mouse click the page waits before scrolling to them, so the
+  // second click of a double-click still lands on the part and opens it.
+  clearTimeout(detailScroll);
+  if (single()) { const show = () => detail.scrollIntoView({block:'start'}); if (mouse) detailScroll = setTimeout(show, 500); else show(); }
 }
 function vNotes(id){
   if (!D.sources.length) return `<div class="page"><div class="head"><h1>Client notes</h1></div><section class="panel empty">No client notes yet. When you share what a client said or sent, your agent keeps it here with their exact words.</section></div>`;
@@ -1569,7 +1595,7 @@ function searchAll(q){
     ['Features', D.features.filter(f => has(f.title, f.summary, f.key)).map(f => ({href:`#/features/${f.slug}`, title:f.title, sub:f.summary}))],
     ['Requirements', allReqs().filter(r => has(r.id, r.text)).map(r => ({href:`#/features/${r.feature.slug}/req/${r.id}`, title:`${r.id} · ${r.text}`, sub:`${r.feature.title} · ${ST[delivery(r)].label}`}))],
     ['Questions', D.features.flatMap(f => (f.questions || []).filter(x => has(x.id, x.text)).map(x => ({href:x.status === 'open' ? `#/needs/${x.id}` : `#/features/${f.slug}/questions`, title:`${x.id} · ${x.text}`, sub:`${f.title} · ${x.status === 'open' ? 'open' : x.status}`})))],
-    ['Plans', D.plans.filter(p => has(p.key, p.title, p.summary)).map(p => ({href:`#/plans/${p.key}`, title:p.title, sub:p.status === 'waiting' ? 'Waiting for you' : p.status === 'drafting' ? 'Being written' : `Approved ${p.approved}`}))],
+    ['Plans', D.plans.filter(p => has(p.key, p.title, p.summary)).map(p => ({href:`#/plans/${p.key}`, title:p.title, sub:p.status === 'waiting' ? 'Waiting for you' : p.status === 'drafting' && !p.changedSince ? 'Being written' : `Approved ${p.approved}${p.changedSince ? ' · being changed' : ''}`}))],
     ['Decisions', D.decisions.filter(d => has(d.id, d.title, d.summary)).map(d => ({href:`#/decisions/${d.id}`, title:d.title, sub:`${REASON[d.reason][0]} · ${d.date}`}))],
     ['Activity', D.log.filter(l => has(l.id, l.title, l.summary)).map(l => ({href:`#/activity/${l.id}`, title:l.title, sub:`${l.type} · ${fmtShort(l.date)}`}))],
     ['Client notes', D.sources.filter(x => has(x.title, x.summary, ...x.quotes.map(y => y.q))).map(x => ({href:`#/notes/${x.id}`, title:x.title, sub:`${x.type} · ${x.date}`}))],
@@ -1667,6 +1693,7 @@ function render(keep){
   const route = r || 'home';
   let html;
   if (route === 'home' && !keep) visitHome();
+  else if (lastRoute === 'home' && !keep) markSeen();
   if (route === 'home') html = vHome();
   else if (route === 'needs') html = vNeeds();
   else if (route === 'guide') html = a === 'playbook' ? vPlaybook() : vGuide(a);
@@ -1766,7 +1793,7 @@ document.addEventListener('click', e => {
   if (t.dataset.stepgo) { const [sl, d] = t.dataset.stepgo.split(':'); UI.studyStep[sl] = Math.max(0, (UI.studyStep[sl] || 0) + Number(d)); render(true); document.querySelector(`[data-stepgo="${sl}:${d}"]:not([disabled])`)?.focus(); return; }
   if (t.dataset.studyAdopt || t.dataset.studyAside) { const st = D.studies.find(x => x.slug === (t.dataset.studyAdopt || t.dataset.studyAside)); act(t.dataset.studyAdopt ? {action:'study-adopt', id:st.id, rev:st.rev} : {action:'study-aside', id:st.id}, t.dataset.studyAdopt ? null : 'Set aside', t); return; }
   if (t.dataset.mapview) { e.preventDefault(); UI.mapView = t.dataset.mapview; render(true); return; }
-  if (t.dataset.node) { if (UI.dragged) return; selectNode(t.dataset.node); return; }
+  if (t.dataset.node) { if (UI.dragged) return; selectNode(t.dataset.node, UI.pointer !== 'touch'); return; }
   if (t.dataset.openq) { const id = t.dataset.openq; UI.openQ.add(id); render(true); document.querySelector(`form[data-q="${id}"] input`)?.focus(); return; }
   if (t.dataset.reqfilter) { const [sl, k] = t.dataset.reqfilter.split(':'); UI.reqFilter[sl] = k; UI.reqLimit[sl] = 25; render(true); document.querySelector(`[data-reqfilter="${sl}:${k}"]`)?.focus(); return; }
   if (t.dataset.more) { const m = t.dataset.more; if (m === 'act') UI.actLimit += 20; else if (m === 'all') UI.allLimit += 50; else if (m === 'dec') UI.decLimit += 30; else if (m === 'notes') UI.noteLimit += 30; else if (m === 'learned') UI.learnedAll = true; else if (m.startsWith('req:')) { const sl = m.slice(4); UI.reqLimit[sl] = (UI.reqLimit[sl] || 25) + 25; }
@@ -1798,7 +1825,7 @@ document.addEventListener('click', e => {
   if (t.dataset.undo) { UI.undoOpen = UI.undoOpen === t.dataset.undo ? null : t.dataset.undo; const id = t.dataset.undo; render(true); document.querySelector(`[data-undo="${id}"]`)?.focus(); return; }
   if (t.dataset.undoCancel) { const id = UI.undoOpen; UI.undoOpen = null; render(true); document.querySelector(`[data-undo="${id}"]`)?.focus(); return; }
   if (t.dataset.undoAsk) { const l = D.log.find(x => x.id === t.dataset.undoAsk); UI.undoOpen = null; act({action:'undo-request', id:l.id, title:l.title}, null, t); return; }
-  if (t.dataset.seen) { UI.since = null; markSeen(); render(true); return; }
+  if (t.dataset.seen) { markSeen(); UI.since = D.lastSeen; render(true); return; }
   if (t.dataset.copyClient) { const qs = openQs().filter(x => x.q.for === 'client').map(x => x.q); copy(`Hi ${D.project.client},\n\nA few quick questions about ${D.project.name}:\n\n${qs.map((q, i) => `${i+1}. ${q.text}\n${q.options.map(o => `   - ${o.v}: ${o.c}`).join('\n')}\n   My suggestion: ${q.options.find(o => o.rec).v}.`).join('\n\n')}\n\nThanks!`, `Copied. Paste it into a message to ${D.project.client}.`); return; }
   if (t.dataset.exportVersion) { const [slug, v] = t.dataset.exportVersion.split(':'); download(`/api/export/${feat(slug)?.key || slug}?v=${v}`); return; }
   // Mark as sent keeps the text the owner last copied or saved, even if the records change before they send it.

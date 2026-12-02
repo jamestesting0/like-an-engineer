@@ -78,6 +78,23 @@ await step('Home shows the Needs page’s first four cards, in the same order', 
   return home.length === 4 && home.join() === page.join() && home[0] === 'question:REM-Q1' && home[1] === 'client:' || console.log(home, page);
 });
 
+// A choice list nobody touched once counted as unsaved input (the browser shows its first option without marking it
+// chosen), so a page with one never updated itself again and only ever showed the refresh bar.
+await step('a page with a choice list nobody touched still updates itself when the agent records something', async () => {
+  await go('#/needs'); await waitFor('form[data-q="ORD-Q1"] select[name=via]');
+  await run(`document.querySelector('#main .page').dataset.before = '1'`);
+  await agentWrites();
+}, async () => !await run(`!!document.querySelector('#main .page[data-before]')`) && !await run(`!!document.querySelector('.refreshbar')`));
+
+await step('…nor do the client update and a requirement’s “It works” form hold it back, until a choice is changed', async () => {}, async () => {
+  const held = [];
+  for (const page of ['#/report', '#/features/order-a-cake/req/ORD-3']) { await go(page); await waitFor('#main form'); if (await run('editing()')) held.push(page); }
+  await fill('[data-works-form="ORD-3"] [name=on]', 'live');
+  const changed = await run('editing()');
+  await fill('[data-works-form="ORD-3"] [name=on]', 'local');
+  return !held.length && changed || console.log('held back:', held, 'a changed choice counts:', changed);
+});
+
 await step('answer a client question (by email)', async () => {
   await go('#/needs');
   await click('form[data-q="ORD-Q1"] input[value="2 days"]');
@@ -173,6 +190,16 @@ await step('withdraw the plan’s approval; approving again writes the version t
   await click('[data-approve="BU"]');
 }, s => plan(s, 'BU').status === 'approved' && plan(s, 'BU').version === 2);
 
+await step('a plan changed after its approval and ready again still offers to withdraw the approved version', async () => {
+  const path = join(root, '.lae', 'plans', 'back-up-the-orders-every-night', 'plan.md');
+  writeFileSync(path, readFileSync(path, 'utf8').replace('saved somewhere else each night', 'saved on another computer each night'));
+  await run('reload()');
+  await go('#/plans/BU');
+  const label = await text('[data-withdraw-plan="BU"]');
+  if (label !== 'Withdraw approval of version 2') throw new Error('withdraw button: ' + label + ' · row: ' + await text('.verrow'));
+  await click('[data-withdraw-plan="BU"]');
+}, s => plan(s, 'BU').status === 'waiting' && plan(s, 'BU').version === 0 && plan(s, 'BU').next === 3);
+
 await step('a feature’s plan says once that it’s approved: no extra chip, pill or header line', async () => {
   await go('#/features/order-a-cake/plan');
   await waitFor('.verrow');
@@ -190,6 +217,18 @@ await step('a plan approved before and changed since, still unfinished, keeps sh
   writeFileSync(path, readFileSync(path, 'utf8').replace('## Cost\n', '## Cost\nNone.\n'));
   return ok || console.log(row); });
 
+let filed;
+await step('the Plans list files a plan being changed where its approved version is, and says so', async () => {
+  const path = join(root, '.lae', 'features', 'order-a-cake', 'plan.md'), was = readFileSync(path, 'utf8');
+  // The agent rewrites the steps: until it's done the plan has none, while the approved version is still being built.
+  writeFileSync(path, was.replace(/## Steps\n[\s\S]*?(?=\n## )/, '## Steps\n'));
+  await run('reload()');
+  await go('#/plans');
+  filed = await run(`[...document.querySelectorAll('#main section.panel, #main details.panel')].map(g => [g.querySelector('h2')?.textContent, g.querySelector('a[href="#/plans/ORD"]')?.textContent]).find(([, row]) => row)`);
+  writeFileSync(path, was);
+  await run('reload()');
+}, () => (filed?.[0] === 'In progress' && filed[1].includes('of 2 steps done · being changed')) || console.log(filed));
+
 await step('“It works” asks where, starting from your computer while nothing is live', async () => {
   await go('#/features/order-a-cake/req/ORD-3');
   await click('[data-works="ORD-3"]');
@@ -202,11 +241,19 @@ await step('report a problem on a requirement', async () => {
   await submit('[data-problem="ORD-3"]');
 }, s => feature(s).reqs.find(r => r.id === 'ORD-3').status === 'problem' && s.pending.some(p => p.request === 'problem'));
 
-await step('Home shows what changed since the last visit, and keeps showing it while you look', async () => {
+// Every return to Home used to count as a new visit, so following one of the panel's links and pressing Back emptied it.
+let afterBack;
+await step('Home shows what changed since the last visit, keeps it after you follow one of its links and come back, and while you look', async () => {
+  await send('Page.reload');  // a new visit
+  for (let i = 0; i < 300; i++) { await sleep(100); if (await run(`typeof D !== 'undefined' && D !== null && !!document.querySelector('#main h1')`)) break; }
   await go('#/home');
-  await waitFor('#h-since');
+  await waitFor('.since a[href$="/req/ORD-3"]');
+  await click('.since a[href$="/req/ORD-3"]');
+  await waitFor('#req-ORD-3');
+  await run('history.back()'); await sleep(400);
+  afterBack = await text('.since');
   await agentWrites();
-}, async () => (await text('.since')).includes('Problem reported: ORD-3') && !!(await run(`document.querySelector('#h-since') !== null`)));
+}, async () => (afterBack || '').includes('Problem reported: ORD-3') && (await text('.since')).includes('Problem reported: ORD-3') || console.log(afterBack));
 
 await step('report a project problem with a screenshot', async () => {
   await go('#/problem');

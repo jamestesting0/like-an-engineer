@@ -1,8 +1,8 @@
 // Real mouse, touch and key input, the way a person uses the app (Chrome DevTools protocol): on the map, drag to move
 // from empty canvas and from on top of a part, click a part, zoom buttons, Fit, Ctrl + wheel, moving the map again
-// after selecting a part on a busy map, double-click and Tab on a busy map; a flow step opens its part; checking
-// what the agent recorded; a study being written. Then at phone width: the menu, a decision, a map part, a flow
-// scrolled sideways, tap target sizes.
+// after selecting a part on a busy map, double-click and Tab on a busy map, double-click and click in one column; a
+// flow step opens its part; checking what the agent recorded; a study being written. Then at phone width: the menu, a
+// decision, a map part, a flow scrolled sideways, tap target sizes.
 // Usage: node app_interact.mjs <login-url>
 import { spawn } from 'node:child_process';
 import { mkdtempSync, existsSync } from 'node:fs';
@@ -131,6 +131,31 @@ await dblclick(twice[0], twice[1]);
 check('double-click on a part of a busy map reaches that part', await run('window.dblOn') === twice[2], `${await run('window.dblOn')} ≠ ${twice[2]}`);
 check('…and selects it', await run(`document.querySelector('#canvas g.node.sel')?.dataset.node`) === twice[2]);
 
+// --- one column (1080 px or less) ---
+// A click on a part scrolls the page to its details below the map. Done at once, that moved the part from under the
+// pointer before a double-click's second click, so the double-click never reached it (or reached a link that moved there).
+await send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 800, deviceScaleFactor: 1, mobile: false });
+await go('#/map/root');
+await run(`window.scrollTo(0, 0)`); await sleep(150);
+const fit1 = await rect('[data-fit]'); await click(fit1[0] + fit1[2] / 2, fit1[1] + fit1[3] / 2);
+const inView = `(() => { const c = document.getElementById('canvas').getBoundingClientRect();
+  const n = [...document.querySelectorAll('#canvas g.node:not(.sel)')].find(n => { const r = n.querySelector('rect').getBoundingClientRect();
+    return !n.dataset.ctx && r.left > c.left && r.right < c.right && r.top > c.top && r.bottom < Math.min(c.bottom, innerHeight); });
+  if (!n) return null; const r = n.querySelector('rect').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, n.dataset.node]; })()`;
+const one = await run(inView);
+check('one column: a part is in view', !!one);
+if (one) {
+  await run('window.dblOn = null');
+  await dblclick(one[0], one[1]);
+  check('one column: double-click on a part reaches that part', await run('window.dblOn') === one[2], `${await run('window.dblOn')} ≠ ${one[2]}`);
+  await run(`window.scrollTo(0, 0)`); await sleep(150);
+  const other = await run(inView);
+  if (other) { await click(other[0], other[1]); await sleep(700); }
+  check('one column: a click on a part still brings its details into view', !!other && await run(`(() => { const t = document.getElementById('ct'), r = t.getBoundingClientRect();
+    return t.textContent === D.comps[${JSON.stringify(other?.[2])}].title && r.top >= 0 && r.bottom <= innerHeight; })()`));
+}
+await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+
 // --- a flow ---
 const flow = await run(`D.flows.find(f => f.steps.some(s => D.comps[s.c]))?.id`);
 if (flow) {
@@ -217,10 +242,17 @@ if (flow) {
 await go('#/studies/how-should-the-bakery-get-new-orders/options');
 check('phone: every value in the options table says what it is', await run(`[...document.querySelectorAll('table.reqs tbody tr')].every(tr => ['Cost', 'Effort', 'Risk'].every(l => [...tr.cells].some(td => getComputedStyle(td, '::before').content.includes(l))))`));
 
-await go('#/needs');
-const small = await run(`[...document.querySelectorAll('#main .btn, #menu')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).map(b => b.textContent.trim() || b.getAttribute('aria-label'))
-  .concat([...document.querySelectorAll('#main button.linkbtn')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 24).map(b => b.textContent.trim()))`);
-check('phone: buttons are at least 44 px tall and links at least 24 px', !small.length, small.join(', '));
+// Links and disclosures, not only link-styled buttons: crumbs, "See all", rows, "Files" were 20 to 23 px tall. (A
+// screenshot's link is the picture, and the sample's pictures are 1-pixel stand-ins, so the entry has none.)
+const small = [], decision = await run('D.decisions[0].id'), entryId = await run('D.log.find(l => !l.image).id');
+for (const page of ['#/home', '#/needs', '#/guide', '#/features/order-a-cake/req/ORD-1', '#/plans/ORD', '#/notes', `#/decisions/${decision}`,
+  '#/map/root', `#/activity/${entryId}`, '#/studies/how-should-the-bakery-get-new-orders/evidence']) {
+  await go(page);
+  small.push(...(await run(`[...document.querySelectorAll('#main .btn, #menu')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).map(b => b.textContent.trim() || b.getAttribute('aria-label'))
+    .concat([...document.querySelectorAll('#main a, #main summary, #main button.linkbtn')].filter(el => !el.closest('svg') && el.getClientRects().length && el.getBoundingClientRect().height < 24).map(el => el.textContent.trim()))`))
+    .map(x => `${page} “${x}”`));
+}
+check('phone: buttons are at least 44 px tall, and links and disclosures at least 24 px', !small.length, small.join(', '));
 
 // Last at phone width: headless Chrome stops answering touch input after a key press.
 await tap(mx, my);

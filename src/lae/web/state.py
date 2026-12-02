@@ -300,13 +300,14 @@ def plan_state(store: Store, engine: Engine, doc: Doc, people: People) -> dict:
     vs = standing(every)
     current = vs[-1] if vs else None
     approved_now = current and current.lines == doc.lines
-    steps = []
     done_steps = {s for d in store.log for s in (d.meta.get("steps") or []) if d.meta.get("outcome") != "in-progress"}
     doing = {s for d in store.log for s in (d.meta.get("steps") or []) if d.meta.get("outcome") == "in-progress"}
-    for b in doc.blocks("Steps"):
-        steps.append({"id": b.id, "title": b.title, "covers": b.items("covers"), "size": b.get("size"),
-                      "skipped": str(b.get("status") or "").startswith("skipped"),
-                      "state": "doing" if b.id in doing else "done" if b.id in done_steps else "todo"})
+
+    def steps_of(d: Doc) -> list[dict]:
+        return [{"id": b.id, "title": b.title, "covers": b.items("covers"), "size": b.get("size"),
+                 "skipped": str(b.get("status") or "").startswith("skipped"),
+                 "state": "doing" if b.id in doing else "done" if b.id in done_steps else "todo"} for b in d.blocks("Steps")]
+    steps = steps_of(doc)
     cost = first(doc.section("Cost"))
     missing = plan_gaps(doc)
     status = "approved" if approved_now else "drafting" if missing else "waiting"
@@ -330,6 +331,8 @@ def plan_state(store: Store, engine: Engine, doc: Doc, people: People) -> dict:
                      and d.meta.get("request") == "plan-changes" and d.meta.get("ref") == key]}
     if current and not approved_now:
         out["changedSince"] = current.meta["version"]
+        # What the owner approved is what's being built while the change is written, so its progress is what counts.
+        out["approvedSteps"] = steps_of(current)
     if scope != "feature":
         out["system"] = True
         out["scope"] = (doc.meta.get("parts") or ["Whole project"])[0] if scope == "part" else "Whole project"
