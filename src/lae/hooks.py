@@ -179,10 +179,13 @@ def session_end(root: Path, local: Path, host: str, payload: dict) -> None:
 
 def run(kind: str, host: str) -> int:
     started = time.monotonic()
+    for stream in (sys.stdout, sys.stderr):  # the host reads this pipe as UTF-8 (see cli.utf8_output)
+        if hasattr(stream, "reconfigure") and (stream.encoding or "").lower().replace("-", "") != "utf8":
+            stream.reconfigure(encoding="utf-8", errors="replace")
     local = None
     try:
         try:
-            payload = json.loads(sys.stdin.read() or "{}")
+            payload = json.loads(sys.stdin.buffer.read().decode("utf-8", errors="replace") or "{}")
         except ValueError:
             payload = {}
         if not isinstance(payload, dict):

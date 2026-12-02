@@ -95,7 +95,7 @@ def test_detached_processes_use_windows_flags(monkeypatch):
     finally:
         monkeypatch.undo()
         importlib.reload(hooks)
-        assert "start_new_session" in hooks.DETACHED
+        assert ("creationflags" if os.name == "nt" else "start_new_session") in hooks.DETACHED
 
 
 def test_hook_settings_survive_a_round_trip_with_windows_paths(tmp_path, monkeypatch, capsys):

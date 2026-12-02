@@ -11,7 +11,7 @@ const CHROME = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/
 if (!CHROME) { console.log('SKIP no Chrome'); process.exit(0); }
 const port = 9800 + Math.floor(Math.random() * 150);
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'lae-chrome-'))}`,
-  '--no-first-run', '--window-size=1280,1000', 'about:blank'], { stdio: 'ignore' });
+  '--no-first-run', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--window-size=1280,1000', 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let target;
 for (let i = 0; i < 50 && !target; i++) {

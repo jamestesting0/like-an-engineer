@@ -53,15 +53,15 @@ def test_a_failing_commit_leaves_no_stamp_behind(repo):
     write_code(repo)
     log = new_log(repo, "Order page", outcome="done", delivers=["ORD-1"], checked=["ORD-1"])
     hook = repo.root / ".git" / "hooks" / "pre-commit"
-    hook.write_text("#!/bin/sh\necho 'lint failed: line too long' >&2\nexit 1\n")
+    hook.write_text("#!/bin/sh\necho 'lint failed: line too long' >&2\nexit 1\n", encoding="utf-8")
     hook.chmod(hook.stat().st_mode | stat.S_IEXEC)
     repo.git("add", "shop", "tests_shop")
     before = head(repo)
     out = repo.lae("checkpoint", log, ok=False)
     assert "lint failed" in out and head(repo) == before
-    entry = next((repo.root / ".lae/log").rglob(f"{log}*.md")).read_text()
+    entry = next((repo.root / ".lae/log").rglob(f"{log}*.md")).read_text(encoding="utf-8")
     assert "stamp:" not in entry
-    assert "paths:" not in (repo.root / ".lae/features/order-a-cake/feature.md").read_text()
+    assert "paths:" not in (repo.root / ".lae/features/order-a-cake/feature.md").read_text(encoding="utf-8")
 
 
 def test_record_commits_never_take_the_agents_staged_code(repo):
@@ -138,7 +138,7 @@ def test_record_commit_waits_during_a_merge(repo):
 
 def test_records_are_tracked_even_when_the_projects_gitignore_names_their_folders(repo):
     """GitHub's Python template ignores `build/` and `lib/`; many projects ignore `log/` or `parts/`."""
-    (repo.root / ".gitignore").write_text("__pycache__/\nlog/\nparts/\nbuild/\n")
+    (repo.root / ".gitignore").write_text("__pycache__/\nlog/\nparts/\nbuild/\n", encoding="utf-8")
     repo.git("commit", "-qam", "stricter ignores")
     repo.lae("new", "part", "Order server")
     log = deliver(repo)
@@ -153,7 +153,7 @@ def test_records_are_tracked_even_when_the_projects_gitignore_names_their_folder
 def test_a_failed_undo_commit_leaves_nothing_behind(repo):
     log = deliver(repo)
     hook = repo.root / ".git" / "hooks" / "pre-commit"
-    hook.write_text("#!/bin/sh\necho 'blocked by a check' >&2\nexit 1\n")
+    hook.write_text("#!/bin/sh\necho 'blocked by a check' >&2\nexit 1\n", encoding="utf-8")
     hook.chmod(hook.stat().st_mode | stat.S_IEXEC)
     before = head(repo)
     out = repo.lae("undo", log, ok=False)
@@ -179,7 +179,7 @@ def test_applying_the_playbook_commits_only_the_playbook(repo):
 
 def test_the_working_agreement_names_no_path_from_this_computer(repo):
     import getpass
-    text = (repo.root / "AGENTS.md").read_text()
+    text = (repo.root / "AGENTS.md").read_text(encoding="utf-8")
     assert "`lae`" in text and getpass.getuser() not in text and str(Path.home()) not in text
 
 
@@ -199,7 +199,7 @@ def test_an_applied_playbook_contains_the_whole_proposal(repo):
     doc = playbook.draft(repo.store())
     playbook.set_status(repo.store(), doc.meta["id"], "approved")
     playbook.apply(repo.store(), doc.meta["id"])
-    agents = (repo.root / "AGENTS.md").read_text()
+    agents = (repo.root / "AGENTS.md").read_text(encoding="utf-8")
     assert "## Overview" in agents and "Prices are stored in cents" in agents
     assert not any("missing" in line for line in playbook.status(repo.store()))
 

@@ -11,7 +11,7 @@ def test_not_started_then_planned(repo):
     assert repo.status("ORD-2") == "notstarted"
     repo.lae("new", "plan", "--feature", "ORD")
     plan = repo.root / ".lae/features/order-a-cake/plan.md"
-    plan.write_text(plan.read_text().replace("## Steps\n", "## Steps\n### ORD-S1 · Email\n- covers: ORD-2\n- size: small\n"))
+    plan.write_text(plan.read_text(encoding="utf-8").replace("## Steps\n", "## Steps\n### ORD-S1 · Email\n- covers: ORD-2\n- size: small\n"), encoding="utf-8")
     assert repo.status("ORD-2") == "notstarted", "a plan nobody approved doesn't make anything planned"
     repo.lae("freeze", "ORD", "plan", "--by", "owner", *SESSION)
     assert repo.status("ORD-2") == "planned"
@@ -91,7 +91,7 @@ def test_checked_but_not_saved_yet(repo):
 def test_changed_requirement_needs_a_recheck(repo):
     deliver(repo)
     feature = repo.root / ".lae/features/order-a-cake/feature.md"
-    feature.write_text(feature.read_text().replace("A customer can pick a cake", "A customer can pick a cake and a day"))
+    feature.write_text(feature.read_text(encoding="utf-8").replace("A customer can pick a cake", "A customer can pick a cake and a day"), encoding="utf-8")
     assert repo.status("ORD-1") == "recheck"
 
 
@@ -178,7 +178,7 @@ def test_a_project_script_named_like_a_runner_is_not_a_runner(repo):
     assert detect_runner(["./pytest"], repo.root) is None
     venv = repo.root / ".venv" / "bin"
     venv.mkdir(parents=True)
-    (repo.root / ".venv" / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    (repo.root / ".venv" / "pyvenv.cfg").write_text("home = /usr/bin\n", encoding="utf-8")
     assert detect_runner([".venv/bin/pytest"], repo.root) == "pytest"
 
 

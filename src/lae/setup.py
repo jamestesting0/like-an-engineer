@@ -81,7 +81,8 @@ def hook_entries(host: str, command: str) -> dict:
 def is_ours(item: dict) -> bool:
     hook = r'hook (session-start|prompt|session-end) --host (' + "|".join(HOSTS) + ')$'
     commands = [h.get("command", "") for h in item.get("hooks", [])] + ([item["command"]] if "command" in item else [])
-    return any(re.search(r'(^|[/\\\s"])lae(\.exe)?"? ' + hook + r'|-m lae ' + hook, c) for c in commands)
+    # Case-insensitive: Windows reports the program as `lae.EXE`.
+    return any(re.search(r'(^|[/\\\s"])lae(\.exe)?"? ' + hook + r'|-m lae ' + hook, c, re.I) for c in commands)
 
 
 def hooks_of(settings: dict, host: str) -> dict:

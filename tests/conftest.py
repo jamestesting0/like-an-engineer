@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 
 def git(root: Path, *args: str) -> str:
-    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=True, encoding="utf-8").stdout
 
 
 @dataclass
@@ -84,15 +84,15 @@ def repo(tmp_path, monkeypatch, capsys) -> Repo:
     git(root, "config", "user.name", "Test Owner")
     git(root, "config", "user.email", "owner@example.com")
     git(root, "config", "commit.gpgsign", "false")
-    (root / "README.md").write_text("# Test\n")
-    (root / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n")
+    (root / "README.md").write_text("# Test\n", encoding="utf-8")
+    (root / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n", encoding="utf-8")
     git(root, "add", ".")
     git(root, "commit", "-qm", "start")
     r = Repo(root, capsys)
     r.lae("init", "--name", "Test shop", "--summary", "A test project", "--owner", "Sam")
     r.lae("new", "feature", "Order a cake", "--key", "ORD")
     feature = root / ".lae" / "features" / "order-a-cake" / "feature.md"
-    feature.write_text(feature.read_text().replace("## What it should do\n", "## What it should do\n" + REQS))
+    feature.write_text(feature.read_text(encoding="utf-8").replace("## What it should do\n", "## What it should do\n" + REQS), encoding="utf-8")
     r.lae("freeze", "ORD", "spec", "--by", "owner", *SESSION)
     return r
 
@@ -104,21 +104,21 @@ def new_log(repo: Repo, title: str, **meta) -> str:
     out = repo.lae("new", "log", title, "--feature", "ORD", "--json")
     info = json.loads(out)
     path = Path(info["path"])
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     _, front, body = text.split("---\n", 2)
     data = yaml.safe_load(front)
     data.update(meta)
-    path.write_text("---\n" + yaml.safe_dump(data, sort_keys=False) + "---\n" + body)
+    path.write_text("---\n" + yaml.safe_dump(data, sort_keys=False) + "---\n" + body, encoding="utf-8")
     return info["id"]
 
 
 def set_log(repo: Repo, log_id: str, **meta) -> None:
     import yaml
     path = next((repo.root / ".lae" / "log").rglob(f"{log_id}*.md"))
-    _, front, body = path.read_text().split("---\n", 2)
+    _, front, body = path.read_text(encoding="utf-8").split("---\n", 2)
     data = yaml.safe_load(front)
     data.update(meta)
-    path.write_text("---\n" + yaml.safe_dump(data, sort_keys=False) + "---\n" + body)
+    path.write_text("---\n" + yaml.safe_dump(data, sort_keys=False) + "---\n" + body, encoding="utf-8")
 
 
 def write_code(repo: Repo, body: str = "def summary(cake):\n    return f'{cake} ordered'\n") -> None:

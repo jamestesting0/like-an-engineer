@@ -19,7 +19,7 @@ SESSION = "claude-code:5f1c2d3e-sample"
 def sh(root: Path, *args: str, check: bool = True) -> str:
     env = {**os.environ, "GIT_AUTHOR_DATE": "", "GIT_COMMITTER_DATE": ""}
     env = {k: v for k, v in env.items() if v}
-    result = subprocess.run(list(args), cwd=root, capture_output=True, text=True, env=env)
+    result = subprocess.run(list(args), cwd=root, capture_output=True, text=True, env=env, encoding="utf-8")
     if check and result.returncode != 0:
         raise RuntimeError(f"{' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
     return result.stdout

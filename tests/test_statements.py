@@ -55,7 +55,7 @@ def test_the_owner_disputing_an_agreement_withdraws_it(repo):
     from lae.statements import dispute
     st_id = next(w["id"] for w in waiting(repo) if w["kind"] == "freeze")
     dispute(repo.store(), st_id)
-    version = next((repo.root / ".lae/features/order-a-cake/versions").glob("spec-v1.md")).read_text()
+    version = next((repo.root / ".lae/features/order-a-cake/versions").glob("spec-v1.md")).read_text(encoding="utf-8")
     assert "withdrawn:" in version
     assert "wrong-statement" in repo.lae("inbox", "list")
 
@@ -87,7 +87,7 @@ def test_freeze_marks_agreed_and_keeps_a_version_check_catches_edits(repo):
     assert len(versions) == 1
     assert all(b.get("agreement") == "agreed" for b in repo.store().feature("ORD").reqs())
     assert "0 error(s)" in repo.lae("check")
-    versions[0].write_text(versions[0].read_text().replace("A customer can pick a cake", "Something else"))
+    versions[0].write_text(versions[0].read_text(encoding="utf-8").replace("A customer can pick a cake", "Something else"), encoding="utf-8")
     out = repo.lae("check", ok=False)
     assert "ERROR" in out and "spec-v1" in out
 
@@ -101,7 +101,7 @@ def test_withdrawing_an_agreement_after_work_started_is_refused(repo):
 
 def test_diff_shows_what_changed_between_versions(repo):
     feature = repo.root / ".lae/features/order-a-cake/feature.md"
-    feature.write_text(feature.read_text().replace("The bakery gets an email", "The bakery gets an email within a minute"))
+    feature.write_text(feature.read_text(encoding="utf-8").replace("The bakery gets an email", "The bakery gets an email within a minute"), encoding="utf-8")
     repo.lae("freeze", "ORD", "spec", "--by", "owner", *SESSION)
     out = repo.lae("diff", "ORD", "spec", "1", "2")
     assert "ORD-2" in out and "within a minute" in out and "ORD-1" not in out
@@ -109,8 +109,8 @@ def test_diff_shows_what_changed_between_versions(repo):
 
 def test_answer_records_who_and_how(repo):
     feature = repo.root / ".lae/features/order-a-cake/feature.md"
-    feature.write_text(feature.read_text().replace("## Open questions\n", "## Open questions\n### ORD-Q1 · How many days ahead?\n"
-                                                   "- for: owner\n- status: open\n- options:\n    - 1 day | Fast.\n    - 2 days | Safer. | recommended\n"))
+    feature.write_text(feature.read_text(encoding="utf-8").replace("## Open questions\n", "## Open questions\n### ORD-Q1 · How many days ahead?\n"
+                                                   "- for: owner\n- status: open\n- options:\n    - 1 day | Fast.\n    - 2 days | Safer. | recommended\n"), encoding="utf-8")
     repo.lae("answer", "ORD-Q1", "2 days", "--by", "owner", *SESSION)
     q = repo.store().feature("ORD").questions()[0]
     assert q.get("status") == "answered" and q.get("answer") == "2 days"
@@ -124,9 +124,9 @@ def test_merge_driver_keeps_statements_from_both_sides(repo):
     repo.git("checkout", "-q", "main")
     repo.lae("confirm", "ORD-2", "problem", "No email", "--by", "owner", "--on", "local", *SESSION)
     repo.lae("confirm", "ORD-1", "problem", "Wrong cake", "--by", "owner", "--on", "live", *SESSION)
-    result = subprocess.run(["git", "merge", "-q", "--no-edit", "other"], cwd=repo.root, capture_output=True, text=True)
+    result = subprocess.run(["git", "merge", "-q", "--no-edit", "other"], cwd=repo.root, capture_output=True, text=True, encoding="utf-8")
     assert result.returncode == 0, result.stdout + result.stderr
-    text = (repo.root / ".lae/features/order-a-cake/feature.md").read_text()
+    text = (repo.root / ".lae/features/order-a-cake/feature.md").read_text(encoding="utf-8")
     assert "Tried on my phone" in text and "Wrong cake" in text and "No email" in text
     assert "<<<<<<<" not in text
     assert "0 error(s)" in repo.lae("check")
@@ -139,7 +139,7 @@ def test_a_retraction_survives_a_merge_with_a_branch_that_still_has_the_old_line
     repo.lae("confirm", "ORD-2", "problem", "No email", "--by", "owner", "--on", "local", *SESSION)
     repo.git("checkout", "-q", "main")
     repo.lae("confirm", "ORD-1", "--retract", when, "--why", "tried the wrong page", "--by", "owner", *SESSION)
-    result = subprocess.run(["git", "merge", "-q", "--no-edit", "other"], cwd=repo.root, capture_output=True, text=True)
+    result = subprocess.run(["git", "merge", "-q", "--no-edit", "other"], cwd=repo.root, capture_output=True, text=True, encoding="utf-8")
     assert result.returncode == 0, result.stdout + result.stderr
     lines = repo.store().feature("ORD").reqs()[0].items("confirmations")
     assert len(lines) == 1 and " retracted " in lines[0]
@@ -153,7 +153,7 @@ def test_check_warns_when_a_recorded_quote_is_not_in_its_session(repo):
     from lae.sessions import encode
     folder = Path(os.environ["LAE_HOME"]) / ".claude" / "projects" / encode(repo.root)
     folder.mkdir(parents=True)
-    (folder / "s-real.jsonl").write_text(json.dumps({"cwd": str(repo.root), "message": {"role": "user", "content": "Yes, it works on my phone."}}) + "\n")
+    (folder / "s-real.jsonl").write_text(json.dumps({"cwd": str(repo.root), "message": {"role": "user", "content": "Yes, it works on my phone."}}) + "\n", encoding="utf-8")
     repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "local", "--via", "chat", "--session", "claude-code:s-real",
              "--quote", "yes, it works on my phone")
     assert "isn't in session" not in repo.lae("check")
@@ -177,8 +177,8 @@ def test_the_owner_disputing_a_retraction_restores_the_confirmation(repo):
 def test_disputing_an_old_answer_keeps_the_owners_newer_one(repo):
     from lae.statements import Said, answer, dispute
     feature = repo.root / ".lae/features/order-a-cake/feature.md"
-    feature.write_text(feature.read_text().replace("## Open questions\n", "## Open questions\n### ORD-Q1 · How many days?\n"
-                                                   "- for: owner\n- status: open\n"))
+    feature.write_text(feature.read_text(encoding="utf-8").replace("## Open questions\n", "## Open questions\n### ORD-Q1 · How many days?\n"
+                                                   "- for: owner\n- status: open\n"), encoding="utf-8")
     repo.lae("answer", "ORD-Q1", "2 days", "--by", "owner", *SESSION)
     answer(repo.store(), "ORD-Q1", "1 day", Said(by="owner", via="app"))
     dispute(repo.store(), next(w["id"] for w in waiting(repo) if w["kind"] == "answer"))
@@ -207,7 +207,7 @@ def test_a_reason_written_in_the_wrong_field_is_reported_and_fixable(repo):
     import json
     out = repo.lae("new", "decision", "Use SQLite", "--reason", "given", "--json")
     path = repo.store().find_doc(json.loads(out)["id"]).path
-    path.write_text(path.read_text().replace("origin: given", "origin: One file is enough for one shop"))
+    path.write_text(path.read_text(encoding="utf-8").replace("origin: given", "origin: One file is enough for one shop"), encoding="utf-8")
     assert "reason.origin" in repo.lae("check", ok=False)
     from lae.web.state import build
     decision = next(d for d in build(repo.store())["decisions"] if d["title"] == "Use SQLite")

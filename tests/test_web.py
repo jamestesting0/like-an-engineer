@@ -92,10 +92,10 @@ def test_the_owners_problem_report_is_recorded_committed_and_queued_for_the_agen
 def test_a_clients_answer_relayed_by_the_owner_names_its_channel(server):
     repo, port, token = server
     brief = repo.root / ".lae/project.md"
-    brief.write_text(brief.read_text().replace("  - requirements\n", "  - requirements\n- id: dana\n  name: Dana Weber\n  role: client\n", 1))
+    brief.write_text(brief.read_text(encoding="utf-8").replace("  - requirements\n", "  - requirements\n- id: dana\n  name: Dana Weber\n  role: client\n", 1), encoding="utf-8")
     feature = repo.root / ".lae/features/order-a-cake/feature.md"
-    feature.write_text(feature.read_text().replace("## Open questions\n", "## Open questions\n### ORD-Q1 · How many days ahead?\n"
-                                                   "- for: dana\n- status: open\n- options:\n    - 1 day | Fast.\n    - 2 days | Safer. | recommended\n"))
+    feature.write_text(feature.read_text(encoding="utf-8").replace("## Open questions\n", "## Open questions\n### ORD-Q1 · How many days ahead?\n"
+                                                   "- for: dana\n- status: open\n- options:\n    - 1 day | Fast.\n    - 2 days | Safer. | recommended\n"), encoding="utf-8")
     status, body, _ = request(port, "POST", "/api/act", {"action": "answer", "id": "ORD-Q1", "answer": "2 days", "who": "dana",
                                                          "via": "email"}, auth(port, token, post=True))
     assert status == 200, body
@@ -118,7 +118,7 @@ def test_agreeing_to_a_spec_that_changed_since_the_page_loaded_is_refused(server
     state = json.loads(request(port, "GET", "/api/state", headers=auth(port, token))[1])
     seen = next(f for f in state["features"] if f["key"] == "ORD")["rev"]
     feature = repo.root / ".lae/features/order-a-cake/feature.md"
-    feature.write_text(feature.read_text().replace("The bakery gets an email", "The bakery gets a text message"))
+    feature.write_text(feature.read_text(encoding="utf-8").replace("The bakery gets an email", "The bakery gets a text message"), encoding="utf-8")
     status, body, _ = request(port, "POST", "/api/act", {"action": "agree", "key": "ORD", "rev": seen}, auth(port, token, post=True))
     assert status == 409 and "changed since you opened it" in json.loads(body)["error"]
     assert len(list((repo.root / ".lae/features/order-a-cake/versions").glob("spec-v*.md"))) == 1
@@ -128,7 +128,7 @@ def test_study_demo_is_served_sandboxed(server):
     repo, port, token = server
     folder = repo.root / ".lae/studies/how-it-works"
     folder.mkdir(parents=True)
-    (folder / "demo.html").write_text("<p>demo</p>")
+    (folder / "demo.html").write_text("<p>demo</p>", encoding="utf-8")
     status, _body, headers = request(port, "GET", "/api/demo/how-it-works", headers=auth(port, token))
     assert status == 200 and "sandbox allow-scripts" in headers["Content-Security-Policy"]
     assert "default-src 'none'" in headers["Content-Security-Policy"]
@@ -145,7 +145,7 @@ def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_p
     from sample_project import build
     monkeypatch.setenv("LAE_HOME", str(tmp_path / "home"))
     root = build(tmp_path / "corner")
-    out = subprocess.run([sys.executable, "-m", "lae", "open", "--no-browser"], cwd=root, capture_output=True, text=True)
+    out = subprocess.run([sys.executable, "-m", "lae", "open", "--no-browser"], cwd=root, capture_output=True, text=True, encoding="utf-8")
     url = out.stdout.split()[-1]
     try:
         study = next(p.name for p in (root / ".lae/studies").iterdir() if p.is_dir())
@@ -157,13 +157,13 @@ def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_p
                   f"#/notes/{source}", "#/activity", f"#/activity/{log}", "#/decisions", "#/decisions/review",
                   "#/map/root", "#/map/flows", "#/map/flows/someone-orders-a-cake", "#/report", "#/settings", "#/studies",
                   f"#/studies/{study}", f"#/studies/{study}/try", "#/problem", "#/guide/playbook", "#/search/order"]
-        (tmp_path / "routes.json").write_text(json.dumps(routes))
+        (tmp_path / "routes.json").write_text(json.dumps(routes), encoding="utf-8")
         smoke = subprocess.run(["node", str(BROWSER_TESTS / "app_smoke.mjs"), url, str(tmp_path / "routes.json")],
-                               capture_output=True, text=True, timeout=300)
+                               capture_output=True, text=True, timeout=300, encoding="utf-8")
         if "SKIP" in smoke.stdout:
             pytest.skip("Chrome isn't installed")
         assert smoke.returncode == 0, smoke.stdout + smoke.stderr
-        actions = subprocess.run(["node", str(BROWSER_TESTS / "app_actions.mjs"), url], capture_output=True, text=True, timeout=300)
+        actions = subprocess.run(["node", str(BROWSER_TESTS / "app_actions.mjs"), url], capture_output=True, text=True, timeout=300, encoding="utf-8")
         assert actions.returncode == 0, actions.stdout + actions.stderr
     finally:
         subprocess.run([sys.executable, "-m", "lae", "open", "--stop"], cwd=root, capture_output=True)
@@ -182,7 +182,7 @@ def test_the_page_only_runs_its_own_script(server):
 def test_ids_that_could_carry_markup_never_reach_the_page(server):
     repo, port, token = server
     feature = repo.root / ".lae/features/order-a-cake/feature.md"
-    feature.write_text(feature.read_text().replace("## Open questions\n", "## Open questions\n### ORD-Q1 · Which day?\n"
-                                                   "- for: owner\n- status: open\n- affects: ORD-1, <img/src=x/onerror=alert(1)>\n"))
+    feature.write_text(feature.read_text(encoding="utf-8").replace("## Open questions\n", "## Open questions\n### ORD-Q1 · Which day?\n"
+                                                   "- for: owner\n- status: open\n- affects: ORD-1, <img/src=x/onerror=alert(1)>\n"), encoding="utf-8")
     body = request(port, "GET", "/api/state", headers=auth(port, token))[1].decode()
     assert "onerror" not in body and "invalid-id" in body

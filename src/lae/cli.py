@@ -1115,8 +1115,17 @@ READ_ONLY = {"next", "status", "list", "show", "search", "context", "trace", "im
              "export", "private"}
 
 
+def utf8_output() -> None:
+    """Hosts read LAE's output from a pipe as UTF-8. On Windows a pipe defaults to the local code page, where
+    "·" or "→" can't even be written; an interactive console already uses UTF-8 and is left alone."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure") and (stream.encoding or "").lower().replace("-", "") != "utf8":
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    utf8_output()
     if argv[:1] == ["hook"] and "--host" in argv:
         from .hooks import run
         return run(argv[1], argv[argv.index("--host") + 1])
