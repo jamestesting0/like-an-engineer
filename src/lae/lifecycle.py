@@ -1,0 +1,170 @@
+"""Installing, updating and removing LAE as a person does it (harness.md §5): `lae update`, `lae uninstall`,
+`lae skills`, `lae version`, and the short help a person sees.
+"""
+
+from __future__ import annotations
+
+import difflib
+import hashlib
+import shutil
+import subprocess
+import sys
+from importlib import resources
+from pathlib import Path
+
+from .paths import LaeError
+from .setup import HOSTS, NAMES, SKILLS, host_installed, host_paths, receipts_dir
+
+PACKAGE = "like-an-engineer"
+
+HELP = """Like an Engineer {version}: the engineering records your AI agent keeps for you.
+
+Get started
+  setup      Connect LAE to your coding apps (Claude Code, Codex, Cursor, Antigravity)
+  doctor     Check that everything works
+  open       Open this project's web app
+
+Your project
+  status     Where things stand, in plain words
+  guide      The project guide: what it is, how to run it, how it fits together
+  coverage   What LAE has accounted for, and anything it hasn't yet
+  report     A progress report you can send
+
+Manage
+  update     Update LAE and refresh your coding apps and this project
+  uninstall  Remove LAE from your coding apps (your records stay)
+  skills     The skills your coding apps use, and whether anyone changed them
+  version    The installed version and where LAE is connected
+
+Your agent runs the other {n} commands while it works (`lae help all` lists them).
+Then say "Set up LAE for this project" in a chat with your agent."""
+
+
+def installed_with_uv() -> bool:
+    uv = shutil.which("uv")
+    if not uv:
+        return False
+    listed = subprocess.run([uv, "tool", "list"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return listed.returncode == 0 and any(line.split(" ")[0] == PACKAGE for line in listed.stdout.splitlines())
+
+
+def connected() -> list[str]:
+    return [h for h in HOSTS if (receipts_dir() / "receipts" / f"{h}.json").is_file()]
+
+
+def lae_now() -> list[str]:
+    """The `lae` on PATH after an upgrade: the new version, not this already-running one."""
+    found = shutil.which("lae")
+    return [found] if found else [sys.executable, "-m", "lae"]
+
+
+def update(local: bool) -> list[str]:
+    from . import __version__
+    done = []
+    if not local:
+        if not installed_with_uv():
+            raise LaeError("This LAE wasn't installed with `uv tool install`, so `lae update` can't fetch a new version. "
+                           "Update the copy you installed from, then run `lae update --local` to refresh your coding apps.")
+        result = subprocess.run([shutil.which("uv"), "tool", "upgrade", PACKAGE], capture_output=True, text=True,
+                                encoding="utf-8", errors="replace")
+        if result.returncode != 0:
+            raise LaeError("The update didn't download: " + (result.stderr or result.stdout).strip().splitlines()[-1])
+        done.append(result.stdout.strip().splitlines()[-1] if result.stdout.strip() else "LAE is up to date")
+    new = lae_now()
+    version = subprocess.run(new + ["--version"], capture_output=True, text=True, encoding="utf-8").stdout.strip()
+    if connected():
+        refresh = subprocess.run(new + ["setup"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if refresh.returncode != 0:
+            raise LaeError("Refreshing your coding apps failed: " + (refresh.stderr or refresh.stdout).strip())
+        done.append(f"refreshed LAE's skills and hooks in {', '.join(NAMES[h] for h in connected())}")
+    else:
+        done.append("no coding app is connected yet: run `lae setup`")
+    from .paths import project
+    try:
+        root = project().root
+    except LaeError:
+        root = None
+    if root and (root / ".lae" / "lae.yaml").is_file():
+        for step in (["migrate"], ["init"]):
+            r = subprocess.run(new + step, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+            if r.returncode != 0:
+                raise LaeError(f"`lae {step[0]}` in this project failed: " + (r.stderr or r.stdout).strip())
+        done.append("refreshed this project's records format and working agreement")
+    done.append(f"{version or 'lae ' + __version__} (was {__version__}). Start a new session so your agent sees the new skills.")
+    return done
+
+
+def uninstall(host: str | None, program: bool) -> list[str]:
+    from .setup import remove
+    hosts = [host] if host else connected()
+    done = []
+    for h in hosts:
+        done += [f"{h}: {line}" for line in remove(h)]
+    if not hosts:
+        done.append("LAE isn't connected to any coding app")
+    if program:
+        if not installed_with_uv():
+            raise LaeError("This LAE wasn't installed with `uv tool install`; remove it the way you installed it.")
+        result = subprocess.run([shutil.which("uv"), "tool", "uninstall", PACKAGE], capture_output=True, text=True,
+                                encoding="utf-8", errors="replace")
+        if result.returncode != 0:
+            raise LaeError("Removing the program failed: " + (result.stderr or result.stdout).strip())
+        done.append("removed the lae program")
+    done.append("Each project's .lae/ records stay, as plain Markdown you can read without LAE.")
+    return done
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def skill_files(name: str) -> dict[str, Path]:
+    with resources.as_file(resources.files("lae") / "skills" / name) as src:
+        return {p.relative_to(src).as_posix(): p for p in sorted(src.rglob("*")) if p.is_file()}
+
+
+def skills_status(host: str | None = None) -> list[dict]:
+    """Every LAE skill in every connected coding app (or one), and whether its files are LAE's own copy."""
+    out = []
+    for h in [host] if host else (connected() or [x for x in HOSTS if host_installed(x)]):
+        for name in SKILLS:
+            folder = host_paths(h)["skills"] / name
+            bundled = skill_files(name)
+            if not folder.is_dir():
+                out.append({"host": h, "skill": name, "state": "not installed", "changed": []})
+                continue
+            changed = [rel for rel, src in bundled.items() if not (folder / rel).is_file() or _sha(folder / rel) != _sha(src)]
+            extra = [p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()
+                     and p.relative_to(folder).as_posix() not in bundled]
+            out.append({"host": h, "skill": name, "state": "changed" if changed or extra else "as shipped",
+                        "changed": changed + [f"{e} (added)" for e in extra], "path": str(folder)})
+    return out
+
+
+def skill_text(name: str, host: str | None) -> str:
+    if name not in SKILLS:
+        raise LaeError(f"`{name}` isn't one of LAE's skills ({', '.join(SKILLS)}).")
+    if host:
+        path = host_paths(host)["skills"] / name / "SKILL.md"
+        if not path.is_file():
+            raise LaeError(f"{name} isn't installed in {NAMES[host]}.")
+        return path.read_text(encoding="utf-8")
+    return skill_files(name)["SKILL.md"].read_text(encoding="utf-8")
+
+
+def skill_diff(name: str, host: str) -> str:
+    folder = host_paths(host)["skills"] / name
+    lines = []
+    for rel, src in skill_files(name).items():
+        mine = folder / rel
+        old = src.read_text(encoding="utf-8").splitlines()
+        new = mine.read_text(encoding="utf-8").splitlines() if mine.is_file() else []
+        lines += difflib.unified_diff(old, new, f"shipped/{name}/{rel}", f"{host}/{name}/{rel}", lineterm="")
+    return "\n".join(lines) or f"{name} in {NAMES[host]} is exactly as shipped."
+
+
+def version_text() -> str:
+    from . import __version__
+    where = "installed with uv" if installed_with_uv() else f"running from {Path(__file__).resolve().parents[1]}"
+    hosts = connected()
+    return (f"lae {__version__} ({where})\nConnected to: " + (", ".join(NAMES[h] for h in hosts) if hosts else "no coding app yet (`lae setup`)"))

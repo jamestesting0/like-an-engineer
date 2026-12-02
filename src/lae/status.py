@@ -116,8 +116,11 @@ class Engine:
         self.reverted = effective_reverts(self.commits)
         # "It works" that the agent recorded for the owner from a chat counts once the owner has checked it
         # (model.md §16); until then it is the agent's report of what they said, so an invented one can't turn green.
-        from .statements import unacknowledged
-        self.pending_works = {a["ref"] for a in unacknowledged(store) if a["kind"] == "confirm" and a["person"] == "owner"}
+        # Times are to the second, so two confirmations in the same second share a reference; checking either is
+        # checking that moment.
+        from .statements import statement_docs, unacknowledged
+        checked = {b.get("ref") for d in statement_docs(store) for b in d.blocks("Statements") if b.get("kind") == "confirm" and b.get("seen")}
+        self.pending_works = {a["ref"] for a in unacknowledged(store) if a["kind"] == "confirm" and a["person"] == "owner"} - checked
         self._blob_cache: dict[tuple, dict] = {}
         self._recorded: dict[tuple, gitops.Commit | None] = {}
         self._live = self._live_commits()

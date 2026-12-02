@@ -19,7 +19,7 @@ from .init import lae_command
 from .paths import LaeError, read_json, write_json
 from .sessions import home
 
-SKILLS = ("lae-init", "lae-draft", "lae-record")
+SKILLS = ("lae-init", "lae-draft", "lae-record", "lae-engineer")
 HOSTS = ("claude-code", "codex", "cursor", "antigravity")
 NAMES = {"claude-code": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity"}
 # The optional allow rule (cli.md, Permissions). ALLOWED commands only read or write `.lae/` records with any of

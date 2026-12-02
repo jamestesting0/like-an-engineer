@@ -26,10 +26,10 @@ Check it: `lae --version`.
 ## 3. Connect LAE to the agent you're running in
 
 ```bash
-lae setup --host claude-code     # or: --host codex, --host cursor, --host antigravity
+lae setup                        # connects every coding app installed here; or: --host claude-code, codex, cursor, antigravity
 ```
 
-This installs LAE's three skills (`lae-init`, `lae-draft`, `lae-record`) and its three hooks, after backing up the host's settings file. `lae setup --host claude-code --dry-run` shows what it would change first.
+This installs LAE's four skills (`lae-init`, `lae-draft`, `lae-record`, `lae-engineer`) and its three hooks, after backing up the host's settings file. `lae setup --host claude-code --dry-run` shows what it would change first.
 
 Optional for Claude Code, only if the person says yes: `--allow-rule` lets LAE's own record-keeping commands run without a permission prompt each time. Saving checkpoints, undoing, releasing and pushing still ask.
 
@@ -50,5 +50,6 @@ Then say "Set up LAE for this project" (or the person says it). The `lae-init` s
 
 ## Updating and removing
 
-- Update: `uv tool upgrade like-an-engineer`, then `lae setup` and, in each project, `lae init`.
-- Remove from this computer: `lae setup --remove` puts the host's settings back as they were. `uv tool uninstall like-an-engineer` removes the program. Each project's `.lae/` records stay, as plain Markdown.
+- Update: `lae update` (new version, then every connected coding app and the current project refreshed). In other projects, `lae init` once.
+- Remove from this computer: `lae uninstall` puts every coding app's settings back as they were; `lae uninstall --program` also removes the program. Each project's `.lae/` records stay, as plain Markdown.
+- See what's installed: `lae version`, `lae skills`.

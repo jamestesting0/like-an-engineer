@@ -758,8 +758,14 @@ def cmd_setup(args):
     else:
         # Without --host, refresh (or remove) the hosts LAE was set up in before.
         hosts = tuple(h for h in HOSTS if (receipts_dir() / "receipts" / f"{h}.json").is_file())
-        if not hosts:
-            raise LaeError("Say which agent to connect: `lae setup --host claude-code` or `lae setup --host codex`.")
+        if not hosts and not args.remove:
+            # First setup on this computer: connect every coding app that's installed here.
+            from .setup import host_installed
+            hosts = tuple(h for h in HOSTS if host_installed(h))
+            if not hosts:
+                raise LaeError("No coding app found on this computer (Claude Code, Codex, Cursor or Antigravity). "
+                               "Install one, then run `lae setup` again.")
+            print("Connecting the coding apps found here: " + ", ".join(hosts) + " (`--host` picks one).")
     from .setup import NAMES, host_installed
     for host in hosts:
         if args.host == "all" and not args.remove and not host_installed(host):
@@ -769,6 +775,69 @@ def cmd_setup(args):
         print(f"{host}:" + "".join(f"\n- {line}" for line in lines))
     if not args.remove and not args.dry_run:
         print("Start a new session so the agent sees LAE's skills and hooks.")
+
+
+def cmd_quality(args):
+    from . import quality
+    store = store_here()
+    report = quality.run(store.p.root, store.p.local)
+    if args.json:
+        out(args, {**report, "checks": [{k: v for k, v in c.items() if k != "output"} for c in report["checks"]]})
+    else:
+        print(quality.text(report))
+    if args.strict and any(c["state"] != "ok" for c in report["checks"]):
+        raise SystemExit(1)
+
+
+def cmd_update(args):
+    from .lifecycle import update
+    print("\n".join(f"- {line}" for line in update(args.local)))
+
+
+def cmd_uninstall(args):
+    from .lifecycle import uninstall
+    print("\n".join(f"- {line}" for line in uninstall(args.host, args.program)))
+
+
+def cmd_skills(args):
+    from .lifecycle import skill_diff, skill_text, skills_status
+    from .paths import LaeError
+    if args.action == "list":
+        rows = skills_status(args.host)
+        if args.json:
+            out(args, rows)
+            return
+        for r in rows:
+            print(f"{r['host']:<12} {r['skill']:<12} {r['state']}" + (f" ({', '.join(r['changed'][:4])})" if r["changed"] else ""))
+        return
+    if not args.name:
+        raise LaeError(f"Name the skill: `lae skills {args.action} lae-init`.")
+    if args.action == "show":
+        print(skill_text(args.name, args.host))
+    else:
+        if not args.host:
+            raise LaeError("Say which coding app's copy to compare: `--host claude-code`.")
+        print(skill_diff(args.name, args.host))
+
+
+def cmd_version(args):
+    from .lifecycle import version_text
+    print(version_text())
+
+
+def cmd_help(args):
+    if args.topic == "all":
+        build_parser().print_help()
+    else:
+        print_short_help()
+
+
+def print_short_help() -> None:
+    from . import __version__
+    from .lifecycle import HELP
+    shown = {"setup", "doctor", "open", "status", "guide", "coverage", "report", "update", "uninstall", "skills", "version", "help"}
+    total = len(build_parser()._subparsers._group_actions[0].choices)
+    print(HELP.format(version=__version__, n=total - len(shown)))
 
 
 def cmd_doctor(args):
@@ -1121,6 +1190,20 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--allow-rule", action="store_true")
     s.add_argument("--dry-run", action="store_true")
     s.add_argument("--remove", action="store_true")
+    s = p("quality", cmd_quality, help="run the project's own formatter, linter, type and architecture checks")
+    s.add_argument("--strict", action="store_true", help="exit 1 when a check finds problems or can't run")
+    s = p("update", cmd_update, help="update LAE and refresh your coding apps and this project")
+    s.add_argument("--local", action="store_true", help="refresh this version without fetching a new one")
+    s = p("uninstall", cmd_uninstall, help="remove LAE from your coding apps (records stay)")
+    s.add_argument("--host", choices=["claude-code", "codex", "cursor", "antigravity"])
+    s.add_argument("--program", action="store_true", help="also remove the lae program")
+    s = p("skills", cmd_skills, help="the skills your coding apps use, and whether anyone changed them")
+    s.add_argument("action", choices=["list", "show", "diff"], nargs="?", default="list")
+    s.add_argument("name", nargs="?")
+    s.add_argument("--host", choices=["claude-code", "codex", "cursor", "antigravity"])
+    s = p("version", cmd_version, help="the installed version and where LAE is connected")
+    s = p("help", cmd_help, help="the short help, or `lae help all` for every command")
+    s.add_argument("topic", nargs="?", choices=["all"])
     s = p("doctor", cmd_doctor, help="check the install")
     s.add_argument("--repo", action="store_true")
     s.add_argument("--host")
@@ -1151,7 +1234,7 @@ def build_parser() -> argparse.ArgumentParser:
 # receipt, and a test run can take minutes, so it doesn't block the owner's clicks in the web app meanwhile.
 READ_ONLY = {"next", "status", "list", "show", "search", "context", "trace", "impact", "questions", "stats", "digest",
              "diff", "doctor", "survey", "history", "hook", "merge-driver", "verify", "setup", "open", "guide",
-             "export", "private"}
+             "export", "private", "update", "uninstall", "skills", "version", "help", "coverage", "quality"}
 
 
 def utf8_output() -> None:
@@ -1165,6 +1248,10 @@ def utf8_output() -> None:
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     utf8_output()
+    if argv in ([], ["-h"], ["--help"]):
+        # A person sees the few commands they run; the agent's commands are one `lae help all` away.
+        print_short_help()
+        return 0
     if argv[:1] == ["hook"] and "--host" in argv:
         from .hooks import run
         return run(argv[1], argv[argv.index("--host") + 1])

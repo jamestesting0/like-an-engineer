@@ -614,7 +614,19 @@ def guide_state(store: Store, engine: Engine, health_items: list) -> dict:
     commands = [line.strip() for block in re.findall(r"```[^\n]*\n(.*?)```", run, flags=re.S) for line in block.splitlines() if line.strip()]
     return {"run": prose[0] if prose else None, "runMore": prose[1:], "cmd": cmd.group(1) if cmd else None, "cmds": commands,
             "live": p.section("Going live").strip() or None, "breaks": p.section("If something breaks").strip() or None,
-            "accounts": accounts, "words": words, "health": health_items, "branch": branch_state(store)}
+            "accounts": accounts, "words": words, "health": health_items, "branch": branch_state(store),
+            "quality": quality_state(store)}
+
+
+def quality_state(store: Store) -> dict | None:
+    """The last `lae quality` run, for the guide's Code health (skills.md §4); None until one ran here."""
+    from ..quality import KINDS
+    q = read_json(store.p.local / "quality.json", None)
+    if not q or not q.get("ecosystems"):
+        return None
+    return {"at": local(q.get("at")), "checks": [{"what": KINDS[c["kind"]], "tool": c["tool"], "state": c["state"],
+                                                  "summary": c.get("summary") or ""} for c in q.get("checks", [])],
+            "notSetUp": [KINDS[k] for k in q.get("not_set_up", [])]}
 
 
 def branch_state(store: Store) -> dict | None:

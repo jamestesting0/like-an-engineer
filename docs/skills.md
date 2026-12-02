@@ -1,6 +1,6 @@
 # Skills
 
-LAE has **three public skills**: `lae-init`, `lae-draft` and `lae-record`. This is a product decision recorded in `UI-CLARITY-REQUIREMENTS.md` §8.1.
+LAE has **four public skills**: `lae-init`, `lae-draft`, `lae-record` and `lae-engineer` (the fourth added at the owner's request, D35). This is a product decision recorded in `UI-CLARITY-REQUIREMENTS.md` §8.1.
 
 Normal conversation is the interface after setup. The owner never needs to name a skill: the instruction block and the skill descriptions let the agent pick the right one. Explicit calls (`/lae-draft`) and `lae` commands are optional escape hatches.
 
@@ -9,9 +9,9 @@ Normal conversation is the interface after setup. The owner never needs to name 
 Each skill follows the Agent Skills format:
 - `name` matches the folder;
 - `description` is under 1,024 characters, with the main use first. Claude Code shows at most 1,536 characters of description plus `when_to_use`.
-- the body is a short router. **Mode-specific instructions live in `references/`** and are loaded only when that mode is used, so three broad skills cost little context.
+- the body is a short router. **Mode-specific instructions live in `references/`** and are loaded only when that mode is used, so four broad skills cost little context.
 
-All three share `references/shared-rules.md`:
+All four share `references/shared-rules.md`:
 - **Plain language.** Every summary is written for someone who doesn't code. Explain an unavoidable technical word once, in brackets, and add it to **Words we use** in `project.md`.
 - **Ask about what and why; decide how.** Questions to the owner or client come in **one batch**. Each has a recommendation and plain consequences, and "Keep open" is always allowed.
 - **Never invent.** Use the honest labels: *Agent assumption*, *Reported*, *Evidence attached*, *Original reason unknown*, *Agent draft · added later*, *Waiting for agent*.
@@ -27,6 +27,7 @@ All three share `references/shared-rules.md`:
 | `lae-init` | "Set up LAE for this project" (new or existing) · "Update LAE" · "Remove LAE" | setup · adopt (`adopt.md`) · reconnect and repair · upgrade and remove (`lifecycle.md`) | `.lae/`, project brief, instruction block, settings, map. For existing projects: everything learned from code, git history and past sessions. |
 | `lae-draft` | "I want…" · "Dana emailed…" · "Plan it" · "Approve" · "How should the booking flow work?" · "What are our options for…?" | `requirements.md` · `plans.md` · `workflows.md` · `studies.md` | Features, requirements, client notes, questions, plans, flows, agreed and approved versions |
 | `lae-record` | (at handoffs, automatically) · "Record session …" · "Review the decisions" · "How does X work?" · "How is the project doing?" · "Send Dana an update" | `log.md` · `decisions.md` · `sessions.md` · `map.md` | Log entries with evidence, checkpoints, releases, reports, decisions and preferences, session write-ups, current map pages, check-ups |
+| `lae-engineer` | (any code change, automatically) · "Is the code healthy?" · "Clean this up" · "Update the dependencies" · "Make it faster" | `architecture.md` · `reliability.md` · `efficiency.md` · `upkeep.md` · `review.md` | Code that fits the architecture, passing `lae quality` and tests, architecture rules made checkable, health items and maintenance plans |
 
 ## 1. `lae-init`
 
@@ -268,3 +269,20 @@ The body routes to one of four references.
 - Record at meaningful handoffs, not after every message.
 - Recording never interrupts the owner's request or waits for permission.
 - No secrets, raw logs or transcript dumps in tracked records. Evidence output stays in local state, with a reference.
+
+## 4. `lae-engineer`
+
+The owner can't review code, so the agent writes what a careful senior engineer would sign off on and keeps the project easy to change for years. The skill doesn't replace the agent's own judgement; it sets the bar and makes it checkable.
+
+**Every change:** know the ground (`lae context`, the playbook, how the project already does this), design it small (which part, what it touches, what can fail), write it clean (one job per function, no speculative layers, no dead code, every guard and retry justified), prove it (tests through `lae verify`, then `lae quality`), review the diff (`review.md`), then record it as `lae-record` says. Never "done" without fresh output.
+
+**References,** loaded only when needed:
+- `architecture.md`: where code goes (the map's parts, deep modules, dependencies in one direction), making structure rules checked (import-linter, dependency-cruiser, Go `internal/`), refactoring in small steps (characterization tests, strangler fig, Chesterton's fence, Hyrum's law), recording structural decisions.
+- `reliability.md`: timeouts, capped retries with backoff and jitter only for repeatable actions, idempotency keys, atomic writes and transactions, validation at the boundary, backups that have been restored once, OWASP basics, rollback.
+- `efficiency.md`: measure first, budgets in the owner's terms, the usual causes (queries in loops, unpaginated lists, repeated work), costs.
+- `upkeep.md`: check-ups (quality, tests, coverage, dependencies and vulnerabilities, hotspots, OpenSSF-style basics), setting up missing basics in a sensible order, updating and choosing dependencies, clean-ups.
+- `review.md`: a self-review after Google's code review guide (design, functionality, complexity, tests, naming, consistency, failure and safety, leftovers) and verification before any claim.
+
+**Its harness:** `lae quality` runs the project's own formatter, linter, type checker, architecture contracts and dependency audit (whatever the project has set up, from its own environment, never installing anything) and reports each as passing, finding problems, set up but unavailable, or not set up. The Project guide shows the last result as **Code health**.
+
+**Sources it draws on:** Google's engineering practices (code review), Ousterhout's *A Philosophy of Software Design*, Feathers' *Working Effectively with Legacy Code*, Fowler's refactoring and strangler fig, the AWS Builders' Library on timeouts and retries, OWASP Top 10, The Twelve-Factor App, OpenSSF Scorecard, import-linter and dependency-cruiser, and the verification and test-first practices of obra/superpowers.

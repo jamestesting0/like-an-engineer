@@ -43,6 +43,8 @@ isn't found, use the full path the session digest shows).
   requirements (lae-draft), even when you could answer straight away. Ask only what/why, all
   open questions in one message, each with your recommendation. Decide how yourself and record
   it as a decision.
+- Writing or changing code → work as lae-engineer says: follow the architecture and house rules, keep the
+  change small and clean, then the tests and `lae quality` (the project's own checks) before saying it's done.
 - Bigger than a small fix → plan with cost, and get the owner's go-ahead (lae-draft). A technical
   choice that is hard to explain in chat → a study (lae-draft).
 - Before changing an agreed requirement → `lae impact <ID>`; tell the owner what else changes.

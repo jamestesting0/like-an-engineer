@@ -333,13 +333,14 @@ Combine scope and breadcrumbs where possible. Do not stack several navigation ba
 
 LAE is an engineering secretary and understanding layer, not the coding orchestrator. The chosen agent retains implementation, tools, tests, permissions, delegation, and completion decisions.
 
-Keep three public skills:
+Keep four public skills (the fourth, `lae-engineer`, added at the owner's request on 2 December 2026):
 
 | Skill | Purpose |
 |---|---|
 | `lae-init` | Set up, reconnect, or repair the project integration. |
 | `lae-draft` | Draft or revise requirements and workflows. |
 | `lae-record` | Retain meaningful work, decisions, findings, and selected history. |
+| `lae-engineer` | Write and maintain the code to a professional standard: architecture, reliability, efficiency, upkeep. |
 
 Normal conversation is the default interface after setup. Explicit calls and technical commands are optional escape hatches, not a sequence the user must memorize.
 

@@ -19,6 +19,12 @@ Every command:
 | Command | Purpose | Phase |
 |---|---|---|
 | `lae setup [--host claude-code\|codex\|cursor\|antigravity\|all] [--allow-rule] [--dry-run] [--remove]` | Install or remove LAE's skills, hooks and (only with the owner's yes) the narrow allow rule for a host, with backups, receipts and rollback. Without `--host`, refreshes (or removes) the hosts set up before. Refuses a host that isn't installed (`all` skips those), and never overwrites a skill file someone edited. The allow rule exists for Claude Code; the other hosts keep their own approval rules. | 2 |
+| `lae update [--local]` | Update LAE (`uv tool upgrade`), then refresh the skills and hooks in every coding app it's connected to and, inside a project, its records format and working agreement, in one step. `--local` refreshes without fetching a new version | 1 |
+| `lae uninstall [--host <host>] [--program]` | Remove LAE from every connected coding app (or one), putting their settings back; `--program` also removes the `lae` program. Each project's `.lae/` records stay | 1 |
+| `lae skills [list\|show\|diff] [<skill>] [--host <host>]` | The skills each coding app uses and whether anyone changed them; one skill as the app reads it; how a changed copy differs from the shipped one | 1 |
+| `lae version` | The installed version, how it was installed, and the coding apps it's connected to | 1 |
+| `lae help [all]` · `lae` | The short help a person needs (get started, your project, manage); `all` lists every command | 1 |
+| `lae quality [--strict] [--json]` | Run the project's own formatter, linter, type checker, architecture contracts and dependency audit, from its own environment (never installing anything), and report each as passing, finding problems, set up but unavailable here, or not set up (`skills.md` §4). `--strict` exits 1 unless everything set up passes | 1 |
 | `lae doctor [--repo] [--host]` | Check the install against its receipts, the hook entries, the `lae` path, hidden instruction blocks, host versions and the project's `.lae/`. `--host` runs the capability check inside the current host (`harness.md` §5). | 2 |
 | `lae init [--dry-run] [--remove-block] [--name …] [--summary …] [--owner …]` | Create or repair `.lae/`, `lae.yaml`, the instruction block, a proposed `.gitignore` and the merge-driver registration, then commit what it wrote as an `LAE-Record` commit (never someone's own uncommitted edits to the same files). In a clone that already has records it **reconnects** (settings, merge driver, block) instead. | 1 (block: 2) |
 | `lae migrate [--dry-run]` | Move records to a newer format version, with a backup and a receipt. Until a second format exists, it only reports "up to date". | 1 |
@@ -160,11 +166,11 @@ The optional allow rule (`harness.md` §5) covers only the first two groups. Com
 
 | Group | Commands | Allow rule |
 |---|---|---|
-| **Read** | `status`, `list`, `show`, `search`, `context`, `trace`, `impact`, `questions`, `report` (plain forms only), `guide` (plain form only), `stats`, `digest`, `diff`, `check` (without `--fix`), `doctor` (plain forms only), `map status`, `map coverage`, `session list`, `session show`, `history`, `coverage`, `survey`, `adopt status`, `adopt plan`, `playbook status`, `inbox list`, `checkpoint list` | Covered |
+| **Read** | `status`, `list`, `show`, `search`, `context`, `trace`, `impact`, `questions`, `report` (plain forms only), `guide` (plain form only), `stats`, `digest`, `diff`, `check` (without `--fix`), `doctor` (plain forms only), `map status`, `map coverage`, `session list`, `session show`, `history`, `coverage`, `skills`, `version`, `help`, `survey`, `adopt status`, `adopt plan`, `playbook status`, `inbox list`, `checkpoint list` | Covered |
 | **Write records** | `new`, `log set`, `study`, `next`, `answer`, `confirm`, `stage`, `drop`, `plan-changes`, `reason`, `pref`, `rule`, `learned`, `health set`, `freeze`, `unfreeze`, `map stamp`, `session mark`, `adopt next`, `adopt done`, `inbox done`, `recording`, `index`, `check --fix`, `incident new`, `playbook draft`, `playbook reject`, `open` (plain forms only) | Covered. Every statement the agent records for a person is shown to the owner to check (`model.md` §16). |
-| **Runs project code or other commands** | `verify`, `checkpoint` (runs the project's pre-commit hooks), `playbook check`, `doctor --host` | Never |
+| **Runs project code or other commands** | `verify`, `quality`, `checkpoint` (runs the project's pre-commit hooks), `playbook check`, `doctor --host` | Never |
 | **Changes code or history, or uses the network** | `undo`, `allow-once`, `push`, `release` | Never |
-| **Changes the install or the instruction files, or writes outside `.lae/`** | `setup`, `init`, `migrate`, `playbook approve`, `playbook apply`, `private export`, `open --new-token`, `export`, `report --out`, `report --sent`, `guide --export` | Never |
+| **Changes the install or the instruction files, or writes outside `.lae/`** | `setup`, `update`, `uninstall`, `init`, `migrate`, `playbook approve`, `playbook apply`, `private export`, `open --new-token`, `export`, `report --out`, `report --sent`, `guide --export` | Never |
 | **Confirms a statement for the owner** | `ack` | Never |
 | **Reads another project** | `session other` | Never |
 | **Internal** | `hook`, `merge-driver` | Run by the host or by git, not by the agent |

@@ -11,9 +11,29 @@ LAE adds a working agreement, a few skills and a local web app to the agent you 
 
 You see it all in plain language, and you answer questions and approve plans in one place.
 
+## Get started
+
+Needs git, [uv](https://docs.astral.sh/uv/) and one of the coding apps.
+
+```sh
+uv tool install git+https://github.com/jamestesting0/like-an-engineer
+lae setup     # connect the coding apps installed here (Claude Code, Codex, Cursor, Antigravity)
+lae doctor    # check that everything works
+```
+
+Then open a chat with your agent in your project's folder and say **"Set up LAE for this project"**. It sets up a new project or learns an existing one. `lae open` opens the project's web app.
+
+| Manage | |
+|---|---|
+| `lae update` | Update LAE and refresh your coding apps and the current project |
+| `lae uninstall` | Remove LAE from your coding apps (`--program` removes the program too); your records stay |
+| `lae skills` · `lae version` | The skills each app uses and whether anyone changed them; the installed version |
+
+Your agent uses four skills: `lae-init` (setting up and learning a project), `lae-draft` (requirements, plans, studies), `lae-record` (work, evidence, decisions, history) and `lae-engineer` (keeping the code clean, reliable and maintainable, checked with the project's own tools through `lae quality`).
+
 ## Status
 
-**Pre-release (0.1).** The `lae` command, the three skills, the hooks and setup for Claude Code, Codex, Cursor and Antigravity, and the local web app are built and tested (`uv run pytest`: the full status rules, git safety, hooks, setup and removal for each host, the web server's protections, and every page and owner action in a real browser). Real Claude Code and Codex sessions have used it end to end on a sample project; Cursor's formats are checked against its installed agent, and Antigravity's against its documentation. A stand-in comprehension test of the web app (an owner persona, graded against a fixed answer key) passes. Not done yet: a run of the tests on Windows itself (Windows-only paths are tested by simulation, and the CI workflow covers Windows but hasn't run), live Cursor and Antigravity sessions, and the trials with people who don't code ([roadmap](docs/roadmap.md)).
+**Pre-release (0.1).** The `lae` command, the four skills, the hooks and setup for Claude Code, Codex, Cursor and Antigravity, and the local web app are built and tested on Linux, macOS and Windows in CI (status rules, git safety, hooks, setup and removal for each host, the web server's protections, and every page, owner action and map interaction in a real browser). Real Claude Code and Codex sessions have used it on a sample project and on a complex research codebase (the first real-use trial); an independent review of that trial found what has to happen before people who don't code try it ([roadmap](docs/roadmap.md)).
 
 The specification is in [docs/](docs/README.md). The [design prototype](docs/design/web-app-prototype.html) shows the app with a larger sample project.
 

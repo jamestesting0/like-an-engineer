@@ -11,7 +11,7 @@ The harness has five parts:
 1. **the engineer's loop**, the working agreement;
 2. **an instruction block** that keeps it in front of the agent;
 3. **three hooks** that inform each session, pass on the owner's web-app actions, and catch sessions that weren't written up;
-4. **three skills** for work that needs judgement;
+4. **four skills** for work that needs judgement;
 5. **the `lae` CLI** for everything that must be exact.
 
 ## 1. The engineer's loop (working agreement)

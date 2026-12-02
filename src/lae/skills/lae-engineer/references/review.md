@@ -1,0 +1,16 @@
+# Reviewing your own change
+
+Before saving, read your whole diff (`git diff`) as a strict reviewer would (after Google's code review guide), in this order:
+
+1. **Design:** does it belong where you put it, and does it fit how the project is built? Would the next person find it where they'd look?
+2. **Does what was asked:** each requirement it delivers, including the unhappy paths (empty input, a failed call, a double click). Nothing the owner didn't ask for.
+3. **Complexity:** could it be simpler? No options, layers or generality nobody needs yet; no clever code where plain code works.
+4. **Tests:** they fail when the behaviour breaks and pass when it works; a bug fix has a test that failed before the fix. Tests are code too: readable, no sleeps or randomness left uncontrolled.
+5. **Names and comments:** names say what things are; comments say why, never what the code already says; no commented-out code.
+6. **Consistency:** the project's style and patterns, its formatter and linter (`lae quality`), its house rules and playbook (`lae context`).
+7. **Failure and safety:** `references/reliability.md` for anything touching data, money, accounts or outside services; no secrets anywhere.
+8. **Leftovers:** debug prints, temporary files, unused imports and functions you made unused.
+
+Then **verify before claiming** (evidence before assertions): run the command that proves each claim, read its full output and exit code, and only then say it works, quoting what was checked and what wasn't. In the log entry, name every check you ran and every one you couldn't.
+
+If the diff turns out bigger than the change needed, split it: separate the refactor from the feature, and the formatting from both.

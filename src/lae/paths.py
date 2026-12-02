@@ -32,6 +32,8 @@ def git(root: Path, *args: str, input: str | None = None, env: dict | None = Non
 
 def find_root(start: Path | None = None) -> Path:
     start = (start or Path.cwd()).resolve()
+    if not shutil.which("git"):
+        raise LaeError("git isn't installed on this computer. LAE keeps its records with git; install it first.")
     result = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=start, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if result.returncode != 0:
         raise LaeError("This folder isn't a git repository. LAE keeps its records with git; run `git init` first.")

@@ -78,5 +78,6 @@ def coverage(store: Store) -> list[str]:
     covered = set()
     for part in store.parts:
         covered |= set(gitops.expand(store.p.root, part.meta.get("paths") or []))
+    # Hidden files at the top (.env.example, .editorconfig, tool settings) configure the project; they're no part of it.
     return [f for f in gitops.tracked_files(store.p.root) if f not in covered and not gitops.matches(f, ignore)
-            and not f.startswith((".lae/", ".git"))]
+            and not f.startswith((".lae/", ".git")) and not (f.startswith(".") and "/" not in f)]
