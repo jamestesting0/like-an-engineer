@@ -5,7 +5,7 @@ Start with these three commands, exactly as written, before reading any code:
 
 ```bash
 lae quality    # every formatter, linter, type and architecture check the project has, from its own environment
-lae survey     # size, tests, CI, history, and the hotspots: most changed and largest files
+lae survey     # today's size, tests, CI, history and hotspots (most changed, largest files); adoption's record stays as it was
 lae coverage   # anything that happened but isn't accounted for
 ```
 
@@ -15,7 +15,7 @@ Don't run ruff, mypy, eslint or the like yourself for a check-up: each asks the 
 2. Dependencies: which are out of date and which have known vulnerabilities (`pip-audit`, `npm audit`, `cargo audit` if available). Is there a lock file? Is there an update bot (Dependabot, Renovate)?
 3. The code itself, starting from the hotspots `lae survey` listed: dead code, duplicated logic, old TODOs, tests that fail on and off.
 4. Health basics, in the spirit of the OpenSSF Scorecard: tests run automatically on each change (CI), dependencies pinned, a backup off this computer, a way to roll back.
-A check that's set up but whose tool isn't installed here: install the project's own development tools into its own environment (`uv sync --dev`, `uv pip install -r requirements-dev.txt`, `npm ci`), never globally, then run `lae quality` again; a large download (GPU libraries, browsers) needs the owner's yes first.
+A check that's set up but whose tool isn't installed here: add the project's own development tools to its own environment, never globally (`uv sync --inexact`, `uv pip install -r requirements-dev.txt`, `npm install`; never a plain uv sync or npm ci, which delete whatever the lock file doesn't list). Run the command with `--dry-run` first. If it would remove or replace anything already installed (`npm install` removes packages added by hand; `uv sync --inexact` swaps a hand-installed version for the locked one) or download something large (GPU libraries, browsers), tell the owner what would change and wait for their yes. Then run `lae quality` again.
 Say what you examined (encryption settings, unhandled errors, deployment assumptions such as "one process") and what you didn't. Record each real risk, and every item you left under "Problems and follow-ups", as a health item (`lae new health "<risk in plain words>" --level warn|risk --plan "<fix>"`) and propose fixes as a system plan with plain benefits and cost. Don't pad: no findings for things that are fine.
 
 ## Setting up the basics a project lacks

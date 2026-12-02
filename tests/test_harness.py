@@ -156,6 +156,73 @@ def test_skill_files_follow_the_agent_skills_format():
             assert (root / skill / "references" / ref).exists(), (skill, ref)
 
 
+def readme_setup_link(readme: str) -> str:
+    return re.search(r"^> Set up LAE for this project from (\S+?)\.? ", readme, re.M).group(1)
+
+
+def test_the_sentence_to_paste_links_the_branch_that_holds_the_program():
+    """README's lead sentence linked the bare repository, whose default branch has no INSTALL.md or package yet,
+    so an agent that followed it found nothing to install."""
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    branch = re.search(r"uv tool install git\+\S+@(\S+?)[`\s]", readme).group(1)
+    assert readme_setup_link(readme) == f"https://github.com/jamestesting0/like-an-engineer/tree/{branch}"
+
+
+def test_harness_md_describes_the_readme_an_agent_reads():
+    """harness.md §5 said the README starts with "For AI agents: setup" (it leads with the sentence to paste) and
+    that none of the setup existed yet, while the README's sentence installs the pre-release."""
+    root = Path(__file__).parents[1]
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    setup = (root / "docs" / "harness.md").read_text(encoding="utf-8").split("\n## 5.", 1)[1].split("\n## 6.", 1)[0]
+    first_section = re.search(r"^## (.+)$", readme, re.M).group(1)
+    assert re.findall(r"README(?:\.md`)? (?:starts|leads) with [^*]*\*\*\"?([^*\"]+?)\"?\*\*", setup) == [first_section]
+    assert readme_setup_link(readme) in setup, "harness.md gives the link the README's sentence uses"
+
+
+def test_the_spec_lists_the_decided_by_a_found_decision_gets(repo):
+    """`lae new decision --found` writes `decided_by: found` and `lae check` accepts it, but model.md §9 listed only a
+    person, `agent`, `team` or `unknown`, and cli.md had no `--found`: a check written from the spec rejected it."""
+    repo.lae("new", "decision", "Use SQLite", "--found", "--reason", "unknown")
+    decided_by = next(d.meta["decided_by"] for d in repo.store().decisions if d.meta["title"] == "Use SQLite")
+    docs = Path(__file__).parents[1] / "docs"
+    allowed = re.search(r"^decided_by:.*#(.*)$", (docs / "model.md").read_text(encoding="utf-8"), re.M).group(1)
+    assert f"`{decided_by}`" in allowed
+    row = next(line for line in (docs / "cli.md").read_text(encoding="utf-8").splitlines() if line.startswith("| `lae new decision"))
+    assert "--found" in row
+
+
+def test_quality_help_says_its_tools_run_project_code():
+    """Agents read --help before running a command. `lae quality --help` said "Safe to run any time: it only checks",
+    but cargo clippy builds the project and runs its build.rs, as cli.md's Permissions table says (runs project code)."""
+    from lae.cli import build_parser
+    permissions = (Path(__file__).parents[1] / "docs" / "cli.md").read_text(encoding="utf-8").split("## Permissions", 1)[1]
+    runs_code = next(line for line in permissions.splitlines() if line.startswith("| **Runs project code"))
+    assert "`quality`" in runs_code
+    text = " ".join(build_parser()._subparsers._group_actions[0].choices["quality"].format_help().split())
+    assert "run project code" in text and "safe" not in text.lower()
+
+
+def test_the_plans_list_in_the_spec_has_the_apps_groups():
+    """The app grouped plans as Waiting for you · Being written · In progress · Done; web-app.md left out Being written."""
+    root = Path(__file__).parents[1]
+    app = (root / "src" / "lae" / "web" / "static" / "app.html").read_text(encoding="utf-8")
+    in_app = re.findall(r"\['\w+','([^']+)', p =>", next(line for line in app.splitlines() if "const groups = [['waiting'" in line))
+    plans = (root / "docs" / "web-app.md").read_text(encoding="utf-8").split("\n### Plans\n", 1)[1]
+    assert re.search(r"\*\*List,\*\* grouped into (.+?)\. ", plans).group(1).split(" · ") == in_app
+
+
+def test_the_skills_only_add_to_the_projects_environment():
+    """A check-up sent a missing tool to `uv sync --dev` or `npm ci`, which uninstall what the owner added by hand
+    (a CUDA build of torch, a local package). `uv sync --inexact` and `npm install` can still replace or remove a
+    package, so install advice also has the agent look first with --dry-run."""
+    from importlib import resources
+    for path in Path(str(resources.files("lae") / "skills")).rglob("*.md"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            installs = re.findall(r"`((?:uv sync|uv pip install|pip install|npm ci|npm install)\b[^`]*)`", line)
+            assert not [c for c in installs if c.startswith("npm ci") or (c.startswith("uv sync") and "--inexact" not in c)], line
+            assert not installs or "--dry-run" in line, line
+
+
 def test_doctor_reports_the_command(repo):
     assert "LAE command" in repo.lae("doctor")
 

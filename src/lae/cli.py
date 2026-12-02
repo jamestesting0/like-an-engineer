@@ -1199,9 +1199,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--remove", action="store_true")
     s = p("quality", cmd_quality, help="run the project's own formatter, linter, type and architecture checks",
           description="Run the project's own formatter, linter, type checker, architecture contracts and dependency audit "
-                      "from its own environment, and say plainly what each found. Safe to run any time: it only checks "
-                      "(formatters run in check mode), never installs anything, and saves the result for the owner's "
-                      "Code health page. Start every check-up with it.")
+                      "from its own environment, and say plainly what each found. It installs no tools and "
+                      "formatters only check, but the tools run project code the way its tests do: they load its config "
+                      "files and plugins, and cargo clippy and go vet build it (fetching missing dependencies; cargo also "
+                      "runs build scripts). Saves the result for the owner's Code health page. Start every check-up with it.")
     s.add_argument("--strict", action="store_true", help="exit 1 unless a check ran and every check passed")
     s = p("update", cmd_update, help="update LAE and refresh your coding apps and this project")
     s.add_argument("--local", action="store_true", help="refresh this version without fetching a new one")

@@ -202,7 +202,9 @@ https://github.com/jamestesting0/like-an-engineer.
 Follow the repository instructions and preserve my existing setup.
 ```
 
-The repository's `README.md` starts with **"For AI agents: setup"**, pointing to `INSTALL.md`. That one-time bootstrap tells the agent to:
+Until a release is published, LAE is a pre-release on the `lae-0.1` branch, and the default branch holds only a README. So the README's copy of the sentence links https://github.com/jamestesting0/like-an-engineer/tree/lae-0.1 and says why in one line.
+
+The README leads with that sentence under **Get started**. Its **For AI agents: setup** section points to `INSTALL.md` and has the agent tell the owner, in one line, that LAE is a pre-release. That one-time bootstrap tells the agent to:
 1. check for `uv` and install it with the official installer if missing, explaining it in one line;
 2. run `uv tool install git+https://github.com/jamestesting0/like-an-engineer@lae-0.1` (the pre-release branch);
 3. run `lae setup --host <current host>`;
@@ -210,8 +212,6 @@ The repository's `README.md` starts with **"For AI agents: setup"**, pointing to
 5. run `lae doctor` and the capability check.
 
 In the new session, `lae-init` sets up or adopts the project. Any failure stops with a plain explanation.
-
-**None of this exists until a release is published,** and the README says so (§8.2).
 
 ### What `lae setup` writes, and permissions
 

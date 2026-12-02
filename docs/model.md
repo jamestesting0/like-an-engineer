@@ -323,9 +323,9 @@ id: DEC-261129-4H7M
 kind: decision
 title: Store bookings in one database file (SQLite)
 status: accepted           # proposed | accepted | replaced | rejected
-decided_by: agent          # a person slug, `agent`, `team` or `unknown`
+decided_by: agent          # a person slug, `agent`, `team`, `unknown`, or `found`: already in the code or docs when the agent recorded it (`lae new decision --found`)
 decided_at: 2026-11-29T10:12+01:00
-learned_from:              # code <path> | git <commit> | chat <session> | doc <path> | study <STU-ID>
+learned_from:              # code [<path>] | git <commit> | chat <session> | doc <path> | study <STU-ID>  (`--found` writes `code`)
 reason:
   origin: given            # given | added-later | agent-draft | unknown
   by: agent
@@ -354,6 +354,7 @@ replaced_by: []
 
 - **Agent drafts:** an agent draft stays `agent-draft` when kept. A person who rewrites it makes it `added-later`.
 - **Nothing becomes `given` afterwards,** and drafting never overwrites a given or person-written reason.
+- **Found decisions** (`decided_by: found`) show as "Found in the code", as decisions written before adoption's baseline do (`adoption.md`).
 - **What deserves a decision record:** lasting choices with real alternatives:
   - technologies and paid services
   - data storage

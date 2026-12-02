@@ -143,7 +143,7 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
   This is how a requirements version is agreed from the app (`UI-CLARITY-REQUIREMENTS.md` §8.3, "finalize").
 
 ### Plans
-- **List,** grouped into Waiting for you · In progress · Done. Each row says **Feature plan** or **System plan**, the part it touches, and "n of m steps done".
+- **List,** grouped into Waiting for you · Being written · In progress · Done. Each row says **Feature plan** or **System plan**, the part it touches, and "n of m steps done".
 - **Plan page:**
   - **The version row sits at the top:** "Version 1 · written 1 Dec by your agent · not approved yet · Cost: about €5 a month", with **Ask for changes** and **Approve version 1** on the same row. A plan without what it does, its steps or its cost shows "Being written · your agent still has to add …" and no approval button. Approval is attached to the version it approves (§5.6 of the standard). Approved plans show "Version n · approved <date> by <person>", plus **Withdraw approval** until the agent has started.
   - The plan in plain words; What will change for people using the site; **Cost**; **Steps** with derived status and covered requirements; Goals (system plans); Decisions in this plan (plain "what it means for you"); Risks; **Technical approach** (disclosure).

@@ -15,9 +15,11 @@ You see it all in plain language, and you answer questions and approve plans in 
 
 Open your coding agent in your project's folder and paste:
 
-> Set up LAE for this project from https://github.com/jamestesting0/like-an-engineer. Follow the repository instructions and preserve my existing setup.
+> Set up LAE for this project from https://github.com/jamestesting0/like-an-engineer/tree/lae-0.1. Follow the repository instructions and preserve my existing setup.
 
-It installs LAE (following [INSTALL.md](INSTALL.md)), then sets up a new project or learns an existing one. `lae open` opens the project's web app.
+The link goes to the `lae-0.1` branch because the default branch doesn't hold the pre-release yet.
+
+Your agent installs LAE (following [INSTALL.md](INSTALL.md)), then sets up a new project or learns an existing one. `lae open` opens the project's web app.
 
 Or in a terminal (needs git and [uv](https://docs.astral.sh/uv/)):
 
