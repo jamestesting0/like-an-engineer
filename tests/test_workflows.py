@@ -673,11 +673,11 @@ def test_context_brings_matching_workflows_and_studies(repo):
     """Before touching a job, `lae context` must show the project's own way of doing it and why things are as they are:
     neither workflows nor studies were in it."""
     approved(repo)
-    repo.lae("new", "study", "Which hosting service to release the site on")
+    repo.lae("new", "study", "Which hosting service to release the site on", "--size", "light")
     out = repo.lae("context", "release")
     assert f"Workflow `{WF}`" in out and "in use, version 1" in out
     assert "Study STU-" in out and "Which hosting service" in out
-    repo.lae("new", "study", "How to keep cake photos", "--feature", "ORD")
+    repo.lae("new", "study", "How to keep cake photos", "--size", "light", "--feature", "ORD")
     from lae.records import load
     study = next((repo.root / ".lae" / "studies").glob("how-to-keep*/study.md"))
     doc = load(study)
