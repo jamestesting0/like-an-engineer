@@ -227,3 +227,11 @@ def test_a_reason_written_in_the_wrong_field_is_reported_and_fixable(repo):
     repo.lae("check", "--fix")
     assert "0 error(s)" in repo.lae("check")
 
+
+
+def test_a_decision_found_in_the_code_is_not_shown_as_the_agents(repo):
+    """Trial 2: the agent recorded a version pin it found in the README, and the app said "Agent decided"."""
+    from lae.web.state import build
+    repo.lae("new", "decision", "Install the exact library versions the README lists", "--found", "--reason", "unknown")
+    d = next(x for x in build(repo.store())["decisions"] if x["title"].startswith("Install the exact"))
+    assert d["by"] == "found" and d["reason"] == "unknown"

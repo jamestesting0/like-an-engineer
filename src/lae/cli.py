@@ -143,7 +143,9 @@ def cmd_new(args):
         if origin == "given" and not why and args.reason != "given":
             raise LaeError('Give the reason with --why "<the reason, as stated at the time>", or --reason unknown.')
         doc = create_dated(store, "DEC", "decisions", args.title,
-                           {"kind": "decision", "status": "accepted", "decided_by": args.by or "agent",
+                           # --found: a choice already made in the code or docs, which the agent records but didn't make.
+                           {"kind": "decision", "status": "accepted", "decided_by": args.by or ("found" if args.found else "agent"),
+                            **({"learned_from": "code"} if args.found else {}),
                             "decided_at": ids.now_iso(), "reason": {"origin": origin, "by": args.by or "agent",
                                                                     "at": ids.now_iso(), "reviewed_by": None},
                             "summary": args.summary or "", "for_you": "", "features": [store.feature(args.feature).slug] if args.feature else [],
@@ -914,6 +916,7 @@ def build_parser() -> argparse.ArgumentParser:
                  "--why", "--session", "--stage", "--origin", "--level", "--plan"):
         s.add_argument(flag)
     s.add_argument("--procedure", action="store_true")
+    s.add_argument("--found", action="store_true", help="a decision: a choice already made in the code or docs, not one you made")
 
     s = p("log", cmd_log, help="fill in a log entry's fields")
     s.add_argument("action", choices=["set"])

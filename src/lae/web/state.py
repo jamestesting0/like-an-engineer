@@ -602,9 +602,33 @@ def guide_state(store: Store, engine: Engine, health_items: list) -> dict:
         mm = re.match(r"^-\s*\*{0,2}([^*:]+?)\*{0,2}\s*[:—-]\s*(.+)$", line)
         if mm:
             words.append([mm.group(1).strip(), mm.group(2).strip()])
-    return {"run": first(re.sub(r"```.*?```", "", run, flags=re.S)) or None, "cmd": cmd.group(1) if cmd else None,
+    # Everything the agent wrote about running the project, not just its first paragraph: a research project has
+    # several commands (train, evaluate), and the owner should see all of them.
+    prose = [x.strip() for x in re.sub(r"```.*?```", "", run, flags=re.S).split("\n\n") if x.strip()]
+    commands = [line.strip() for block in re.findall(r"```[^\n]*\n(.*?)```", run, flags=re.S) for line in block.splitlines() if line.strip()]
+    return {"run": prose[0] if prose else None, "runMore": prose[1:], "cmd": cmd.group(1) if cmd else None, "cmds": commands,
             "live": p.section("Going live").strip() or None, "breaks": p.section("If something breaks").strip() or None,
-            "accounts": accounts, "words": words, "health": health_items}
+            "accounts": accounts, "words": words, "health": health_items, "branch": branch_state(store)}
+
+
+def branch_state(store: Store) -> dict | None:
+    """What this branch has that the main branch doesn't, and the other way round, so the owner can see what's
+    different here without git. LAE's own record commits are left out of the lists: they change only `.lae/`."""
+    root = store.p.root
+    current = gitops.git(root, "branch", "--show-current", check=False).strip()
+    base = gitops.git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", check=False).strip()
+    if not base:
+        base = next((b for b in ("main", "master") if gitops.git(root, "rev-parse", "--verify", "-q", b, check=False).strip()), "")
+    if not current or not base or base.split("/")[-1] == current:
+        return None
+
+    def side(spec: str) -> list[str]:
+        out = gitops.git(root, "log", "--no-merges", "--format=%s", spec, check=False).splitlines()
+        return [s for s in out if s and not s.startswith("LAE: ")]
+    here, there = side(f"{base}..HEAD"), side(f"HEAD..{base}")
+    if not here and not there:
+        return None
+    return {"name": current, "base": base, "here": here[:8], "hereN": len(here), "there": there[:8], "thereN": len(there)}
 
 
 def health(store: Store, engine: Engine, results: dict, decisions: list[dict]) -> list:

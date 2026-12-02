@@ -109,3 +109,17 @@ def test_a_session_counts_as_changing_files_only_when_a_tool_call_did(tmp_path, 
     path = tmp_path / "s.jsonl"
     path.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
     assert edited_files("codex" if "payload" in json.dumps(lines) else "claude-code", path) is edited
+
+
+def test_the_guide_shows_what_this_branch_has_that_main_does_not(repo):
+    """Trial 2: from the web app alone the owner couldn't say what changed on their branch compared with main."""
+    from lae.web.state import build
+    assert build(repo.store())["guide"]["branch"] is None  # on main: nothing to compare
+    repo.git("switch", "-q", "-c", "experiments")
+    repo.write("notes.txt", "x\n")
+    repo.git("add", "notes.txt")
+    repo.git("commit", "-qm", "Add the variant comparison notes")
+    repo.lae("pref", "add", "Keep notes short", "--by", "owner", "--via", "chat", "--session", "claude-code:t", "--quote", "short")
+    branch = build(repo.store())["guide"]["branch"]
+    assert branch["name"] == "experiments" and branch["base"] == "main"
+    assert branch["here"] == ["Add the variant comparison notes"] and branch["thereN"] == 0
