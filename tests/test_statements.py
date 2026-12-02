@@ -252,3 +252,16 @@ def test_a_decision_found_in_the_code_is_not_shown_as_the_agents(repo):
     repo.lae("new", "decision", "Install the exact library versions the README lists", "--found", "--reason", "unknown")
     d = next(x for x in build(repo.store())["decisions"] if x["title"].startswith("Install the exact"))
     assert d["by"] == "found" and d["reason"] == "unknown"
+
+
+def test_two_confirmations_in_the_same_second_stay_two(repo, monkeypatch):
+    """A confirmation is addressed by requirement and time. A second one in the same second shared the first one's
+    address, so checking the owner's "works" landed on the earlier problem report (Gate B's test failed on fast machines)."""
+    from conftest import deliver, owner_confirms
+    from lae import ids
+    deliver(repo)
+    second = ids.now_iso()
+    monkeypatch.setattr(ids, "now_iso", lambda: second)
+    repo.lae("confirm", "ORD-1", "problem", "It shows the wrong cake", "--by", "owner", "--on", "local", *SESSION)
+    owner_confirms(repo, "ORD-1")
+    assert repo.status("ORD-1") == "confirmed"

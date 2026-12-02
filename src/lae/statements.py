@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
+from datetime import timedelta
 
 from . import ids
 from .paths import LaeError
@@ -246,14 +247,19 @@ def confirm(store: Store, rid: str, works: bool, note: str, said: Said, on: str,
     if works and not any(rid in (d.meta.get("delivers") or []) for d in store.log):
         raise LaeError(f"Nothing has built {rid} yet, so it can't be confirmed as working. If it exists, record the work "
                        f"that built it first (`lae log set <LOG-ID> --delivers {rid}`).")
+    existing = block.items("confirmations") if isinstance(block.fields.get("confirmations"), list) else []
+    # A confirmation is addressed as `<rid>@<when>` (its statement, taking it back, disputing it), so a second one in
+    # the same second would share the first one's address; it moves on by a second, which keeps their order.
+    taken = {item.split(" ", 1)[0] for item in existing}
     when = ids.now_iso()
+    while when in taken:
+        when = (ids.parse_time(when) + timedelta(seconds=1)).isoformat(timespec="seconds")
     line = f"{when} {said.by} {'works' if works else 'problem'} via {said.via} on {on} hash:{text_hash(block)}"
     if note:
         line += f" {quote(note)}"
     if image:
         line += f" image:{image}"
     line += said.suffix()
-    existing = block.items("confirmations") if isinstance(block.fields.get("confirmations"), list) else []
     block.fields["confirmations"] = existing + [line]
     doc.put_block(block)
     doc.save()
