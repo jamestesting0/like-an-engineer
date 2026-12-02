@@ -17,7 +17,7 @@ const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}
   '--no-first-run', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--no-default-browser-check', `--window-size=${width},1100`, 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let target;
-for (let i = 0; i < 50 && !target; i++) {
+for (let i = 0; i < 300 && !target; i++) {  // CI machines can take many seconds to start Chrome
   try { target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page'); } catch { await sleep(100); }
 }
 const ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -36,7 +36,7 @@ await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-sch
 // Headless windows have a minimum width; phone widths need device emulation.
 await send('Emulation.setDeviceMetricsOverride', { width: Number(width), height: 1100, deviceScaleFactor: 1, mobile: Number(width) < 700 });
 await send('Page.navigate', { url: login });
-for (let i = 0; i < 60; i++) { await sleep(100); if (await evaluate(`!!(window.D && document.querySelector('#main h1'))`)) break; }
+for (let i = 0; i < 300; i++) { await sleep(100); if (await evaluate(`!!(window.D && document.querySelector('#main h1'))`)) break; }
 let fail = 0;
 for (const route of routes) {
   errors.length = 0;

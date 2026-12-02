@@ -14,7 +14,7 @@ const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}
   '--no-first-run', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--window-size=1280,1000', 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let target;
-for (let i = 0; i < 50 && !target; i++) {
+for (let i = 0; i < 300 && !target; i++) {  // CI machines can take many seconds to start Chrome
   try { target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page'); } catch { await sleep(100); }
 }
 const ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -33,7 +33,7 @@ const run = async expr => {
 };
 await send('Runtime.enable'); await send('Page.enable');
 await send('Page.navigate', { url: login });
-for (let i = 0; i < 60; i++) { await sleep(100); if (await run(`!!(window.D && document.querySelector('#main h1'))`)) break; }
+for (let i = 0; i < 300; i++) { await sleep(100); if (await run(`!!(window.D && document.querySelector('#main h1'))`)) break; }
 
 const state = () => run(`fetch('/api/state').then(r => r.json())`);
 const go = async hash => { await run(`location.hash = ${JSON.stringify(hash)}`); await sleep(200); };

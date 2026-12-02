@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import sys
@@ -23,8 +24,10 @@ def lae_command() -> str:
     """The absolute path of the `lae` executable, so hooks and the instruction block work in any shell."""
     found = shutil.which("lae")
     # Not resolved: uv's ~/.local/bin/lae link survives upgrades, the tool environment it points into may not.
-    exe = str(Path(found).absolute()) if found else sys.executable
-    if " " in exe:
+    exe = os.path.abspath(found) if found else sys.executable
+    # Quoted when it has a space, and always on Windows: hosts and git may run the command through a POSIX shell
+    # (Git Bash, git's sh), which drops the backslashes of an unquoted Windows path.
+    if " " in exe or os.name == "nt":
         exe = f'"{exe}"'
     return exe if found else f"{exe} -m lae"
 

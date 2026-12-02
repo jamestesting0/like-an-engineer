@@ -2,6 +2,7 @@
 
 import os
 import stat
+import subprocess
 
 import pytest
 from pathlib import Path
@@ -128,7 +129,7 @@ def test_record_commit_waits_during_a_merge(repo):
     repo.git("checkout", "-q", "main")
     repo.write("shop/orders.py", "def summary(cake):\n    return 'main branch'\n")
     repo.git("commit", "-qam", "main change")
-    os.system(f"cd '{repo.root}' && git merge -q other >/dev/null 2>&1")
+    subprocess.run(["git", "merge", "-q", "other"], cwd=repo.root, capture_output=True)  # conflicts, by design
     assert (repo.root / ".git" / "MERGE_HEAD").exists()
     before = head(repo)
     repo.lae("confirm", "ORD-2", "problem", "No email", "--by", "owner", "--on", "local", *SESSION)

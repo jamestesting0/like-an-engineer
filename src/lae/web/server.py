@@ -296,7 +296,8 @@ def make_launcher(store: Store, windows: bool | None = None) -> Path:
     root = store.p.root
     if os.name == "nt" if windows is None else windows:
         path = root / "Open LAE.bat"
-        path.write_text(f'@echo off\r\ncd /d "%~dp0"\r\n{lae_command()} open\r\n', encoding="utf-8")
+        # Bytes, not text: text mode on Windows would turn each \r\n into \r\r\n.
+        path.write_bytes(f'@echo off\r\ncd /d "%~dp0"\r\n{lae_command()} open\r\n'.encode("utf-8"))
     else:
         path = root / ("Open LAE.command" if sys.platform == "darwin" else "open-lae.sh")
         path.write_text(f'#!/bin/sh\ncd "$(dirname "$0")" && {lae_command()} open\n', encoding="utf-8")
