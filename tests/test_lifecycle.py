@@ -152,7 +152,7 @@ def test_a_refused_update_changes_nothing_and_says_where_to_move_the_edited_skil
     called lae-draft that the app would both load, and uninstall never removed the renamed one."""
     lae(capsys, "setup")
     older = machine / ".claude" / "skills" / "lae-init" / "SKILL.md"
-    older.write_text("lae-init as an older LAE shipped it\n", encoding="utf-8")
+    older.write_bytes(b"lae-init as an older LAE shipped it\n")
     receipt_says(machine, "claude-code", older, "lae-init as an older LAE shipped it\n")
     edited = machine / ".agents" / "skills" / "lae-draft"
     (edited / "SKILL.md").write_text("my own rules\n", encoding="utf-8")
@@ -194,12 +194,12 @@ def test_an_edited_file_from_an_older_lae_counts_as_an_edit_and_an_unedited_one_
     lae(capsys, "setup", "--host", "claude-code")
     folder = machine / ".claude" / "skills" / "lae-record" / "references"
     legacy = folder / "legacy.md"
-    legacy.write_text("from an older LAE\n", encoding="utf-8")
+    legacy.write_bytes(b"from an older LAE\n")
     receipt_says(machine, "claude-code", legacy, "from an older LAE\n")
     out = lae(capsys, "update", "--local")
     assert not legacy.exists() and "legacy.md" not in out
     edited = folder / "legacy2.md"
-    edited.write_text("from an older LAE, then changed here\n", encoding="utf-8")
+    edited.write_bytes(b"from an older LAE, then changed here\n")
     receipt_says(machine, "claude-code", edited, "from an older LAE\n")
     assert "Added here" not in lae(capsys, "skills", "diff", "lae-record", "--host", "claude-code")
     out = lae(capsys, "update", "--local", ok=False)
