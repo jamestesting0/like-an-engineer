@@ -86,6 +86,8 @@ Each learned fact is also listed as a `LEARN-n` item, and each risk as a `HEALTH
 9. **Playbook.** After the owner's review, the agent drafts the project playbook from the adopted house rules, decisions and map (or additions to the instruction files the project already has), for the owner to approve (`playbook.md`).
 10. **Baseline checkpoint.** `lae checkpoint --adopt` commits the new `.lae/` folder as "LAE learned this project", with the trailer `LAE-Adopt: 1`. This marks where LAE's own records begin.
 
+**History and present.** What adoption writes describes work that already exists, so it is never put to the owner as a proposal. Features whose requirements the baseline entry or history entries deliver show as built ("Built before LAE · not checked yet", one group rather than a row of warnings); their requirements say "Built before LAE" instead of asking for agreement; flows unchanged since the baseline read "How it works today" with no approval; decisions written before the baseline say "Found in the code"; history entries carry the date of their last commit. The owner reviews all of this once, through **What LAE learned**. Anything that changes after the baseline (a new requirement, an edited flow) is a proposal like on any project. While adoption is still running, everything it writes counts as learned.
+
 ## 4. Rules
 
 - **No changes to the project during adoption,** except the new `.lae/` files, the instruction block, the playbook files the owner approved, and the final checkpoint. Tests run only with permission.

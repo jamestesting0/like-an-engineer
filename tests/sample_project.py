@@ -233,6 +233,9 @@ def build(root: Path) -> Path:
     lae(root, "study", "ready", study.parent.name)
     lae(root, "rule", "adopt", "RULE-1", "--by", "owner", "--via", "chat", "--session", SESSION, "--quote", "yes, always cents")
     lae(root, "playbook", "draft")
+    # The agent replaces the draft's placeholder with what the change means for the owner (lae-init adopt.md).
+    proposal = next((root / ".lae/playbook/proposals").glob("PB-*.md"))
+    set_meta(proposal, summary="Your agent will always store prices in cents, so totals never come out a cent off.")
     return root
 
 

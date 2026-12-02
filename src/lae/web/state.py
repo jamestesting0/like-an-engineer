@@ -84,8 +84,7 @@ def source_of(block: Block, people: People) -> dict:
     if kind == "chat":
         return {"chat": f"{people.name(who).capitalize() if who != 'owner' else 'You'}, in a chat", "quote": quote}
     if kind in ("code", "git", "doc"):
-        return {"chat": {"code": "Read in the code", "git": "From project history", "doc": "From your docs"}[kind] +
-                f" ({src.split(' ', 1)[1]})" if " " in src else "", "quote": ""}
+        return {"chat": {"code": "Read in the code", "git": "From project history", "doc": "From your docs"}[kind], "quote": ""}
     return {"agent": True}
 
 
@@ -168,19 +167,62 @@ def versions_of(store: Store, feature, people: People) -> list[dict]:
     return list(reversed(out))
 
 
-def feature_state(store: Store, engine: Engine, feature, people: People) -> dict:
+class Baseline:
+    """Where LAE's own records begin in an adopted project (adoption.md step 10): what was learned up to that point
+    describes work that already existed, so it is shown as built and reviewed as "what LAE learned", never put to the
+    owner as a proposal to agree or approve."""
+
+    def __init__(self, store: Store):
+        self.adopted = store.adoption() is not None
+        from ..work import checkpoints
+        base = next((c for c in reversed(checkpoints(store)) if c.trailers("LAE-Adopt")), None) if self.adopted else None
+        self.sha = base.sha if base else None
+        self.when = local(base.time.isoformat()) if base else None
+        self.time = base.time if base else None
+        logs = set(base.trailers("LAE-Log")) if base else set()
+        # Requirements the adoption entry or a history entry delivers: behaviour that was there before LAE.
+        self.reqs = {rid for d in store.log if d.meta.get("origin") == "history" or d.meta["id"] in logs
+                     for rid in d.meta.get("delivers") or []}
+        flows = [store.p.rel(d.path) for d in store.flows]
+        self._flow_blobs = (gitops.blobs(store.p.root, flows, at=self.sha), gitops.blobs(store.p.root, flows)) if self.sha else None
+
+    def before(self, created) -> bool:
+        """Whether a record was written while LAE learned the project: before the baseline, or during adoption."""
+        if not self.adopted or not created:
+            return False
+        return self.time is None or ids.parse_time(str(created)) <= self.time
+
+    def flow(self, doc: Doc, rel: str) -> bool:
+        """A flow describes how the existing code works while adoption is still writing it, or when it is unchanged
+        since the baseline. A later edit is a proposed change and needs approval like any other."""
+        if not self.adopted:
+            return False
+        if not self.sha:
+            return True
+        at_base, now = self._flow_blobs
+        return at_base.get(rel) is not None and at_base.get(rel) == now.get(rel)
+
+
+def feature_state(store: Store, engine: Engine, feature, people: People, baseline: Baseline) -> dict:
     doc = feature.doc
     reqs = [requirement(store, engine, feature, b, people) for b in feature.reqs() if b.get("agreement") != "dropped"]
+    for r in reqs:
+        # A description of existing behaviour, not yet confirmed by the owner: not a proposal waiting for agreement.
+        if r["agreement"] == "draft" and r["id"] in baseline.reqs:
+            r["agreement"] = "learned"
     drafts = [r for r in reqs if r["agreement"] in ("draft", "changed")]
+    learned = [r for r in reqs if r["agreement"] == "learned"]
     # The same calculation as `lae status` (model.md §6): Done needs a person's confirmation, not only tests.
     from ..status import feature_chip
     results = [engine.status(feature, b) for b in feature.reqs() if b.get("agreement") != "dropped"]
-    status = "done" if feature_chip(feature, results)[0] == "Done" else feature.stage
+    chip = feature_chip(feature, results)[0]
+    status = "done" if chip == "Done" else "built" if chip.startswith("Built") and feature.stage != "building" else feature.stage
     return {"slug": feature.slug, "key": feature.key, "title": feature.title, "status": status, "rev": rev(doc.path),
             "summary": doc.meta.get("summary") or "", "why": first(doc.section("Why")) or None,
             "usage": bullets(doc.section("How people will use it")), "notIncluded": bullets(doc.section("Not included")),
             "versions": versions_of(store, feature, people),
             "draftChanges": (f"{len(drafts)} requirement{'s' if len(drafts) != 1 else ''} not agreed yet") if drafts and status != "idea" else None,
+            "learned": len(learned), "learnedSince": baseline.when,
             "reqs": reqs, "questions": [question(q, people) for q in feature.questions()]}
 
 
@@ -221,7 +263,7 @@ def plan_state(store: Store, engine: Engine, doc: Doc, people: People) -> dict:
     return out
 
 
-def decision_state(doc: Doc, people: People) -> dict:
+def decision_state(doc: Doc, people: People, baseline: Baseline) -> dict:
     m = doc.meta
     reason = m.get("reason") if isinstance(m.get("reason"), dict) else {"origin": "given", "text": str(m.get("reason") or "")}
     origin = reason.get("origin", "unknown")
@@ -232,8 +274,10 @@ def decision_state(doc: Doc, people: People) -> dict:
     learned = m.get("learned_from")
     when = m.get("decided_at") or m.get("created")
     by = m.get("decided_by") or "agent"
+    if by == "agent" and baseline.before(m.get("created") or m.get("decided_at")):
+        by = "found"
     return {"id": m["id"], "iso": (local(when) or "")[:10], "date": short(when) + (", before LAE" if learned and "history" in str(learned) else ""),
-            "learned": learned, "title": m.get("title"), "by": "agent" if by == "agent" else people.who(by),
+            "learned": learned, "title": m.get("title"), "by": by if by in ("agent", "found") else people.who(by),
             "reason": origin, "feature": (m.get("features") or [None])[0], "comp": (m.get("parts") or [None])[0],
             "status": m.get("status") or "accepted", "summary": m.get("summary") or "", "forYou": m.get("for_you") or "",
             "options": bullets(doc.section("Options we considered")), "why": first(doc.section("Why")) or stated or reason.get("text") or None,
@@ -262,9 +306,16 @@ def log_state(store: Store, engine: Engine, doc: Doc) -> dict:
     not_checked = next((p for p in paragraphs if p.lower().startswith(("not checked", "wasn't checked", "not tried"))), None)
     # Automated results come from the receipts; "how" is what the agent checked by hand.
     how = "\n\n".join(p for p in paragraphs if p != not_checked and "automated test" not in p.lower())
-    out = {"id": m["id"], "date": local(m.get("started")), "title": m.get("title"),
+    date = local(m.get("started"))
+    if m.get("origin") == "history":
+        not_checked = None  # history is never counted as checked; the row says it's from before LAE
+        span = re.search(r"\b[0-9a-f]{7,40}\.\.([0-9a-f]{7,40})\b", doc.section("Technical details") + " " + str(m.get("source") or ""))
+        when = gitops.git(store.p.root, "show", "-s", "--format=%cI", span.group(1), check=False).strip() if span else ""
+        date = local(when) if when else date
+    out = {"id": m["id"], "date": date, "title": m.get("title"),
            "type": ", ".join(TYPE_LABELS.get(t, t.removeprefix("x-").replace("-", " ").capitalize()) for t in (m.get("type") or ["feature"])),
-           "status": m.get("outcome"), "feature": (m.get("features") or [None])[0], "delivers": m.get("delivers") or [],
+           "status": m.get("outcome"), "feature": (m.get("features") or [None])[0] if len(m.get("features") or []) < 2 else None,
+           "delivers": m.get("delivers") or [],
            "checked": m.get("checked") or [], "steps": m.get("steps") or [], "evidence": evidence,
            "summary": m.get("summary") or first(doc.section("What changed")),
            "how": how or None, "notChecked": not_checked,
@@ -347,12 +398,23 @@ def map_state(store: Store, engine: Engine) -> tuple[dict, dict]:
             depth[pid] = 0 if not inner else 1 + max(d(x, seen + (pid,)) for x in inner)
             return depth[pid]
         cols: dict[int, list[str]] = {}
-        for pid in members:
+        for pid in sorted(members):
             cols.setdefault(d(pid), []).append(pid)
+        # Order each column by where its neighbours sit (the barycentre heuristic, a few sweeps each way), so
+        # connections cross as little as possible.
+        near = {pid: set(deps.get(pid, [])) | set(users[pid]) for pid in members}
+        order = sorted(cols)
+        for sweep in order[1:] + order[-2::-1] + order[1:]:
+            row_of = {pid: i for c in cols for i, pid in enumerate(cols[c])}
+
+            def centre(pid: str) -> float:
+                rows = [row_of[n] for n in near[pid] if n in row_of and n not in cols[sweep]]
+                return sum(rows) / len(rows) if rows else row_of[pid]
+            cols[sweep].sort(key=centre)
         nodes = {}
         for col, ids_ in sorted(cols.items()):
-            for row, pid in enumerate(sorted(ids_)):
-                nodes[pid] = (layout.get(scope) or {}).get(pid) or [col * 340, row * 200]
+            for row, pid in enumerate(ids_):
+                nodes[pid] = (layout.get(scope) or {}).get(pid) or [col * 300, row * 160]
         return nodes
 
     for scope, members in [("root", children.get(None, []))] + [(k, v) for k, v in children.items() if k]:
@@ -362,7 +424,7 @@ def map_state(store: Store, engine: Engine) -> tuple[dict, dict]:
             for dep in deps.get(pid, []):
                 if dep in comps:
                     if dep not in nodes:
-                        nodes[dep] = [max((x[0] for x in nodes.values()), default=0) + 340, 0, "ctx"]
+                        nodes[dep] = [max((x[0] for x in nodes.values()), default=0) + 300, 0, "ctx"]
                     edges.append([pid, dep, "uses", "planned" if comps[dep]["planned"] else None])
         scopes[scope] = {"nodes": {k: list(v) for k, v in nodes.items()}, "edges": [[e for e in edge if e] for edge in edges]}
     return comps, scopes
@@ -376,7 +438,7 @@ def box_label(step: str) -> str:
     return re.split(r"\.(?:\s|$)", text, maxsplit=1)[0]
 
 
-def flow_state(store: Store, doc: Doc) -> dict:
+def flow_state(store: Store, doc: Doc, baseline: Baseline) -> dict:
     from ..statements import versions
     m = doc.meta
     steps, branch = [], None
@@ -392,14 +454,16 @@ def flow_state(store: Store, doc: Doc) -> dict:
     vs = [v for v in versions(store, m["id"], "flow") if not v.meta.get("withdrawn")]
     current = vs[-1] if vs else None
     draft = None
-    if not current or current.lines != doc.lines:
+    learned = not vs and baseline.flow(doc, store.p.rel(doc.path))
+    if not learned and (not current or current.lines != doc.lines):
         draft = {"v": (current.meta["version"] + 1) if current else 1, "written": short(m.get("updated") or m.get("created")),
                  "writtenAt": local(m.get("updated") or m.get("created")), "note": m.get("summary") or ""}
     used = [d.meta["id"] for d in store.log if str(d.meta.get("flow") or "").startswith(m["id"] + "@")]
     lanes = m.get("parts") or list(dict.fromkeys(s["c"] for s in steps))
     return {"id": m["id"], "title": m.get("title"), "rev": rev(doc.path), "kind": "Work procedure" if m.get("type") == "procedure" else "System flow",
             "versions": [{"v": v.meta["version"], "approved": f"{short(v.meta.get('frozen_at'))} by {'you' if v.meta.get('frozen_by') == 'owner' else v.meta.get('frozen_by')}"}
-                         for v in reversed(vs)], "usedBy": used, "lanes": lanes, "steps": steps, "branch": branch, "draft": draft}
+                         for v in reversed(vs)], "usedBy": used, "lanes": lanes, "steps": steps, "branch": branch, "draft": draft,
+            "learned": (baseline.when or "now") if learned else None}
 
 
 def study_state(store: Store, doc: Doc, flows: dict) -> dict:
@@ -536,8 +600,9 @@ def build(store: Store) -> dict:
     project = store.project_doc.meta
     client = store.people().get(people.client) if people.client else None
     settings = store.settings
-    features = [feature_state(store, engine, f, people) for f in store.features]
-    decisions = [decision_state(d, people) for d in store.decisions]
+    baseline = Baseline(store)
+    features = [feature_state(store, engine, f, people, baseline) for f in store.features]
+    decisions = [decision_state(d, people, baseline) for d in store.decisions]
     log = sorted((log_state(store, engine, d) for d in store.log), key=lambda x: x["date"] or "", reverse=True)
     releases = [entry for entry in log if entry.get("release")]
     live = None
@@ -546,7 +611,7 @@ def build(store: Store) -> dict:
         place = next((p for p in settings.get("places") or [] if p.get("name") == rel["release"]["where"]), {})
         live = {"version": rel["release"]["tag"].lstrip("v"), "where": place.get("url") or rel["release"]["where"],
                 "since": rel["date"], "log": rel["id"], "verified": rel["release"]["verified"]}
-    flows = {d.meta["id"]: flow_state(store, d) for d in store.flows}
+    flows = {d.meta["id"]: flow_state(store, d, baseline) for d in store.flows}
     comps, scopes = map_state(store, engine)
     results = engine.all()
     sessions = read_jsonl(store.p.local / "sessions.jsonl")

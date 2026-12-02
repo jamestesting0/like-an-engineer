@@ -158,7 +158,7 @@ kind: feature
 key: BK
 title: Online booking
 summary: Visitors reserve a spot in a class from the website and can cancel if plans change.
-stage: building     # idea | defining | agreed | planned | building | paused | dropped   (set by people)
+stage: building     # idea | defining | agreed | planned | building | paused | dropped   (set by people; once every requirement is built, the status shows what was built instead)
 priority: must
 for: [visitors, studio staff]
 parts: [website, booking-server, database, email-sender]

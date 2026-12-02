@@ -147,6 +147,49 @@ def test_feature_is_not_done_on_automated_checks_alone(repo):
     assert feature["status"] == "done"
 
 
+def test_an_adopted_projects_existing_work_is_built_not_a_proposal(repo):
+    """Adoption describes what was already built. Its features, requirements and flows must not come back to the owner
+    as "Agreeing what to build" or approvals; only what changes after the baseline checkpoint is a proposal."""
+    from conftest import new_log, set_log
+    from lae.status import Engine, feature_chip
+    from lae.web.state import build
+    repo.lae("adopt", "plan", "standard")
+    repo.write("shop/stock.py", "def in_stock(cake):\n    return True\n")
+    repo.lae("new", "feature", "Track stock", "--key", "STK")
+    feature = repo.root / ".lae/features/track-stock/feature.md"
+    feature.write_text(feature.read_text(encoding="utf-8").replace("## What it should do\n", "## What it should do\n"
+                       "### STK-1 · The shop shows which cakes are in stock\n- agreement: draft\n- priority: must\n"
+                       "- source: code shop/stock.py\n- paths:\n    - shop/stock.py\n- check:\n    1. Open the shop.\n"), encoding="utf-8")
+    repo.lae("new", "part", "Stock")
+    repo.lae("new", "flow", "Someone checks stock")
+    flow = repo.root / ".lae/map/flows/someone-checks-stock.md"
+    flow.write_text(flow.read_text(encoding="utf-8").replace("## Steps\n", "## Steps\n1. [stock] Looks up the cake.\n"), encoding="utf-8")
+    log = new_log(repo, "LAE learned this project", features=["track-stock"])
+    set_log(repo, log, outcome="no-code-change", type=["research"], delivers=["STK-1"])
+    repo.lae("checkpoint", log, "--adopt")
+
+    def state():
+        s = build(repo.store())
+        return next(f for f in s["features"] if f["key"] == "STK"), next(fl for fl in s["flows"] if fl["id"] == "someone-checks-stock")
+    stk, fl = state()
+    assert stk["status"] == "built" and stk["draftChanges"] is None and stk["learned"] == 1
+    assert stk["reqs"][0]["agreement"] == "learned"
+    assert fl["draft"] is None and fl["learned"]
+    store = repo.store()
+    f = next(x for x in store.features if x.key == "STK")
+    assert feature_chip(f, [Engine(store).status(f, b) for b in f.reqs()])[0].startswith("Built")
+
+    # After the baseline, a new requirement and a changed flow are proposals for the owner.
+    feature.write_text(feature.read_text(encoding="utf-8").replace("    1. Open the shop.\n", "    1. Open the shop.\n"
+                       "### STK-2 · The owner hears when a cake runs out\n- agreement: draft\n- priority: should\n"
+                       "- source: agent\n- check:\n    1. Sell the last cake.\n"), encoding="utf-8")
+    flow.write_text(flow.read_text(encoding="utf-8").replace("1. [stock] Looks up the cake.\n",
+                    "1. [stock] Looks up the cake.\n2. [stock] Warns the owner when it runs out.\n"), encoding="utf-8")
+    stk, fl = state()
+    assert stk["draftChanges"] == "1 requirement not agreed yet" and stk["learned"] == 1
+    assert fl["draft"] and not fl["learned"]
+
+
 @pytest.mark.parametrize("cmd, runner", [
     (["pytest", "-q"], "pytest"), (["uv", "run", "pytest"], "pytest"), (["uv", "run", "--frozen", "pytest"], "pytest"),
     (["python3", "-m", "pytest"], "pytest"), (["/usr/bin/python3.12", "-m", "unittest"], "unittest"),

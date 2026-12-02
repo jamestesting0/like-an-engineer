@@ -44,8 +44,24 @@
 html{-webkit-text-size-adjust:100%}
 body{accent-color:var(--accent);margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);font-variant-numeric:tabular-nums}
 ::selection{background:var(--accent-soft);color:var(--ink)}
-a{color:var(--accent-ink);text-underline-offset:3px;text-decoration-thickness:1px}
-a:hover{color:var(--accent-hover)}
+a{color:var(--accent-ink);text-underline-offset:3px;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,currentColor 30%,transparent)}
+a:hover{color:var(--accent-hover);text-decoration-color:currentColor}
+.trail{display:flex;flex-wrap:wrap;gap:6px 20px}
+.trail a{text-decoration:none;color:var(--ink)}
+.trail a::after,.links a::after{content:' →';color:var(--ink3)}
+.reqs tbody tr:hover{background:var(--sunk)}
+.trail a:hover{text-decoration:underline}
+.links{list-style:none;margin:0;padding:0}
+.links a{display:block;padding:4px 0;color:var(--ink);text-decoration:none;font-weight:500}
+.links a:hover{text-decoration:underline;text-decoration-color:var(--ink3)}
+.panel-h a{text-decoration:none;font-size:14px;font-weight:550}
+.panel-h a::after{content:' →';color:var(--ink3)}
+.panel-h .seg-switch a::after{content:none}
+.reqs td a,.meta a,.kv a,a.id{text-decoration:none}
+.reqs td a:hover,.meta a:hover,.kv a:hover{text-decoration:underline}
+a.quiet{color:var(--ink2);text-decoration:none}
+a.quiet:hover{color:var(--ink);text-decoration:underline}
+.panel-h a:hover{text-decoration:underline}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
 button,input,textarea,select{font:inherit;color:inherit}
 h1,h2,h3{margin:0;line-height:1.25;text-wrap:balance}
@@ -59,6 +75,7 @@ pre{margin:0;font:12.5px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:any
 .skip:focus{left:8px}
 svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .mono{font-family:var(--mono);font-size:12.5px}
+code{font:0.9em var(--mono);background:var(--sunk);border-radius:4px;padding:0 3px}
 .muted{color:var(--ink3)} .soft{color:var(--ink2)} .small{font-size:13px}
 
 /* shell */
@@ -203,8 +220,6 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .kv dd{margin:0}
 .kv ol{margin:0;padding-left:18px}
 .quote{border-left:2px solid var(--line);padding:2px 0 2px 12px;color:var(--ink2);font-style:italic}
-.trail{display:flex;flex-wrap:wrap;gap:4px 16px}
-.trail a{font-size:13.5px}
 
 .note-amber{font-size:13px;color:var(--warn);background:var(--warn-soft);border-radius:8px;padding:6px 10px;display:inline-block}
 details.more summary{cursor:pointer;color:var(--accent-ink);font-size:13.5px;margin-top:6px;width:max-content}
@@ -226,6 +241,7 @@ details.more[open] summary{margin-bottom:8px}
 .ld{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);gap:22px;align-items:start}
 .ld .list>li{padding:0}
 .ld .list a{display:block;padding:14px 18px;color:inherit;text-decoration:none}
+.ld .detail .list a{display:inline;padding:0;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 30%,transparent)}
 .ld .list a:hover .t{color:var(--accent-ink)}
 .ld .list a[aria-current=true]{background:var(--accent-soft)}
 .ld .list .t{font-weight:600;display:block}
@@ -240,10 +256,10 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 /* map canvas */
 .mapgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
 .legend .more-cue{margin-left:auto}
-.canvas.active{outline:2px solid var(--focus);outline-offset:-2px}
+.canvas.active{box-shadow:inset 0 0 0 1px var(--ink3)}
 .hint-touch{display:none}
 @media (pointer:coarse){.hint-touch{display:inline}.hint-mouse{display:none}}
-.canvas{position:relative;height:460px;background:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);overflow:hidden;cursor:grab;touch-action:none}
+.canvas{position:relative;height:clamp(460px,62vh,720px);background:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);overflow:hidden;cursor:grab;touch-action:none}
 .canvas.dragging{cursor:grabbing}
 .canvas svg{width:100%;height:100%;display:block}
 .maptool{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px}
@@ -267,6 +283,7 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .st-col .untried{display:block;margin-top:2px;text-align:inherit}
 .flowwrap{overflow-x:auto;border-top:1px solid var(--line2);background:var(--canvas)}
 .flowwrap svg{display:block;max-width:none}
+.flowwrap.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 56px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 56px),transparent)}
 .lane text{fill:var(--ink2);font:600 14.5px var(--font)}
 .lane rect{fill:var(--surface);stroke:var(--line2)}
 .fstep rect{fill:var(--raise);stroke:var(--line);stroke-width:1.2}
@@ -276,6 +293,7 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .steps{list-style:none;margin:0;padding:0;counter-reset:s}
 .steps li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:start;padding:11px 0;border-top:1px solid var(--line2)}
 .steps li:first-child{border-top:0}
+@media (max-width:700px){.steps li{grid-template-columns:28px minmax(0,1fr)}.steps li>:nth-child(2){grid-column:2;justify-self:start}}
 .steps li::before{counter-increment:s;content:counter(s);width:24px;height:24px;border-radius:50%;background:var(--sunk);border:1px solid var(--line);display:grid;place-items:center;font-size:12.5px;font-weight:650;color:var(--ink2)}
 .seg-switch{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .seg-switch a{padding:5px 12px;font-size:13.5px;text-decoration:none;color:var(--ink2)}
@@ -346,7 +364,12 @@ details.group>summary:focus-visible{outline:2px solid var(--focus);outline-offse
 .qtoggle{all:unset;box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr) auto 18px;gap:12px;align-items:center;width:100%;padding:12px 20px;cursor:pointer}
 .qtoggle .t{font-weight:600}
 .qtoggle:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:10px}
-button.linkbtn{all:unset;cursor:pointer;color:var(--accent-ink);text-decoration:underline;text-underline-offset:2px}
+button.linkbtn{all:unset;cursor:pointer;color:var(--accent-ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 30%,transparent)}
+button.linkbtn:hover{text-decoration-color:currentColor}
+button.linkbtn.small,.jump button.linkbtn{color:var(--ink2);text-decoration:none}
+.jump button.linkbtn{text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 30%,transparent)}
+.jump button.linkbtn:hover{color:var(--ink);text-decoration-color:currentColor}
+button.linkbtn.small:hover{color:var(--ink);text-decoration:underline}
 button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
 .edge.dim{opacity:.28}
 .clamp1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -376,6 +399,10 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .stepper .n{color:var(--ink3);font-size:13.5px;margin-right:auto}
 .fstep.hi rect{stroke:var(--ink);stroke-width:2.4}
 .fstep.later{opacity:.4}
+.flowwrap a{cursor:pointer;outline:none}
+.flowwrap a:hover .fstep rect{stroke:var(--ink3)}
+.flowwrap a:focus-visible .fstep rect{stroke:var(--focus);stroke-width:2.4}
+.flowwrap .lane a:hover text,.flowwrap .lane a:focus-visible text{text-decoration:underline}
 .demo-frame{display:block;width:100%;height:340px;border:0;border-top:1px solid var(--line2);background:var(--surface)}
 .qa{margin-top:12px;padding-left:12px;border-left:2px solid var(--line)}
 .qa p+p{margin-top:2px}
@@ -459,7 +486,8 @@ const ST = {
 };
 const ORDER = ['confirmed','stillpassing','evidence','reported','stale','unsaved','built','recheck','failing','problem','building','undone','planned','notstarted'];
 const WORKING = ['confirmed','stillpassing','evidence','reported'];
-const AGREE = {agreed:['Agreed','ok'], draft:['Not agreed yet','warn'], changed:['Changed, not agreed again','warn']};
+const AGREE = {agreed:['Agreed','ok'], draft:['Not agreed yet','warn'], changed:['Changed, not agreed again','warn'], learned:['Already built · described by your agent','muted']};
+const proposal = r => r.agreement === 'draft' || r.agreement === 'changed';
 const allReqs = () => D.features.flatMap(f => f.reqs);
 const findReq = id => allReqs().find(r => r.id === id);
 /* Mirrors the ordered rules in model.md §6.2. A check counts once its checkpoint commit exists. */
@@ -478,13 +506,15 @@ function deliveryRaw(r){ return r.status || 'notstarted'; }
 const fixedAfterProblem = r => r.confirmed?.problem && WORKING.includes(delivery(r));
 function stepStatus(s){
   const logs = D.log.filter(l => l.steps.includes(s.id));
-  if (logs.some(l => l.status === 'in-progress')) return ['Doing','info'];
+  if (logs.some(l => l.status === 'in-progress')) return ['In progress','info'];
   if (!logs.length) return ['To do','muted'];
   return s.covers.length && s.covers.every(id => lastCheckLog(id)) ? ['Done and checked','ok'] : ['Done, not all checked','warn'];
 }
 
 /* ===== Helpers ===== */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Prose an agent wrote: escaped, with `inline code` shown as code instead of backticks.
+const md = s => esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>');
 const icon = (n, cls='i') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const GLYPH = {
   confirmed:'<circle cx="7" cy="7" r="6.5" fill="currentColor"/><path d="M4 7.2 6 9.2 10 5" fill="none" stroke="var(--surface)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -524,21 +554,22 @@ const sourceText = s => s.agent ? '<span class="chip warn">Agent assumption</spa
 function counts(f){ const c = Object.fromEntries(ORDER.map(k => [k,0])); f.reqs.forEach(r => c[delivery(r)]++); return c; }
 const working = c => WORKING.reduce((n,k) => n + c[k], 0);
 function seg(f){
-  const c = counts(f), n = f.reqs.length || 1;
+  if (!f.reqs.length) return '';
+  const c = counts(f), n = f.reqs.length;
   const label = f.reqs.length ? `${working(c)} of ${f.reqs.length} working` : 'No requirements yet';
   return `<div class="seg" role="img" aria-label="${esc(f.title)}: ${label}">${ORDER.map(k => c[k] ? `<span class="s-${k}" style="width:${c[k]/n*100}%"></span>` : '').join('')}</div>`;
 }
-const SHORT = {failing:'check now fails', confirmed:'confirmed', stillpassing:'confirmed · still passing', evidence:'checked with evidence', reported:'reported working', stale:'worked before later changes', unsaved:'checked · not saved yet', built:'built, not checked', recheck:'need re-check', problem:'problem reported', building:'being built', undone:'undone', planned:'planned', notstarted:'not started'};
+const SHORT = {failing:'check now fails', confirmed:'confirmed', stillpassing:'confirmed · still passing', evidence:'checked · evidence attached', reported:'reported working', stale:'worked before later changes', unsaved:'checked · not saved yet', built:'built, not checked', recheck:'need re-check', problem:'problem reported', building:'being built', undone:'undone', planned:'planned', notstarted:'not started'};
 const legend = f => { const c = counts(f); return ORDER.filter(k => c[k]).map(k => `${c[k]} ${SHORT[k]}`).join(' · '); };
-const FSTATUS = {done:['Done','ok'], building:['Being built','info'], defining:['Agreeing what to build','warn'], agreed:['Agreed','ok'], planned:['Planned','muted'], idea:['Idea','muted'], paused:['Paused','muted'], dropped:['Dropped','muted']};
+const FSTATUS = {done:['Done','ok'], built:['Built','warn'], building:['Being built','info'], defining:['Agreeing what to build','warn'], agreed:['Agreed','ok'], planned:['Planned','muted'], idea:['Idea','muted'], paused:['Paused','muted'], dropped:['Dropped','muted']};
 function fchip(f){
   if (badFeature(f)) return `<span class="chip bad">Couldn’t read</span>`;
-  if (['done','building'].includes(f.status) && f.reqs.length) { const c = counts(f), strong = c.confirmed + c.stillpassing + c.evidence;
+  if (['done','building','built'].includes(f.status) && f.reqs.length) { const c = counts(f), strong = c.confirmed + c.stillpassing + c.evidence;
     if (c.problem) return `<span class="chip bad">Problem reported</span>`;
     if (c.failing) return `<span class="chip bad">Check now fails</span>`;
     if (strong === f.reqs.length) return c.confirmed + c.stillpassing ? `<span class="chip ok">Done</span>` : `<span class="chip warn">Built and auto-checked · nobody has tried it</span>`;
     if (f.status === 'building' || c.building + c.planned + c.notstarted) return `<span class="chip info">Being built</span>`;
-    const weak = f.reqs.length - strong; return `<span class="chip warn">Built · ${weak} ${c.reported === weak ? 'only reported' : 'not fully checked'}</span>`; }
+    const weak = f.reqs.length - strong; return `<span class="chip warn">${!strong && !c.reported ? 'Built, not checked' : 'Built · ' + `${weak} ${c.reported === weak ? 'only reported' : 'not fully checked'}`}</span>`; }
   return `<span class="chip ${FSTATUS[f.status][1]}">${FSTATUS[f.status][0]}</span>`;
 }
 const badFeature = f => D.errors.unreadable && D.errors.unreadable.feature === f.slug;
@@ -546,7 +577,7 @@ const errRow = f => { const u = D.errors.unreadable; return `<div class="errrow"
 const openQs = () => D.features.flatMap(f => (f.questions||[]).filter(q => q.status === 'open').map(q => ({q, f})));
 const TYPEICON = {'New feature':'feature', 'Bug fix':'bug', 'Setup & operations':'tool', 'Release':'live', 'Incident':'alert'};
 const REASON = {given:['Reason given at the time','muted'], 'added-later':['Your reason · added later','muted'], 'agent-draft':['Agent draft · added later','warn'], unknown:['Original reason unknown','warn']};
-const BY = {agent:'Agent decided', you:'You decided', get client(){ return `${D.project.client || 'Your client'} decided`; }};
+const BY = {agent:'Agent decided', found:'Found in the code', you:'You decided', get client(){ return `${D.project.client || 'Your client'} decided`; }};
 
 /* ===== Needs-you model ===== */
 /* One item per card on the Needs you page, in the order of web-app.md §3. The sidebar count is items.length. */
@@ -581,7 +612,7 @@ const UI = {
     decisions:{q:'', sort:'date', dir:'desc', reason:'all', by:'all', feature:'all'},
     reqs:{q:'', sort:'id', dir:'asc', status:'all', feature:'all', agreement:'all'}
   },
-  cam:{}, mapSel:{}, flowView:'map', mapView:'canvas', deferred:new Set(), studyStep:{}, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
+  cam:{}, mapSel:{}, flowView:matchMedia('(max-width: 700px)').matches ? 'steps' : 'map', mapView:matchMedia('(max-width: 700px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
   openQ:new Set(), openGroups:{}, reqFilter:{}, reqLimit:{}, actLimit:20, allLimit:50, decLimit:30, noteLimit:30, showReplaced:false, showRetired:false, learnedAll:false
 };
 function formKey(f){ return f.dataset.q ? 'q:' + f.dataset.q : f.dataset.problem ? 'p:' + f.dataset.problem : f.dataset.changesForm ? 'c:' + f.dataset.changesForm : f.id ? 'id:' + f.id : null; }
@@ -591,7 +622,7 @@ let COLL;
 function buildColl(){ COLL = {
   activity:{sorts:[['date','Date'],['type','Type'],['title','Title']], filters:[['type','Type',[['all','All types'],...[...new Set(D.log.map(l => l.type))].sort().map(t => [t, t])]],['month','Month',[['all','All months'],...[...new Set(D.log.map(l => l.date.slice(0, 7)))].sort().reverse().map(m => [m, monthName(m)])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'activity', noun:['piece of work','pieces of work']},
   decisions:{sorts:[['date','Date'],['title','Title']], filters:[['reason','Reason',[['all','All reasons'],['given','Given at the time'],['added-later','Added later'],['agent-draft','Agent draft'],['unknown','Original reason unknown']]],['by','Decided by',[['all','Anyone'],['agent','Agent'],['you','You'],['client', D.project.client || 'Client']]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'decisions', noun:['decision']},
-  reqs:{sorts:[['id','ID'],['status','Status'],['feature','Feature']], filters:[['status','Status',[['all','All statuses'],...ORDER.map(k => [k, ST[k].label])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]],['agreement','Agreement',[['all','Any agreement'],['agreed','Agreed'],['draft','Not agreed yet'],['changed','Changed']]]], label:'requirements', noun:['requirement']},
+  reqs:{sorts:[['id','ID'],['status','Status'],['feature','Feature']], filters:[['status','Status',[['all','All statuses'],...ORDER.map(k => [k, ST[k].label])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]],['agreement','Agreement',[['all','Any agreement'],['agreed','Agreed'],['draft','Not agreed yet'],['changed','Changed'],['learned','Already built, not confirmed']]]], label:'requirements', noun:['requirement']},
   notes:{sorts:[['date','Date'],['title','Title']], filters:[['type','Type',[['all','All types'],...[...new Set(D.sources.map(x => x.type))].map(t => [t, t])]]], label:'client notes', noun:['client note']}
 }; }
 function collApply(kind, items, fields){
@@ -603,11 +634,12 @@ function collApply(kind, items, fields){
 }
 function collBar(kind, shown, total){
   const s = UI.coll[kind], spec = COLL[kind];
+  const few = total < 10;
   const active = s.q || spec.filters.some(([k]) => s[k] !== 'all');
   return `<div class="coll" role="search" aria-label="Filter ${spec.label}">
     <label class="sr" for="q-${kind}">Search ${spec.label}</label><input class="search" type="search" id="q-${kind}" data-coll="${kind}" data-key="q" value="${esc(s.q)}" placeholder="Search ${spec.label}">
-    <span class="sortgrp"><label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select><button class="btn" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>
-    ${spec.filters.filter(([k]) => !(kind === 'activity' && ['month','feature'].includes(k) && D.log.length < 30)).map(([k,l,opts]) => `<label class="sr" for="f-${kind}-${k}">${l}</label><select id="f-${kind}-${k}" data-coll="${kind}" data-key="${k}">${opts.map(([v,t]) => `<option value="${v}" ${s[k]===v?'selected':''}>${t}</option>`).join('')}</select>`).join('')}
+    ${few ? '' : `<span class="sortgrp"><label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select><button class="btn" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>`}
+    ${few ? '' : spec.filters.filter(([k]) => !(kind === 'activity' && ['month','feature'].includes(k) && D.log.length < 30)).map(([k,l,opts]) => `<label class="sr" for="f-${kind}-${k}">${l}</label><select id="f-${kind}-${k}" data-coll="${kind}" data-key="${k}">${opts.map(([v,t]) => `<option value="${v}" ${s[k]===v?'selected':''}>${t}</option>`).join('')}</select>`).join('')}
     <span class="count">${shown === total ? plural(total, ...spec.noun) : `${shown} of ${total}`}</span>
     ${active ? `<button class="btn quiet small" type="button" data-coll-clear="${kind}">Clear filters</button>` : ''}
   </div><style>[data-coll-dir="${kind}"] svg{transform:rotate(${s.dir==='asc'?0:180}deg)}</style>`;
@@ -621,12 +653,12 @@ function vHome(){
   <section class="panel detail"><ul style="margin:0;padding-left:18px"><li>“I want a website where people can book a class and cancel if their plans change.”</li><li style="margin-top:6px">“My client sent this email about what they need. Please turn it into a plan.”</li></ul>
     <p class="small soft" style="margin-top:14px">Your agent writes down what you want, asks a few questions, and shows the plan here before building anything.</p></section>
   <section class="panel" style="margin-top:22px" aria-labelledby="h-needs"><div class="panel-h"><h2 id="h-needs">Needs you</h2></div><p class="empty">Nothing needs you right now.</p></section></div>`;
-  const n = needs(), since = sinceItems(), many = D.features.length > 6;
-  const rank = f => badFeature(f) || counts(f).problem ? 0 : ({building:1, defining:2, agreed:3, planned:4})[f.status] ?? 9;
-  const shown = many ? D.features.filter(f => rank(f) < 9).sort((a, b) => rank(a) - rank(b)).slice(0, 6) : D.features;
+  const n = needs(), since = sinceItems(), before = builtBefore(), active = D.features.filter(f => !before.includes(f)), many = active.length > 6;
+  const rank = f => badFeature(f) || counts(f).problem ? 0 : ({building:1, defining:2, agreed:3, planned:4, built:5})[f.status] ?? 9;
+  const shown = many ? active.filter(f => rank(f) < 9).sort((a, b) => rank(a) - rank(b)).slice(0, 6) : active;
   let rest = '';
-  if (many) { const others = D.features.filter(f => !shown.includes(f)), by = (...st) => others.filter(f => st.includes(f.status)).length, act = others.filter(f => rank(f) < 9).length;
-    rest = [act && `${act} more in progress`, by('done') && `${by('done')} done`, by('idea') && plural(by('idea'), 'idea'), by('paused','dropped') && `${by('paused','dropped')} paused or dropped`].filter(Boolean).join(' · '); }
+  if (many) { const others = active.filter(f => !shown.includes(f)), by = (...st) => others.filter(f => st.includes(f.status)).length, act = others.filter(f => rank(f) < 5).length;
+    rest = [act && `${act} more in progress`, by('built') && `${by('built')} more built`, by('done') && `${by('done')} done`, by('idea') && plural(by('idea'), 'idea'), by('paused','dropped') && `${by('paused','dropped')} paused or dropped`].filter(Boolean).join(' · '); }
   return `<div class="page">
   <div class="head"><div><h1>${esc(D.project.name)}</h1><p class="lede">${esc(D.project.summary)}</p>${liveLine()}</div>
     <span class="actions"><a class="btn" href="#/features/new">${icon('plus')}Add an idea</a><a class="btn" href="#/problem">${icon('alert')}Report a problem</a></span></div>
@@ -638,10 +670,10 @@ function vHome(){
         <ul class="list since">${since.slice(0, 5).map(x => `<li><a class="rowlink" style="display:inline" href="${x.href}">${esc(x.text)}</a> <span class="small muted">· ${esc(x.when)}</span></li>`).join('')}${since.length > 5 ? `<li><a class="small" href="#/activity">and ${since.length - 5} more changes in Activity</a></li>` : ''}</ul></section>` : ''}
     </div>
     <section class="panel" aria-labelledby="h-stand"><div class="panel-h"><h2 id="h-stand">Where things stand</h2><span style="display:flex;gap:16px;flex-wrap:wrap">${D.project.client ? `<a href="#/report">Update for ${esc(D.project.client)}</a>` : ''}<a href="#/features">Features</a></span></div>
-      <ul class="list">${shown.map(f => `<li>${badFeature(f) ? errRow(f) : `<a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${esc(f.title)}</span>${fchip(f)}${seg(f)}<span class="small soft full">${standLine(f)}</span></div></a>`}</li>`).join('')}${rest ? `<li><a class="small" href="#/features">${rest}</a></li>` : ''}</ul></section>
+      <ul class="list">${shown.map(f => `<li>${badFeature(f) ? errRow(f) : `<a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${esc(f.title)}</span>${fchip(f)}${seg(f)}<span class="small soft full">${standLine(f)}</span></div></a>`}</li>`).join('')}${before.length ? `<li><a class="rowlink" href="#/features"><div class="feat-row"><span class="t" style="font-weight:600">${plural(before.length, 'feature')} built before LAE</span><span class="small muted">not checked yet</span></div></a></li>` : ''}${rest ? `<li><a class="small quiet" href="#/features">${rest}</a></li>` : ''}</ul></section>
   </div>
   <section class="panel" style="margin-top:22px" aria-labelledby="h-latest"><div class="panel-h"><h2 id="h-latest">Latest work</h2><a href="#/activity">Activity</a></div>
-    <div>${D.log.slice(0,3).map(l => entry(l)).join('')}</div></section>
+    <div>${D.log.slice(0,3).map(l => entry(l, false, true)).join('')}</div></section>
 </div>`;
 }
 function liveLine(){
@@ -668,7 +700,7 @@ function standLine(f){
   const tried = c.confirmed + c.stillpassing, proof = [tried && `${tried} tried by a person`, c.evidence && `${c.evidence} tested only`, c.reported && `${c.reported} only reported`].filter(Boolean);
   const look = c.recheck + c.stale + c.unsaved + c.built, bits = [`${w} of ${f.reqs.length} working${w && proof.length > 1 ? ': ' + proof.join(', ') : w && !tried ? ` (${proof[0]})` : ''}`];
   if (c.problem + c.failing) bits.push(plural(c.problem + c.failing, 'problem'));
-  if (look) bits.push(`${look} to check`);
+  if (look && f.status !== 'built') bits.push(`${look} to check`);
   if (c.building) bits.push(`${c.building} being built`);
   if (plan && plan.status === 'waiting') bits.push('plan waiting for you');
   if (q) bits.push(plural(q, 'question'));
@@ -679,7 +711,8 @@ function standLine(f){
 }
 function needRow(it){
   const blk = blocks(it), defer = !blk && ['try','trygroup','learned','reasons'].includes(it.kind) ? ` <button class="linkbtn small" type="button" data-defer="${needKey(it)}">Not now</button>` : '';
-  const row = (ic, href, title, why) => `<li data-need="${it.kind}"><div class="need">${icon(ic)}<div><a class="rowlink" href="${href}"><span class="t">${title}</span></a><p class="why">${[why, waitText(needSince(it)).replace(/^ · /, '')].filter(Boolean).join(' · ')}${defer}</p></div></div></li>`;
+  const row = (ic, href, title, why) => { const note = [why, waitText(needSince(it)).replace(/^ · /, '')].filter(Boolean).join(' · ');
+    return `<li data-need="${it.kind}"><div class="need">${icon(ic)}<div><a class="rowlink" href="${href}"><span class="t">${title}</span></a><p class="why">${note}${defer && note ? ' ·' : ''}${defer}</p></div></div></li>`; };
   if (it.kind === 'question') { const q = it.q; return row('q', `#/needs/${q.id}`, esc(q.text), esc(it.f.title)); }
   if (it.kind === 'plan') return row('plan', `#/plans/${it.p.key}`, `Approve: ${esc(it.p.title)}`, it.p.costShort ? `Cost: ${esc(it.p.costShort)}` : esc(feat(it.p.feature)?.title || it.p.scope || ''));
   if (it.kind === 'study') return row('study', `#/studies/${it.st.slug}`, `Review: ${esc(it.st.question)}`, 'A study to read and try');
@@ -689,7 +722,7 @@ function needRow(it){
   if (it.kind === 'try') return row('try', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Try it: ${esc(it.r.text)}`, `${ST[delivery(it.r)].label} · nobody has tried it yet`);
   if (it.kind === 'trygroup') return row('try', `#/features/${it.f.slug}/reqs/try`, `Try ${it.n} things in ${esc(it.f.title)}`, 'Checked by your agent');
   if (it.kind === 'blocked') return row('alert', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Only you can unblock: ${esc(it.r.text)}`, esc(it.r.blockedBy));
-  if (it.kind === 'client') return row('note', '#/needs/client', `${plural(it.qs.length,'question')} for ${esc(D.project.client)}`, `Copy them into a message to ${esc(D.project.client)}, then record the answers here`);
+  if (it.kind === 'client') return row('note', '#/needs/client', `${plural(it.qs.length,'question')} for ${esc(D.project.client)}`, `Copy ${it.qs.length > 1 ? 'them' : 'it'} into a message to ${esc(D.project.client)}, then record the ${it.qs.length > 1 ? 'answers' : 'answer'} here`);
   if (it.kind === 'ack') return `<li data-need="ack"><div class="need">${icon('check')}<div><span class="t">Check what your agent recorded for you</span>
     ${it.list.map(x => `<div class="ackrow"><span>${esc(x.who)} ${esc(x.text)}${x.quote ? `, in ${x.who === 'You' ? 'your' : 'their'} words: “${esc(x.quote)}”` : ''} <span class="small muted">(${esc(x.how)})</span></span><span class="actions"><button class="btn small" type="button" data-ackyes="${esc(x.id)}">Right</button><button class="btn quiet small" type="button" data-ackno="${esc(x.id)}">That’s not right</button></span></div>`).join('')}</div></div></li>`;
   if (it.kind === 'playbook') return row('guide', '#/guide/playbook', `${plural(it.n, 'suggested change')} to how your agent works`, '');
@@ -738,21 +771,30 @@ function featRow(f, compact){
 const groupBox = (key, title, count, body, collapsed) => collapsed
   ? `<details class="panel group" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary class="panel-h"><h2>${title}</h2><span class="small muted" style="display:flex;align-items:center;gap:8px">${count}${icon('chev','i chev')}</span></summary>${body}</details>`
   : `<section class="panel"><div class="panel-h"><h2>${title}</h2><span class="small muted">${count}</span></div>${body}</section>`;
+const builtBefore = () => { const fs = D.features.filter(f => f.status === 'built' && f.learned && !f.draftChanges && !working(counts(f)) && !badFeature(f)); return fs.length > 1 ? fs : []; };
+function builtBeforeBox(fs){
+  const when = fs[0].learnedSince ? ` when LAE started (${fmtShort(fs[0].learnedSince)})` : '';
+  return `<section class="panel" aria-labelledby="h-before"><div class="panel-h"><h2 id="h-before">Built before LAE · not checked yet</h2><span class="small muted">${fs.length}</span></div>
+    <p class="small soft" style="padding:0 20px 12px">These were already working${when}. Your agent described them from the code; nothing has been checked yet.</p>
+    <ul class="list">${fs.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span><span class="t" style="font-weight:600">${esc(f.title)}</span></span><span class="small muted">${plural(f.reqs.length, 'requirement')}</span><span class="small soft full">${esc(f.summary)}</span></div></a></li>`).join('')}</ul></section>`;
+}
 function vFeatures(sub){
   const view = sub === 'all' ? 'all' : 'list';
+  const before = builtBefore(), rest = D.features.filter(f => !before.includes(f));
   let list;
   if (!D.features.length) list = `<section class="panel empty">No features yet. Tell your agent what you want to build, or add an idea.</section>`;
-  else if (D.features.length <= 8) list = `<section class="panel"><ul class="list">${D.features.map(f => featRow(f)).join('')}</ul></section>`;
+  else if (!rest.length) list = '';
+  else if (rest.length <= 8) list = `<section class="panel"><ul class="list">${rest.map(f => featRow(f)).join('')}</ul></section>`;
   else { const used = new Set();
-    list = `<div class="stack">${[['attention','Needs attention', f => badFeature(f) || counts(f).problem > 0, false, false],['building','Being built', f => f.status === 'building', false, false],['agreeing','Agreeing and planned', f => ['defining','agreed','planned'].includes(f.status), false, true],
+    list = `<div class="stack">${[['attention','Needs attention', f => badFeature(f) || counts(f).problem > 0, false, false],['building','Being built', f => f.status === 'building', false, false],['agreeing','Agreeing and planned', f => ['defining','agreed','planned'].includes(f.status), false, true],['built','Built', f => f.status === 'built', false, true],
       ['ideas','Ideas', f => f.status === 'idea', true, true],['done','Done', f => f.status === 'done', true, true],['paused','Paused and dropped', f => ['paused','dropped'].includes(f.status), true, true]]
-      .map(([k, title, test, collapsed, compact]) => { const fs = D.features.filter(f => !used.has(f) && test(f)); fs.forEach(f => used.add(f)); return fs.length ? groupBox('feat:' + k, title, fs.length, `<ul class="list">${fs.map(f => featRow(f, compact)).join('')}</ul>`, collapsed) : ''; }).join('')}</div>`; }
+      .map(([k, title, test, collapsed, compact]) => { const fs = rest.filter(f => !used.has(f) && test(f)); fs.forEach(f => used.add(f)); return fs.length ? groupBox('feat:' + k, title, fs.length, `<ul class="list">${fs.map(f => featRow(f, compact)).join('')}</ul>`, collapsed) : ''; }).join('')}</div>`; }
   return `<div class="page">
   <div class="head"><h1>Features</h1><a class="btn primary" href="#/features/new">${icon('plus')}Add an idea</a></div>
   ${sub === 'new' ? `<form class="panel" style="padding:18px 20px;margin-bottom:22px;max-width:760px" id="idea-form"><label class="lbl" for="idea">Your idea</label><textarea id="idea" rows="3" placeholder="e.g. Send people a text message an hour before class" required></textarea>
     <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save idea</button><a class="btn quiet" href="#/features">Cancel</a><span class="small muted">Your agent drafts requirements and questions from it.</span></div></form>` : ''}
   <nav class="tabs" aria-label="Feature views"><a href="#/features" ${view==='list'?'aria-current="page"':''}>By feature</a><a href="#/features/all" ${view==='all'?'aria-current="page"':''}>All requirements<span class="n">${allReqs().length}</span></a></nav>
-  ${view === 'all' ? reqTable() : list}
+  ${view === 'all' ? reqTable() : `<div class="stack">${list}${before.length ? builtBeforeBox(before) : ''}</div>`}
 </div>`;
 }
 function reqTable(){
@@ -760,7 +802,7 @@ function reqTable(){
     sortKey:{id:r => r.feature.key + String(r.id.split('-')[1]).padStart(3,'0'), status:r => ORDER.indexOf(delivery(r)), feature:r => r.feature.title + r.id}});
   const shown = items.slice(0, UI.allLimit);
   return `${collBar('reqs', items.length, allReqs().length)}<section class="panel" style="overflow:hidden">${items.length ? `<table class="reqs"><thead><tr><th>ID</th><th>What it should do</th><th>Feature</th><th>Status</th><th>Came from</th></tr></thead><tbody>
-  ${shown.map(r => `<tr><td><span class="id">${r.id}</span></td><td><a href="#/features/${r.feature.slug}/req/${r.id}">${esc(r.text)}</a>${r.agreement !== 'agreed' ? ' ' + agreeChip(r) : ''}</td><td>${esc(r.feature.title)}</td><td>${status(delivery(r))}</td><td class="small soft">${r.src.agent ? 'Agent assumption' : r.src.chat ? esc(r.src.chat) : esc(r.src.who)}</td></tr>`).join('')}</tbody></table>` : noResults('reqs')}</section>${moreRow('all', shown.length, items.length, 50)}`;
+  ${shown.map(r => `<tr><td><span class="id">${r.id}</span></td><td><a href="#/features/${r.feature.slug}/req/${r.id}">${esc(r.text)}</a>${proposal(r) ? ' ' + agreeChip(r) : ''}</td><td>${esc(r.feature.title)}</td><td>${status(delivery(r))}</td><td class="small soft">${r.src.agent ? 'Agent assumption' : r.src.chat ? esc(r.src.chat) : esc(r.src.who)}</td></tr>`).join('')}</tbody></table>` : noResults('reqs')}</section>${moreRow('all', shown.length, items.length, 50)}`;
 }
 function moreRow(what, shown, total, step){ return total > shown ? `<div class="morerow"><button class="btn small" type="button" data-more="${what}">Show ${Math.min(step, total - shown)} more</button><span class="small muted">${shown} of ${total}</span></div>` : ''; }
 const BUCKET = {attention:k => ['failing','problem','recheck','stale','unsaved','built'].includes(k), try:k => ['evidence','reported'].includes(k), working:k => WORKING.includes(k), progress:k => ['building','planned'].includes(k), notstarted:k => ['notstarted','undone'].includes(k)};
@@ -773,7 +815,7 @@ function reqList(f, focus, sub){
   const chips = big ? `<div class="chips" role="group" aria-label="Show requirements">${[['all','All'],['attention','Needs attention'],['try','Ready to try'],['working','Working'],['progress','In progress'],['notstarted','Not started']]
     .map(([k, l]) => [k, l, k === 'all' ? f.reqs.length : f.reqs.filter(r => BUCKET[k](delivery(r))).length]).filter(([k,, n]) => k === 'all' || n)
     .map(([k, l, n]) => `<button type="button" class="chipbtn" data-reqfilter="${sl}:${k}" aria-pressed="${cur === k}">${l}<span class="n">${n}</span></button>`).join('')}</div>` : '';
-  return `${chips}<section class="panel">${shown.map(r => reqItem(r, r.id === focus)).join('') || '<p class="empty">No requirements match.</p>'}</section>${moreRow('req:' + sl, shown.length, rs.length, 25)}${f.notIncluded ? `<p class="small soft" style="margin-top:14px"><strong>Not included:</strong> ${f.notIncluded.map(esc).join(' · ')}</p>` : ''}`;
+  return `${chips}<section class="panel">${shown.map(r => reqItem(r, r.id === focus)).join('') || '<p class="empty">No requirements match.</p>'}</section>${moreRow('req:' + sl, shown.length, rs.length, 25)}${f.notIncluded.length ? `<p class="small soft" style="margin-top:14px"><strong>Not included:</strong> ${f.notIncluded.map(esc).join(' · ')}</p>` : ''}`;
 }
 function vFeature(slug, tab, focus, vnum, sub){
   const f = feat(slug); if (!f) return notFound();
@@ -782,7 +824,7 @@ function vFeature(slug, tab, focus, vnum, sub){
   const plan = D.plans.find(p => p.key === f.key), qs = (f.questions||[]).map(q => ({q, f}));
   const logs = D.log.filter(l => l.feature === slug), decs = D.decisions.filter(d => d.feature === slug);
   const openN = qs.filter(x => x.q.status === 'open').length;
-  const tabs = [['reqs','What it should do', f.reqs.length || ''],['questions','Questions', openN || ''],['plan','Plan',''],['activity','Activity', logs.length || ''],['decisions','Decisions', decs.length || ''],['versions','Versions', f.versions.length || '']];
+  const tabs = [['reqs', f.learned && !f.draftChanges ? 'What it does' : 'What it should do', f.reqs.length || ''],['questions','Questions', openN || ''],['plan','Plan',''],['activity','Activity', logs.length || ''],['decisions','Decisions', decs.length || ''],['versions','Versions', f.versions.length || '']];
   let body = '';
   if (tab === 'reqs') body = f.reqs.length ? reqList(f, focus, sub) : `<section class="panel empty">Waiting for agent: requirements and questions will appear here.</section>`;
   if (tab === 'questions') body = qs.length ? qs.map(x => qCard(x)).join('') : `<section class="panel empty">No questions for this feature.</section>`;
@@ -793,16 +835,18 @@ function vFeature(slug, tab, focus, vnum, sub){
   return `<div class="page">
   <a class="crumb" href="#/features">${icon('back')}Features</a>
   <div class="head"><div><h1>${esc(f.title)} <span class="id" style="font-size:14px;vertical-align:middle">${f.key}</span></h1><p class="lede">${esc(f.summary)}</p>
-    <div class="meta" style="margin-top:12px">${fchip(f)}<span>${f.versions.length ? `Agreed version ${f.versions[0].v} (${f.versions[0].date}, ${esc(f.versions[0].by)})` : 'Not agreed yet'}${f.draftChanges ? ` · <a href="#/features/${f.slug}/versions">draft waiting for agreement</a>` : ''}</span><span>${plan ? (plan.status==='approved' ? `Plan approved ${esc(plan.approved)}` : 'Plan waiting for you') : 'No plan yet'}</span></div>
-    <details class="more"><summary>Why and how people will use it</summary><p>${esc(f.why)}</p>${f.usage ? `<ul style="margin:6px 0 0;padding-left:18px">${f.usage.map(u => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}</details></div></div>
-  ${f.reqs.length ? `<div style="max-width:560px;margin:-4px 0 22px">${seg(f)}<p class="small soft" style="margin-top:6px">${legend(f)}</p></div>` : ''}
+    <div class="meta" style="margin-top:12px">${fchip(f)}<span>${f.versions.length ? `Agreed version ${f.versions[0].v} (${f.versions[0].date}, ${esc(f.versions[0].by)})` : f.learned && !f.draftChanges ? `Already built when LAE started${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''} · described by your agent` : 'Not agreed yet'}${f.draftChanges ? ` · <a href="#/features/${f.slug}/versions">draft waiting for agreement</a>` : ''}</span>${plan ? `<span>${plan.status==='approved' ? `Plan approved ${esc(plan.approved)}` : 'Plan waiting for you'}</span>` : ['built','done'].includes(f.status) ? '' : '<span>No plan yet</span>'}</div>
+    <details class="more"><summary>Why and how people will use it</summary><p>${md(f.why)}</p>${f.usage.length ? `<ul style="margin:6px 0 0;padding-left:18px">${f.usage.map(u => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}</details></div></div>
+  ${Object.values(counts(f)).filter(Boolean).length > 1 ? `<div style="max-width:560px;margin:-4px 0 22px">${seg(f)}<p class="small soft" style="margin-top:6px">${legend(f)}</p></div>` : ''}
   <nav class="tabs" aria-label="${esc(f.title)}">${tabs.map(([k,l,n]) => `<a href="#/features/${slug}/${k}" ${tab===k?'aria-current="page"':''}>${l}${n!=='' ? `<span class="n">${n}</span>` : ''}</a>`).join('')}</nav>
   ${body}</div>`;
 }
 function agreeRow(f){
-  if (!f.draftChanges) return '';
+  if (!f.draftChanges && !f.learned) return '';
   const n = (f.versions[0]?.v || 0) + 1;
-  return `<div class="verrow"><span><strong>Draft version ${n}</strong> <span class="soft">· not agreed yet · ${esc(f.draftChanges)}</span></span>
+  if (!f.draftChanges) return `<div class="verrow"><span class="soft">Built before LAE${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''}. Nothing has been agreed or changed since.</span></div>`;
+  const what = `<strong>Draft version ${n}</strong> <span class="soft">· not agreed yet · ${esc(f.draftChanges)}</span>`;
+  return `<div class="verrow"><span>${what}</span>
     <form class="actions" data-agree="${f.slug}"><label class="sr" for="agree-${f.slug}">Who agreed, and how</label><select id="agree-${f.slug}" name="how"><option value="">Who agreed, and how?</option>${D.project.client ? `<option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · in-person">${esc(D.project.client)}, in person</option>` : ''}<option value="you">I agreed it myself</option></select><button class="btn primary" type="submit">${icon('check')}Agree version ${n}</button></form></div>`;
 }
 function versionsBody(f){
@@ -826,7 +870,7 @@ function proofText(r, k){
   const evBox = e => e ? `<details class="more"><summary>Evidence</summary><pre>$ ${esc(e.command)}\n${e.out ? esc(e.out) : '(output not on this computer)'}\nexit ${e.exit} · receipt ${esc(e.id)}${L && L.checkpoint ? ` · checkpoint ${esc(L.checkpoint)}` : ''}</pre></details>` : '';
   const changes = () => (r.later || []).map(x => `${esc(x.subject)} (${fmtShort(x.date)})`).join(', ');
   const where = e => !e || !e.on ? '' : e.on === 'live' ? ' · on the live site' : e.on.startsWith('local:') ? ` · on ${esc(e.on.slice(6))}’s computer` : ` · on ${esc(e.on)}`;
-  const rec = c && c.recorded && !c.problem ? `<br><span class="small soft">Recorded by your agent from a conversation: “${esc(c.quote)}”${c.seen ? '' : ' · not checked by you yet'}</span>` : '';
+  const rec = c && c.recorded && !c.problem ? `<br><span class="small soft">Recorded by your agent from a conversation: “${esc(c.quote)}”${c.seen ? '' : ' · check it’s what you said, in Needs you'}</span>` : '';
   const steps = e => e && e.steps && e.steps.length ? `<br><span class="small soft">The tests cover check step${e.steps.length > 1 ? 's' : ''} ${e.steps.join(', ')}${r.check.length > e.steps.length ? `; step ${r.check.map((_, i) => i + 1).filter(i => !e.steps.includes(i)).join(', ')} wasn’t checked automatically` : ''}.</span>` : '';
   const fixed = fixedAfterProblem(r) ? ` You reported a problem on ${fmtShort(c.date)}; it was fixed.` : '';
   if (k === 'confirmed') return `Confirmed by ${who(c.by)} · ${when(c.date)}${onText(c.on)}.${rec}`;
@@ -840,7 +884,7 @@ function proofText(r, k){
     return `${base}. Later changes touched the files behind it: ${changes()}. It hasn’t been checked since. Ask your agent to re-check it.`; }
   if (k === 'unsaved') { const U = unsavedCheck(r.id); return `Checked${U ? ` on ${fmtShort(U.date)}` : ''}, but not saved as a checkpoint yet. Your agent asks you in the chat before saving.`; }
   if (k === 'recheck') return `The requirement changed${r.changed ? ` on ${fmtShort(r.changed)}` : ''}, after its last check${L ? ` on ${fmtShort(L.date)}` : ''}. Waiting for agent to check it again.`;
-  if (k === 'built') return `Built, not checked yet. ${esc(r.blockedBy || '')}`;
+  if (k === 'built') return `None yet: nobody has run its checks. ${esc(r.blockedBy || '')}`;
   if (k === 'problem') return `${c.by === 'you' ? 'You' : who(c.by)} reported on ${fmtShort(c.date)}: “${esc(c.problem)}”${c.image ? `<br><a class="small" href="/api/attachment/${encodeURIComponent(c.image)}" target="_blank" rel="noopener">Screenshot</a>` : ''}<br><span class="small soft">Waiting for agent to fix it.</span>`;
   if (k === 'undone') return 'The change that built this was undone. Its records are kept in Activity.';
   return 'Nothing to check yet.';
@@ -848,10 +892,10 @@ function proofText(r, k){
 function reqItem(r, open){
   open = open || UI.openReqs.has(r.id);
   const k = delivery(r), trail = [];
-  D.plans.forEach(p => p.steps.forEach(s => { if (s.covers.includes(r.id)) trail.push(`<a href="#/plans/${p.key}">Plan step ${s.id}</a>`); }));
-  D.log.filter(l => l.delivers.includes(r.id)).forEach(l => trail.push(`<a href="#/activity/${l.id}">${l.checked.includes(r.id) ? 'Checked' : 'Built'} ${fmtShort(l.date)}</a>`));
-  Object.entries(D.comps).filter(([id,c]) => !c.parent && c.features.includes(r.feature.slug)).slice(0,2).forEach(([id,c]) => trail.push(`<a href="#/map/root/${id}">${esc(c.title)}</a>`));
-  const sub = [r.agreement !== 'agreed' ? agreeChip(r) : '', r.changed ? `<span>Changed ${fmtShort(r.changed)}, agreed again</span>` : '', r.src.agent ? '<span>Agent assumption</span>' : ''].join('');
+  D.plans.forEach(p => p.steps.forEach(s => { if (s.covers.includes(r.id)) trail.push(`<a href="#/plans/${p.key}">Plan step: ${esc(s.title)}</a>`); }));
+  D.log.filter(l => l.delivers.includes(r.id)).forEach(l => trail.push(`<a href="#/activity/${l.id}">Work: ${l.origin || (r.agreement === 'learned' && !l.checked.length) ? 'built before LAE' : `${l.checked.includes(r.id) ? 'checked' : 'built'} ${fmtShort(l.date)}`}</a>`));
+  Object.entries(D.comps).filter(([id,c]) => !c.parent && c.features.includes(r.feature.slug)).slice(0,2).forEach(([id,c]) => trail.push(`<a href="${partHref(id)}">Part: ${esc(c.title)}</a>`));
+  const sub = [proposal(r) ? agreeChip(r) : '', r.changed ? `<span>Changed ${fmtShort(r.changed)}, agreed again</span>` : '', r.src.agent ? '<span>Agent assumption</span>' : ''].join('');
   return `<div class="req ${open ? 'open' : ''}" id="req-${r.id}">
     <button type="button" aria-expanded="${open}" aria-controls="rb-${r.id}" data-toggle-req="${r.id}">
       <span class="id-col"><span class="id">${r.id}</span></span>
@@ -860,10 +904,10 @@ function reqItem(r, open){
     </button>
     <div class="body" id="rb-${r.id}">
       <dl class="kv">
-        <dt>Agreed?</dt><dd>${r.agreement === 'agreed' ? `Yes, in version ${r.feature.versions[0]?.v ?? 1}` : agreeChip(r)}${r.changed ? ` · changed ${fmtShort(r.changed)} (<a href="#/features/${r.feature.slug}/versions">see versions</a>)` : ''}</dd>
+        ${r.agreement === 'learned' ? '' : `<dt>Agreed?</dt><dd>${r.agreement === 'agreed' ? `Yes, in version ${r.feature.versions[0]?.v ?? 1}` : agreeChip(r)}${r.changed ? ` · changed ${fmtShort(r.changed)} (<a href="#/features/${r.feature.slug}/versions">see versions</a>)` : ''}</dd>`}
         <dt>How to check</dt><dd><ol>${r.check.map(s => `<li>${esc(s)}</li>`).join('')}</ol></dd>
         <dt>Came from</dt><dd>${r.src.quote ? `<p class="quote">“${esc(r.src.quote)}”</p><p class="small soft" style="margin-top:4px">${sourceText(r.src)}</p>` : sourceText(r.src)}</dd>
-        <dt>Proof</dt><dd>${proofText(r, k)}${['confirmed','stillpassing'].includes(k) ? ` <button class="linkbtn small" type="button" data-takeback="${r.id}">Take back</button>` : ''}</dd>
+        <dt>Proof</dt><dd>${proofText(r, k)}${['confirmed','stillpassing'].includes(k) ? `<div class="actions" style="margin-top:8px"><button class="btn small quiet" type="button" data-takeback="${r.id}">${icon('undo')}Take back</button></div>` : ''}</dd>
         ${D.live ? `<dt>Live</dt><dd>${liveText(r)}</dd>` : ''}
         ${trail.length ? `<dt>Linked</dt><dd><div class="trail">${trail.join('')}</div></dd>` : ''}
       </dl>
@@ -883,11 +927,11 @@ function planBody(p, top){
       <div class="meta">${p.system ? `<span class="chip">System plan · <a href="#/map/root/${p.comp}">${esc(p.scope)}</a></span>` : `<span class="chip accent">Feature plan · ${esc(feat(p.feature).title)}</span>`}</div>
       ${top ? '' : `<h2>${esc(p.title)}</h2>`}
       <section style="margin-top:8px"><p style="max-width:70ch">${esc(p.inShort || p.summary)}</p></section>
-      ${p.users ? `<section><h3>What will change for people using the site</h3><ul style="margin:0;padding-left:18px">${p.users.map(u => `<li>${esc(u)}</li>`).join('')}</ul></section>` : ''}
+      ${p.users.length ? `<section><h3>What will change for people using the site</h3><ul style="margin:0;padding-left:18px">${p.users.map(u => `<li>${esc(u)}</li>`).join('')}</ul></section>` : ''}
       ${p.cost ? `<section><h3>Cost</h3><p>${esc(p.cost)}</p></section>` : ''}
       <section><h3>Steps</h3><ol class="steps">${p.steps.map(s => { const [l,t] = stepStatus(s); return `<li><span><strong style="font-weight:600">${esc(s.title)}</strong><br><span class="small soft">${s.covers.length ? 'Covers ' + s.covers.map(reqLink).join(', ') : 'Preparation'}</span></span><span class="chip ${t}">${l}</span></li>`; }).join('')}</ol></section>
       ${decs.length ? `<section><h3>Decisions in this plan</h3><ul class="list flat">${decs.map(d => `<li><a class="rowlink" href="#/decisions/${d.id}"><span class="t" style="font-weight:600">${esc(d.title)}</span>${d.status==='proposed' ? ' <span class="chip warn">Proposed</span>' : ''}<p class="small soft">${esc(d.forYou)}</p></a></li>`).join('')}</ul></section>` : ''}
-      ${p.risks ? `<section><h3>Risks and how they’re handled</h3><ul style="margin:0;padding-left:18px">${p.risks.map(r => `<li>${esc(r)}</li>`).join('')}</ul></section>` : ''}
+      ${p.risks.length ? `<section><h3>Risks and how they’re handled</h3><ul style="margin:0;padding-left:18px">${p.risks.map(r => `<li>${esc(r)}</li>`).join('')}</ul></section>` : ''}
       <details class="tech"><summary>Technical approach</summary><p class="soft" style="margin-top:8px">The plan’s “Approach” section: files, data changes and libraries.</p></details>
     </div></section>`;
 }
@@ -901,19 +945,19 @@ function vPlans(){
     return groupBox('plans:' + k, title, ps.length, `<ul class="list">${ps.slice(0, 10).map(row).join('')}</ul>${more}`, false); }).join('')}</div></div>`;
 }
 function vPlan(key){ const p = D.plans.find(x => x.key === key); if (!p) return notFound(); return `<div class="page"><a class="crumb" href="#/plans">${icon('back')}Plans</a><div class="head"><h1>${esc(p.title)}</h1></div>${planBody(p, true)}</div>`; }
-function entry(l, solo){
+function entry(l, solo, dated){
   if (solo) return entryFull(l);
   const f = l.feature ? feat(l.feature) : null, ev = l.evidence[0], bits = [];
   if (l.status === 'in-progress') bits.push('<span class="chip info">In progress</span>');
-  if (l.origin) bits.push('<span>From project history · not checked at the time</span>');
+  if (l.origin) bits.push('<span>Before LAE</span>');
   if (l.release) bits.push(`<span class="t-ok">${icon('live')}</span><span>Live at ${esc(l.release.where)}</span>`);
   if (ev) bits.push(`<span><span class="t-ok">${glyph('evidence')}</span>${esc(ev.plain)}</span>`);
-  if (l.how) bits.push(`<span><span class="t-ok">${glyph('reported')}</span>Reported working</span>`);
+  if (l.how && l.checked.length) bits.push(`<span><span class="t-ok">${glyph('reported')}</span>Reported working</span>`);
   if (l.recheck) bits.push(`<span><span class="${l.recheck.exit ? 't-bad' : 't-ok'}">${glyph(l.recheck.exit ? 'failing' : 'evidence')}</span>Earlier work re-checked</span>`);
   if (l.notChecked) { const what = l.notChecked.replace(/^not (checked|tried)\s*[:.]?\s*/i, '').replace(/\.$/, ''); bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not checked: ${esc(what.length > 60 ? what.slice(0, 58) + '…' : what)}</span>`); }
   if (l.stamped && !l.checkpoint) bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not saved yet</span>`);
   if (l.undoRequested) bits.push('<span>Undo requested · waiting for agent</span>');
-  return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${fmtTime(l.date)}</time><div>
+  return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${dated && l.date.slice(0, 10) !== D.now.slice(0, 10) ? fmtShort(l.date) : fmtTime(l.date)}</time><div>
     <p class="t"><a href="#/activity/${l.id}">${esc(l.title)}</a></p>
     <div class="proof"><span class="kind">${icon(TYPEICON[l.type] || 'activity')}${esc(l.type)}${f ? ` · ${esc(f.title)}` : ''}</span>${bits.join('')}</div>
   </div></article>`;
@@ -935,7 +979,7 @@ function entryFull(l){
       <details class="more"><summary>Files</summary><p class="mono" style="margin-top:6px">${fs.map(esc).join(', ')}</p></details>
       <div class="actions" style="margin-top:10px"><button class="btn primary small" type="button" data-undo-ask="${l.id}">Ask your agent to undo this</button><button class="btn quiet small" type="button" data-undo-cancel="1">Cancel</button></div></div>`;
   }
-  return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${fmtTime(l.date)}</time><div>
+  return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${fmtShort(l.date)}, ${fmtTime(l.date)}</time><div>
     <div class="meta" style="margin-bottom:4px"><span class="kind">${icon(TYPEICON[l.type] || 'activity')}${esc(l.type)}</span>${hist ? '<span class="chip accent">From project history</span>' : ''}${l.status==='in-progress' ? '<span class="chip info">In progress</span>' : ''}${l.undoRequested ? '<span class="chip">Undo requested · waiting for agent</span>' : ''}${f ? `<a href="#/features/${f.slug}">${esc(f.title)}</a>` : ''}</div>
     ${solo ? '' : `<p class="t">${esc(l.title)}</p>`}<p class="sum">${esc(l.summary)}</p>
     ${l.release ? `<p class="proofline"><span class="t-ok">${icon('live')}</span><span><strong>Live</strong> at ${esc(l.release.where)} since ${fmtShort(l.date)} · version ${esc(l.release.tag.replace(/^v/, ''))}</span></p>` : ''}
@@ -995,13 +1039,13 @@ function vDecisions(id){
 function decisionDetail(d){
   const [rl, rt] = REASON[d.reason], comp = D.comps[d.comp];
   return `<article class="panel detail" aria-labelledby="dt">
-    <div class="meta"><span class="id">${d.id}</span><span>${BY[d.by]} · ${esc(d.date)}</span><span class="chip ${rt==='muted' ? '' : rt}">${rl}</span>${d.status==='proposed' ? '<span class="chip warn">Proposed in a plan</span>' : ''}</div>
+    <div class="meta"><span>${BY[d.by]} · ${esc(d.date)}</span><span class="chip ${rt==='muted' ? '' : rt}">${rl}</span>${d.status==='proposed' ? '<span class="chip warn">Proposed in a plan</span>' : ''}</div>
     <h2 id="dt">${esc(d.title)}</h2><p class="soft" style="font-size:16px">${esc(d.summary)}</p>
     ${d.forYou ? `<section><h3>What this means for you</h3><p class="callout">${esc(d.forYou)}</p></section>` : ''}
-    <section><h3>Why</h3>${d.why ? `<p>${esc(d.why)}</p>` : `<p class="soft">The reason wasn’t recorded when this was decided.</p><div class="actions" style="margin-top:10px"><a class="btn small" href="#/decisions/review">Add reasons</a></div>`}</section>
+    <section><h3>Why</h3>${d.why ? `<p>${md(d.why)}</p>` : `<p class="soft">The reason wasn’t recorded when this was decided.</p><div class="actions" style="margin-top:10px"><a class="btn small" href="#/decisions/review">Add reasons</a></div>`}</section>
     ${d.options.length ? `<section><h3>Other options considered</h3><ul style="margin:0;padding-left:18px">${d.options.map(o => `<li>${esc(o)}</li>`).join('')}</ul></section>` : ''}
     ${d.revisit ? `<section><h3>Revisit if</h3><p>${esc(d.revisit)}</p></section>` : ''}
-    <section><h3>Related</h3><div class="trail">${d.feature ? `<a href="#/features/${d.feature}/decisions">Feature: ${esc(feat(d.feature).title)}</a>` : ''}${comp ? `<a href="#/map/${comp.parent || 'root'}/${d.comp}">Part of the system: ${esc(comp.title)}</a>` : ''}</div></section>
+    ${d.feature || comp ? `<section><h3>Related</h3><div class="trail">` : ''}${d.feature ? `<a href="#/features/${d.feature}/decisions">Feature: ${esc(feat(d.feature).title)}</a>` : ''}${comp ? `<a href="#/map/${comp.parent || 'root'}/${d.comp}">Part: ${esc(comp.title)}</a>` : ''}${d.feature || comp ? '</div></section>' : ''}
     <details class="tech"><summary>Technical details</summary><p class="soft" style="margin-top:8px">Context, consequences and the session it came from.</p></details>
   </article>`;
 }
@@ -1009,7 +1053,7 @@ function vReview(){
   const all = D.decisions.filter(d => d.reason === 'unknown' || d.reviewDraft), items = all.slice(0, 10);
   return `<div class="page"><a class="crumb" href="#/decisions">${icon('back')}Decisions</a><div class="head"><div><h1>Add reasons</h1>${all.length > 10 ? `<p class="lede">Showing 10 of ${all.length}. Save these and the next ones appear. Leave a field empty if you don’t remember.</p>` : ''}</div></div>
   ${items.length ? `<form class="panel" id="review-form" style="max-width:820px">
-    ${items.map(d => `<div style="padding:18px 22px;border-bottom:1px solid var(--line2)"><p class="meta"><span class="id">${d.id}</span><span>${BY[d.by]} · ${esc(d.date)}</span><span class="chip ${d.reviewDraft ? 'warn' : 'bad'}">${d.reviewDraft ? 'Agent draft · added later' : 'Original reason unknown'}</span></p>
+    ${items.map(d => `<div style="padding:18px 22px;border-bottom:1px solid var(--line2)"><p class="meta"><span>${BY[d.by]} · ${esc(d.date)}</span><span class="chip warn">${d.reviewDraft ? 'Agent draft · added later' : 'Original reason unknown'}</span></p>
       <h2 style="margin:8px 0 4px">${esc(d.title)}</h2><p class="small soft" style="margin-bottom:10px">${esc(d.summary)}</p>
       <label class="lbl" for="rv-${d.id}">Reason</label><textarea id="rv-${d.id}" data-review="${d.id}" rows="2" placeholder="${esc(d.hint || '')}">${esc(d.reviewDraft || '')}</textarea></div>`).join('')}
     <div class="actions" style="padding:16px 22px"><button class="btn primary" type="submit">Save</button><a class="btn" href="#/decisions">Discard</a><button class="btn quiet" type="button" data-draft-rest="1">Ask agent to draft the empty ones</button></div>
@@ -1018,54 +1062,107 @@ function vReview(){
 /* ----- map ----- */
 const NW = 210, NH = 74;
 function scopeOf(id){ return id === 'root' ? D.scopes.root : D.scopes[id]; }
+const partHref = id => `#/map/${D.comps[id].parent || 'root'}/${id}`;
 function children(id){ return Object.entries(D.comps).filter(([,c]) => c.parent === id).map(([k]) => k); }
+/* Connections run through the gaps between columns and rows, never across a part: out of the side facing the
+   other part, along the column gap, through the row gap (a "channel") when other columns lie in between, and in.
+   Lines from one part share a trunk and branch off, lines into one part merge before it, and different trunks in the
+   same gap or channel get their own lane, so the map reads like tidy wiring. */
+function routes(S){
+  const P = S.nodes, xs = [...new Set(Object.values(P).map(p => p[0]))].sort((a, b) => a - b);
+  const ys = [...new Set(Object.values(P).map(p => p[1]))].sort((a, b) => a - b);
+  const gapRight = x => { const n = xs.find(v => v > x + NW); return [x + NW, n === undefined ? x + NW + 60 : n]; };
+  const gapLeft = x => { const n = [...xs].reverse().find(v => v + NW < x); return [n === undefined ? x - 60 : n + NW, x]; };
+  const chans = [ys[0] - 36, ...ys.slice(1).map((y, i) => (ys[i] + NH + y) / 2), ys.at(-1) + NH + 36];
+  const plan = S.edges.map(([a, b]) => {
+    const [ax, ay] = P[a], [bx, by] = P[b];
+    const right = bx > ax + NW, left = bx + NW < ax;
+    const out = right || !left ? 'r' : 'l', inn = right ? 'l' : 'r';
+    const g1 = out === 'r' ? gapRight(ax) : gapLeft(ax), g2 = inn === 'l' ? gapLeft(bx) : gapRight(bx);
+    const between = xs.some(x => right ? x > ax && x < bx : left ? x < ax && x > bx : false);
+    return {a, b, out, inn, g1, g2, between, far: between || g1.join() !== g2.join()};
+  });
+  // All of one part's long connections share the row gap that suits them together, so they branch off one trunk
+  // instead of fanning out above and below and boxing in the parts between.
+  const costOf = (c, e) => Math.abs(c - P[e.a][1] - NH/2) + Math.abs(c - P[e.b][1] - NH/2);
+  [...new Set(plan.map(e => e.a))].forEach(a => { const mine = plan.filter(e => e.a === a && e.between); if (!mine.length) return;
+    const cy = chans.reduce((best, c) => mine.reduce((t, e) => t + costOf(c, e), 0) < mine.reduce((t, e) => t + costOf(best, e), 0) ? c : best);
+    mine.forEach(e => { e.cy = cy; }); });
+  plan.forEach(e => { if (!e.between) e.cy = null; });
+  // One lane per trunk: a gap or channel is shared out evenly among the trunks that use it.
+  const lanes = {}, lane = (place, owner) => { (lanes[place] = lanes[place] || []).includes(owner) || lanes[place].push(owner); };
+  plan.forEach(e => { lane(e.g1.join(), 'from' + e.a); if (e.far) lane(e.g2.join(), 'to' + e.b); if (e.cy !== null) lane('c' + e.cy, 'from' + e.a); });
+  const at = (place, owner) => { const l = lanes[place]; return (l.indexOf(owner) + 1) / (l.length + 1); };
+  return plan.map(e => {
+    const [ax, ay] = P[e.a], [bx, by] = P[e.b], ROWGAP = 44;
+    const y1 = ay + NH / 2, y2 = by + NH / 2;
+    const x1 = e.out === 'r' ? ax + NW : ax, x2 = e.inn === 'l' ? bx : bx + NW;
+    const v1 = e.g1[0] + (e.g1[1] - e.g1[0]) * at(e.g1.join(), 'from' + e.a);
+    if (!e.far) return Math.abs(y1 - y2) < 1 ? [[x1, y1], [x2, y2]] : [[x1, y1], [v1, y1], [v1, y2], [x2, y2]];
+    const v2 = e.g2[0] + (e.g2[1] - e.g2[0]) * at(e.g2.join(), 'to' + e.b);
+    const cy = e.cy === null ? y2 : e.cy - ROWGAP / 2 + ROWGAP * at('c' + e.cy, 'from' + e.a);
+    return [[x1, y1], [v1, y1], [v1, cy], [v2, cy], [v2, y2], [x2, y2]];
+  });
+}
+function rounded(pts, r = 8){
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [px, py] = pts[i - 1], [x, y] = pts[i], [nx, ny] = pts[i + 1];
+    const k1 = Math.min(r, Math.hypot(x - px, y - py) / 2), k2 = Math.min(r, Math.hypot(nx - x, ny - y) / 2);
+    const ax = x - Math.sign(x - px) * k1, ay = y - Math.sign(y - py) * k1, bx = x + Math.sign(nx - x) * k2, by = y + Math.sign(ny - y) * k2;
+    d += ` L${ax} ${ay} Q${x} ${y} ${bx} ${by}`;
+  }
+  return d + ` L${pts.at(-1)[0]} ${pts.at(-1)[1]}`;
+}
 function mapSvg(scope, sel){
-  const S = scopeOf(scope), pos = id => S.nodes[id], many = S.edges.length > 8;
-  const edges = S.edges.map(([a,b,label,pl]) => {
-    const lit = !many || a === sel || b === sel, [ax,ay] = pos(a), [bx,by] = pos(b);
-    let x1 = ax + NW/2, y1 = ay + NH/2, x2 = bx + NW/2, y2 = by + NH/2;
-    const horiz = Math.abs(x2-x1) > Math.abs(y2-y1) * 1.2;
-    if (horiz) { x1 += (x2>x1?1:-1)*NW/2; x2 -= (x2>x1?1:-1)*NW/2; } else { y1 += (y2>y1?1:-1)*NH/2; y2 -= (y2>y1?1:-1)*NH/2; }
-    const mx = (x1+x2)/2, my = (y1+y2)/2, diag = Math.abs(x2-x1) > 20 && Math.abs(y2-y1) > 20, up = (x2-x1)*(y2-y1) < 0;
-    let [lx, ly, an] = !diag ? (horiz ? [mx, my - 8, 'middle'] : [mx + 8, my, 'start']) : up ? [mx - 8, my - 6, 'end'] : [mx + 8, my - 6, 'start'];
-    if (horiz && Math.abs(x2 - x1) > 200) { lx = x2 - Math.sign(x2 - x1) * 65; ly = y1 + (y2 - y1) * (lx - x1) / (x2 - x1) - 6; an = 'middle'; }   // edge skips a column: label in the last gap
-    return `<path class="edge ${pl?'planned':''} ${lit?'':'dim'}" d="M${x1} ${y1} L${x2} ${y2}" marker-end="url(#arr)"/>${lit ? `<text class="el" x="${lx}" y="${ly}" text-anchor="${an}">${esc(label)}</text>` : ''}`;
-  }).join('');
+  const S = scopeOf(scope), many = S.edges.length > 8, paths = routes(S);
+  const edges = S.edges.map(([a,b,label,pl], i) => {
+    const lit = !many || a === sel || b === sel, pts = paths[i], [lx, ly] = pts.at(-2);
+    // Every connection is "uses" unless the agent named it; only a named one carries a label.
+    // On a busy map only the selected part's connections are drawn; the List view has all of them as text.
+    if (!lit) return '';
+    const named = label && label !== 'uses';
+    return `<path class="edge ${pl?'planned':''}" d="${rounded(pts)}" marker-end="url(#arr)"/>${named ? `<text class="el" x="${lx + 6}" y="${ly - 6}">${esc(label)}</text>` : ''}`;
+  });
   const nodes = Object.entries(S.nodes).map(([id,[x,y,role]]) => { const c = D.comps[id], kids = children(id).length;
-    const kind = role === 'ctx' ? 'Outside this part' : c.kind + (kids ? ` · ${kids} inside` : '');
-    return `<g class="node ${id===sel?'sel':''} ${c.planned?'planned':''} ${role==='ctx'?'ctx':''}" tabindex="0" role="button" aria-pressed="${id===sel}" aria-label="${esc(c.title)}. ${esc(kind)}" data-node="${id}" data-ctx="${role==='ctx'?1:''}"><rect x="${x}" y="${y}" width="${NW}" height="${NH}" rx="10"/><text class="k" x="${x+14}" y="${y+27}">${esc(kind)}</text><text x="${x+14}" y="${y+52}">${esc(c.title)}</text>${c.fresh ? '' : `<circle class="dotstale" cx="${x+NW-15}" cy="${y+15}" r="4.5"/>`}</g>`; }).join('');
-  return `<svg id="mapsvg" role="group" aria-label="${scope==='root' ? 'Whole system' : esc(D.comps[scope].title)}: parts and connections"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--ink3)"/></marker></defs><g id="cam">${edges}${nodes}</g></svg>`;
+    const kind = role === 'ctx' ? 'Outside this part' : c.planned || c.kind.startsWith('Outside') ? c.kind : '';
+    const sub = [kind, kids ? `${kids} parts inside` : ''].filter(Boolean).join(' · ');
+    const lines = wrapText(c.title, NW - 30, '600 16px'), top = sub ? y + 46 : y + NH / 2 + 6 - (lines.length - 1) * 10;
+    return `<g class="node ${id===sel?'sel':''} ${c.planned?'planned':''} ${role==='ctx'?'ctx':''}" tabindex="0" role="button" aria-pressed="${id===sel}" aria-label="${esc(c.title)}${sub ? '. ' + esc(sub) : ''}" data-node="${id}" data-ctx="${role==='ctx'?1:''}"><rect x="${x}" y="${y}" width="${NW}" height="${NH}" rx="10"/>${sub ? `<text class="k" x="${x+14}" y="${y+24}">${esc(sub)}</text>` : ''}<text x="${x+14}" y="${top}">${lines.map((ln, j) => `<tspan x="${x+14}" dy="${j ? 20 : 0}">${esc(ln)}</tspan>`).join('')}</text>${c.fresh ? '' : `<circle class="dotstale" cx="${x+NW-15}" cy="${y+15}" r="4.5"/>`}</g>`; }).join('');
+  return `<svg id="mapsvg" role="group" aria-label="${scope==='root' ? 'Whole system' : esc(D.comps[scope].title)}: parts and connections"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--ink3)"/></marker></defs><g id="cam">${edges.join('')}${nodes}</g></svg>`;
 }
 function compDetail(id, scope){
   const c = D.comps[id], kids = children(id), decs = D.decisions.filter(d => d.comp === id), plans = D.plans.filter(p => p.comp === id || (!c.parent && c.features.includes(p.feature))), flows = D.flows.filter(fl => fl.lanes.includes(id));
-  return `<div class="meta"><span>${esc(c.kind)}</span>${c.fresh ? '<span class="chip ok">Up to date</span>' : '<span class="chip warn">May be out of date</span>'}</div>
+  return `<div class="meta">${c.planned || c.kind.startsWith('Outside') ? `<span>${esc(c.kind)}</span>` : ''}${c.fresh ? '<span class="chip ok">Up to date</span>' : '<span class="chip warn">May be out of date</span>'}</div>
     <h2 id="ct">${esc(c.title)}</h2><p class="soft" style="font-size:16px">${esc(c.summary)}</p>
     ${c.fresh ? '' : `<p class="note-amber" style="margin-top:12px">${esc(c.staleWhy)} Waiting for agent to review it.</p>`}
     ${kids.length ? `<div class="actions" style="margin-top:14px"><a class="btn" href="#/map/${id}">${icon('explore')}Explore ${plural(kids.length,'part')} inside</a></div>` : ''}
-    <section><h3>Used by</h3><div class="trail">${c.features.slice(0, 8).map(s => `<a href="#/features/${s}">${esc(feat(s).title)}</a>`).join('')}${c.features.length > 8 ? `<span class="small soft">and ${c.features.length - 8} more</span>` : ''}</div></section>
-    ${decs.length ? `<section><h3>Decisions about it</h3><ul style="margin:0;padding-left:18px">${decs.slice(0, 6).map(d => `<li><a href="#/decisions/${d.id}">${esc(d.title)}</a></li>`).join('')}</ul>${decs.length > 6 ? `<p class="small soft">and ${decs.length - 6} more</p>` : ''}</section>` : ''}
-    ${plans.length ? `<section><h3>Plans that touch it</h3><ul style="margin:0;padding-left:18px">${plans.slice(0, 6).map(p => `<li><a href="#/plans/${p.key}">${esc(p.title)}</a></li>`).join('')}</ul>${plans.length > 6 ? `<p class="small soft">and ${plans.length - 6} more</p>` : ''}</section>` : ''}
-    ${flows.length ? `<section><h3>Flows through it</h3><ul style="margin:0;padding-left:18px">${flows.slice(0, 6).map(fl => `<li><a href="#/map/flows/${fl.id}">${esc(fl.title)}</a></li>`).join('')}</ul>${flows.length > 6 ? `<p class="small soft">and ${flows.length - 6} more in Flows</p>` : ''}</section>` : ''}
+    ${c.features.length ? `<section><h3>Used by</h3><ul class="links">${c.features.slice(0, 8).map(s => `<li><a href="#/features/${s}">${esc(feat(s).title)}</a></li>`).join('')}</ul>${c.features.length > 8 ? `<p class="small soft">and ${c.features.length - 8} more</p>` : ''}</section>` : ''}
+    ${decs.length ? `<section><h3>Decisions about it</h3><ul class="links">${decs.slice(0, 6).map(d => `<li><a href="#/decisions/${d.id}">${esc(d.title)}</a></li>`).join('')}</ul>${decs.length > 6 ? `<p class="small soft">and ${decs.length - 6} more</p>` : ''}</section>` : ''}
+    ${plans.length ? `<section><h3>Plans that touch it</h3><ul class="links">${plans.slice(0, 6).map(p => `<li><a href="#/plans/${p.key}">${esc(p.title)}</a></li>`).join('')}</ul>${plans.length > 6 ? `<p class="small soft">and ${plans.length - 6} more</p>` : ''}</section>` : ''}
+    ${flows.length ? `<section><h3>Flows through it</h3><ul class="links">${flows.slice(0, 6).map(fl => `<li><a href="#/map/flows/${fl.id}">${esc(fl.title)}</a></li>`).join('')}</ul>${flows.length > 6 ? `<p class="small soft">and ${flows.length - 6} more in Flows</p>` : ''}</section>` : ''}
     <details class="tech"><summary>Files</summary><p class="mono" style="margin-top:8px">${esc(c.files)}</p></details>`;
 }
 const measureCtx = document.createElement('canvas').getContext('2d');
-const textW = t => { measureCtx.font = `500 14.5px ${getComputedStyle(document.body).fontFamily}`; return measureCtx.measureText(t).width; };
-function wrapText(t, maxW){ const lines = ['']; t.split(' ').forEach(w => {
-  if (textW(w) > maxW) { while (w.length > 1 && textW(w + '…') > maxW) w = w.slice(0, -1); w += '…'; }  // one word wider than the box
-  const cur = lines.at(-1), next = cur ? cur + ' ' + w : w; if (cur && textW(next) > maxW) lines.push(w); else lines[lines.length - 1] = next; });
-  if (lines.length > 2) { let l = lines[1]; while (l.includes(' ') && textW(l + '…') > maxW) l = l.slice(0, l.lastIndexOf(' ')); lines[1] = l + '…'; }
-  return lines.slice(0, 2); }
+const textW = (t, font = '500 14.5px') => { measureCtx.font = `${font} ${getComputedStyle(document.body).fontFamily}`; return measureCtx.measureText(t).width; };
+function wrapText(t, maxW, font, max = 2){ const W = x => textW(x, font), lines = ['']; t.split(' ').forEach(w => {
+  if (W(w) > maxW) { while (w.length > 1 && W(w + '…') > maxW) w = w.slice(0, -1); w += '…'; }  // one word wider than the box
+  const cur = lines.at(-1), next = cur ? cur + ' ' + w : w; if (cur && W(next) > maxW) lines.push(w); else lines[lines.length - 1] = next; });
+  if (lines.length > max) { let l = lines[max - 1]; while (l.includes(' ') && W(l + '…') > maxW) l = l.slice(0, l.lastIndexOf(' ')); lines[max - 1] = l + '…'; }
+  return lines.slice(0, max); }
 function flowSvg(fl, steps, b, hi){
   steps = steps || fl.steps; b = b || fl.branch;
-  const LW = 150, CW = 196, LH = 96, BW = 178, BH = 58, cols = steps.length + (b ? 1 : 0);
+  const cols = steps.length + (b ? 1 : 0), room = (document.getElementById('main')?.clientWidth || 1100) - 110, LW = 150, LH = 108, BH = 80;
+  const CW = Math.max(164, Math.min(206, Math.floor((room - LW - 20) / Math.max(cols, 1)))), BW = CW - 18;
+  const link = (c, label, inner) => D.comps[c] ? `<a href="${partHref(c)}" aria-label="${esc(label)}">${inner}</a>` : inner;
   const lanes = fl.lanes.map((c, i) => { const ls = wrapText(D.comps[c] ? D.comps[c].title : c, LW - 30);
-    return `<g class="lane"><rect x="0" y="${i*LH}" width="${LW + cols*CW + 20}" height="${LH}"/><text x="14" y="${i*LH + LH/2 + 4 - (ls.length - 1)*8}">${ls.map((ln, j) => `<tspan x="14" dy="${j ? 16 : 0}">${esc(ln)}</tspan>`).join('')}</text></g>`; }).join('');
+    return `<g class="lane"><rect x="0" y="${i*LH}" width="100%" height="${LH}"/>${link(c, `Open ${D.comps[c]?.title}`, `<text x="14" y="${i*LH + LH/2 + 4 - (ls.length - 1)*8}">${ls.map((ln, j) => `<tspan x="14" dy="${j ? 16 : 0}">${esc(ln)}</tspan>`).join('')}</text>`)}</g>`; }).join('');
   const laneOf = c => fl.lanes.indexOf(c), bl = b ? laneOf(b.c) : -1;
   const at = (c, col) => [LW + col*CW + 10, laneOf(c)*LH + (LH-BH)/2];
   const colOf = i => b && i > b.after ? i + 1 : i;
-  const label = (x, y, text, numbered) => { const ls = wrapText(text, BW - 24), y0 = numbered ? (ls.length > 1 ? y + 37 : y + 41) : (ls.length > 1 ? y + 26 : y + 34);
+  const label = (x, y, text, numbered) => { const ls = wrapText(text, BW - 24, undefined, numbered ? 3 : 4), y0 = numbered ? y + 40 : y + BH / 2 + 5 - (ls.length - 1) * 8;
     return `<text x="${x+12}" y="${y0}">${ls.map((ln, i) => `<tspan x="${x+12}" dy="${i ? 16 : 0}">${esc(ln)}</tspan>`).join('')}</text>`; };
-  const boxes = steps.map((s, i) => { const [x,y] = at(s.c, colOf(i)); return `<g class="fstep${hi == null ? '' : i === hi ? ' hi' : i > hi ? ' later' : ''}"><title>${esc(s.t)}</title><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="9"/><text class="n" x="${x+12}" y="${y+19}">${i+1}</text>${label(x, y, s.s, true)}</g>`; }).join('');
+  const boxes = steps.map((s, i) => { const [x,y] = at(s.c, colOf(i)); return link(s.c, `Step ${i+1}: ${s.t} Open ${D.comps[s.c]?.title}`, `<g class="fstep${hi == null ? '' : i === hi ? ' hi' : i > hi ? ' later' : ''}"><title>${esc(s.t)}</title><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="9"/><text class="n" x="${x+12}" y="${y+19}">${i+1}</text>${label(x, y, s.s, true)}</g>`); }).join('');
   const edge = (pts, cls = 'edge') => `<path class="${cls}" d="M${pts.map(p => p.join(' ')).join(' L')}" marker-end="url(#arr2)"/>`;
   const arrows = steps.slice(1).map((s, i) => {
     const [x1,y1] = at(steps[i].c, colOf(i)), [x2,y2] = at(s.c, colOf(i+1)), ya = y1 + BH/2, yb = y2 + BH/2, mid = (x1+BW+x2)/2;
@@ -1086,11 +1183,14 @@ function flowSvg(fl, steps, b, hi){
     const [bx,by] = at(b.c, b.after + 1), [sx,sy] = at(steps[b.after].c, colOf(b.after)), sl = laneOf(steps[b.after].c);
     if (bl === sl) branch = edge([[sx+BW, sy+14], [bx, by+14]], 'edge planned') + `<text class="el" x="${bx}" y="${by-6}">${esc(b.label)}</text>`;
     else { const y0 = bl > sl ? sy + BH : sy;
-      branch = edge([[sx+BW/2, y0], [sx+BW/2, by+BH/2], [bx, by+BH/2]], 'edge planned') + `<text class="el" x="${sx+BW/2+8}" y="${(y0+by+BH/2)/2}">${esc(b.label)}</text>`; }
-    branch += `<g class="fstep branch${hi == null || hi >= b.after ? '' : ' later'}"><title>If ${esc(b.label)} → ${esc(b.t || b.s)}</title><rect x="${bx}" y="${by}" width="${BW}" height="${BH}" rx="9"/>${label(bx, by, b.s, false)}</g>`;
+      // The condition sits between the line and the branch box, wrapped to the room there; the full text is on hover.
+      const lx = sx + BW/2 + 8, ls = wrapText(b.label, Math.max(60, bx - lx - 10), '500 12.5px', 2), ly = (y0 + by + BH/2) / 2 - (ls.length - 1) * 7;
+      branch = edge([[sx+BW/2, y0], [sx+BW/2, by+BH/2], [bx, by+BH/2]], 'edge planned') + `<text class="el" x="${lx}" y="${ly}">${ls.map((ln, j) => `<tspan x="${lx}" dy="${j ? 14 : 0}">${esc(ln)}</tspan>`).join('')}</text>`; }
+    branch += link(b.c, `If ${b.label}: ${b.t || b.s} Open ${D.comps[b.c]?.title}`, `<g class="fstep branch${hi == null || hi >= b.after ? '' : ' later'}"><title>If ${esc(b.label)} → ${esc(b.t || b.s)}</title><rect x="${bx}" y="${by}" width="${BW}" height="${BH}" rx="9"/>${label(bx, by, b.s, false)}</g>`);
   }
-  return `<svg width="${LW + cols*CW + 20}" height="${fl.lanes.length*LH}" viewBox="0 0 ${LW + cols*CW + 20} ${fl.lanes.length*LH}" role="img" aria-label="${esc(fl.title)}: ${steps.length} steps across ${fl.lanes.length} ${fl.kind === 'Work procedure' ? 'people and tools' : 'parts'}${b ? `, with a branch (${esc(b.label)})` : ''}"><defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--ink3)"/></marker></defs>${lanes}${arrows}${branch}${boxes}</svg>`;
+  return `<svg width="100%" height="${fl.lanes.length*LH}" style="min-width:${LW + cols*CW + 20}px" role="group" aria-label="${esc(fl.title)}: ${steps.length} steps across ${fl.lanes.length} ${fl.kind === 'Work procedure' ? 'people and tools' : 'parts'}${b ? `, with a branch (${esc(b.label)})` : ''}"><defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--ink3)"/></marker></defs>${lanes}${arrows}${branch}${boxes}</svg>`;
 }
+const flowState = x => x.draft ? `version ${x.draft.v} waiting for approval` : x.learned ? '' : `version ${x.versions[0].v} approved`;
 const mapTabs = cur => `<nav class="tabs" aria-label="How it works"><a href="#/map/root" ${cur==='parts'?'aria-current="page"':''}>Parts</a><a href="#/map/flows" ${cur==='flows'?'aria-current="page"':''}>Flows${D.flows.length ? `<span class="n">${D.flows.length}</span>` : ''}</a></nav>`;
 const stepsAt = (fl, v) => fl.steps.filter(s => !s.added || s.added <= v).map(s => s.old && s.old[v] ? {...s, s:s.old[v][0], t:s.old[v][1]} : s);
 function vFlows(id, vtag){
@@ -1098,21 +1198,22 @@ function vFlows(id, vtag){
   if (!D.flows.length) return head + `<section class="panel empty">No flows yet. Ask your agent how something works, and it can draw the steps here.</section></div>`;
   const fl = D.flows.find(x => x.id === id) || D.flows[0], want = vtag ? +String(vtag).replace(/^v/, '') : null;
   const old = want ? fl.versions.find(x => x.v === want && (fl.draft || x !== fl.versions[0])) : null;
-  const shownV = old ? old.v : fl.draft ? fl.draft.v : fl.versions[0].v;
+  const shownV = old ? old.v : fl.draft ? fl.draft.v : fl.versions.length ? fl.versions[0].v : 0;
   const steps = stepsAt(fl, shownV), b = old && fl.branch && fl.branch.old && fl.branch.old[old.v] ? {...fl.branch, t:fl.branch.old[old.v]} : fl.branch;
   const used = (fl.usedBy || []).map(i => D.log.find(l => l.id === i)).filter(Boolean);
-  const picker = D.flows.length > 6 ? flowSelect(fl) : `<nav class="flowpick" style="padding:0 0 16px" aria-label="Choose a flow">${D.flows.map(x => `<a href="#/map/flows/${x.id}" ${x.id === fl.id ? 'aria-current="page"' : ''}>${esc(x.title)}<span>${esc(x.kind)} · ${x.draft ? `version ${x.draft.v} waiting for approval` : `version ${x.versions[0].v} approved`}</span></a>`).join('')}</nav>`;
+  const picker = D.flows.length > 6 ? flowSelect(fl) : `<nav class="flowpick" style="padding:0 0 16px" aria-label="Choose a flow">${D.flows.map(x => `<a href="#/map/flows/${x.id}" ${x.id === fl.id ? 'aria-current="page"' : ''}>${esc(x.title)}<span>${esc(x.kind)}${flowState(x) ? ' · ' + flowState(x) : ''}</span></a>`).join('')}</nav>`;
   let rows = '';
   if (old) rows = `<div class="verrow"><span><strong>Version ${old.v}</strong> <span class="soft">· approved ${esc(old.approved)} · an older version, read-only</span></span><a class="btn small" href="#/map/flows/${fl.id}">Back to the latest version</a></div>`;
   else {
-    if (fl.draft) rows += `<div class="verrow"><span><strong>Draft version ${fl.draft.v}</strong> <span class="soft">· written ${esc(fl.draft.written)} by your agent · not approved yet · ${esc(fl.draft.note)}</span></span><span class="actions"><button class="btn primary" type="button" data-approve-flow="${fl.id}">${icon('check')}Approve version ${fl.draft.v}</button></span></div>`;
+    if (fl.learned) rows += `<div class="verrow"><span class="soft">How it works today, read from the code by your agent${fl.learned !== 'now' ? ` when LAE started (${fmtShort(fl.learned)})` : ''}. If a step is wrong, tell your agent.</span></div>`;
+    if (fl.draft) rows += `<div class="verrow"><span><strong>Draft version ${fl.draft.v}</strong> <span class="soft">· written ${esc(fl.draft.written)} by your agent · not approved yet${fl.draft.note ? ' · ' + esc(fl.draft.note) : ''}</span></span><span class="actions"><button class="btn primary" type="button" data-approve-flow="${fl.id}">${icon('check')}Approve version ${fl.draft.v}</button></span></div>`;
     rows += fl.versions.map((x, i) => `<div class="verrow"><span><strong>Version ${x.v}</strong> <span class="soft">· approved ${esc(x.approved)}${x.note ? ' · ' + esc(x.note) : ''}${i === 0 && used.length ? ` · used by ${used.map(l => `<a href="#/activity/${l.id}">${esc(l.title)}</a>`).join(', ')}` : ''}</span></span><span class="actions">${i === 0 && !fl.draft ? '<span class="chip">Current</span>' : `<a class="btn small quiet" href="#/map/flows/${fl.id}/v${x.v}">View</a>`}${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
   }
   const here = `#/map/flows/${fl.id}${old ? '/v' + old.v : ''}`;
-  return head + picker + `<section class="panel" aria-labelledby="fl-h"><div class="panel-h"><div><h2 id="fl-h">${esc(fl.title)}</h2><p class="small soft" style="margin-top:2px">${esc(fl.kind)} · showing version ${shownV}${!old && fl.draft ? ' (draft)' : ''}</p></div>
+  return head + picker + `<section class="panel" aria-labelledby="fl-h"><div class="panel-h"><div><h2 id="fl-h">${esc(fl.title)}</h2><p class="small soft" style="margin-top:2px">${esc(fl.kind)}${old ? ` · showing version ${shownV}` : ''}</p></div>
       <nav class="seg-switch" aria-label="Flow view"><a href="${here}" data-flowview="map" ${UI.flowView==='map'?'aria-current="page"':''}>Map</a><a href="${here}" data-flowview="steps" ${UI.flowView==='steps'?'aria-current="page"':''}>Steps</a></nav></div>
     ${rows}
-    ${UI.flowView === 'map' ? `<div class="flowwrap">${flowSvg(fl, steps, b)}</div>` : `<div style="padding:0 20px 14px"><ol class="steps">${steps.map((s, i) => `<li><span>${esc(s.t)}${s.added === shownV && !old ? ' <span class="chip accent">New in this version</span>' : ''}${b && i === b.after ? `<br><span class="small t-warn">${esc(b.t)}</span>` : ''}</span>${D.comps[s.c] ? `<a class="chip" href="#/map/root/${esc(s.c)}" style="text-decoration:none">${esc(D.comps[s.c].title)}</a>` : `<span class="chip">${esc(s.c)}</span>`}</li>`).join('')}</ol></div>`}
+    ${UI.flowView === 'map' ? `<div class="flowwrap">${flowSvg(fl, steps, b)}</div>` : `<div style="padding:0 20px 14px"><ol class="steps">${steps.map((s, i) => `<li><span>${md(s.t.replace(/\s*\([^()]*\/[^()]*\)/g, ''))}${s.added === shownV && !old ? ' <span class="chip accent">New in this version</span>' : ''}${b && i === b.after ? `<br><span class="small t-warn">${esc(b.t)}</span>` : ''}</span>${D.comps[s.c] ? `<a class="chip" href="${partHref(s.c)}" style="text-decoration:none">${esc(D.comps[s.c].title)}</a>` : `<span class="chip">${esc(s.c)}</span>`}</li>`).join('')}</ol></div>`}
   </section></div>`;
 }
 function vMap(scope, sel, extra){
@@ -1129,16 +1230,19 @@ function vMap(scope, sel, extra){
     <section class="panel" aria-labelledby="map-h"><h2 id="map-h" class="sr">System map</h2>
       <div class="maptool"><span class="scope">${c ? `<a class="btn small" href="#/map/${c.parent || 'root'}" aria-label="Up one level">${icon('up')}Up</a>` : ''}${crumbs}</span>${Object.keys(D.comps).length > 12 ? findPart() : ''}
         <nav class="seg-switch" aria-label="Map view"><a href="#/map/${scope}/${sel}" data-mapview="canvas" ${UI.mapView!=='list'?'aria-current="page"':''}>Map</a><a href="#/map/${scope}/${sel}" data-mapview="list" ${UI.mapView==='list'?'aria-current="page"':''}>List</a></nav>
-        <button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out">${icon('minus')}</button><span class="zoom" id="zoomlbl">100%</span><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in">${icon('plus')}</button><button class="btn small" type="button" data-fit="1">${icon('fit')}Fit</button></div>
+        ${UI.mapView === 'list' ? '' : `<button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out">${icon('minus')}</button><span class="zoom" id="zoomlbl">100%</span><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in">${icon('plus')}</button><button class="btn small" type="button" data-fit="1">${icon('fit')}Fit</button>`}</div>
       ${UI.mapView === 'list' ? partList(scope, sel) : `<div class="canvas" id="canvas" data-scope="${scope}" tabindex="-1">${mapSvg(scope, sel)}</div>`}
-      <div class="legend"><span><svg width="26" height="10" aria-hidden="true"><path d="M0 5h22" stroke="var(--ink3)" stroke-width="1.3"/></svg>Connection</span><span><svg width="26" height="10" aria-hidden="true"><path d="M0 5h22" stroke="var(--ink3)" stroke-width="1.3" stroke-dasharray="5 4"/></svg>Planned</span><span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="var(--warn)"/></svg>Page may be out of date</span><span class="muted hint-mouse">Drag to move · Ctrl/⌘ + scroll to zoom</span><span class="muted hint-touch">Drag to move · + and − to zoom · Explore opens a part</span><button class="btn small more-cue" id="morecue" type="button" hidden>More parts →</button></div>
+      ${UI.mapView === 'list' ? '' : `<div class="legend">${[
+        '<span><svg width="26" height="10" aria-hidden="true"><path d="M0 5h22" stroke="var(--ink3)" stroke-width="1.3"/></svg>Connection</span>',
+        Object.keys(S.nodes).some(id => D.comps[id].planned) && '<span><svg width="26" height="10" aria-hidden="true"><path d="M0 5h22" stroke="var(--ink3)" stroke-width="1.3" stroke-dasharray="5 4"/></svg>Planned</span>',
+        Object.keys(S.nodes).some(id => !D.comps[id].fresh) && '<span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="var(--warn)"/></svg>Page may be out of date</span>'].filter(Boolean).join('')}<span class="muted hint-mouse">Drag to move · Ctrl/⌘ + scroll to zoom</span><span class="muted hint-touch">Drag to move · + and − to zoom · Explore opens a part</span><button class="btn small more-cue" id="morecue" type="button" hidden>More parts →</button></div>`}
     </section>
     <article class="panel detail" id="compdetail" aria-labelledby="ct" aria-live="polite">${compDetail(sel, scope)}</article>
   </div></div>`;
 }
 function partList(scope, sel){ const S = scopeOf(scope);
   return `<ul class="list" style="border-top:1px solid var(--line2)">${Object.keys(S.nodes).map(id => { const c = D.comps[id], out = S.edges.filter(e => e[0] === id), inn = S.edges.filter(e => e[1] === id), kids = children(id).length;
-    return `<li><a class="rowlink" href="#/map/${scope}/${id}" ${id === sel ? 'aria-current="true"' : ''}><span class="t">${esc(c.title)}</span> <span class="small muted">${esc(S.nodes[id][2] === 'ctx' ? 'Outside this part' : c.kind)}${kids ? ` · ${kids} inside` : ''}</span><p class="small soft">${esc(c.summary)}</p>${out.length || inn.length ? `<p class="small soft">${[...out.map(e => `${esc(e[2])} → ${esc(D.comps[e[1]].title)}`), ...inn.map(e => `${esc(D.comps[e[0]].title)} → ${esc(e[2])}`)].join(' · ')}</p>` : ''}</a></li>`; }).join('')}</ul>`; }
+    return `<li><a class="rowlink" href="#/map/${scope}/${id}" ${id === sel ? 'aria-current="true"' : ''}><span class="t">${esc(c.title)}</span>${[S.nodes[id][2] === 'ctx' ? 'Outside this part' : c.planned || c.kind.startsWith('Outside') ? c.kind : '', kids ? `${kids} parts inside` : ''].filter(Boolean).map(x => ` <span class="small muted">${esc(x)}</span>`).join('')}<p class="small soft">${esc(c.summary)}</p>${out.length ? `<p class="small soft">Uses ${out.map(e => esc(D.comps[e[1]].title) + (e[2] && e[2] !== 'uses' ? ` (${esc(e[2])})` : '')).join(', ')}</p>` : ''}${inn.length ? `<p class="small soft">Used by ${inn.map(e => esc(D.comps[e[0]].title)).join(', ')}</p>` : ''}</a></li>`; }).join('')}</ul>`; }
 function initCanvas(){
   const cv = document.getElementById('canvas'); if (!cv) return;
   const scope = cv.dataset.scope, g = document.getElementById('cam'), S = scopeOf(scope);
@@ -1156,6 +1260,11 @@ function initCanvas(){
     apply(); };
   const zoomAt = (f, px, py) => { const c = UI.cam[scope], k = Math.max(.4, Math.min(2.4, c.k * f)); c.x = px - (px - c.x) * (k / c.k); c.y = py - (py - c.y) * (k / c.k); c.k = k; apply(); };
   if (UI.cam[scope]) apply(); else fit();
+  // A link to a part (from a flow step, search or a feature) must show that part, even on a map wider than the view.
+  const sel = S.nodes[UI.mapSel[scope]];
+  if (sel) { const r = cv.getBoundingClientRect(), k = UI.cam[scope], sx = k.x + sel[0] * k.k, sy = k.y + sel[1] * k.k;
+    if (sx < 0 || sy < 0 || sx + NW * k.k > r.width || sy + NH * k.k > r.height) {
+      k.x = r.width / 2 - (sel[0] + NW / 2) * k.k; k.y = r.height / 2 - (sel[1] + NH / 2) * k.k; apply(); } }
   let drag = null;
   cv.addEventListener('pointerdown', e => { if (e.target.closest('.node') || e.button !== 0) return; drag = {x:e.clientX, y:e.clientY, cx:UI.cam[scope].x, cy:UI.cam[scope].y}; cv.setPointerCapture(e.pointerId); cv.classList.add('dragging'); });
   cv.addEventListener('pointermove', e => { if (!drag) return; UI.cam[scope].x = drag.cx + e.clientX - drag.x; UI.cam[scope].y = drag.cy + e.clientY - drag.y; apply(); });
@@ -1190,7 +1299,7 @@ function vNotes(id){
   <div class="ld"><section class="panel">${items.length ? `<ul class="list">${shown.map(x => `<li><a href="#/notes/${x.id}" ${s && x.id===s.id?'aria-current="true"':''}><span class="t">${esc(x.title)}</span><span class="meta" style="margin-top:4px"><span>${esc(x.type)} · ${esc(x.date)}</span><span>${plural(x.quotes.length,'requirement')}</span></span></a></li>`).join('')}</ul>` : noResults('notes')}
     ${items.length > shown.length ? `<div class="morerow" style="padding:0 18px 14px"><button class="btn small" type="button" data-more="notes">Show ${Math.min(30, items.length - shown.length)} more</button><span class="small muted">${shown.length} of ${items.length}</span></div>` : ''}</section>
   ${s ? `<article class="panel detail"><div class="meta"><span class="chip">${icon('note')}${esc(s.type)}</span><span>${s.date} · ${esc(s.people)}</span></div><h2>${esc(s.title)}</h2><p class="soft" style="font-size:16px">${esc(s.summary)}</p>
-    <section><h3>What was said, and what it became</h3><ul class="list flat">${s.quotes.map(q => { const r = findReq(q.r); return `<li><p class="quote">“${esc(q.q)}”</p><p class="small" style="margin-top:6px">${r ? `<a class="id" href="#/features/${r.feature.slug}/req/${r.id}">${r.id}</a> ${esc(r.text)}<br>${status(delivery(r))}` : `<span class="id">${esc(q.r)}</span>`}</p></li>`; }).join('')}</ul></section>
+    <section><h3>What was said, and what it became</h3><ul class="list flat">${s.quotes.map(q => { const r = findReq(q.r); return `<li><p class="quote">“${esc(q.q)}”</p><p class="small" style="margin-top:6px">${r ? `<a href="#/features/${r.feature.slug}/req/${r.id}">${esc(r.text)}</a> <span class="small muted">${r.id}</span><br>${status(delivery(r))}` : `<span class="small muted">${esc(q.r)}</span>`}</p></li>`; }).join('')}</ul></section>
   </article>` : `<section class="panel empty">No client note selected.</section>`}</div></div>`;
 }
 function vSettings(){
@@ -1222,15 +1331,15 @@ function vGuide(sub){
   const learned = A ? `<section class="panel" id="learned" aria-labelledby="g-learned"><div class="panel-h"><h2 id="g-learned">What LAE learned</h2><span class="small muted">${A.joined}</span></div>
         <div style="padding:0 20px 6px"><p class="small soft">${A.plan} adoption · read ${esc(A.read)}.</p><p class="small soft" style="margin-top:4px">${done} of ${A.steps.length} steps done${A.steps.filter(s => !s[1]).length ? ' · waiting for: ' + A.steps.filter(s => !s[1]).map(s => s[0].toLowerCase()).join(', ') : ''}</p></div>
         <ul class="list">${learnedShown.map(l => `<li id="${l.id}"><p class="meta"><span class="kind">${esc(l.kind)}</span><span class="t-${ORIGIN[l.origin] || 'muted'}">${esc(l.origin)}</span></p><p style="font-weight:600;margin-top:6px">${esc(l.text)}</p><p class="small soft" style="margin-top:2px">${esc(l.detail)}</p>
-          ${l.state === 'open' ? `<div class="actions" style="margin-top:10px">${l.rule ? `<button class="btn small primary" type="button" data-learn="${l.id}" data-to="adopted">Adopt rule</button><button class="btn small" type="button" data-learn="${l.id}" data-to="rejected">Not a rule</button>` : `<button class="btn small primary" type="button" data-learn="${l.id}" data-to="right">Right</button><button class="btn small" type="button" data-learn="${l.id}" data-to="wrong">Not quite</button>`}</div>` : `<p class="done-note small">${icon('check')}<span>${l.state === 'wrong' ? 'Marked not quite · waiting for agent' : l.state === 'rejected' ? 'Not a rule · waiting for agent' : 'You confirmed'}</span></p>`}</li>`).join('')}</ul>${A.learned.length > learnedShown.length ? `<div class="morerow" style="padding:0 20px 16px"><button class="btn small" type="button" data-more="learned">Show all ${A.learned.length}</button><span class="small muted">${openL.length} still to check</span></div>` : ''}</section>` : '';
+          ${l.state === 'open' ? `<div class="actions" style="margin-top:10px">${l.rule ? `<button class="btn small" type="button" data-learn="${l.id}" data-to="adopted">Adopt rule</button><button class="btn small" type="button" data-learn="${l.id}" data-to="rejected">Not a rule</button>` : `<button class="btn small" type="button" data-learn="${l.id}" data-to="right">Right</button><button class="btn small" type="button" data-learn="${l.id}" data-to="wrong">Not quite</button>`}</div>` : `<p class="done-note small">${icon('check')}<span>${l.state === 'wrong' ? 'Marked not quite · waiting for agent' : l.state === 'rejected' ? 'Not a rule · waiting for agent' : 'You confirmed'}</span></p>`}</li>`).join('')}</ul>${A.learned.length > learnedShown.length ? `<div class="morerow" style="padding:0 20px 16px"><button class="btn small" type="button" data-more="learned">Show all ${A.learned.length}</button><span class="small muted">${openL.length} still to check</span></div>` : ''}</section>` : '';
   return `<div class="page"><div class="head"><h1>Project guide</h1><button class="btn" type="button" data-export-guide="1">${icon('copy')}Export guide</button></div>
   <div class="grid2">
     <div class="stack">
-      <section class="panel detail" aria-labelledby="g-what"><h2 id="g-what" style="margin-top:0">${esc(D.project.name)}</h2>${D.project.summary ? `<p class="soft" style="font-size:16px">${esc(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : '<p class="soft">Your agent writes this once you’ve said what you’re building.</p>'}${liveLine()}<p class="small" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 14px">${[['g-run','How to run it'],['g-live','Going live'],['g-breaks','If something breaks'],['g-play','How your agent works'],['g-health','Health']].filter(([id]) => id !== 'g-live' && id !== 'g-breaks' || G.live).map(([id, l]) => `<button class="linkbtn" type="button" data-jump="${id}">${l}</button>`).join('')}</p>
-        <section id="g-run"><h3>How to run it</h3>${G.run ? `<p>${esc(G.run)}</p><details class="more"><summary>Exact command</summary><pre>$ ${esc(G.cmd)}</pre></details>` : '<p class="soft">Your agent fills this in once there’s something to run.</p>'}</section>
-        ${G.live ? `<section id="g-live"><h3>Going live</h3><p>${esc(G.live)}</p></section><section id="g-breaks"><h3>If something breaks</h3><p>${esc(G.breaks)}</p></section>` : ''}
+      <section class="panel detail" aria-labelledby="g-what"><h2 id="g-what" style="margin-top:0">${esc(D.project.name)}</h2>${D.project.summary ? `<p class="soft" style="font-size:16px">${esc(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : '<p class="soft">Your agent writes this once you’ve said what you’re building.</p>'}${liveLine()}<p class="small jump" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 18px">${[['g-run','How to run it', true],['g-live','Going live', G.live],['g-breaks','If something breaks', G.breaks],['g-play','How your agent works', true],['g-health','Health', true]].filter(([, , shown]) => shown).map(([id, l]) => `<button class="linkbtn" type="button" data-jump="${id}">${l}</button>`).join('')}</p>
+        <section id="g-run"><h3>How to run it</h3>${G.run ? `<p>${md(G.run)}</p><details class="more"><summary>Exact command</summary><pre>$ ${esc(G.cmd)}</pre></details>` : '<p class="soft">Your agent fills this in once there’s something to run.</p>'}</section>
+        ${G.live ? `<section id="g-live"><h3>Going live</h3><p>${md(G.live)}</p></section>` : ''}${G.breaks ? `<section id="g-breaks"><h3>If something breaks</h3><p>${md(G.breaks)}</p></section>` : ''}
         ${G.accounts.length ? `<section id="g-accounts"><h3>Accounts and costs</h3><ul class="list flat">${G.accounts.map(([svc, what, whose, cost, renew]) => `<li><span style="font-weight:600">${esc(svc)}</span> <span class="small muted">· ${esc(cost)}</span>${renew ? ` <span class="small ${Date.parse(renew) - NOW < 30 * 864e5 ? 't-warn' : 'muted'}">· renews ${fmtShort(renew)}</span>` : ''}<p class="small soft">${esc(what)} · ${esc(whose)}</p></li>`).join('')}</ul></section>` : ''}
-        ${topParts.length ? `<section><h3>How it fits together</h3><ul class="list flat">${topParts.map(([id,c]) => `<li><a class="rowlink" href="#/map/root/${id}"><span class="t" style="font-weight:600">${esc(c.title)}</span> <span class="small muted">${esc(c.kind)}</span><p class="small soft">${esc(c.summary)}</p></a></li>`).join('')}</ul></section>` : ''}
+        ${topParts.length ? `<section><h3>How it fits together</h3><ul class="list flat">${topParts.map(([id,c]) => `<li><a class="rowlink" href="#/map/root/${id}"><span class="t" style="font-weight:600">${esc(c.title)}</span>${c.planned || c.kind.startsWith('Outside') ? ` <span class="small muted">${esc(c.kind)}</span>` : ''}<p class="small soft">${esc(c.summary)}</p></a></li>`).join('')}</ul></section>` : ''}
         ${D.features.length ? `<section><h3>Features</h3><ul class="list flat">${D.features.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${esc(f.title)}</span>${fchip(f)}</div></a></li>`).join('')}</ul></section>` : ''}
         ${milestones.length ? `<section><h3>How it got here</h3>${earlier.length ? `<details class="more" data-keep="guide:tl" ${UI.openGroups['guide:tl'] ? 'open' : ''}><summary>Earlier milestones (${earlier.length})</summary><ol class="steps" style="margin-top:8px">${earlier.map(tlItem).join('')}</ol></details>` : ''}<ol class="steps">${recent.map(tlItem).join('')}</ol></section>` : ''}
         ${D.playbook && (D.playbook.exists || D.playbook.proposals.length) ? `<section id="g-play"><h3>How your agent works here</h3>${D.playbook.exists ? '' : '<p class="small soft">No playbook yet.</p>'}<div class="pbgroup">${[['Where things go', D.playbook.where],['Always', D.playbook.always],['Never', D.playbook.never],['Checks before saving', D.playbook.checks]].filter(([, xs]) => xs.length).map(([h, xs]) => `<h4>${h}</h4><ul>${xs.map(([t, w]) => `<li>${esc(t)} <span class="small muted">· ${esc(w)}</span></li>`).join('')}</ul>`).join('')}</div>${D.playbook.proposals.some(p => p.state === 'open') ? `<p class="small" style="margin-top:8px"><a href="#/guide/playbook">${plural(D.playbook.proposals.filter(p => p.state === 'open').length, 'suggested change')} · Review</a></p>` : ''}</section>` : ''}
@@ -1247,9 +1356,9 @@ function vGuide(sub){
 function vPlaybook(){
   const ps = D.playbook ? D.playbook.proposals : [];
   return `<div class="page"><a class="crumb" href="#/guide">${icon('back')}Project guide</a><div class="head"><div><h1>Suggested changes to how your agent works</h1></div></div>
-  <section class="panel">${ps.length ? ps.map(p => `<div class="verrow" style="display:block"><p style="font-weight:600">${esc(p.text)}</p><p class="small soft" style="margin-top:4px">Why: ${esc(p.why)} · suggested ${when(p.when)}</p>
+  <section class="panel">${ps.length ? ps.map(p => { const draft = /^Edit this line/.test(p.text || ''); return `<div class="verrow" style="display:block"><p style="font-weight:600">${draft ? 'Your agent hasn’t described this suggestion yet' : md(p.text)}</p><p class="small soft" style="margin-top:4px">Why: ${esc(String(p.why || '').replace(/\.$/, ''))} · suggested ${when(p.when)}</p>
     <details class="more"><summary>Exact change</summary><pre>${esc(p.diff)}</pre></details>
-    <div class="actions" style="margin-top:10px">${p.state === 'open' ? `<button class="btn small" type="button" data-pb="${esc(p.id)}" data-to="approved">${icon('check')}Approve</button><button class="btn quiet small" type="button" data-pb="${esc(p.id)}" data-to="declined">Not now</button>` : `<span class="chip ${p.state === 'approved' ? 'ok' : ''}">${p.state === 'approved' ? 'Approved · waiting for agent' : 'Not now'}</span>`}</div></div>`).join('') : '<p class="empty">No suggested changes.</p>'}</section></div>`;
+    <div class="actions" style="margin-top:10px">${p.state === 'open' && draft ? '<span class="small soft">Waiting for agent</span>' : p.state === 'open' ? `<button class="btn small" type="button" data-pb="${esc(p.id)}" data-to="approved">${icon('check')}Approve</button><button class="btn quiet small" type="button" data-pb="${esc(p.id)}" data-to="declined">Not now</button>` : `<span class="chip ${p.state === 'approved' ? 'ok' : ''}">${p.state === 'approved' ? 'Approved · waiting for agent' : 'Not now'}</span>`}</div></div>`; }).join('') : '<p class="empty">No suggested changes.</p>'}</section></div>`;
 }
 function vProblem(){
   return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Report a problem</h1></div></div>
@@ -1378,7 +1487,7 @@ function shell(route){
     : `<strong>Your agent has seen everything you did here</strong>`;
   if (rec !== 'assisted') document.getElementById('bridge').insertAdjacentHTML('beforeend', `<p style="margin-top:8px">Recording: ${rec === 'paused' ? 'paused' : 'on request'}</p>`);
   const top = document.getElementById('top-needs'); top.textContent = n ? `${n} need you` : ''; top.hidden = !n;
-  document.getElementById('top-title').textContent = (NAV.find(x => x && x[0] === route) || [,'Like an Engineer'])[1];
+  document.getElementById('top-title').textContent = D.project.name || 'Like an Engineer';
 }
 let lastRoute = '';
 function render(keep){
@@ -1409,10 +1518,10 @@ function render(keep){
   main.innerHTML = html;
   if (keep) restoreDrafts();
   initCanvas();
-  // A flow a little wider than its panel is shrunk to fit (down to 75 %), so nothing hides past the edge; a
-  // longer one keeps its size and scrolls, because smaller text would stop being readable.
-  document.querySelectorAll('.flowwrap svg').forEach(svg => { const w = +svg.getAttribute('width'), c = svg.parentElement.clientWidth;
-    if (w > c && c / w >= 0.75) { svg.style.width = c + 'px'; svg.style.height = 'auto'; } });
+  // A flow wider than its panel fades at the edge it continues past, so a cut-off step reads as "scroll for more".
+  document.querySelectorAll('.flowwrap').forEach(w => { const edge = () => w.classList.toggle('more', w.scrollLeft + w.clientWidth < w.scrollWidth - 2); edge(); w.addEventListener('scroll', edge, {passive:true}); });
+  // On a phone the tab strip scrolls; keep the current tab in view.
+  const tab = document.querySelector('.tabs [aria-current="page"]'); if (tab) tab.parentElement.scrollLeft = tab.offsetLeft - 16;
   const hb = document.querySelector('.flowwrap .fstep.hi rect'); if (hb) { const w = hb.closest('.flowwrap'), x = +hb.getAttribute('x') + (+hb.getAttribute('width')) / 2; w.scrollLeft = Math.max(0, x - w.clientWidth / 2); }
   document.getElementById('side').classList.remove('open');
   document.getElementById('menu').setAttribute('aria-expanded','false');

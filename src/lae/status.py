@@ -324,8 +324,11 @@ class Engine:
 
 
 def feature_chip(feature: Feature, results: list[Result]) -> tuple[str, str]:
-    """The feature's status word and tone (model.md §6: "Done" is calculated)."""
-    if feature.stage in ("idea", "defining", "agreed", "planned", "paused", "dropped") or not results:
+    """The feature's status word and tone (model.md §6: "Done" is calculated). Once every requirement is built, what
+    was built decides the word, whatever stage the feature was left at: an adopted project's features already exist,
+    so they are never "Agreeing what to build"."""
+    built = bool(results) and not any(r.key in ("building", "planned", "notstarted", "undone") for r in results)
+    if feature.stage in ("paused", "dropped") or not results or (feature.stage in ("idea", "defining", "agreed", "planned") and not built):
         words = {"idea": "Idea", "defining": "Agreeing what to build", "agreed": "Agreed", "planned": "Planned",
                  "paused": "Paused", "dropped": "Dropped", "building": "Being built", "done": "Done"}
         return words.get(feature.stage, feature.stage.title()), "muted" if feature.stage in ("idea", "paused", "dropped") else "info"

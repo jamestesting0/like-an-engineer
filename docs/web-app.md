@@ -97,7 +97,7 @@ The count in the sidebar, the top-bar badge on phones, and the number of cards o
    - options as large choices, each with its plain consequence, the recommendation labelled and pre-selected;
    - **Something else**, which reveals a text field;
    - **Keep open** (deliberately unresolved).
-2. **Approvals:** plan versions, flow versions and requirement versions waiting for the owner (each one card, linking to the version row where the action is).
+2. **Approvals:** plan versions, flow versions and requirement versions waiting for the owner (each one card, linking to the version row where the action is). What an adoption learned is not an approval (`adoption.md` §3, history and present); it is one "Check what LAE learned" card.
 3. **Try again:** fixes for problems the owner reported.
 4. **Try these:** requirements that are built and checked or reported, waiting for a person. With many, the card offers **Try these 5 first**: the ones that go live next, or that only a person can judge.
 5. **Only you can check:** checks the agent couldn't run, with the reason and plain steps (for example "Run the evaluation on the cluster and tell your agent the score").

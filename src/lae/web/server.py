@@ -29,6 +29,17 @@ from ..store import Store
 IDLE_SHUTDOWN_S = 2 * 60 * 60
 DEMO_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
             "sandbox allow-scripts")
+# The agent's demonstration looks like part of the app (font, colours in both themes, spacing) unless its own styles,
+# which come after this, say otherwise.
+DEMO_BASE = (b"<meta name='color-scheme' content='light dark'><style>"
+             b":root{color-scheme:light dark;--ink:#16201c;--soft:#46524d;--line:#dadfd5;--bg:#fbfbf8;--raise:#fff}"
+             b"@media (prefers-color-scheme:dark){:root{--ink:#e5ebe7;--soft:#b4beb8;--line:#2b332f;--bg:#161b18;--raise:#1b211e}}"
+             b"html{background:var(--bg);color:var(--ink)}body{margin:0;padding:20px 22px;font:15px/1.5 ui-sans-serif,-apple-system,"
+             b"BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}h1,h2,h3{line-height:1.25;margin:0 0 10px}p{margin:0 0 10px}small{color:var(--soft)}"
+             b"button,select,input{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--raise);"
+             b"border-radius:9px;padding:7px 13px;cursor:pointer}input[type=range]{accent-color:var(--ink)}"
+             b"select,input:not([type]),input[type=text],input[type=number]{border:1px solid var(--line);background:var(--raise);"
+             b"border-radius:8px;padding:6px 10px}</style>")
 # Scripts run only with this page load's nonce: record text that slipped into the page as markup (an `onerror=`
 # attribute, a `javascript:` link) can't run, even if a value somewhere was left unescaped.
 APP_CSP = ("default-src 'self'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
@@ -123,7 +134,7 @@ class Handler(BaseHTTPRequestHandler):
             if "/" in slug or ".." in slug or not demo.is_file():
                 self._send(404, b"No demonstration", "text/plain")
                 return
-            self._send(200, demo.read_bytes(), "text/html; charset=utf-8", {"Content-Security-Policy": DEMO_CSP})
+            self._send(200, DEMO_BASE + demo.read_bytes(), "text/html; charset=utf-8", {"Content-Security-Policy": DEMO_CSP})
         elif url.path.startswith("/api/attachment/"):
             name = url.path.rsplit("/", 1)[-1]
             path = store.lae / "attachments" / name

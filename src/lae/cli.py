@@ -115,7 +115,7 @@ def cmd_new(args):
         if args.feature:
             feature = store.feature(args.feature)
             path = feature.folder / "plan.md"
-            key, scope, title = feature.key, "feature", args.title or f"How we'll build {feature.title.lower()}"
+            key, scope, title = feature.key, "feature", args.title or f"{feature.title}: how we'll build it"
         else:
             if not args.key or not args.title:
                 raise LaeError("A system plan needs a title and its own key: `lae new plan \"<title>\" --key BU --scope project`.")
