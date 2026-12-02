@@ -110,7 +110,11 @@ def cmd_new(args):
                            {"kind": "source", "type": args.type or "other", "at": ids.now_iso(), "people": [],
                             "summary": args.summary or "", "features": [], "raw": store.settings["privacy"]["raw_sources"]},
                            SOURCE_SECTIONS)
-        out(args, {"id": doc.meta["id"], "path": str(doc.path)}, f"Created {doc.meta['id']} at {store.p.rel(doc.path)}")
+        # Saving the note is the first half; what it asks for becomes requirements before any work (lae-draft).
+        out(args, {"id": doc.meta["id"], "path": str(doc.path)},
+            f"Created {doc.meta['id']} at {store.p.rel(doc.path)}. Write their words under What was said, then turn what it "
+            f"asks for into requirements before building (`lae list features`, `lae new feature …`, `lae next <KEY>`), "
+            f"each with `source: note {doc.meta['id']} \"<their words>\" <person>`.")
     elif kind == "plan":
         if args.feature:
             feature = store.feature(args.feature)
@@ -485,6 +489,15 @@ def cmd_checkpoint(args):
         return
     sha = checkpoint(store, args.log_id, adopt=args.adopt, no_commit=args.no_commit)
     print(f"Saved checkpoint {sha[:7]}." if sha else "Stamped (not committed: checkpoints are off or --no-commit).")
+    from . import gitops
+    if sha and not args.adopt and not store.find_doc(args.log_id).meta.get("delivers"):
+        commit = next(c for c in gitops.history(store.p.root) if c.sha == sha)
+        code = [f for f in commit.files if not f.startswith(".lae/")]
+        if code:
+            # Work that delivers no requirement appears nowhere in Features and can never be shown as checked.
+            print(f"Note: this work changed {len(code)} file(s) but delivers no requirement, so the owner won't see it in "
+                  f"Features and it can't show as checked. If it answers a request, add its requirements and "
+                  f"`lae log set {args.log_id} --delivers <IDs>`.")
 
 
 def cmd_allow_once(args):

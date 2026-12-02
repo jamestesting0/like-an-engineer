@@ -32,7 +32,7 @@ ALLOWED = ["status", "list", "show", "search", "context", "trace", "impact", "qu
            "answer", "confirm", "stage", "drop", "plan-changes", "reason", "pref", "rule", "learned", "health",
            "freeze", "unfreeze", "recording", "index", "incident"]
 ALLOWED_EXACT = ["report", "report --for-client", "report --since-last", "report --for-client --since-last", "guide",
-                 "doctor", "doctor --repo", "open", "open --no-browser"]
+                 "doctor", "doctor --repo", "open", "open --no-browser", "open guide", "--help"]
 
 
 def sha(path: Path) -> str:

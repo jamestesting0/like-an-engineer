@@ -113,7 +113,7 @@ class Engine:
         self.global_patterns = self.settings["staleness"]["global_paths"]
         self.max_age = timedelta(days=self.settings["staleness"]["confirm_max_age_days"])
         self._log_commit: dict[str, gitops.Commit | None] = {}
-        self.reverted = {v for c in self.commits for v in c.trailers("LAE-Reverts")}
+        self.reverted = effective_reverts(self.commits)
         self._blob_cache: dict[tuple, dict] = {}
         self._recorded: dict[tuple, gitops.Commit | None] = {}
         self._live = self._live_commits()
@@ -321,6 +321,19 @@ class Engine:
 
     def all(self) -> dict[str, Result]:
         return {req.id: self.status(f, req) for f in self.store.features for req in f.reqs()}
+
+
+def effective_reverts(commits) -> set[str]:
+    """The log entries whose work is undone now. Undoing an undo puts the work back ("put it back" is
+    `lae undo <the undo's LOG-ID>`), so a piece of work is undone only while some undo of it is itself in effect."""
+    reverters: dict[str, list[str]] = {}
+    for c in commits:
+        for undone in c.trailers("LAE-Reverts"):
+            reverters.setdefault(undone, []).extend(c.trailers("LAE-Log"))
+
+    def undone(log_id: str, seen: frozenset = frozenset()) -> bool:
+        return any(u not in seen and not undone(u, seen | {log_id}) for u in reverters.get(log_id, []))
+    return {log_id for log_id in reverters if undone(log_id)}
 
 
 def feature_chip(feature: Feature, results: list[Result]) -> tuple[str, str]:

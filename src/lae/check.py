@@ -249,11 +249,22 @@ def quotes_not_in_transcripts(store: Store) -> list[str]:
     import json
     from . import sessions
     from .statements import unacknowledged
+    from . import ids
+    from .paths import read_jsonl
+    # The hooks note every session on this computer. A statement made while they were already noting sessions,
+    # citing one they never saw, names a conversation that didn't happen here: its words can't be checked.
+    seen = read_jsonl(store.p.local / "sessions.jsonl")
+    known = {e.get("session_id") for e in seen}
+    since = min((ids.parse_time(e["time"]) for e in seen if e.get("time")), default=None)
     out = []
     for st in unacknowledged(store):
         try:
             _host, path = sessions.find(store.p.root, st["session"] or "")
         except LaeError:
+            sid = str(st["session"] or "").split(":", 1)[-1]
+            if since and st.get("at") and sid and sid not in known and ids.parse_time(str(st["at"])) > since:
+                out.append(f"{st['id']}: it cites session {st['session']}, which never ran on this computer, so the quote "
+                           "\"" + st["quote"][:80] + "\" can't be checked; ask the person whether they said it.")
             continue  # the host deleted it, or it's from another computer: nothing to compare with
         said = []
         with path.open(encoding="utf-8", errors="replace") as f:

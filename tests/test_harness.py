@@ -326,3 +326,15 @@ def test_cursor_prompt_and_session_end_payloads(repo):
     assert any(e["event"] == "ended" and e["session_id"] == "cur-1" for e in events(repo))
     shown = repo.lae("session", "show", "cursor:cur-1")
     assert "USER: Fix the order button" in shown and "[tool edit_file]" in shown
+
+
+def test_applying_the_playbook_is_not_work_outside_lae(repo):
+    """The trial's adoption flagged LAE's own playbook commit as "a change made outside LAE"."""
+    from lae.adopt import outside
+    repo.write("AGENTS.md", "# Agents\n")
+    repo.git("add", "AGENTS.md")
+    repo.git("commit", "-qm", "Playbook: rules for agents\n\nLAE-Playbook: PB-261202-TEST")
+    repo.write("notes.txt", "by hand\n")
+    repo.git("add", "notes.txt")
+    repo.git("commit", "-qm", "A change made by hand")
+    assert [c.subject for c in outside(repo.root)] == ["A change made by hand"]

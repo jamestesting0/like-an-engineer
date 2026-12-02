@@ -38,12 +38,16 @@ def instruction_block(command: str = "lae") -> str:
 The owner may not read code. Work like a professional engineer on their behalf and keep `.lae/`
 current. Plain language; explain any technical word you can't avoid. LAE command: `{command}` (if it
 isn't found, use the full path the session digest shows).
-- New request, client note or saved idea → requirements first (lae-draft). Ask only what/why,
-  all open questions in one message, each with your recommendation. Decide how yourself and
-  record it as a decision.
+- Something a client asked for or sent (a forwarded email, notes, a message), a new request or a
+  saved idea → before doing any of it, save the client's exact words as a client note and draft
+  requirements (lae-draft), even when you could answer straight away. Ask only what/why, all
+  open questions in one message, each with your recommendation. Decide how yourself and record
+  it as a decision.
 - Bigger than a small fix → plan with cost, and get the owner's go-ahead (lae-draft). A technical
   choice that is hard to explain in chat → a study (lae-draft).
 - Before changing an agreed requirement → `lae impact <ID>`; tell the owner what else changes.
+- Undo work → `lae undo <LOG-ID>`; put undone work back → `lae undo` on the "Undid: …" entry. Never
+  restore or reset files with git by hand.
 - After work → `lae verify --covers <ID> -- <test command>` (and `lae verify --recheck --affected` if you
   touched earlier work), a log entry saying exactly what was and wasn't checked, `lae checkpoint <LOG-ID>`,
   then tell the owner how to try it.

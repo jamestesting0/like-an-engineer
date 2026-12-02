@@ -102,6 +102,21 @@ def checkpoint(store: Store, log_id: str, adopt: bool = False, no_commit: bool =
         raise LaeError(f"{log_id} is new work but doesn't say which requirements it delivers, so they'd still show "
                        f"\"Not started\". Run `lae log set {log_id} --delivers <IDs>` (and --checked for the ones you "
                        "checked), or give it another type if it delivers none.")
+    if adopt:
+        # The baseline says what already existed (adoption.md §3). A requirement nobody has built yet (a request from
+        # this session, a client wish) has no files implementing it, and counting it as built would hide open work.
+        unbuilt = []
+        for rid in meta.get("delivers") or []:
+            feature = store.feature_of(rid)
+            block = feature.doc.block(rid) if feature else None
+            if block and not gitops.expand(root, block.items("paths")):
+                unbuilt.append(rid)
+        if unbuilt:
+            raise LaeError(f"The baseline can only include work that already exists, and {', '.join(unbuilt)} "
+                           f"{'have' if len(unbuilt) > 1 else 'has'} no files that implement {'them' if len(unbuilt) > 1 else 'it'}. "
+                           f"If {'they are' if len(unbuilt) > 1 else 'it is'} new work, take {'them' if len(unbuilt) > 1 else 'it'} "
+                           f"out of `delivers` (`lae log set {log_id} --delivers <IDs>`); if {'they exist' if len(unbuilt) > 1 else 'it exists'}, "
+                           "list the files in `paths:`.")
     for rid in meta.get("checked") or []:
         if rid not in (meta.get("delivers") or []) and not any(rid in (d.meta.get("delivers") or []) for d in store.log):
             raise LaeError(f"{log_id} says it checked {rid}, but no piece of work delivers {rid}.")

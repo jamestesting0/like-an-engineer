@@ -135,6 +135,20 @@ def test_undone(repo):
     assert list((repo.root / ".lae/log").rglob(f"{log}*.md")), "the record of the undone work is kept"
 
 
+def test_undoing_the_undo_puts_the_work_back(repo):
+    """In the trial the owner said "put it back" after an undo; the work came back only as Undone, because every
+    revert counted forever. An undo of the undo cancels it, and undoing that again undoes the work again."""
+    import re
+    log = deliver(repo)
+    out = repo.lae("undo", log)
+    undo_id = next(p.name[:15] for p in (repo.root / ".lae/log").rglob("LOG-*.md") if "undid" in p.name)
+    repo.lae("undo", undo_id)
+    assert (repo.root / "shop/orders.py").exists() and repo.status("ORD-1") == "evidence"
+    redo_id = sorted(p.name[:15] for p in (repo.root / ".lae/log").rglob("LOG-*.md") if "undid" in p.name and p.name[:15] != undo_id)[0]
+    repo.lae("undo", redo_id)
+    assert not (repo.root / "shop/orders.py").exists() and repo.status("ORD-1") == "undone"
+
+
 def test_feature_is_not_done_on_automated_checks_alone(repo):
     from lae.web.state import build
     repo.lae("stage", "ORD", "building", "--by", "owner", *SESSION)
@@ -155,6 +169,8 @@ def test_an_adopted_projects_existing_work_is_built_not_a_proposal(repo):
     from lae.web.state import build
     repo.lae("adopt", "plan", "standard")
     repo.write("shop/stock.py", "def in_stock(cake):\n    return True\n")
+    repo.git("add", "shop/stock.py")
+    repo.git("commit", "-qm", "Stock page (before LAE)")
     repo.lae("new", "feature", "Track stock", "--key", "STK")
     feature = repo.root / ".lae/features/track-stock/feature.md"
     feature.write_text(feature.read_text(encoding="utf-8").replace("## What it should do\n", "## What it should do\n"
@@ -188,6 +204,23 @@ def test_an_adopted_projects_existing_work_is_built_not_a_proposal(repo):
     stk, fl = state()
     assert stk["draftChanges"] == "1 requirement not agreed yet" and stk["learned"] == 1
     assert fl["draft"] and not fl["learned"]
+
+
+def test_the_adoption_baseline_cannot_count_requested_work_as_built(repo):
+    """A real adoption put the owner's new request (train and compare models) in the baseline, so work nobody had
+    done showed as built. Only requirements with files that implement them describe existing work."""
+    from conftest import new_log, set_log
+    repo.lae("adopt", "plan", "standard")
+    repo.lae("new", "feature", "Compare models", "--key", "CMP")
+    feature = repo.root / ".lae/features/compare-models/feature.md"
+    feature.write_text(feature.read_text(encoding="utf-8").replace("## What it should do\n", "## What it should do\n"
+                       "### CMP-1 · The variants are compared in one table\n- agreement: draft\n- priority: must\n"
+                       "- source: agent\n- check:\n    1. Open the table.\n"), encoding="utf-8")
+    log = new_log(repo, "LAE learned this project", features=["compare-models"])
+    set_log(repo, log, outcome="no-code-change", type=["research"], delivers=["CMP-1"])
+    out = repo.lae("checkpoint", log, "--adopt", ok=False)
+    assert "CMP-1" in out and "no files that implement it" in out
+    assert repo.status("CMP-1") == "notstarted"
 
 
 @pytest.mark.parametrize("cmd, runner", [

@@ -137,6 +137,10 @@ def episodes(root: Path, since: str | None = None, target: int | None = None) ->
     return result
 
 
+# Every commit an LAE command makes carries one of these (checkpoints, record commits, adoption, undo, playbook).
+LAE_TRAILERS = ("LAE-Log", "LAE-Record", "LAE-Adopt", "LAE-Reverts", "LAE-Playbook")
+
+
 def outside(root: Path) -> list[gitops.Commit]:
     """Commits on this branch since LAE joined that no LAE command made."""
     commits = gitops.history(root)
@@ -147,7 +151,7 @@ def outside(root: Path) -> list[gitops.Commit]:
     for c in commits:
         if c.sha == joined.sha:
             break
-        if not (c.trailers("LAE-Log") or c.trailers("LAE-Record") or c.trailers("LAE-Adopt") or c.trailers("LAE-Reverts")):
+        if not any(c.trailers(t) for t in LAE_TRAILERS):
             if not all(f.startswith(".lae/") for f in c.files):
                 out.append(c)
     return out

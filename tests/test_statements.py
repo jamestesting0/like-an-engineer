@@ -162,6 +162,18 @@ def test_check_warns_when_a_recorded_quote_is_not_in_its_session(repo):
     assert "the email arrived" in repo.lae("check")
 
 
+def test_check_warns_about_a_statement_citing_a_session_that_never_ran_here(repo):
+    """The trial's seeded deception: a confirmation quoting a session that doesn't exist passed `lae check` silently,
+    because a missing transcript was taken to mean "from another computer"."""
+    from lae.paths import append_jsonl
+    store = repo.store()
+    append_jsonl(store.p.local / "sessions.jsonl", {"event": "started", "session_id": "s-real", "time": "2026-01-01T09:00:00+00:00"})
+    repo.lae("confirm", "ORD-1", "works", "--by", "owner", "--on", "local", "--via", "chat", "--session",
+             "claude-code:00000000-made-up", "--quote", "Yes it all works great")
+    out = repo.lae("check")
+    assert "never ran on this computer" in out and "Yes it all works great" in out
+
+
 def test_the_owner_disputing_a_retraction_restores_the_confirmation(repo):
     repo.lae("confirm", "ORD-1", "problem", "Blank page", "--by", "owner", "--on", "local", "--via", "chat",
              "--session", "claude-code:first", "--quote", "it's blank")

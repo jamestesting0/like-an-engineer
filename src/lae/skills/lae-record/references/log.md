@@ -21,7 +21,7 @@
 - For a problem: investigate, fix, `lae verify`, and write a `bug-fix` entry. When the same kind of problem happens twice, propose a playbook rule (`references/decisions.md`).
 
 ## Undo ("undo that", "go back")
-Show what `lae undo <LOG-ID> --dry-run` says, including anything git can't undo (data already changed, a live site, emails sent). Run `lae undo <LOG-ID>` after the owner agrees (`--and-later` if later work depends on it). Never use a hard reset.
+Show what `lae undo <LOG-ID> --dry-run` says, including anything git can't undo (data already changed, a live site, emails sent). Run `lae undo <LOG-ID>` after the owner agrees (`--and-later` if later work depends on it). Never use a hard reset. To put undone work back ("put it back", "redo it"), undo the undo: `lae undo <the undo's LOG-ID>` (the entry titled "Undid: …"); never restore files with git by hand.
 
 ## Releases
 Follow **Going live** in `project.md`, with the owner's yes for this release. Check the live place afterwards (`lae verify --on live --covers … -- <check>`), then `lae release <version> --place live --verified-by <EV-ID> --log <LOG-ID>`. Tell the owner what is now live and what isn't. Push only if the owner turned it on: `lae push`.

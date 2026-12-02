@@ -310,3 +310,16 @@ def test_a_read_only_git_folder_never_crashes_lae(repo):
         for p, mode in modes.items():
             os.chmod(p, mode)
         local_dir.cache_clear()
+
+
+def test_saving_a_client_note_and_requirement_free_work_point_to_requirements(repo):
+    """In the trial the agent saved the client's note, then built without requirements, so nothing could be
+    verified or shown as checked. LAE's own output now names the next step at both moments."""
+    from conftest import new_log, set_log, write_code
+    out = repo.lae("new", "source", "Supervisor's config request", "--type", "email")
+    assert "requirements before building" in out and "source: note SRC-" in out
+    write_code(repo)
+    log = new_log(repo, "Config check")
+    set_log(repo, log, outcome="done", type=["operations"])
+    repo.git("add", "shop", "tests_shop")
+    assert "delivers no requirement" in repo.lae("checkpoint", log)
