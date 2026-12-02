@@ -219,7 +219,7 @@ The map follows `UI-CLARITY-REQUIREMENTS.md` §6.
 - **Flows:**
   - a **flow selector** above the canvas lists every flow ("Someone books a class", "Someone cancels", …), each with its kind (system or procedure) and version;
   - each flow is a **visual flow map**: lanes for parts, numbered steps, arrows, and a branch as a dashed amber box with its condition above it. A box shows its step in up to two lines, ending with “…” when there's more; hovering shows the whole step. Arrows never pass through a box. A **Steps** alternative lists them as readable text, branch included;
-  - the **version row** works like a plan's: "Version 2 · approved 28 Nov by Maya", or "Draft version 3 · not approved yet" with **Approve version 3**; older versions open read-only, drawn as they were approved; steps a draft adds are marked **New in this version**; pieces of work that used a version link to it.
+  - the **version row** works like a plan's: "Version 2 · approved 28 Nov by Maya", or "Draft version 3 · not approved yet" with **Approve version 3**; older versions open read-only, drawn as they were approved; steps new or reworded since the version before are marked **New or reworded in this version**; pieces of work that used a version link to it.
 - **Archify:** a shareable or export view when the agent's Archify skill is installed. The workspace map above is always LAE's own.
 
 ### Client notes

@@ -10,7 +10,7 @@ from . import ids
 from .paths import LaeError, read_jsonl
 from .statements import unacknowledged
 from .status import WORKING, Engine, feature_chip
-from .store import Store
+from .store import Store, listed
 
 
 def plural(n: int, one: str, many: str | None = None) -> str:
@@ -136,7 +136,7 @@ def list_items(store: Store, kind: str, filters: dict) -> list[dict]:
     elif kind == "decisions":
         for d in store.decisions:
             rows.append({"id": d.meta["id"], "title": d.meta.get("title"), "status": d.meta.get("status"),
-                         "reason": (d.meta.get("reason") or {}).get("origin", "unknown"), "feature": ",".join(d.meta.get("features") or [])})
+                         "reason": (d.meta.get("reason") or {}).get("origin", "unknown"), "feature": ",".join(listed(d.meta.get("features")))})
     elif kind == "log":
         for d in store.log:
             rows.append({"id": d.meta["id"], "title": d.meta.get("title"), "type": ",".join(d.meta.get("type") or []),
@@ -316,7 +316,7 @@ def report_data(store: Store, since: str | None) -> dict:
     engine = Engine(store)
     out = {"live": live_line(engine), "working_live": [], "working_next": [], "building": [], "problems": [], "waiting": []}
     for f in store.features:
-        if since and not any(f.slug in (d.meta.get("features") or []) and str(d.meta.get("started")) > since for d in store.log):
+        if since and not any(f.slug in listed(d.meta.get("features")) and str(d.meta.get("started")) > since for d in store.log):
             continue
         for r in f.reqs():
             res = engine.status(f, r)

@@ -593,7 +593,7 @@ function needs(){
   const items = [], q = openQs();
   q.filter(x => x.q.for !== 'client').forEach(x => items.push({kind:'question', ...x}));
   D.plans.filter(p => p.status === 'waiting').forEach(p => items.push({kind:'plan', p}));
-  D.flows.filter(fl => fl.draft).forEach(fl => items.push({kind:'flow', fl}));
+  D.flows.filter(fl => fl.draft && fl.steps.length).forEach(fl => items.push({kind:'flow', fl}));
   (D.studies || []).filter(x => x.status === 'ready').forEach(st => items.push({kind:'study', st}));
   D.features.filter(f => f.draftChanges && !(f.questions||[]).some(x => x.status === 'open')).forEach(f => items.push({kind:'agree', f}));
   allReqs().filter(fixedAfterProblem).forEach(r => items.push({kind:'retry', r}));
@@ -959,7 +959,7 @@ function entry(l, solo, dated){
   if (ev) bits.push(`<span><span class="t-ok">${glyph('evidence')}</span>${esc(ev.plain)}</span>`);
   if (l.how && l.checked.length) bits.push(`<span><span class="t-ok">${glyph('reported')}</span>Reported working</span>`);
   if (l.recheck) bits.push(`<span><span class="${l.recheck.exit ? 't-bad' : 't-ok'}">${glyph(l.recheck.exit ? 'failing' : 'evidence')}</span>Earlier work re-checked</span>`);
-  if (l.notChecked) { const what = l.notChecked.replace(/^(not|wasn['’]t|was not)\s+(yet\s+)?(checked|tried)(\s+yet)?\s*[:.,—-]?\s*/i, '').replace(/\.$/, ''); bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not checked${what ? ': ' + esc(what.length > 60 ? what.slice(0, 58) + '…' : what) : ''}</span>`); }
+  if (l.notChecked) { const what = l.notCheckedWhat || ''; bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not checked${what ? ': ' + esc(what.length > 60 ? what.slice(0, 58) + '…' : what) : ''}</span>`); }
   if (l.stamped && !l.checkpoint) bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not saved yet</span>`);
   if (l.undoRequested) bits.push('<span>Undo requested · waiting for agent</span>');
   return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${dated && l.date.slice(0, 10) !== D.now.slice(0, 10) ? fmtShort(l.date) : fmtTime(l.date)}</time><div>
@@ -1215,14 +1215,14 @@ function vFlows(id, vtag){
   if (old) rows = `<div class="verrow"><span><strong>Version ${old.v}</strong> <span class="soft">· approved ${esc(old.approved)} · an older version, read-only</span></span><a class="btn small" href="#/map/flows/${fl.id}">Back to the latest version</a></div>`;
   else {
     if (fl.learned) rows += `<div class="verrow"><span class="soft">How it works today, read from the code by your agent${fl.learned !== 'now' ? ` when LAE started (${fmtShort(fl.learned)})` : ''}. If a step is wrong, tell your agent.</span></div>`;
-    if (fl.draft) rows += `<div class="verrow"><span><strong>Draft version ${fl.draft.v}</strong> <span class="soft">· written ${esc(fl.draft.written)} by your agent · not approved yet${fl.draft.note ? ' · ' + esc(fl.draft.note) : ''}</span></span><span class="actions"><button class="btn primary" type="button" data-approve-flow="${fl.id}">${icon('check')}Approve version ${fl.draft.v}</button></span></div>`;
+    if (fl.draft) rows += `<div class="verrow"><span><strong>Draft version ${fl.draft.v}</strong> <span class="soft">· written ${fl.draft.written ? esc(fl.draft.written) + ' ' : ''}by your agent · not approved yet${fl.draft.note ? ' · ' + esc(fl.draft.note) : ''}</span></span>${fl.steps.length ? `<span class="actions"><button class="btn primary" type="button" data-approve-flow="${fl.id}">${icon('check')}Approve version ${fl.draft.v}</button></span>` : ''}</div>`;
     rows += fl.versions.map((x, i) => `<div class="verrow"><span><strong>Version ${x.v}</strong> <span class="soft">· approved ${esc(x.approved)}${x.note ? ' · ' + esc(x.note) : ''}${i === 0 && used.length ? ` · used by ${used.map(l => `<a href="#/activity/${l.id}">${esc(l.title)}</a>`).join(', ')}` : ''}</span></span><span class="actions">${i === 0 && !fl.draft ? '<span class="small muted">Current</span>' : `<a class="btn small quiet" href="#/map/flows/${fl.id}/v${x.v}">View</a>`}${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
   }
   const here = `#/map/flows/${fl.id}${old ? '/v' + old.v : ''}`;
   return head + picker + `<section class="panel" aria-labelledby="fl-h"><div class="panel-h"><div><h2 id="fl-h">${esc(fl.title)}</h2><p class="small soft" style="margin-top:2px">${esc(fl.kind)}${old ? ` · showing version ${shownV}` : ''}</p></div>
       <nav class="seg-switch" aria-label="Flow view"><a href="${here}" data-flowview="map" ${UI.flowView==='map'?'aria-current="page"':''}>Map</a><a href="${here}" data-flowview="steps" ${UI.flowView==='steps'?'aria-current="page"':''}>Steps</a></nav></div>
     ${rows}
-    ${!steps.length ? '<p class="soft" style="padding:4px 20px 18px">No steps yet. Your agent writes them when it describes how this works.</p>' : UI.flowView === 'map' ? `<div class="flowwrap">${flowSvg(drawn, steps, b)}</div>` : `<div style="padding:0 20px 14px"><ol class="steps">${steps.map((s, i) => `<li><span>${md(s.t.replace(/\s*\([^()]*\/[^()]*\)/g, ''))}${s.added === shownV && !old ? ' <span class="chip accent">New in this version</span>' : ''}${b && i === b.after ? `<br><span class="small t-warn">If ${esc(b.label)} → ${esc(b.t)}</span>` : ''}</span>${Object.hasOwn(D.comps, s.c) ? `<a class="chip" href="${partHref(s.c)}" style="text-decoration:none">${esc(D.comps[s.c].title)}</a>` : `<span class="chip">${esc(laneName(drawn, s.c))}</span>`}</li>`).join('')}</ol></div>`}
+    ${!steps.length ? '<p class="soft" style="padding:4px 20px 18px">No steps yet. Your agent writes them when it describes how this works.</p>' : UI.flowView === 'map' ? `<div class="flowwrap">${flowSvg(drawn, steps, b)}</div>` : `<div style="padding:0 20px 14px"><ol class="steps">${steps.map((s, i) => `<li><span>${md(s.t.replace(/\s*\([^()]*\/[^()]*\)/g, ''))}${s.added === shownV && !old ? ' <span class="chip accent">New or reworded in this version</span>' : ''}${b && i === b.after ? `<br><span class="small t-warn">If ${esc(b.label)} → ${esc(b.t)}</span>` : ''}</span>${Object.hasOwn(D.comps, s.c) ? `<a class="chip" href="${partHref(s.c)}" style="text-decoration:none">${esc(D.comps[s.c].title)}</a>` : `<span class="chip">${esc(laneName(drawn, s.c))}</span>`}</li>`).join('')}</ol></div>`}
   </section></div>`;
 }
 function vMap(scope, sel, extra){
@@ -1460,11 +1460,12 @@ function vStudy(slug, tab){
   const st = (D.studies || []).find(x => x.slug === slug); if (!st) return notFound();
   const tabs = [['walkthrough','Walkthrough'],['options','Options'],['try','Try it'],['changes','What changes'],['evidence','Evidence']].filter(([k]) => k !== 'try' || st.demo);
   tab = tabs.some(([k]) => k === tab) ? tab : 'walkthrough';
-  const i = Math.min(UI.studyStep[slug] || 0, st.steps.length - 1), step = st.steps[i];
+  const i = Math.max(0, Math.min(UI.studyStep[slug] || 0, st.steps.length - 1)), step = st.steps[i];
   let body = '';
-  if (tab === 'walkthrough') { const qa = st.qa.filter(x => x.step === i + 1);
+  if (tab === 'walkthrough' && !step) body = '<section class="panel empty">Your agent is still writing this walkthrough.</section>';
+  else if (tab === 'walkthrough') { const fl = (step.flowId && D.flows.find(x => x.id === step.flowId)) || st.flow; const qa = st.qa.filter(x => x.step === i + 1);
     body = `<section class="panel"><div class="stepper"><span class="n">Step ${i + 1} of ${st.steps.length}</span><button class="btn small" type="button" data-stepgo="${slug}:-1" ${i === 0 ? 'disabled' : ''}>${icon('back')}Back</button><button class="btn small" type="button" data-stepgo="${slug}:1" ${i === st.steps.length - 1 ? 'disabled' : ''}>Next${icon('chev')}</button></div>
-      ${!st.flow ? '' : matchMedia('(max-width: 700px)').matches ? (step.flowStep != null ? `<p class="small soft" style="padding:12px 20px 0">Step ${step.flowStep + 1} of the flow · in ${esc(laneName(st.flow, st.flow.steps[step.flowStep].c))}</p>` : '') : `<div class="flowwrap">${flowSvg(st.flow, st.flow.steps, st.flow.branch && {...st.flow.branch, t:''}, step.flowStep)}</div>`}
+      ${!fl ? '' : matchMedia('(max-width: 700px)').matches ? (fl.id === step.flowId && step.flowStep != null ? `<p class="small soft" style="padding:12px 20px 0">Step ${step.flowStep + 1} of the flow · in ${esc(laneName(fl, fl.steps[step.flowStep].c))}</p>` : '') : `<div class="flowwrap">${flowSvg(fl, fl.steps, fl.branch && {...fl.branch, t:''}, fl.id === step.flowId ? step.flowStep : null)}</div>`}
       <div class="detail"><h2 style="margin-top:0">${esc(step.title)}</h2><p style="max-width:68ch">${esc(step.text)}</p>
         <details class="more"><summary>Technical detail</summary><p class="soft" style="margin-top:6px">${esc(step.tech)}</p></details>
         ${qa.map(x => `<div class="qa"><p class="small"><strong>You asked:</strong> ${esc(x.q)}</p><p class="small soft">${x.a ? esc(x.a) : 'Waiting for agent'}</p></div>`).join('')}
@@ -1673,12 +1674,12 @@ document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && 
 let FATAL = null;
 window.addEventListener('hashchange', () => FATAL ? fatal(FATAL) : render(false));
 function hydrate(){ NOW = Date.now(); D.errors = D.errors || {}; D.features.forEach(f => f.reqs.forEach(r => { r.feature = f; })); DC = new Map(); buildColl(); }
-function fatal(s){ document.getElementById('main').innerHTML = `<h1>LAE couldn’t read the records</h1><p>${esc(s.fatal)}</p><p class="small soft">Ask your agent: “Run lae check and fix what it reports.” This page updates by itself once it’s fixed.</p>`; }
+function fatal(s){ document.querySelectorAll('#nav [aria-current]').forEach(a => a.removeAttribute('aria-current')); document.getElementById('main').innerHTML = `<h1>LAE couldn’t read the records</h1><p>${esc(s.fatal)}</p><p class="small soft">Ask your agent: “Run lae check and fix what it reports.” This page updates by itself once it’s fixed.</p>`; }
 let version = null, firstLoad = true;
 async function reload(){
   const res = await fetch('/api/state', {cache:'no-store'});
   if (res.status === 401) { location.reload(); return; }
-  const s = await res.json();
+  const s = res.ok ? await res.json() : {fatal: `LAE couldn’t load the records (the server answered ${res.status}). The details are in the terminal where lae open runs.`};
   FATAL = s.fatal ? s : null;
   if (FATAL) { fatal(FATAL); return; }
   D = s; hydrate(); render(!firstLoad); firstLoad = false;

@@ -14,6 +14,17 @@ from . import ids
 from .paths import LaeError, Project
 from .records import Block, Doc, load, new_doc
 
+
+def listed(value) -> list[str]:
+    """A frontmatter list as the agent may have written it: `[a, b]`, a single `a`, or `a, b` without brackets.
+    Odd entries (a nested list, a mapping) come back as text, so `lae check` can name them instead of crashing."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [part.strip() for part in value.split(",") if part.strip()]
+    items = value if isinstance(value, list) else [value]
+    return [item if isinstance(item, str) else str(item) for item in items if item is not None]
+
 DEFAULT_SETTINGS = {
     "schema": 1,
     "workflow": {"checkpoints": "auto", "push": False, "plan_for": "medium"},

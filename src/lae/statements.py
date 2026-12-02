@@ -10,7 +10,7 @@ from . import ids
 from .paths import LaeError
 from .records import Block, Doc, load, mask_quotes, new_doc, one_line, quote, unquote_all
 from .status import parse_confirmation, text_hash
-from .store import CHANNELS, STAGES, Store, create_dated
+from .store import CHANNELS, STAGES, Store, create_dated, listed
 
 
 @dataclass
@@ -479,6 +479,8 @@ def freeze(store: Store, key: str, kind: str, said: Said) -> Doc:
     folder, stem = _versions_dir(store, key, kind)
     meta = {"kind": f"{kind}-version", "key": key, "version": n, "frozen_at": ids.now_iso(), "frozen_by": said.by,
             "via": said.via}
+    if kind == "flow":  # the diagram's rows, so an approved version is drawn as it was approved
+        meta["parts"] = source.meta.get("parts") or []
     if said.via != "app":
         meta.update({"recorded": said.session, "quote": said.quote})
     doc = Doc(folder / f"{stem}-v{n}.md", meta, snapshot.splitlines())
@@ -499,7 +501,7 @@ def unfreeze(store: Store, key: str, kind: str, n: int, said: Said) -> Doc:
     feature_slug = store.feature(key).slug if kind == "spec" else None
     # `>=`: times have one-second precision, and work started in the freeze's second still came after it.
     acted = [d for d in store.log if str(d.meta.get("started", "")) >= frozen_at and
-             (feature_slug in (d.meta.get("features") or []) or key in " ".join(d.meta.get("steps") or []))]
+             (feature_slug in listed(d.meta.get("features")) or key in " ".join(d.meta.get("steps") or []))]
     if acted:
         raise LaeError(f"Your agent has already started on version {n} ({acted[0].meta['id']}). Changing your mind now "
                        "is a change request: say what should change instead.")

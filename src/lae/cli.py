@@ -462,10 +462,11 @@ def cmd_verify(args):
 def attach_receipt(store, receipt: dict) -> str | None:
     """A passing test run belongs to the work in progress: when exactly one open log entry is about the covered
     requirements' feature, the receipt goes into its evidence and the requirements into `checked`."""
+    from .store import listed
     if receipt["exit"] != 0 or not receipt.get("runner") or not receipt.get("covers"):
         return None
     features = {f.slug for f in (store.feature_of(rid) for rid in receipt["covers"]) if f}
-    open_ = [d for d in store.log if d.meta.get("outcome") == "in-progress" and features & set(d.meta.get("features") or [])]
+    open_ = [d for d in store.log if d.meta.get("outcome") == "in-progress" and features & set(listed(d.meta.get("features")))]
     if len(open_) != 1:
         return None
     doc = open_[0]

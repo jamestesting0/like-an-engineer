@@ -185,6 +185,12 @@ def build(root: Path) -> Path:
     edit(root / ".lae" / "map" / "flows" / "the-bakery-cancels-an-order.md", "## Steps\n",
          "## Steps\n1. [order-pages] Lena opens the order.\n2. [order-server] Cancels it.\n"
          "   - if the cake is already baked → [order-server] Refuses and says why.\n3. [order-pages] Shows the order as cancelled.\n")
+    # A branch in the next step's part: the arrow onward goes into that step from above, not past the branch box.
+    lae(root, "new", "flow", "The bakery moves a pickup day")
+    edit(root / ".lae" / "map" / "flows" / "the-bakery-moves-a-pickup-day.md", "## Steps\n",
+         "## Steps\n1. [order-pages] A customer asks for another day.\n"
+         "   - if the shop is closed that day → [order-server] Offers the next open day.\n"
+         "2. [order-server] Moves the order.\n3. [email-sender] Emails the bakery.\n")
     # A procedure with no branch: its steps name a person and a tool, not parts.
     lae(root, "new", "flow", "The bakery packs the morning orders", "--procedure")
     edit(root / ".lae" / "map" / "flows" / "the-bakery-packs-the-morning-orders.md", "## Steps\n",
@@ -237,6 +243,7 @@ def build(root: Path) -> Path:
           "<p id=o></p><script>const n=document.getElementById('n'),o=document.getElementById('o');"
           "const u=()=>o.textContent=n.value+' emails a day';n.oninput=u;u();</script></body>")
     lae(root, "study", "ready", study.parent.name)
+    lae(root, "new", "study", "Should the bakery take card payments?")  # just started: no walkthrough yet
     lae(root, "rule", "adopt", "RULE-1", "--by", "owner", "--via", "chat", "--session", SESSION, "--quote", "yes, always cents")
     lae(root, "playbook", "draft")
     # The agent replaces the draft's placeholder with what the change means for the owner (lae-init adopt.md).

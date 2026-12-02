@@ -149,16 +149,16 @@ def test_every_page_renders_and_every_owner_action_works_in_a_real_browser(tmp_p
     out = subprocess.run([sys.executable, "-m", "lae", "open", "--no-browser"], cwd=root, capture_output=True, text=True, encoding="utf-8")
     url = out.stdout.split()[-1]
     try:
-        study = next(p.name for p in (root / ".lae/studies").iterdir() if p.is_dir())
+        study = "how-should-the-bakery-get-new-orders"
         source = next((root / ".lae/sources").rglob("SRC-*.md")).name[:15]
         log = next((root / ".lae/log").rglob("LOG-*.md")).name[:15]
         f = "#/features/order-a-cake"
         routes = ["#/home", "#/guide", "#/needs", "#/features", "#/features/all", "#/features/new", f, f + "/questions",
                   f + "/plan", f + "/activity", f + "/versions", f + "/req/ORD-1", "#/plans", "#/plans/ORD", "#/notes",
                   f"#/notes/{source}", "#/activity", f"#/activity/{log}", "#/decisions", "#/decisions/review",
-                  "#/map/root", "#/map/flows", "#/map/flows/someone-orders-a-cake", "#/map/flows/the-bakery-packs-the-morning-orders", "#/map/flows/the-bakery-cancels-an-order",
+                  "#/map/root", "#/map/flows", "#/map/flows/someone-orders-a-cake", "#/map/flows/the-bakery-packs-the-morning-orders", "#/map/flows/the-bakery-cancels-an-order", "#/map/flows/the-bakery-moves-a-pickup-day",
                   "#/report", "#/settings", "#/studies",
-                  f"#/studies/{study}", f"#/studies/{study}/try", "#/problem", "#/guide/playbook", "#/search/order"]
+                  f"#/studies/{study}", f"#/studies/{study}/try", "#/studies/should-the-bakery-take-card-payments", "#/problem", "#/guide/playbook", "#/search/order"]
         (tmp_path / "routes.json").write_text(json.dumps(routes), encoding="utf-8")
         smoke = subprocess.run(["node", str(BROWSER_TESTS / "app_smoke.mjs"), url, str(tmp_path / "routes.json")],
                                capture_output=True, text=True, timeout=300, encoding="utf-8")

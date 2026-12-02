@@ -28,11 +28,13 @@ def flow_of(repo, title):
 
 def test_hand_written_steps_are_read_however_the_agent_spaced_and_spelled_them():
     from lae.mapping import flow_steps
-    steps, branches = flow_steps("1. [web] Opens it.\n2. [api]Checks.\n   - If closed -> [web] Shows closed.\n3. Saves.\n"
-                                 "- if late → Emails.\n")
+    steps, branches, unread = flow_steps("- if early → [web] Too soon.\n1. [web] Opens it.\n2.[api]Checks.\n"
+                                         "   - If closed -> [web] Shows closed.\n3. Saves.\n- if late → Emails.\n"
+                                         "   - otherwise → [web] Carries on.\n")
     assert [(s["c"], s["t"]) for s in steps] == [("web", "Opens it."), ("api", "Checks."), ("", "Saves.")], \
         "a step without a tag is kept, so the numbering on the diagram stays the owner's"
     assert [(b["after"], b["c"], b["label"]) for b in branches] == [(1, "web", "closed"), (2, "", "late")]
+    assert unread == ["- if early → [web] Too soon.", "- otherwise → [web] Carries on."], "lines it can't read are named, not lost"
 
 
 @pytest.mark.parametrize("step, label", [
@@ -56,14 +58,23 @@ def test_every_tag_gets_a_lane_even_when_parts_leaves_it_out(repo):
     assert flow["branch"]["c"] == "notice" and [s["c"] for s in flow["steps"]] == ["order-page", ""]
 
 
+def test_parts_written_without_brackets_are_still_a_list(repo):
+    write_flow(repo, "Someone orders", "1. [order-page] Picks a cake.\n")
+    path = repo.root / ".lae/map/flows/someone-orders.md"
+    path.write_text(path.read_text(encoding="utf-8").replace("parts: []", "parts: order-page, kitchen"), encoding="utf-8")
+    assert flow_of(repo, "Someone orders")["lanes"] == ["order-page", "kitchen"], "not one row per letter"
+
+
 def test_an_older_version_is_drawn_from_what_was_approved(repo):
-    write_flow(repo, "Someone orders", "1. [order-page] Picks a cake.\n2. [order-page] Pays.\n")
+    write_flow(repo, "Someone orders", "1. [order-page] Picks a cake.\n2. [order-page] Pays.\n", parts=["kitchen", "order-page"])
     repo.lae("freeze", "someone-orders", "flow", "--by", "owner", *SESSION)
     path = repo.root / ".lae/map/flows/someone-orders.md"
     path.write_text(path.read_text(encoding="utf-8").replace("2. [order-page] Pays.\n",
                                                              "2. [order-page] Picks a day.\n3. [order-page] Pays.\n"), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace("parts: [kitchen, order-page]", "parts: [order-page]"), encoding="utf-8")
     flow = flow_of(repo, "Someone orders")
     assert [s["t"] for s in flow["versions"][0]["steps"]] == ["Picks a cake.", "Pays."]
+    assert flow["versions"][0]["lanes"] == ["kitchen", "order-page"], "its rows as approved, unused ones included"
     assert [s.get("added") for s in flow["steps"]] == [None, 2, None], "only the new step is marked new in the draft"
 
 
@@ -80,7 +91,8 @@ def test_a_feature_key_where_a_folder_name_belongs_is_reported_fixed_and_never_b
     assert "0 error(s)" in repo.lae("check")
 
 
-@pytest.mark.parametrize("line, ok", [("features: order-a-cake", True), ("features: [~]", False), ("features: [7]", False)])
+@pytest.mark.parametrize("line, ok", [("features: order-a-cake", True), ("features: [~]", True), ("features: [7]", False),
+                                      ("features: [[ORD]]", False), ("features: [{slug: order-a-cake}]", False), ("features: {ORD: 1}", False)])
 def test_check_reads_any_features_value_without_crashing(repo, line, ok):
     """A single name written without brackets is one name, not a list of letters; an empty or odd entry is reported."""
     out = json.loads(repo.lae("new", "decision", "Use a file for orders", "--reason", "unknown", "--json"))
@@ -88,6 +100,54 @@ def test_check_reads_any_features_value_without_crashing(repo, line, ok):
     path.write_text(path.read_text(encoding="utf-8").replace("features: []", line), encoding="utf-8")
     text = repo.lae("check", ok=ok)
     assert ok or "takes a list of feature folder names" in text
+    from lae.web.state import build
+    build(repo.store())  # the page's data still builds
+    repo.lae("check", "--fix", ok=ok)  # and --fix doesn't crash; what it can't repair stays reported
+
+
+def test_check_fix_rewrites_a_single_key_it_reported(repo):
+    out = json.loads(repo.lae("new", "decision", "Use a file for orders", "--reason", "unknown", "--json"))
+    path = repo.store().find_doc(out["id"]).path
+    path.write_text(path.read_text(encoding="utf-8").replace("features: []", "features: ORD"), encoding="utf-8")
+    assert "`lae check --fix` changes ORD → order-a-cake" in repo.lae("check", ok=False)
+    repo.lae("check", "--fix")
+    assert repo.store().find_doc(out["id"]).meta["features"] == ["order-a-cake"]
+
+
+def test_a_study_highlights_the_flow_step_its_picture_names(repo):
+    """The walkthrough used to highlight box i for walkthrough step i, whatever the picture said."""
+    from lae.web.state import build
+    write_flow(repo, "Someone orders", "1. [web] Picks.\n2. [web] Checks.\n3. [web] Saves.\n")
+    out = json.loads(repo.lae("new", "study", "How do orders arrive?", "--json"))
+    path = __import__("pathlib").Path(out["path"])
+    path.write_text(path.read_text(encoding="utf-8").replace("## Walkthrough\n", "## Walkthrough\n"
+                    "### Step 1 · Saved\n- picture: Flow someone-orders@v1  Step 3\nSaved.\n\n"
+                    "### Step 2 · Parts\n- picture: parts web\nThe parts.\n\n"
+                    "### Step 3 · Too far\n- picture: flow someone-orders step 9\nNo such step.\n"), encoding="utf-8")
+    study = next(s for s in build(repo.store())["studies"] if s["question"] == "How do orders arrive?")
+    assert study["flow"]["id"] == "someone-orders"
+    assert [(s["flowId"], s["flowStep"]) for s in study["steps"]] == [("someone-orders", 2), (None, None), ("someone-orders", None)]
+
+
+@pytest.mark.parametrize("paragraph, what", [
+    ("Not checked: the email on a phone.", "the email on a phone"), ("**Not checked:** phones", "phones"),
+    ("Wasn't checked yet: payments.", "payments"), ("Didn't check the PDF.", "the PDF"), ("Not checked.", ""),
+])
+def test_what_was_not_checked_is_found_however_the_agent_opened_it(repo, paragraph, what):
+    from conftest import new_log
+    from lae.web.state import build
+    log = new_log(repo, "Order page")
+    path = next((repo.root / ".lae/log").rglob(f"{log}*.md"))
+    path.write_text(path.read_text(encoding="utf-8").replace("## How it was checked\n", f"## How it was checked\n{paragraph}\n"),
+                    encoding="utf-8")
+    entry = next(e for e in build(repo.store())["log"] if e["id"] == log)
+    assert entry["notChecked"] == paragraph and entry["notCheckedWhat"] == what
+
+
+def test_records_no_reader_expected_show_a_notice_instead_of_old_data(repo, monkeypatch):
+    from lae.web import state
+    monkeypatch.setattr(state, "build", lambda store: {}["missing"])
+    assert "didn't expect (KeyError" in state.safe_build(repo.store())["fatal"]
 
 
 def test_check_names_what_a_flow_diagram_cannot_show(repo):
@@ -99,7 +159,7 @@ def test_check_names_what_a_flow_diagram_cannot_show(repo):
     out = repo.lae("check")
     assert "step 2 has no [part] tag" in out
     assert "the branch after step 1 has no [part] tag" in out
-    assert "the diagram draws one branch per flow" in out
+    assert "the other branch shows only in the flow's file" in out
     assert "kitchen is not a part" in out
     assert "step 1 has no [person or tool] tag" in out, "a procedure's steps name people and tools"
     assert "someone-cancels.md: has no steps yet" in out

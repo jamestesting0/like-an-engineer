@@ -481,7 +481,7 @@ parts: [website, booking-server, database, email-sender]
 
 - **Step grammar:** numbered lines, each with a `[part]` tag, or a `[person or tool]` tag for a procedure. Branches are indented `- if <condition> → [part] …` lines under the step they leave from. The diagram draws one branch per flow (`lae check` warns about more).
 - **Rows:** the diagram's rows are the flow's `parts:` plus any tag it leaves out, so every step is drawn. Steps without a tag share a last row, and `lae check` reports them.
-- **Versions:** approved flows freeze to `flows/versions/<id>-vN.md`, and log entries cite `flow: <id>@v<N>`.
+- **Versions:** approved flows freeze to `flows/versions/<id>-vN.md` (steps and `parts:`, so an old version is drawn as approved), and log entries cite `flow: <id>@v<N>`.
 - **Freshness:** a part's fingerprint is a SHA-256 over the git blob hashes of its `paths`. When it changes, the page shows **May be out of date**.
 - **Coverage:** `lae map coverage` lists files that belong to no part.
 - **Layout:** the web app computes layered positions and saves manual adjustments in `map/layout.json`.
@@ -639,7 +639,7 @@ The owner and client often answer in chat rather than in the web app. These comm
 - finished entries with `checked` but no stamp, or without a checkpoint
 - checkpoints found only by the fallback
 - conflicting adopted preferences
-- flows the diagram can't draw as written: no steps, a step or branch without a tag, a tag that isn't a part (system flows), more than one branch
+- flows the diagram can't draw as written: no steps, a step with no text, a step or branch without a tag, a tag that isn't a part (system flows), more than one branch, a line under Steps that is neither a step nor a branch
 - an `Accounts and costs` line that looks like it contains a key, or a renewal date in the next 30 days
 - an agent-recorded statement whose quote isn't in the cited transcript
 - a receipt from an unrecognised command cited as evidence

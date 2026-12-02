@@ -101,7 +101,7 @@ await step('add an idea', async () => {
 await step('adopt a study', async () => {
   await go('#/studies/how-should-the-bakery-get-new-orders');
   await click('[data-study-adopt]');
-}, s => s.studies[0].status === 'adopted' && s.decisions.some(d => d.study));
+}, s => s.studies.find(x => x.slug === 'how-should-the-bakery-get-new-orders').status === 'adopted' && s.decisions.some(d => d.study));
 
 await step('approve a playbook change', async () => {
   await go('#/guide/playbook');

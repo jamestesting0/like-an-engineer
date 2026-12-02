@@ -9,7 +9,7 @@ from .. import gitops, ids
 from ..paths import LaeError, read_json, read_jsonl
 from ..records import Block, Doc, unquote_all
 from ..status import Engine, parse_confirmation
-from ..store import Store
+from ..store import Store, listed
 
 TYPE_LABELS = {"feature": "New feature", "quality-of-life": "Improvement", "bug-fix": "Bug fix", "performance": "Speed",
                "refactor": "Tidy-up", "migration": "Data change", "research": "Research", "experiment": "Experiment",
@@ -263,14 +263,15 @@ def plan_state(store: Store, engine: Engine, doc: Doc, people: People) -> dict:
     return out
 
 
-# How the agent opens the "what wasn't checked" paragraph (lae-record log.md): "Not checked: …", "Wasn't checked yet."
-NOT_CHECKED = re.compile(r"^(?:not|wasn['’]t|was not)\s+(?:yet\s+)?(?:checked|tried)\b", re.I)
+# The paragraph under "How it was checked" that says what wasn't (lae-record log.md asks for "Not checked: …"; agents
+# also write "**Not checked:**", "Wasn't checked yet", "Didn't check …"). The rest of the line is what wasn't checked.
+NOT_CHECKED = re.compile(r"^[*_]*(?:not\s+(?:yet\s+)?(?:checked|tried)|(?:wasn['’]t|was not)\s+(?:yet\s+)?(?:checked|tried)|"
+                         r"(?:didn['’]t|did not)\s+(?:yet\s+)?(?:check|try))(?:\s+yet)?[*_]*\s*[:.,—-]?[*_]*\s*", re.I)
 
 
 def known_feature(meta: dict, slugs: set[str]) -> str | None:
     """The first of a record's `features:` that is a real feature folder name; `lae check` reports the others."""
-    refs = meta.get("features") or []
-    return next((ref for ref in (refs if isinstance(refs, list) else [refs]) if ref in slugs), None)
+    return next((ref for ref in listed(meta.get("features")) if ref in slugs), None)
 
 
 def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str]) -> dict:
@@ -324,11 +325,12 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str]) -> dict:
         date = local(when) if when else date
     out = {"id": m["id"], "date": date, "title": m.get("title"),
            "type": ", ".join(TYPE_LABELS.get(t, t.removeprefix("x-").replace("-", " ").capitalize()) for t in (m.get("type") or ["feature"])),
-           "status": m.get("outcome"), "feature": known_feature(m, slugs) if len(m.get("features") or []) < 2 else None,
+           "status": m.get("outcome"), "feature": known_feature(m, slugs) if len(listed(m.get("features"))) < 2 else None,
            "delivers": m.get("delivers") or [],
            "checked": m.get("checked") or [], "steps": m.get("steps") or [], "evidence": evidence,
            "summary": m.get("summary") or first(doc.section("What changed")),
            "how": how or None, "notChecked": not_checked,
+           "notCheckedWhat": NOT_CHECKED.sub("", not_checked, count=1).rstrip(".") if not_checked else None,
            "tryIt": doc.section("Try it yourself").strip() or None, "details": doc.section("Technical details").strip() or None,
            "followUps": doc.section("Problems and follow-ups").strip() or None,
            "checkpoint": commit.sha[:7] if commit else None, "files": [f for f in (commit.files if commit else []) if not f.startswith(".lae/")],
@@ -371,7 +373,7 @@ def map_state(store: Store, engine: Engine) -> tuple[dict, dict]:
     slugs = {f.slug for f in store.features}
     for d in store.log:
         for p in d.meta.get("parts") or []:
-            for slug in d.meta.get("features") or []:
+            for slug in listed(d.meta.get("features")):
                 if slug in slugs and slug not in by_feature.setdefault(p, []):
                     by_feature[p].append(slug)
     building = {p for d in store.log if d.meta.get("outcome") == "in-progress" for p in d.meta.get("parts") or []}
@@ -447,7 +449,8 @@ def box_label(step: str) -> str:
     text = step.replace("`", "")
     while (shorter := re.sub(r"\s*\([^()]*\)", "", text)) != text:  # innermost brackets first, so nested ones go too
         text = shorter
-    return re.sub(r"(?<!\.)\.$", "", " ".join(text.split()))
+    label = re.sub(r"(?<!\.)\.$", "", " ".join(text.split()))
+    return label or " ".join(step.replace("`", "").split())
 
 
 def flow_drawing(doc: Doc) -> dict:
@@ -455,13 +458,13 @@ def flow_drawing(doc: Doc) -> dict:
     The lanes are the flow's `parts:` plus any tag it leaves out, so no step is drawn outside the diagram. The
     diagram draws one branch; `lae check` warns about more."""
     from ..mapping import flow_steps
-    steps, branches = flow_steps(doc.section("Steps"))
+    steps, branches, _ = flow_steps(doc.section("Steps"))
     steps = [{"c": x["c"], "s": box_label(x["t"]), "t": x["t"]} for x in steps]
     branch = {**branches[0], "s": box_label(branches[0]["t"])} if branches else None
     tags = [x["c"] for x in steps]
     if branch:
         tags.insert(branch["after"] + 1, branch["c"])
-    lanes = list(dict.fromkeys([str(p) for p in doc.meta.get("parts") or []] + tags))
+    lanes = list(dict.fromkeys(listed(doc.meta.get("parts")) + tags))
     if "" in lanes:  # steps without a tag share one row, at the bottom
         lanes = [c for c in lanes if c] + [""]
     return {"steps": steps, "branch": branch, "lanes": lanes}
@@ -499,13 +502,15 @@ def study_state(store: Store, doc: Doc, flows: dict) -> dict:
     for b in doc.blocks("Walkthrough"):
         text_lines = [line for line in b.notes if line.strip()]
         body = "\n".join(b.notes).strip().split("\n\n", 1)
-        pic = str(b.get("picture") or "")
-        if pic.startswith("flow ") and not flow:
-            flow = flows.get(pic.split(" ")[1])
-        # `picture: flow <id> step <n>` points at box n of the walkthrough's flow; any other picture highlights none.
-        at = re.match(r"^flow (\S+) step (\d+)$", pic)
+        # `picture: flow <id> step <n>` shows that flow with box n highlighted; the study's first flow stands in for
+        # steps that picture something else.
+        at = re.match(r"^\s*flow\s+([^\s@]+)(?:@v?\d+)?(?:\s+step\s+(\d+))?\s*$", str(b.get("picture") or ""), re.I)
+        pictured = flows.get(at.group(1)) if at else None
+        flow = flow or pictured
+        n = int(at.group(2)) if at and at.group(2) else 0
         steps.append({"title": b.title, "text": body[0].strip() if text_lines else "", "tech": body[1].strip() if len(body) > 1 else None,
-                      "picture": b.get("picture"), "flowStep": int(at.group(2)) - 1 if at and flow and at.group(1) == flow["id"] else None})
+                      "picture": b.get("picture"), "flowId": pictured["id"] if pictured else None,
+                      "flowStep": n - 1 if pictured and 1 <= n <= len(pictured["steps"]) else None})
     options = []
     for b in doc.blocks("Options"):
         options.append({"name": b.title, "forYou": b.get("for_you") or "", "cost": b.get("cost") or "", "effort": b.get("effort") or "",
@@ -737,3 +742,9 @@ def safe_build(store: Store) -> dict:
     except LaeError as e:
         match = re.search(r"(\.lae/\S+?)(?::(\d+))?\b", str(e))
         return {"fatal": str(e), "file": match.group(1) if match else None}
+    except Exception as e:
+        # A record value no reader expected. Without this the request fails and the page silently keeps old data.
+        import traceback
+        traceback.print_exc()
+        return {"fatal": f"LAE hit something in the records it didn't expect ({type(e).__name__}: {e}). If `lae check` finds "
+                         "nothing, this is a bug in LAE; the details are in the terminal where `lae open` runs.", "file": None}

@@ -10,7 +10,7 @@ from . import gitops, ids
 from .paths import READ_ONLY_GIT, LaeError, git, read_json, write_json
 from .records import Doc, load
 from .status import text_hash
-from .store import LOG_SECTIONS, Store, create_dated
+from .store import LOG_SECTIONS, Store, create_dated, listed
 
 FINISHED = {"done", "partial", "abandoned", "inconclusive", "no-code-change"}
 UNDO_WARN = {
@@ -281,7 +281,7 @@ def undo(store: Store, log_id: str, and_later: bool = False, dry_run: bool = Fal
     undo_doc = create_dated(store, "LOG", "log", f"Undid: {doc.meta.get('title', log_id)}",
                             {"kind": "log", "type": ["undo"], "outcome": "done", "origin": "work",
                              "summary": f"Put the code back as it was before {', '.join(undone_ids)}. The records are kept.",
-                             "features": doc.meta.get("features") or [], "delivers": [], "checked": [], "evidence": [],
+                             "features": listed(doc.meta.get("features")), "delivers": [], "checked": [], "evidence": [],
                              "reverts": undone_ids, "started": ids.now_iso()}, LOG_SECTIONS, monthly=True)
     undo_doc.set_section("What changed", summary)
     undo_doc.save()

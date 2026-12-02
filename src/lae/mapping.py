@@ -10,27 +10,32 @@ from .records import Doc
 from .store import Store
 
 
-STEP = re.compile(r"^\s*(\d+)\.\s+(?:\[([^\]]*)\]\s*)?(.*)$")
+STEP = re.compile(r"^\s*\d+\.\s*(?:\[([^\]]*)\]\s*)?(.*)$")
 BRANCH = re.compile(r"^\s*[-*]\s+if\s+(.*?)\s*(?:→|->)\s*(?:\[([^\]]*)\]\s*)?(.*)$", re.I)
 
 
-def flow_steps(text: str) -> tuple[list[dict], list[dict]]:
+def flow_steps(text: str) -> tuple[list[dict], list[dict], list[str]]:
     """A flow's **Steps** section (model.md §11): numbered `1. [part] what happens` lines, and branches written as
     `- if <condition> → [part] what happens` under the step they leave from.
 
     Agents write these by hand, so the grammar is read leniently (`->` for `→`, any capitals, any indent, no space
-    after the tag) and nothing is dropped: a step or branch without a tag keeps an empty tag (`c: ""`), which the
-    diagram shows in its own row and `lae check` reports."""
+    after the number or the tag). A step or branch without a tag keeps an empty tag (`c: ""`), which the diagram
+    shows in its own row. Steps are numbered by position, as the diagram shows them. Lines that are neither come
+    back as `unread`, for `lae check` to name."""
     steps: list[dict] = []
     branches: list[dict] = []
+    unread: list[str] = []
     for line in text.splitlines():
-        if m := BRANCH.match(line):
-            if steps:
-                branches.append({"after": len(steps) - 1, "c": (m.group(2) or "").strip(), "label": m.group(1).strip(),
-                                 "t": m.group(3).strip()})
+        if not line.strip():
+            continue
+        if (m := BRANCH.match(line)) and steps:
+            branches.append({"after": len(steps) - 1, "c": (m.group(2) or "").strip(), "label": m.group(1).strip(),
+                             "t": m.group(3).strip()})
         elif m := STEP.match(line):
-            steps.append({"n": int(m.group(1)), "c": (m.group(2) or "").strip(), "t": m.group(3).strip()})
-    return steps, branches
+            steps.append({"c": (m.group(1) or "").strip(), "t": m.group(2).strip()})
+        else:
+            unread.append(line.strip())
+    return steps, branches, unread
 
 
 def fingerprint(store: Store, part: Doc) -> str:

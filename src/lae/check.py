@@ -10,7 +10,7 @@ from .paths import LaeError, git
 from .records import load
 from .statements import body_hash
 from .status import parse_confirmation
-from .store import CHANNELS, LOG_TYPES, OUTCOMES, STAGES, Store
+from .store import CHANNELS, LOG_TYPES, OUTCOMES, STAGES, Store, listed
 
 CONFLICT = re.compile(r"^(<<<<<<<|=======|>>>>>>>)( |$)", re.M)
 
@@ -123,9 +123,7 @@ def run(store: Store) -> tuple[list[str], list[str]]:
     # Everything that links work to a feature matches on the folder name, so a key or a typo silently unlinks it.
     slug_of_key = {f.key: f.slug for f in store.features}
     for d in [*store.log, *store.decisions]:
-        refs = d.meta.get("features") or []
-        refs = refs if isinstance(refs, list) else [refs]
-        bad = [str(ref) for ref in refs if ref not in slug_of_key.values()]
+        bad = [ref for ref in listed(d.meta.get("features")) if ref not in slug_of_key.values()]
         if bad:
             fixes = [f"{ref} → {slug_of_key[ref]}" for ref in bad if ref in slug_of_key]
             errors.append(f"{store.p.rel(d.path)}: `features:` takes a list of feature folder names (`lae list features`), "
@@ -135,22 +133,32 @@ def run(store: Store) -> tuple[list[str], list[str]]:
         where = store.p.rel(flow.path)
         procedure = flow.meta.get("type") == "procedure"
         tag, example = ("person or tool", "Sam") if procedure else ("part", "part-id")
-        steps, branches = flow_steps(flow.section("Steps"))
+        steps, branches, unread = flow_steps(flow.section("Steps"))
         if not steps:
             warnings.append(f"{where}: has no steps yet, so its diagram is empty; write `1. [{example}] what happens`.")
-        untagged = [str(x["n"]) for x in steps if not x["c"]]
+        untagged = [str(i + 1) for i, x in enumerate(steps) if not x["c"]]
         if untagged:
             many = len(untagged) > 1
             warnings.append(f"{where}: step{'s' if many else ''} {', '.join(untagged)} {'have' if many else 'has'} no [{tag}] tag, so the "
                             f"diagram puts {'them' if many else 'it'} in a row of {'their' if many else 'its'} own; "
                             f"write `1. [{example}] what happens`.")
+        empty = [str(i + 1) for i, x in enumerate(steps) if not x["t"]]
+        if empty:
+            warnings.append(f"{where}: step{'s' if len(empty) > 1 else ''} {', '.join(empty)} {'say' if len(empty) > 1 else 'says'} "
+                            "nothing, so the box is blank.")
         for b in branches:
             if not b["c"]:
-                warnings.append(f"{where}: the branch after step {steps[b['after']]['n']} has no [{tag}] tag; write "
+                warnings.append(f"{where}: the branch after step {b['after'] + 1} has no [{tag}] tag; write "
                                 f"`- if <condition> → [{example}] what happens`.")
         if len(branches) > 1:
-            warnings.append(f"{where}: the diagram draws one branch per flow, so the {len(branches) - 1} after the first "
-                            "show only in the flow's file; split the flow, or fold them into the steps.")
+            extra = len(branches) - 1
+            warnings.append(f"{where}: the diagram draws one branch per flow, so {'the other branch shows' if extra == 1 else f'the other {extra} branches show'} "
+                            "only in the flow's file; split the flow, or fold them into the steps.")
+        if unread:
+            one = len(unread) == 1
+            warnings.append(f"{where}: {'1 line' if one else f'{len(unread)} lines'} under Steps {'is' if one else 'are'} neither a "
+                            f"step (`1. [{example}] …`) nor a branch (`- if <condition> → [{example}] …`), so the diagram leaves "
+                            f"{'it' if one else 'them'} out: “{unread[0][:60]}”{'' if one else ' and more'}.")
         if not procedure:  # a procedure's steps name people and tools, not parts
             unknown = sorted({x["c"] for x in [*steps, *branches] if x["c"]} - part_ids)
             if unknown:
@@ -204,8 +212,8 @@ def fix(store: Store) -> list[str]:
             fixed.append(f"{f.key}: added the created time")
     slug_of_key = {f.key: f.slug for f in store.features}
     for d in [*store.log, *store.decisions]:
-        refs = d.meta.get("features")
-        if isinstance(refs, list) and any(ref in slug_of_key for ref in refs):
+        refs = listed(d.meta.get("features"))
+        if any(ref in slug_of_key for ref in refs):
             d.meta["features"] = [slug_of_key.get(ref, ref) for ref in refs]
             d.save()
             fixed.append(f"{d.meta['id']}: wrote feature folder names instead of keys")

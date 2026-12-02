@@ -46,17 +46,28 @@ for (const route of routes) {
     return { h1: !!m.querySelector('h1'), len: t.trim().length, bad: (t.match(/\\b(undefined|NaN|null|invalid-id|\\[object Object\\])\\b/) || [])[0] || '',
       notFound: t.includes('Page not found'), overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
       diagram: [...m.querySelectorAll('.flowwrap svg')].flatMap(svg => {
-        // Every flow box lies inside the diagram, and no arrow runs through a box (it would seem to lead there).
+        // Every flow box lies inside the diagram; no arrow runs through a box (it would seem to lead there), and no
+        // two arrows cross or run along each other (which one goes where would be unclear).
         const W = +svg.getAttribute('width'), H = +svg.getAttribute('height'), out = [];
         const boxes = [...svg.querySelectorAll('.fstep rect')].map(b => ['x', 'y', 'width', 'height'].map(k => +b.getAttribute(k)));
         for (const [x, y, w, h] of boxes) if (x < 0 || y < 0 || x + w > W || y + h > H) out.push('box outside the diagram at ' + x + ',' + y);
-        for (const path of svg.querySelectorAll('path.edge')) {
+        const segs = [...svg.querySelectorAll('path.edge')].flatMap((path, n) => {
           const pts = path.getAttribute('d').slice(1).split(' L').map(p => p.trim().split(/\\s+/).map(Number));
-          for (let k = 1; k < pts.length; k++) for (const [x, y, w, h] of boxes) {
-            const [[ax, ay], [bx, by]] = [pts[k - 1], pts[k]];
-            if (Math.max(ax, bx) > x + 1 && Math.min(ax, bx) < x + w - 1 && Math.max(ay, by) > y + 1 && Math.min(ay, by) < y + h - 1)
-              out.push('an arrow runs through the box at ' + x + ',' + y);
-          }
+          return pts.slice(1).map((q, k) => [n, pts[k][0], pts[k][1], q[0], q[1]]);
+        });
+        for (const [, ax, ay, bx, by] of segs) for (const [x, y, w, h] of boxes)
+          if (Math.max(ax, bx) > x + 1 && Math.min(ax, bx) < x + w - 1 && Math.max(ay, by) > y + 1 && Math.min(ay, by) < y + h - 1)
+            out.push('an arrow runs through the box at ' + x + ',' + y);
+        // Segments are [path, x1, y1, x2, y2]; every route is made of horizontal and vertical runs.
+        const inside = (v, a, b) => v > Math.min(a, b) + 0.5 && v < Math.max(a, b) - 0.5;
+        const shared = (a1, a2, b1, b2) => Math.min(Math.max(a1, a2), Math.max(b1, b2)) - Math.max(Math.min(a1, a2), Math.min(b1, b2)) > 1;
+        const crosses = (h, v) => h[2] === h[4] && v[1] === v[3] && inside(v[1], h[1], h[3]) && inside(h[2], v[2], v[4]);
+        const along = (a, b) => (a[2] === a[4] && b[2] === b[4] && a[2] === b[2] && shared(a[1], a[3], b[1], b[3]))
+          || (a[1] === a[3] && b[1] === b[3] && a[1] === b[1] && shared(a[2], a[4], b[2], b[4]));
+        for (const a of segs) for (const b of segs) {
+          if (b[0] <= a[0]) continue;
+          if (crosses(a, b) || crosses(b, a)) out.push('two arrows cross near ' + a[1] + ',' + a[2]);
+          else if (along(a, b)) out.push('two arrows run along each other near ' + a[1] + ',' + a[2]);
         }
         return out; }) }; })()`);
   const ok = r && r.h1 && r.len > 20 && !r.bad && !r.notFound && !r.overflow && !r.diagram.length && !errors.length;
