@@ -303,3 +303,121 @@ def test_an_invented_works_never_turns_green_until_the_owner_checks_it(repo):
     assert repo.status("ORD-1") == "evidence", "the tests' receipt, not the unchecked confirmation, is the proof"
     owner_confirms(repo, "ORD-1")
     assert repo.status("ORD-1") == "confirmed"
+
+
+# ----- the progress report (web-app.md, Progress report; model.md §10) -----
+
+DANA = "- id: dana\n  name: Dana Weber\n  role: client\n"
+
+
+def add_people(repo, people: str) -> None:
+    brief = repo.root / ".lae/project.md"
+    brief.write_text(brief.read_text(encoding="utf-8").replace("  - requirements\n", "  - requirements\n" + people, 1), encoding="utf-8")
+
+
+def add_reqs(repo, text: str) -> None:
+    feature = repo.root / ".lae/features/order-a-cake/feature.md"
+    feature.write_text(feature.read_text(encoding="utf-8").replace("    1. Place an order.\n", "    1. Place an order.\n" + text, 1), encoding="utf-8")
+
+
+def test_the_next_update_lists_work_finished_released_or_confirmed_since_the_last_one_sent(repo):
+    """"Changed since the last update" meant a log entry *started* after it went out, so work finished later, a
+    release and a person's confirmation never reached the next update; with nothing else, it said nothing new."""
+    from conftest import owner_confirms
+    add_people(repo, DANA)
+    title = "A customer can pick a cake"
+
+    def sent():
+        repo.lae("report", "--sent", "--to", "dana", "--via", "email")
+
+    def since_last():
+        return repo.lae("report", "--for-client", "--since-last")
+    write_code(repo)
+    log = new_log(repo, "Order page", delivers=["ORD-1"])
+    sent()
+    assert title not in since_last(), "what the last update already said isn't repeated"
+    ev = repo.lae("verify", "--covers", "ORD-1", *check_cmd()).split(":")[0]
+    set_log(repo, log, outcome="done", checked=["ORD-1"], evidence=[ev])
+    repo.git("add", "shop", "tests_shop")
+    repo.lae("checkpoint", log)
+    assert f"Ready for the next release:\n- {title} (checked with automated tests)" in since_last()
+    sent()
+    repo.lae("release", "0.1.0", "--place", "live")
+    assert f"Working on the live site:\n- {title} (checked with automated tests)" in since_last()
+    sent()
+    owner_confirms(repo, "ORD-1")
+    assert f"Working on the live site:\n- {title} (tried and confirmed)" in since_last()
+    sent()
+    repo.lae("confirm", "ORD-1", "problem", "It shows the wrong cake", "--by", "owner", "--on", "live", *SESSION)
+    sent()
+    assert f"Known problems, being fixed:\n- {title}" in since_last(), "an update never hides a known problem"
+
+
+def test_past_15_items_each_line_counts_the_proof_of_its_own_items(repo):
+    """One proof count per feature was attached to both its live line and its next-release line, so neither added up;
+    a dropped requirement still counted in "n of total"."""
+    deliver(repo)
+    repo.lae("release", "0.1.0", "--place", "live")
+    more = [f"ORD-{n}" for n in range(3, 18)]
+    add_reqs(repo, "".join(f"### {rid} · Gift option {rid}\n- agreement: draft\n- priority: should\n- source: agent\n"
+                           f"- check:\n    1. Pick it.\n" for rid in more))
+    repo.write("shop/gifts.py", "OPTIONS = 15\n")
+    log = new_log(repo, "Gift options")
+    set_log(repo, log, outcome="done", delivers=more, checked=more)
+    repo.git("add", "shop/gifts.py")
+    repo.lae("checkpoint", log)
+    repo.lae("drop", "ORD-2", "Dana phones the orders in instead", "--by", "owner", *SESSION)
+    out = repo.lae("report", "--for-client")
+    assert "Working on the live site:\n- Order a cake: 1 of 16 working (1 checked by automated tests)\n" in out
+    assert "Ready for the next release:\n- Order a cake: 15 of 16 working (15 reported by the agent)\n" in out
+
+
+def test_a_dropped_requirement_or_feature_is_never_in_the_update(repo):
+    new_log(repo, "Email", delivers=["ORD-2"])
+    assert "The bakery gets an email" in repo.lae("report", "--for-client")
+    repo.lae("drop", "ORD-2", "Dana phones the orders in instead", "--by", "owner", *SESSION)
+    assert "The bakery gets an email" not in repo.lae("report", "--for-client")
+    deliver(repo)
+    repo.lae("drop", "ORD", "The shop stops taking cake orders", "--by", "owner", *SESSION)
+    assert "A customer can pick a cake" not in repo.lae("report", "--for-client")
+
+
+def test_waiting_for_you_lists_only_the_clients_questions(repo):
+    """A teammate's question, or one with no `for:`, which the app shows as the owner's own, was sent to the client."""
+    add_people(repo, DANA + "- id: tom\n  name: Tom\n  role: builder\n")
+    qs = [("ORD-Q1", "tom"), ("ORD-Q2", None)] + [(f"ORD-Q{n}", "dana") for n in range(3, 9)]
+    feature = repo.root / ".lae/features/order-a-cake/feature.md"
+    feature.write_text(feature.read_text(encoding="utf-8").replace("## Open questions\n", "## Open questions\n" + "".join(
+        f"### {qid} · Question {qid}?\n" + (f"- for: {who}\n" if who else "") + "- status: open\n" for qid, who in qs)), encoding="utf-8")
+    waiting = repo.lae("report", "--for-client").split("Waiting for you:\n")[1]
+    assert waiting == "".join(f"- Question ORD-Q{n}?\n" for n in range(3, 8)) + "- and 1 more question\n\nThanks!\n"
+    assert "Needs you: 2 questions for you; 6 questions for your client;" in repo.lae("status")
+
+
+def test_the_last_update_sent_is_found_by_time_not_by_how_its_clock_reads(repo):
+    """Reports were ordered by their `sent` text, so one written with another UTC offset could count as the latest."""
+    from lae.views import client_report
+    add_people(repo, DANA)
+    deliver(repo)
+    berlin, utc = "2026-12-02T14:00:00+01:00", "2026-12-02T13:30:00+00:00"  # 13:00 and 13:30 UTC
+    for rep, sent, statuses in (("REP-261202-AAAA", berlin, "{ORD-1: evidence, ORD-2: notstarted}"), ("REP-261202-BBBB", utc, "{}")):
+        repo.write(f".lae/reports/{rep}.md", f"---\nid: {rep}\nkind: report\nsent: '{sent}'\nto: dana\nvia: email\n"
+                   f"version: null\nstatuses: {statuses}\nlive: []\n---\nHi Dana,\n")
+    assert client_report(repo.store())["since"] == utc
+    assert "A customer can pick a cake" in repo.lae("report", "--for-client", "--since-last")
+    assert "A customer can pick a cake" not in repo.lae("report", "--for-client", "--since", "2026-12-02T13:15:00+00:00"), \
+        "--since a time compares with the last update sent by then"
+    assert "takes a date" in repo.lae("report", "--since", "last week", ok=False)
+
+
+def test_status_says_an_unfinished_plan_is_being_written_not_waiting_for_the_owner(repo):
+    """`lae status` told the owner an empty plan was waiting for a go-ahead that `lae freeze` and the app refuse."""
+    repo.lae("new", "plan", "--feature", "ORD")
+    out = repo.lae("status")
+    assert "go-ahead" not in out and "Being written: 1 plan (Order a cake)." in out
+    plan = repo.root / ".lae/features/order-a-cake/plan.md"
+    plan.write_text(plan.read_text(encoding="utf-8").replace("## In short\n", "## In short\nEmail each order to the bakery.\n")
+                    .replace("## Cost\n", "## Cost\nNone.\n").replace("## Steps\n", "## Steps\n### ORD-S1 · Email\n- covers: ORD-2\n- size: small\n"),
+                    encoding="utf-8")
+    out = repo.lae("status")
+    assert "1 plan waiting for your go-ahead" in out and "Being written" not in out

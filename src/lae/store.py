@@ -213,7 +213,8 @@ class Store:
 
     @cached_property
     def reports(self) -> list[Doc]:
-        return sorted(self._docs("reports/REP-*.md"), key=lambda d: str(d.meta.get("sent", "")), reverse=True)
+        # By time, not by text: a report written with another UTC offset must still sort where it belongs.
+        return sorted(self._docs("reports/REP-*.md"), key=lambda d: ids.parse_time(str(d.meta.get("sent"))), reverse=True)
 
     def adoption(self) -> Doc | None:
         path = self.lae / "adoption.md"

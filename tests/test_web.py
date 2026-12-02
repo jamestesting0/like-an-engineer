@@ -142,6 +142,26 @@ def test_the_client_update_names_a_failing_check_everywhere_and_is_kept_exactly_
     assert status == 200, body
     sent = next((repo.root / ".lae/reports").glob("REP-*.md")).read_text(encoding="utf-8")
     assert sent.rstrip().endswith(report["text"].rstrip())
+    report = json.loads(request(port, "GET", "/api/state", headers=auth(port, token))[1])["report"]
+    assert f"- {title}" in report["text"].split("Known problems, being fixed:")[1], "the next update still names it"
+
+
+def test_the_client_update_greets_the_client_by_first_name_and_says_where_it_is_live(server):
+    """The update moved to the server and began "Hi Dana Weber," with "Live: version 0.1.0" and no address, under a
+    "Live now" heading."""
+    import re
+    repo, port, token = server
+    brief = repo.root / ".lae/project.md"
+    brief.write_text(brief.read_text(encoding="utf-8").replace("  - requirements\n", "  - requirements\n- id: dana\n  name: Dana Weber\n  role: client\n", 1), encoding="utf-8")
+    settings = repo.root / ".lae/lae.yaml"
+    settings.write_text(settings.read_text(encoding="utf-8").replace("places: []", "places:\n- {name: live, url: 'https://cornerbakery.example', branch: main}"), encoding="utf-8")
+    deliver(repo)
+    repo.lae("release", "0.1.0", "--place", "live")
+    report = json.loads(request(port, "GET", "/api/state", headers=auth(port, token))[1])["report"]
+    assert report["text"].startswith("Hi Dana,\n")
+    live = r"ersion 0\.1\.0 at https://cornerbakery\.example, since \d{1,2} [A-Z][a-z]{2} \(reported, not checked\)"
+    assert re.search(rf"\nLive now: v{live}\.\n", report["text"])
+    assert re.fullmatch(f"V{live}", report["live"]), "the page shows it under its own Live now heading"
 
 
 def test_a_plan_with_nothing_in_it_waits_for_the_agent_and_cannot_be_approved(server):

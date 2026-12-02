@@ -277,7 +277,7 @@ parts: [website, booking-server]
 ```
 
 - **Step status** comes from the log entries listing the step: **To do**, **Doing**, **Done, not all checked**, **Done and checked**.
-- **Ready to approve** once it says what it does (`summary` or In short), has at least one step, and says what it costs (a cost, "none", or what isn't known yet). Until then it's **Being written**, and `lae freeze <KEY> plan` refuses it, so an empty template never collects a go-ahead.
+- **Ready to approve** once it says what it does (`summary` or In short), has at least one step, and says what it costs (a cost, "none", or what isn't known yet). Until then it's **Being written** (in `lae status` too, never "waiting for your go-ahead"), and `lae freeze <KEY> plan` refuses it, so an empty template never collects a go-ahead.
 - **Feature plan or system plan?** If users of the software would notice the change, it's a feature plan. If only the system changes (backups, upgrades, cleanup), it's a system plan, shown on the pages of the parts it touches.
 
 ### 7.1 Versions
@@ -404,7 +404,7 @@ release:                   # only for type: release
 - **`incident`** (something went wrong where people use it) adds **What happened**, **Who was affected and for how long**, **What we did**, **How we'll stop it happening again**. It starts `in-progress` when the problem is reported (by the owner from the app, or by the agent) and links to the requirements it affected.
 - **`release`** fills in `release:` (`where`, `tag`, and `verified:` with the receipt of a check the agent ran against the live place, or nothing, which the app shows as **Reported live**).
 
-**Progress reports sent to a client** are kept as `reports/REP-….md`: the date, who it went to, how, the version that was live, and the text exactly as sent. The next report covers what changed since the last one sent.
+**Progress reports sent to a client** are kept as `reports/REP-….md`: the date, who it went to, how, the version that was live, what it said about each requirement (`statuses`: each one's delivery status then, such as `ORD-1: evidence`; `live`: those working on the live site), and the text exactly as sent. The next report lists a requirement as working or being built only when its status, or whether it works on the live site, differs from the last one sent; after a report kept without `statuses`, it lists everything. Every known problem is listed in every report. Dropped requirements, and those of a dropped feature, never are.
 
 **Checkpoints are git commits** (`harness.md` §4).
 - `lae checkpoint <LOG-ID>` validates the entry, writes `stamp`, and commits staged code and the record together **as one operation**: if the commit fails (a pre-commit hook, signing, an identity problem), the stamp is rolled back and the reason is reported.

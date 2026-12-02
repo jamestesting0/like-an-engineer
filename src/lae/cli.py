@@ -412,11 +412,19 @@ def cmd_questions(args):
 
 
 def cmd_report(args):
+    from . import ids
+    from .paths import LaeError
     from .views import last_report_sent, report_text, save_sent_report, to_html
     store = store_here()
+    by = None
+    if args.since:
+        try:
+            by = ids.parse_time(args.since)
+        except ValueError:
+            raise LaeError(f"`--since` takes a date or time, such as 2026-12-01, not `{args.since}`.") from None
     # A sent report is kept as the client update since the last one sent, which is what `--for-client --since-last` printed.
-    since = args.since or (last_report_sent(store) if (args.since_last or args.sent) else None)
-    text = report_text(store, args.for_client or args.sent, since)
+    last = last_report_sent(store, by) if (by or args.since_last or args.sent) else None
+    text = report_text(store, args.for_client or args.sent, last)
     if args.sent:
         rep_id = save_sent_report(store, text, args.to, args.via)
         committed(store, [store.lae], f"report sent to {args.to}")
