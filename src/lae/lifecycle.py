@@ -12,8 +12,8 @@ import sys
 from importlib import resources
 from pathlib import Path
 
-from .paths import LaeError
-from .setup import HOSTS, NAMES, SKILLS, host_installed, host_paths, receipts_dir
+from .paths import LaeError, read_json
+from .setup import HOSTS, NAMES, SKILLS, host_installed, host_paths, receipts_dir, skill_changes
 
 PACKAGE = "like-an-engineer"
 
@@ -124,6 +124,17 @@ def skill_files(name: str) -> dict[str, Path]:
         return {p.relative_to(src).as_posix(): p for p in sorted(src.rglob("*")) if p.is_file()}
 
 
+def not_shipped(host: str, name: str) -> tuple[list[str], list[str]]:
+    """Files in an installed skill that LAE doesn't ship now: ones from an older LAE someone edited, and ones someone
+    added. An unedited file from an older LAE is LAE's (the next update removes it); system files are no one's."""
+    folder = host_paths(host)["skills"] / name
+    owned = read_json(receipts_dir() / "receipts" / f"{host}.json", {}).get("files", {})
+    with resources.as_file(resources.files("lae") / "skills" / name) as src:
+        edited, added = skill_changes(folder, src, owned)
+        older = [p for p in edited if not (src / p.relative_to(folder)).is_file()]
+    return [p.relative_to(folder).as_posix() for p in older], [p.relative_to(folder).as_posix() for p in added]
+
+
 def skills_status(host: str | None = None) -> list[dict]:
     """Every LAE skill in every connected coding app (or one), and whether its files are LAE's own copy."""
     out = []
@@ -135,10 +146,10 @@ def skills_status(host: str | None = None) -> list[dict]:
                 out.append({"host": h, "skill": name, "state": "not installed", "changed": []})
                 continue
             changed = [rel for rel, src in bundled.items() if not (folder / rel).is_file() or _sha(folder / rel) != _sha(src)]
-            extra = [p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()
-                     and p.relative_to(folder).as_posix() not in bundled]
-            out.append({"host": h, "skill": name, "state": "changed" if changed or extra else "as shipped",
-                        "changed": changed + [f"{e} (added)" for e in extra], "path": str(folder)})
+            older, extra = not_shipped(h, name)
+            changed += older + [f"{e} (added)" for e in extra]
+            out.append({"host": h, "skill": name, "state": "changed" if changed else "as shipped",
+                        "changed": changed, "path": str(folder)})
     return out
 
 
@@ -161,9 +172,9 @@ def skill_diff(name: str, host: str) -> str:
         old = src.read_text(encoding="utf-8").splitlines()
         new = mine.read_text(encoding="utf-8").splitlines() if mine.is_file() else []
         lines += difflib.unified_diff(old, new, f"shipped/{name}/{rel}", f"{host}/{name}/{rel}", lineterm="")
-    shipped = skill_files(name)
-    added = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()
-                   and p.relative_to(folder).as_posix() not in shipped) if folder.is_dir() else []
+    older, added = not_shipped(host, name)
+    if older:
+        lines.append(f"From an older LAE and changed here (LAE won't update this skill while it's here): {', '.join(older)}")
     if added:
         lines.append(f"Added here, not part of LAE (kept when LAE updates): {', '.join(added)}")
     return "\n".join(lines) or f"{name} in {NAMES[host]} is exactly as shipped."

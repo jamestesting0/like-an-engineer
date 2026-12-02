@@ -11,7 +11,7 @@ import json
 import re
 import shutil
 import subprocess
-from datetime import datetime
+from datetime import datetime, timedelta
 from importlib import resources
 from pathlib import Path
 
@@ -33,6 +33,8 @@ ALLOWED = ["status", "list", "show", "search", "context", "trace", "impact", "qu
            "freeze", "unfreeze", "recording", "index", "incident", "coverage"]
 ALLOWED_EXACT = ["report", "report --for-client", "report --since-last", "report --for-client --since-last", "guide",
                  "doctor", "doctor --repo", "open", "open --no-browser", "open guide", "--help"]
+# Files the operating system writes into any folder someone opens: neither LAE's nor the person's work.
+SYSTEM_FILES = {".DS_Store", "Thumbs.db", "desktop.ini"}
 
 
 def sha(path: Path) -> str:
@@ -66,8 +68,9 @@ def hook_entries(host: str, command: str) -> dict:
                 "beforeSubmitPrompt": [{"command": call("prompt"), "timeout": 5}],
                 "sessionEnd": [{"command": call("session-end"), "timeout": 3}]}
     if host == "antigravity":
-        return {"SessionStart": [{"hooks": [{"type": "command", "command": call("session-start"), "timeout": 10}]}],
-                "Stop": [{"hooks": [{"type": "command", "command": call("session-end"), "timeout": 3}]}]}
+        # Antigravity's hooks reference: SessionStart and Stop list their handlers directly, with no matcher.
+        return {"SessionStart": [{"type": "command", "command": call("session-start"), "timeout": 10}],
+                "Stop": [{"type": "command", "command": call("session-end"), "timeout": 3}]}
 
     def entry(kind: str, timeout: int) -> dict:
         return {"type": "command", "command": call(kind), "timeout": timeout}
@@ -97,20 +100,38 @@ def our_rules(command: str) -> set[str]:
             [f"Bash({prog} {cmd}:*)" for cmd in ALLOWED] + [f"Bash({prog} {cmd})" for cmd in ALLOWED_EXACT]}
 
 
+def without_ours(entries: list) -> list:
+    """An event's entries without LAE's own commands. A command someone added to a group LAE created stays in that
+    group, and a group goes only when nothing is left in it."""
+    out = []
+    for entry in entries:
+        if "hooks" in entry:
+            kept = [h for h in entry["hooks"] if not is_ours(h)]
+            if kept != entry["hooks"]:
+                if not kept:
+                    continue
+                entry = {**entry, "hooks": kept}
+        elif is_ours(entry):
+            continue
+        out.append(entry)
+    return out
+
+
 def strip_ours(settings: dict, rules: set[str]) -> dict:
-    """The settings without anything LAE added: its hooks, and exactly the permission rules it wrote. A rule
+    """The settings without anything LAE added: its hook commands, and exactly the permission rules it wrote. A rule
     someone wrote that merely mentions a folder called `lae` is theirs and stays."""
     out = json.loads(json.dumps(settings))
-    if isinstance(out.get("lae"), dict) and all(is_ours(e) for entries in out["lae"].values()
-                                                 if isinstance(entries, list) for e in entries):
-        del out["lae"]  # Antigravity: LAE's named hook definition
-    hooks = out.get("hooks") or {}
-    for event in list(hooks):
-        hooks[event] = [e for e in hooks[event] if not is_ours(e)]
-        if not hooks[event]:
-            del hooks[event]
-    if "hooks" in out and not hooks:
-        del out["hooks"]
+    # Event lists live under `hooks` (Claude Code, Codex, Cursor) or LAE's named definition `lae` (Antigravity).
+    for key in ("hooks", "lae"):
+        events = out.get(key)
+        if not isinstance(events, dict):
+            continue
+        for event in [e for e, entries in events.items() if isinstance(entries, list)]:
+            events[event] = without_ours(events[event])
+            if not events[event]:
+                del events[event]
+        if not events:
+            del out[key]
     perms = out.get("permissions") or {}
     for name in ("allow", "ask"):
         if name in perms:
@@ -124,15 +145,11 @@ def strip_ours(settings: dict, rules: set[str]) -> dict:
 
 def merged_settings(settings: dict, host: str, command: str, allow_rule: bool) -> dict:
     out = json.loads(json.dumps(settings))
-    if host == "antigravity":
-        out["lae"] = hook_entries(host, command)
-        return out
     if host == "cursor":
         out.setdefault("version", 1)
-    hooks = out.setdefault("hooks", {})
+    hooks = out.setdefault("lae" if host == "antigravity" else "hooks", {})
     for event, entries in hook_entries(host, command).items():
-        existing = [e for e in hooks.get(event, []) if not is_ours(e)]
-        hooks[event] = existing + entries
+        hooks[event] = without_ours(hooks.get(event, [])) + entries
     if allow_rule and host == "claude-code":
         perms = out.setdefault("permissions", {})
         current = perms.setdefault("allow", [])
@@ -147,7 +164,37 @@ def host_installed(host: str) -> bool:
     return (home() / folder).is_dir() or any(shutil.which(c) for c in commands)
 
 
+def read_settings(host: str, path: Path) -> dict:
+    """A host's settings file ({} when there is none). One that isn't valid JSON is a plain error naming it: LAE
+    won't guess what it should say, and won't overwrite it."""
+    if not path.is_file():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as e:  # a JSON mistake, or bytes that aren't UTF-8
+        line = f" (line {e.lineno})" if isinstance(e, json.JSONDecodeError) else ""
+        raise LaeError(f"{NAMES[host]}'s settings file {path} can't be read: it isn't valid JSON{line}. Correct that "
+                       "(often a missing or extra comma), then run this again.") from None
+
+
+def skill_changes(target: Path, src: Path, owned: dict) -> tuple[list[Path], list[Path]]:
+    """In an installed skill folder, LAE's files someone edited and the files someone added. A file is LAE's own when
+    it matches LAE's receipt or its shipped copy. A file LAE shipped, now or in an older version (by the receipt), that
+    matches neither was edited; any other file is the person's. Files the system writes are neither."""
+    edited, added = [], []
+    for p in sorted(target.rglob("*")) if target.is_dir() else []:
+        if not p.is_file() or p.name in SYSTEM_FILES:
+            continue
+        shipped = src / p.relative_to(target)
+        if owned.get(str(p)) == sha(p) or (shipped.is_file() and sha(shipped) == sha(p)):
+            continue
+        (edited if shipped.is_file() or str(p) in owned else added).append(p)
+    return edited, added
+
+
 def setup(host: str, allow_rule: bool = False, dry_run: bool = False) -> list[str]:
+    """Install or refresh LAE in one coding app. Everything is checked before anything changes, so a skill someone
+    edited, or a settings file LAE can't read, stops it with nothing changed; a dry run stops the same way."""
     paths = host_paths(host)
     if not host_installed(host):
         raise LaeError(f"{NAMES[host]} doesn't seem to be installed on this computer "
@@ -157,37 +204,34 @@ def setup(host: str, allow_rule: bool = False, dry_run: bool = False) -> list[st
     receipt = {"host": host, "installed_at": datetime.now().astimezone().isoformat(timespec="seconds"),
                "lae_command": command, "files": {}, "settings": {}, "allow_rule": allow_rule}
     previous = read_json(receipts_dir() / "receipts" / f"{host}.json", {})
-    skill_src = resources.files("lae") / "skills"
-    for name in SKILLS:
-        target = paths["skills"] / name
-        actions.append(f"install the {name} skill in {target}")
-        if dry_run:
-            continue
-        with resources.as_file(skill_src / name) as src:
-            added = []
-            if target.exists():
-                owned = previous.get("files", {})
-                # A file is LAE's if LAE wrote it (by receipt) or it's identical to LAE's own copy. Someone's edit to
-                # one of LAE's files is never overwritten; a file someone added (their own notes) is kept in place.
-                foreign = [p for p in target.rglob("*") if p.is_file() and owned.get(str(p)) != sha(p)
-                           and not ((src / p.relative_to(target)).is_file() and sha(src / p.relative_to(target)) == sha(p))]
-                edited = [p for p in foreign if (src / p.relative_to(target)).is_file()]
-                if edited:
-                    raise LaeError(f"Someone changed LAE's {name} skill here ({', '.join(p.relative_to(target).as_posix() for p in edited[:3])}), "
-                                   f"so LAE won't overwrite it. See how with `lae skills diff {name} --host {host}`. To keep "
-                                   "your version, rename that folder, then run this again to install LAE's beside it.")
-                added = foreign
-                for p in target.rglob("*"):
-                    if p.is_file() and p not in added:
-                        p.unlink()
-            shutil.copytree(src, target, dirs_exist_ok=True)
-            if added:
-                actions.append(f"kept the files you added to {name}: {', '.join(p.relative_to(target).as_posix() for p in added)}")
-            for rel in (p.relative_to(src) for p in Path(src).rglob("*") if p.is_file()):
-                receipt["files"][str(target / rel)] = sha(target / rel)
     settings_path = paths["settings"]
     original_exists = settings_path.is_file()
-    current = json.loads(settings_path.read_text(encoding="utf-8")) if original_exists else {}
+    current = read_settings(host, settings_path)
+    app = NAMES[host]
+    with resources.as_file(resources.files("lae") / "skills") as skill_src:
+        found = {name: skill_changes(paths["skills"] / name, skill_src / name, previous.get("files", {})) for name in SKILLS}
+        edited = {name: changes[0] for name, changes in found.items() if changes[0]}
+        if edited:
+            files = ", ".join(p.relative_to(paths["skills"]).as_posix() for fs in edited.values() for p in fs[:3])
+            raise LaeError(
+                f"Someone changed LAE's {' and '.join(edited)} skill{'s' if len(edited) > 1 else ''} in {app} ({files}), "
+                f"so LAE changed nothing. `lae skills diff {next(iter(edited))} --host {host}` shows the changes. To keep "
+                f"that version, move {' and '.join(str(paths['skills'] / n) for n in edited)} out of {app}'s skills "
+                f"folder (into your Documents folder, for example), then run this again. A copy left in that folder under "
+                f"another name would still be loaded beside LAE's.")
+        for name in SKILLS:
+            target, added = paths["skills"] / name, found[name][1]
+            actions.append(f"install the {name} skill in {target}")
+            if added:
+                actions.append(f"{'keep' if dry_run else 'kept'} the files you added to {name} in {app}: "
+                               + ", ".join(p.relative_to(target).as_posix() for p in added))
+            if dry_run:
+                continue
+            for p in [p for p in target.rglob("*") if p.is_file() and p not in added]:
+                p.unlink()  # LAE's own files (an older version's too) and the system's
+            shutil.copytree(skill_src / name, target, dirs_exist_ok=True)
+            for rel in (p.relative_to(skill_src / name) for p in Path(skill_src / name).rglob("*") if p.is_file()):
+                receipt["files"][str(target / rel)] = sha(target / rel)
     new = merged_settings(current, host, command, allow_rule)
     actions.append(f"add LAE's hooks to {settings_path}" + (" and the allow rule" if allow_rule and host == "claude-code" else ""))
     if host == "codex":
@@ -202,6 +246,9 @@ def setup(host: str, allow_rule: bool = False, dry_run: bool = False) -> list[st
     backup = None
     prior = previous.get("settings", {})
     existed = original_exists
+    # Only the rules this setup inserted: one the person already had is theirs, and uninstall leaves it.
+    had = set((current.get("permissions") or {}).get("allow") or [])
+    claimed = set()
     if prior.get("written_sha") and original_exists and sha(settings_path) == prior["written_sha"]:
         # Nothing changed since LAE last wrote it: the original backup still describes what to restore.
         backup, existed = prior.get("backup"), prior.get("original_existed", True)
@@ -209,6 +256,10 @@ def setup(host: str, allow_rule: bool = False, dry_run: bool = False) -> list[st
         # The file already holds LAE entries (an upgrade after someone edited it): there is no clean original
         # to back up, so removal will take LAE's entries out structurally instead of restoring bytes.
         backup = None
+        if not previous:
+            # LAE's hooks are here but its receipt isn't (~/.lae deleted, or settings from another computer), so
+            # nothing says which rules the person had before: the ones that are exactly LAE's count as LAE's.
+            claimed = our_rules(command) & had
     elif original_exists:
         backup_dir = receipts_dir() / "backups"
         backup_dir.mkdir(parents=True, exist_ok=True)
@@ -218,10 +269,8 @@ def setup(host: str, allow_rule: bool = False, dry_run: bool = False) -> list[st
     settings_path.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     receipt["settings"] = {"path": str(settings_path), "backup": backup, "original_existed": existed,
                            "written_sha": sha(settings_path)}
-    # Only the rules this setup inserted: one the person already had is theirs, and uninstall leaves it.
-    had = set((current.get("permissions") or {}).get("allow") or [])
     inserted = our_rules(command) - had if allow_rule and host == "claude-code" else set()
-    receipt["rules"] = sorted(set(previous.get("rules") or []) | inserted)
+    receipt["rules"] = sorted(set(previous.get("rules") or []) | inserted | claimed)
     write_json(receipts_dir() / "receipts" / f"{host}.json", receipt)
     return actions
 
@@ -231,18 +280,27 @@ def remove(host: str) -> list[str]:
     receipt = read_json(receipt_path, None)
     if not receipt:
         return [f"LAE isn't installed for {host} on this computer."]
+    s = receipt["settings"]
+    path = Path(s["path"])
+    unchanged = path.is_file() and sha(path) == s["written_sha"]
+    restore = unchanged and s.get("backup") and Path(s["backup"]).is_file()
+    created = unchanged and not s.get("original_existed", True)
+    # Read before anything is deleted: a settings file LAE can't read stops removal with nothing changed.
+    current = read_settings(host, path) if path.is_file() and not (restore or created) else None
     done = []
     kept = []
     for path_s, digest in receipt["files"].items():
-        path = Path(path_s)
-        if path.is_file():
-            if sha(path) == digest:
-                path.unlink()
+        file = Path(path_s)
+        if file.is_file():
+            if sha(file) == digest:
+                file.unlink()
             else:
                 kept.append(path_s)
     for name in SKILLS:
         folder = host_paths(host)["skills"] / name
         if folder.exists():
+            for p in [p for p in folder.rglob("*") if p.name in SYSTEM_FILES and p.is_file()]:
+                p.unlink()
             for d in sorted((p for p in folder.rglob("*") if p.is_dir()), reverse=True):
                 if not any(d.iterdir()):
                     d.rmdir()
@@ -250,20 +308,17 @@ def remove(host: str) -> list[str]:
                 folder.rmdir()
     if kept:
         done.append("kept skill files someone changed: " + ", ".join(kept))
-    s = receipt["settings"]
-    path = Path(s["path"])
-    unchanged = path.is_file() and sha(path) == s["written_sha"]
-    if unchanged and s.get("backup") and Path(s["backup"]).is_file():
+    if restore:
         shutil.copyfile(s["backup"], path)
         done.append(f"put {path} back exactly as it was")
-    elif unchanged and not s.get("original_existed", True):
+    elif created:
         path.unlink()
         done.append(f"removed {path}, which LAE had created")
-    elif path.is_file():
+    elif current is not None:
         rules = set(receipt.get("rules") or [])
-        path.write_text(json.dumps(strip_ours(json.loads(path.read_text(encoding="utf-8")), rules), indent=2, ensure_ascii=False) + "\n",
-                        encoding="utf-8")
-        done.append(f"removed LAE's entries from {path} (it changed after LAE set it up, so it was edited, not restored)")
+        path.write_text(json.dumps(strip_ours(current, rules), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        done.append(f"removed LAE's entries from {path}"
+                    + ("" if unchanged else " (it changed after LAE set it up, so it was edited, not restored)"))
     receipt_path.unlink()
     done.append(f"removed LAE's skills and hooks for {host}")
     return done
@@ -277,8 +332,11 @@ def claude_version() -> str | None:
     return m.group(1) if m else None
 
 
-def doctor(root: Path | None) -> tuple[list[str], list[str]]:
-    ok, problems = [], []
+def doctor(root: Path | None) -> tuple[list[str], list[str], list[str]]:
+    """What works, what needs fixing, and warnings: findings that don't stop LAE working, each saying how to clear it.
+    The project's own checks apply once it has LAE (`.lae/`), so before `lae init` a healthy install passes."""
+    from .paths import Project
+    ok, problems, warnings = [], [], []
     command = lae_command()
     ok.append(f"LAE command: {command}")
     for host in HOSTS:
@@ -289,63 +347,128 @@ def doctor(root: Path | None) -> tuple[list[str], list[str]]:
         if missing:
             problems.append(f"{host}: {len(missing)} skill files are missing; run `lae setup --host {host}` again.")
         settings = Path(receipt["settings"]["path"])
-        hooks_ok = hooks_installed(host)
-        (ok if hooks_ok else problems).append(f"{host}: hooks {'installed' if hooks_ok else 'missing'} in {settings}")
+        try:
+            installed = hooks_installed(host)
+        except LaeError as e:
+            problems.append(f"{host}: {e}")
+        else:
+            if installed:
+                ok.append(f"{host}: hooks installed in {settings}")
+            else:
+                problems.append(f"{host}: hooks missing in {settings}; run `lae setup --host {host}`.")
         if receipt["lae_command"] != command:
             problems.append(f"{host}: hooks point to {receipt['lae_command']}, but LAE is now at {command}; run `lae setup` again.")
-    version = claude_version()
-    if version:
-        if tuple(int(x) for x in version.split(".")) < (2, 1, 277):
+    claude_md = root / "CLAUDE.md" if root else None
+    imports = bool(claude_md and claude_md.is_file()) and any(
+        mark in claude_md.read_text(encoding="utf-8") for mark in ("lae:begin", "@AGENTS.md"))
+    # Claude Code's version matters only where LAE is connected to it.
+    version = claude_version() if (receipts_dir() / "receipts" / "claude-code.json").is_file() else None
+    if version and tuple(int(x) for x in version.split(".")) < (2, 1, 277):
+        if imports:
+            warnings.append(f"Claude Code {version} reads AGENTS.md only because this project's CLAUDE.md imports it, so "
+                            "LAE works here. Updating Claude Code clears this warning.")
+        else:
             problems.append(f"Claude Code {version} reads AGENTS.md only when CLAUDE.md imports it; update Claude Code "
                             "or add `@AGENTS.md` to CLAUDE.md.")
-        else:
-            ok.append(f"Claude Code {version}")
-    if root:
-        claude_md = root / "CLAUDE.md"
-        if claude_md.is_file() and "lae:begin" not in claude_md.read_text(encoding="utf-8") and \
-                "@AGENTS.md" not in claude_md.read_text(encoding="utf-8"):
-            problems.append("CLAUDE.md exists without the LAE block, so Claude Code may skip AGENTS.md; run `lae init`.")
-        for name in ("CLAUDE.local.md", "AGENTS.override.md"):
-            if (root / name).is_file():
-                problems.append(f"{name} exists and may hide the working agreement from the agent.")
-        from .paths import Project
-        local = Project(root).local
-        errors = local / "hook-errors.log"
-        if errors.is_file() and errors.stat().st_size:
-            problems.append(f"Hooks have logged errors: {errors}")
-    return ok, problems
+    elif version:
+        ok.append(f"Claude Code {version}")
+    if not (root and Project(root).exists()):
+        return ok, problems, warnings
+    if claude_md.is_file() and not imports:
+        problems.append("CLAUDE.md exists without the LAE block, so Claude Code may skip AGENTS.md; run `lae init`.")
+    for name in ("CLAUDE.local.md", "AGENTS.override.md"):
+        if (root / name).is_file():
+            problems.append(f"{name} exists and may hide the working agreement from the agent.")
+    local = Project(root).local
+    log = local / "hook-errors.log"
+    if log.is_file() and log.stat().st_size:
+        entries = hook_errors(local)
+        which = "<app>"
+        what = f"errors in {log}"
+        if entries:
+            when, kind, which = entries[-1]
+            what = (f"{len(entries)} error{'' if len(entries) == 1 else 's'} in {log}, the latest on "
+                    f"{when[:16].replace('T', ' ')} ({kind}, {NAMES.get(which, which)})")
+        warnings.append(f"Hooks logged {what}. `lae doctor --host {which}` shows whether that still happens; delete "
+                        "that file to clear this warning.")
+    return ok, problems, warnings
 
 
 def hooks_installed(host: str) -> bool:
-    """LAE's hook for every event it uses, in the host's own format (Cursor's event names, Antigravity's named
-    definition), not only Claude Code's."""
-    path = host_paths(host)["settings"]
-    try:
-        data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    except ValueError:
+    """LAE's hook for every event it uses, in the shape the host reads (Cursor's event names, Antigravity's handlers
+    listed directly under each event), not only Claude Code's. A settings file that isn't valid JSON is an error."""
+    found = hooks_of(read_settings(host, host_paths(host)["settings"]), host)
+    expected = hook_entries(host, "lae")
+    return all(any(is_ours(e) and ("hooks" in e) == ("hooks" in expected[event][0]) for e in found.get(event, []))
+               for event in expected)
+
+
+# hooks.py writes this line above each traceback in hook-errors.log.
+ERROR_ENTRY = re.compile(r"^(\d{4}-\d\d-\d\dT\S+) (session-start|prompt|session-end) (\S+)$")
+
+
+def hook_errors(local: Path) -> list[tuple[str, str, str]]:
+    """The errors the hooks logged, oldest first: (time, hook, host)."""
+    path = local / "hook-errors.log"
+    if not path.is_file():
+        return []
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    return [m.groups() for m in map(ERROR_ENTRY.match, lines) if m]
+
+
+def failed_last_time(runs: list[dict], errors: list[str]) -> bool:
+    """Whether a hook's latest run logged an error. Both logs keep whole seconds, so an error counts when it's no
+    older than that run's start, give or take a second."""
+    if not runs or not runs[-1].get("time"):
         return False
-    found = hooks_of(data, host)
-    return all(any(is_ours(e) for e in found.get(event, [])) for event in hook_entries(host, "lae"))
+    start = datetime.fromisoformat(runs[-1]["time"]) - timedelta(milliseconds=runs[-1]["ms"] + 1000)
+    return any(datetime.fromisoformat(t) >= start for t in errors)
 
 
-def capability(root: Path | None, host: str) -> list[tuple[str, bool | None]]:
-    """What's installed for this host (True or False), then evidence from its sessions in this project that each part
-    works: True once seen, None while not seen yet (a host that hasn't run here isn't broken)."""
+def capability(root: Path | None, host: str) -> tuple[list[tuple[str, str]], list[str]]:
+    """The capability check (harness.md §5): rows of (state, what's checked), and how to fix each failure. A row is
+    "pass" once seen working, "not yet" with no evidence either way, "FAIL" when something isn't installed or the
+    evidence shows it failing (a crash, a slow start), and "n/a" for an event this host doesn't have. The session
+    rows need a project with LAE: until `lae init`, the hooks record nothing there."""
     from .paths import Project, read_jsonl
     paths = host_paths(host)
-    rows: list[tuple[str, bool | None]] = [
-        ("skills installed", all((paths["skills"] / n / "SKILL.md").is_file() for n in SKILLS)),
-        (f"hooks installed in {paths['settings']}", hooks_installed(host))]
-    if not root:
-        return rows
+    fixes = []
+    skills_ok = all((paths["skills"] / n / "SKILL.md").is_file() for n in SKILLS)
+    try:
+        hooks_ok = hooks_installed(host)
+    except LaeError as e:
+        hooks_ok = False
+        fixes.append(str(e))
+    if not skills_ok or not (hooks_ok or fixes):
+        fixes.append(f"run `lae setup --host {host}`.")
+    rows = [("pass" if skills_ok else "FAIL", "skills installed"),
+            ("pass" if hooks_ok else "FAIL", f"hooks installed in {paths['settings']}")]
+    if not (root and Project(root).exists()):
+        return rows, fixes
     local = Project(root).local
     sessions = [s for s in read_jsonl(local / "sessions.jsonl") if s.get("host") == host]
-    stats = [s for s in read_jsonl(local / "stats.jsonl") if s.get("host") == host]
-    seen = [
-        ("a session start was recorded (digest delivered)", any(s.get("event") == "started" for s in sessions)),
-        ("a message reached the prompt hook", any(s.get("hook") == "prompt" for s in stats)),
-        ("a session end was recorded", any(s.get("event") == "ended" and not s.get("unexpected") for s in sessions)),
-        ("hooks within budget (session start under 1.5 s)",
-         bool(stats) and all(s["ms"] < 1500 for s in stats if s.get("hook") == "session-start")),
-    ]
-    return rows + [(name, True if seen_ok else None) for name, seen_ok in seen]
+    runs = [r for r in read_jsonl(local / "stats.jsonl") if r.get("host") == host]
+    errors = [e for e in hook_errors(local) if e[2] == host]
+
+    def evidence(kind: str, seen: bool) -> str:
+        if failed_last_time([r for r in runs if r.get("hook") == kind], [t for t, k, _h in errors if k == kind]):
+            fixes.append(f"LAE's {kind} hook failed the last time {NAMES[host]} ran it; the newest error in "
+                         f"{local / 'hook-errors.log'} says why. Once that's fixed, run this again after the next session.")
+            return "FAIL"
+        return "pass" if seen else "not yet"
+
+    rows.append((evidence("session-start", any(s.get("event") == "started" for s in sessions)),
+                 "a session start was recorded (digest delivered)"))
+    has_prompt = "hook prompt " in json.dumps(hook_entries(host, "lae"))
+    rows.append((evidence("prompt", any(r.get("hook") == "prompt" for r in runs)) if has_prompt else "n/a",
+                 "a message reached the prompt hook"))
+    rows.append((evidence("session-end", any(s.get("event") == "ended" and not s.get("unexpected") for s in sessions)),
+                 "a session end was recorded"))
+    # The latest start decides, so the row recovers once starts are quick again.
+    starts = [r for r in runs if r.get("hook") == "session-start"]
+    budget = "not yet" if not starts else "pass" if starts[-1]["ms"] < 1500 else "FAIL"
+    if budget == "FAIL":
+        fixes.append(f"LAE's session start took {starts[-1]['ms'] / 1000:.1f} s the last time (the limit is 1.5 s). Run "
+                     "this again after the next session; if it stays slow, `lae stats` shows the timings to report.")
+    rows.append((budget, "hooks within budget (session start under 1.5 s)"))
+    return rows, fixes

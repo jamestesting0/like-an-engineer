@@ -770,11 +770,17 @@ def cmd_setup(args):
                                "Install one, then run `lae setup` again.")
             print("Connecting the coding apps found here: " + ", ".join(hosts) + " (`--host` picks one).")
     from .setup import NAMES, host_installed
-    for host in hosts:
-        if args.host == "all" and not args.remove and not host_installed(host):
+    if args.host == "all" and not args.remove:
+        for host in [h for h in hosts if not host_installed(h)]:
             print(f"{host}: skipped ({NAMES[host]} isn't installed here)")
-            continue
-        lines = remove(host) if args.remove else setup(host, args.allow_rule, args.dry_run)
+        hosts = tuple(h for h in hosts if host_installed(h))
+    # Every app is checked (a dry run) before any is changed, so a refusal leaves them all as they were.
+    plans = {} if args.remove else {host: setup(host, args.allow_rule, dry_run=True) for host in hosts}
+    for host in hosts:
+        if args.remove:
+            lines = remove(host)
+        else:
+            lines = plans[host] if args.dry_run else setup(host, args.allow_rule)
         print(f"{host}:" + "".join(f"\n- {line}" for line in lines))
     if not args.remove and not args.dry_run:
         print("Start a new session so the agent sees LAE's skills and hooks.")
@@ -852,14 +858,17 @@ def cmd_doctor(args):
     except LaeError:
         root = None
     if args.host:
-        rows = capability(root, args.host)
-        for name, ok in rows:
-            print(f"{'pass' if ok else 'not yet' if ok is None else 'FAIL'}  {name}")
-        if any(ok is False for _n, ok in rows):
-            print(f"Fix: run `lae setup --host {args.host}`.")
+        from .paths import Project
+        rows, fixes = capability(root, args.host)
+        for state, name in rows:
+            print(f"{state}  {name}")
+        for fix in fixes:
+            print(f"Fix: {fix}")
         if not root:
-            print("Run this inside a project to see whether this coding app's sessions reach LAE there.")
-        elif any(ok is None for _n, ok in rows):
+            print("Run this inside a project with LAE to see whether this coding app's sessions reach LAE there.")
+        elif not Project(root).exists():
+            print("The session checks start once LAE is set up in this project (`lae init`, or say \"Set up LAE for this project\").")
+        elif any(state == "not yet" for state, _n in rows):
             print("To complete the check: start a session in the host here, send one message, end the session, run this again."
                   + (" Codex runs the hooks only after you approve them with /hooks." if args.host == "codex" else ""))
         if args.host == "codex" and root:
@@ -867,21 +876,24 @@ def cmd_doctor(args):
             print("\nCodex's workspace-write sandbox keeps the git folder read-only, so saving checkpoints asks for approval "
                   "each time. To let LAE save them in this project without asking, add its git folder to "
                   f"~/.codex/config.toml:\n  [sandbox_workspace_write]\n  writable_roots = [\"{git_local(root).parent}\"]")
-        return 1 if any(ok is False for _n, ok in rows) else 0
-    ok, problems = doctor(root)
+        return 1 if any(state == "FAIL" for state, _n in rows) else 0
+    ok, problems, warnings = doctor(root)
     for line in ok:
         print(f"ok    {line}")
+    for line in warnings:
+        print(f"warn  {line}")
     for line in problems:
         print(f"FIX   {line}")
     if args.repo and root:
         from . import gitops
         from .paths import Project
-        found = Project(root).exists()
-        print("ok    LAE records found" if found else "FIX   No LAE records here: run `lae init`.")
+        if not Project(root).exists():
+            print("note  LAE isn't set up in this project yet: `lae init` sets it up.")
+            return 1 if problems else 0
+        print("ok    LAE records found")
         ignored = gitops.git(root, "ls-files", "--others", "--ignored", "--exclude-standard", "--", ".lae", check=False).split()
         if ignored:
             print(f"FIX   Git ignores {len(ignored)} record(s), so they'd never be saved; run `lae init` to repair.")
-        if not found or ignored:
             return 1
     return 1 if problems else 0
 

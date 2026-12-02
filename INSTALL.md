@@ -31,6 +31,8 @@ lae setup                        # connects every coding app installed here; or:
 
 This installs LAE's four skills (`lae-init`, `lae-draft`, `lae-record`, `lae-engineer`) and its three hooks, after backing up the host's settings file. `lae setup --host claude-code --dry-run` shows what it would change first.
 
+It checks every coding app before changing any. If someone edited one of LAE's skills there, or a settings file isn't valid JSON, it changes nothing and says which folder or file it means and what to do; tell the person in plain words.
+
 Optional for Claude Code, only if the person says yes: `--allow-rule` lets LAE's own record-keeping commands run without a permission prompt each time. Saving checkpoints, undoing, releasing and pushing still ask.
 
 ## 4. Start a new session
@@ -43,8 +45,10 @@ In the new session, run:
 
 ```bash
 lae doctor
-lae doctor --host claude-code    # or codex, cursor, antigravity: confirms the hooks ran
+lae doctor --host claude-code    # or codex, cursor, antigravity: confirms the skills and hooks are installed
 ```
+
+Both exit 1 only when something needs fixing, and each `FIX` or `FAIL` line comes with what to do. A `warn` line doesn't stop anything; it says how to clear it. While the project doesn't have LAE yet, `--host` checks only the install: its session rows start once the project is set up, so don't start new sessions for them now.
 
 Then say "Set up LAE for this project" (or the person says it). The `lae-init` skill takes it from there: it sets up a new project, or learns an existing one.
 

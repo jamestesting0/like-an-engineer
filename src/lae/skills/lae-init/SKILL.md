@@ -15,7 +15,7 @@ Read `references/shared-rules.md` first. Pick the mode:
 
 ## Setup
 
-1. **Tools.** Run `lae doctor --repo`. If `lae` isn't found, follow the repository's `INSTALL.md` (the one-time bootstrap); if that fails, stop and say so plainly.
+1. **Tools.** Run `lae doctor --repo`. If `lae` isn't found, follow the repository's `INSTALL.md` (the one-time bootstrap); if that fails, stop and say so plainly. Before step 4 it notes that LAE isn't set up here yet; that's expected.
 2. **Git.** Checkpoints are git commits.
    - git missing: say so in one line and install it for the owner's system, or stop.
    - Not a repository: explain version history in one sentence and ask to turn it on (`git init`).

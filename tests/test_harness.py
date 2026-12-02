@@ -11,9 +11,9 @@ import pytest
 from conftest import SESSION
 
 
-def hook(root: Path, kind: str, payload, env=None) -> subprocess.CompletedProcess:
+def hook(root: Path, kind: str, payload, env=None, host: str = "claude-code") -> subprocess.CompletedProcess:
     data = payload if isinstance(payload, str) else json.dumps(payload)
-    return subprocess.run([sys.executable, "-m", "lae", "hook", kind, "--host", "claude-code"], cwd=root, input=data,
+    return subprocess.run([sys.executable, "-m", "lae", "hook", kind, "--host", host], cwd=root, input=data,
                           capture_output=True, text=True, env=env, timeout=20, encoding="utf-8")
 
 
@@ -383,6 +383,89 @@ def test_lae_writes_a_hooks_file_cursors_validator_accepts():
             assert isinstance(entry["command"], str) and set(entry) <= {"command", "timeout", "matcher", "type", "loop_limit", "failClosed"}
             assert 0 < entry.get("timeout", 1) <= 3600
     assert config["hooks"]["stop"] == [{"command": "./mine.sh"}], "the owner's own hooks stay as they were"
+
+
+def test_lae_writes_antigravity_hooks_in_its_documented_shape_and_doctor_checks_it(tmp_path, monkeypatch, capsys):
+    """Antigravity's hooks reference (antigravity.google/docs/hooks, read Dec 2026): ~/.gemini/config/hooks.json maps a
+    hook name to its events, and SessionStart and Stop list their handlers directly (`type`, a required `command`,
+    `timeout` in seconds), with no matcher and no nested `hooks`. LAE wrapped each handler in {"hooks": [...]}, so
+    Antigravity found no command to run, and doctor still said the hooks were installed."""
+    from lae.cli import main
+    home = tmp_path / "home"
+    (home / ".gemini").mkdir(parents=True)
+    monkeypatch.setenv("LAE_HOME", str(home))
+    run_lae("setup", "--host", "antigravity")
+    path = home / ".gemini" / "config" / "hooks.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for event in ("SessionStart", "Stop"):
+        for handler in data["lae"][event]:
+            assert isinstance(handler["command"], str) and handler.get("type", "command") == "command"
+            assert set(handler) <= {"type", "command", "timeout"} and isinstance(handler["timeout"], int)
+    capsys.readouterr()
+    path.write_text(json.dumps({"lae": {e: [{"hooks": data["lae"][e]}] for e in ("SessionStart", "Stop")}}), encoding="utf-8")
+    assert main(["doctor", "--host", "antigravity"]) == 1
+    assert "FAIL  hooks installed" in capsys.readouterr().out
+    run_lae("setup", "--host", "antigravity")
+    assert json.loads(path.read_text(encoding="utf-8"))["lae"] == data["lae"], "the old shape is replaced, not kept beside"
+
+
+def capability(repo, host: str = "claude-code", ok: bool = True) -> tuple[dict, str]:
+    """`lae doctor --host`: each row's state by its name, and the whole output."""
+    out = repo.lae("doctor", "--host", host, ok=ok)
+    rows = [line.split("  ", 1) for line in out.splitlines()]
+    return {r[1]: r[0] for r in rows if r[0] in ("pass", "not yet", "FAIL", "n/a")}, out
+
+
+def a_session(repo, host: str = "claude-code", kinds=("session-start", "prompt", "session-end")) -> None:
+    payload = {"session_id": "s1", "conversationId": "s1", "cwd": str(repo.root), "workspacePaths": [str(repo.root)]}
+    for kind in kinds:
+        assert hook(repo.root, kind, payload, host=host).returncode == 0
+    # A busy test machine can make a real start take over 1.5 s; the budget row is tested with set timings instead.
+    stats = repo.root / ".git" / "lae" / "stats.jsonl"
+    rows = [{**json.loads(line), "ms": 200} for line in stats.read_text(encoding="utf-8").splitlines()]
+    stats.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def test_doctor_host_fails_on_a_slow_or_crashing_hook_and_recovers_once_it_works(repo):
+    """A 4.2 s session start showed as "not yet" and asked for another session, which could never clear it; a hook
+    that crashed every time showed "not yet" and "pass within budget", exit 0."""
+    home = Path(repo.root.parent / "home")
+    (home / ".claude").mkdir(parents=True)
+    repo.lae("setup", "--host", "claude-code")
+    a_session(repo)
+    rows, _ = capability(repo)
+    assert len(rows) == 6 and set(rows.values()) == {"pass"}
+    local = repo.root / ".git" / "lae"
+    stats = local / "stats.jsonl"
+    with stats.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"hook": "session-start", "host": "claude-code", "ms": 4200, "time": "2026-12-02T10:00:00+01:00"}) + "\n")
+    rows, out = capability(repo, ok=False)
+    assert rows["hooks within budget (session start under 1.5 s)"] == "FAIL" and "4.2 s" in out
+    assert "start a session" not in out
+    with stats.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"hook": "session-start", "host": "claude-code", "ms": 240, "time": "2026-12-02T11:00:00+01:00"}) + "\n")
+    assert capability(repo)[0]["hooks within budget (session start under 1.5 s)"] == "pass"
+
+    (local / "mode.json").write_text("{not json", encoding="utf-8")  # every session start now crashes
+    hook(repo.root, "session-start", {"session_id": "s2", "cwd": str(repo.root)})
+    rows, out = capability(repo, ok=False)
+    assert rows["a session start was recorded (digest delivered)"] == "FAIL"
+    assert str(local / "hook-errors.log") in out
+    (local / "mode.json").unlink()
+    with stats.open("a", encoding="utf-8") as f:  # the next day's session start, which worked
+        f.write(json.dumps({"hook": "session-start", "host": "claude-code", "ms": 300, "time": "2099-01-01T09:00:00+01:00"}) + "\n")
+    assert capability(repo)[0]["a session start was recorded (digest delivered)"] == "pass"
+
+
+def test_doctor_host_marks_antigravitys_missing_prompt_event_not_applicable(repo):
+    """Antigravity has no prompt event, so that row stayed "not yet" forever and asked for one more session."""
+    home = Path(repo.root.parent / "home")
+    (home / ".gemini").mkdir(parents=True)
+    repo.lae("setup", "--host", "antigravity")
+    a_session(repo, "antigravity", kinds=("session-start", "session-end"))
+    rows, out = capability(repo, "antigravity")
+    assert rows["a message reached the prompt hook"] == "n/a"
+    assert "not yet" not in rows.values() and "To complete the check" not in out
 
 
 def test_cursor_prompt_and_session_end_payloads(repo):

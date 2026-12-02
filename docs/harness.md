@@ -209,7 +209,7 @@ The README leads with that sentence under **Get started**. Its **For AI agents: 
 2. run `uv tool install git+https://github.com/jamestesting0/like-an-engineer@lae-0.1` (the pre-release branch);
 3. run `lae setup --host <current host>`;
 4. ask the owner to start a new session (in Codex, also approve the LAE hooks in `/hooks`);
-5. run `lae doctor` and the capability check.
+5. run `lae doctor` and the capability check (`lae doctor --host <current host>`). Before the project has LAE they check the install only: the session rows start once `lae-init` has set the project up, so nobody is asked to restart sessions for them.
 
 In the new session, `lae-init` sets up or adopts the project. Any failure stops with a plain explanation.
 
@@ -220,13 +220,15 @@ The installer follows the pattern of [tum-mcp](https://github.com/jamestesting0/
 - backups of every file it changes;
 - structural merges;
 - receipts with a SHA-256 for each owned file;
-- rollback on failure.
+- checks before changes: every coding app's skill folders and settings file are checked before any is changed, so a refusal changes nothing (and the dry run reports it).
 
-`--remove` deletes only unmodified owned files and LAE's own entries.
+`--remove` deletes only unmodified owned files and LAE's own entries. Hooks are added and removed one command at a time: a hook someone put inside a group LAE created stays, and the group goes only when it's empty. In a skill folder, files someone added stay; LAE's files from an older version that it no longer ships are LAE's to remove; system files such as `.DS_Store` are no one's. A skill someone edited is never overwritten: setup and update stop and name the folder to move out of the app's skills folder (moved, not renamed: the app would load a renamed copy too). A settings file that isn't valid JSON stops setup, update and uninstall with a message naming it.
 
 **Permissions.** In default modes, hosts ask before running commands, which would mean a prompt on every `lae` call. `lae setup` offers (and only with the owner's yes) a **narrow allow rule**:
 - **covered:** commands that only read, or write `.lae/` records;
 - **never covered:** commands that run project code or other commands (`verify`, and `checkpoint`, because a commit runs the project's own pre-commit hooks), that change code or history (`undo`, `allow-once`), that reach the network (`push`, `release`), that change instruction files or the install (`playbook apply`, `init`, `setup`, `migrate`), and `session other`.
+
+Removal takes out only the rules setup inserted; a rule the person had before LAE was installed stays. If LAE's receipt is gone while its hooks are in the file (`~/.lae` deleted, or settings carried from another computer), nothing says which rules came first, so the ones that are exactly LAE's count as LAE's. Receipts from earlier 0.1 builds list every LAE rule, including one the person already had, and can't tell them apart, so uninstall still removes those.
 
 `cli.md` classifies every command, and a documentation test fails if a command is unclassified. Commands whose every flag stays within the records are covered as prefixes (in both the absolute and the bare form of the `lae` path). Commands with a flag that does more (`report --out`, `guide --export`, `doctor --host`, `open --new-token`) are covered only in their exact plain forms, because a prefix rule plus an *ask* rule for the risky flag can be sidestepped by putting another flag first; and flags can't be abbreviated. So nothing in the never-covered group is reachable through a covered command. Statements the agent records with covered commands (answers, confirmations, agreements) carry the person's quoted words and are shown to the owner to check (`model.md` §16); acknowledging one (`ack`) is never covered, so the allow rule can't be used to put words in anyone's mouth.
 
@@ -234,13 +236,16 @@ The installer follows the pattern of [tum-mcp](https://github.com/jamestesting0/
 |---|---|---|---|---|---|
 | **Claude Code** | `~/.claude/skills/lae-*/` | `~/.claude/settings.json`: SessionStart (`startup\|resume\|clear\|compact`, `timeout: 10`), UserPromptSubmit, SessionEnd. Plain-text output becomes context. | `~/.claude/projects/<encoded-cwd>/<id>.jsonl`, read directly (D32) | `permissions.allow` entries per subcommand | Run live (Claude Code 2.1.326, Dec 2026): skills, hooks and the allow rule. Project-level `.claude/settings.json` isn't loaded in untrusted folders, which is why `setup` writes the user-level file. |
 | **Codex** | `~/.agents/skills/lae-*/` | `~/.codex/hooks.json` (SessionStart, UserPromptSubmit, SessionEnd `timeout: 3`). Each changed hook needs re-approval in `/hooks`, and `setup` says so. | `~/.codex/sessions/YYYY/MM/DD/rollout-…-<id>.jsonl` (format not stable; version-gated) | The host's command approval rules, if available; otherwise explained | Run live (Codex 0.172, Dec 2026). Its workspace-write sandbox keeps `.git` read-only: LAE then keeps local state in a temporary folder, records still go into `.lae/`, and commands that commit say to re-run with approval. Adding the project's `.git` to `sandbox_workspace_write.writable_roots` (shown by `lae doctor --host codex`) removes those prompts; verified live. |
-| **Antigravity** | `~/.gemini/config/skills/lae-*/` (workspace `.agents/skills/` also works) | `~/.gemini/config/hooks.json`: a named `lae` definition with SessionStart (output as an injected system message) and Stop. There is no prompt or session-end event: Stop stands in for the end, and the digest carries what's new. | `~/.gemini/antigravity*/brain/<id>/.system_generated/logs/transcript.jsonl` | Explained | Built from the Antigravity docs (Dec 2026); not run here (not installed) |
+| **Antigravity** | `~/.gemini/config/skills/lae-*/` (workspace `.agents/skills/` also works) | `~/.gemini/config/hooks.json`: a named `lae` definition whose SessionStart (output as an injected system message) and Stop list their handlers directly, the shape Antigravity's hooks reference gives those events (no matcher, no nested `hooks`). There is no prompt or session-end event: Stop stands in for the end, and the digest carries what's new. | `~/.gemini/antigravity*/brain/<id>/.system_generated/logs/transcript.jsonl` | Explained | Built from Antigravity's hooks reference (antigravity.google/docs/hooks, checked Dec 2026); not run here (not installed) |
 | **Cursor** | `~/.cursor/skills/lae-*/` (Cursor also reads `~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`) | `~/.cursor/hooks.json` (`version: 1`): `sessionStart` and `beforeSubmitPrompt` answer with `additional_context`; `sessionEnd` | The hook's `transcript_path`, kept in the session queue | Explained | Formats checked against the installed `cursor-agent` 2026.11.05; a live run needs the owner's Cursor login |
 
 **`lae doctor` warns about:**
 - instruction files that hide the block: a `CLAUDE.md` or `CLAUDE.local.md` here or above (Claude Code then skips `AGENTS.md`), or `AGENTS.override.md` (Codex);
-- a Claude Code older than 2.1.277, which reads `AGENTS.md` only when it's imported from `CLAUDE.md`;
-- hooks that are installed but not trusted or not firing.
+- where Claude Code is connected, a version older than 2.1.277, which reads `AGENTS.md` only when it's imported from `CLAUDE.md`;
+- hooks that are missing, a settings file it can't read (not valid JSON), and hooks that are installed but not trusted or not firing;
+- errors the hooks logged in `hook-errors.log`.
+
+It exits 1 only when something needs fixing (`FIX`, each line saying how). What the owner can't clear by fixing something is a warning (`warn`) that doesn't fail and says how to clear it: an old `hook-errors.log` (`doctor --host` shows whether hooks still fail; deleting the file clears it), and an old Claude Code where the project's `CLAUDE.md` already imports `AGENTS.md` (updating Claude Code clears it). The project's checks apply once it has `.lae/`, so before `lae init` a healthy install passes.
 
 **Capability check** (`lae doctor --host`). A smoke test inside the host itself:
 - the skills are listed;
@@ -248,6 +253,8 @@ The installer follows the pattern of [tum-mcp](https://github.com/jamestesting0/
 - a UserPromptSubmit line arrived;
 - a SessionEnd entry was written;
 - a harmless `lae status` ran without a prompt (if the allow rule is on).
+
+Each row is **pass** (seen working), **not yet** (no evidence either way), **FAIL** (not installed, or seen failing: the hook's latest run logged an error, or the latest session start took over 1.5 s) or **n/a** (an event the host doesn't have, like Antigravity's prompt). The latest run decides, so a row recovers once the hook works again. Each FAIL comes with a fix, and only a FAIL makes the command exit 1. The session rows need a project with LAE: until `lae init`, the hooks record nothing there, so the rows aren't shown.
 
 Results are stored per host and version. A host only counts as **supported** with a passing check (`roadmap.md` Phase 4).
 
