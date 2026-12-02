@@ -128,6 +128,10 @@ def run(store: Store) -> tuple[list[str], list[str]]:
             fixes = [f"{ref} → {slug_of_key[ref]}" for ref in bad if ref in slug_of_key]
             errors.append(f"{store.p.rel(d.path)}: `features:` takes a list of feature folder names (`lae list features`), "
                           f"not {', '.join(bad)}" + (f"; `lae check --fix` changes {', '.join(fixes)}" if fixes else "") + ".")
+    for d in store.reports:
+        if not d.meta.get("sent"):
+            errors.append(f"{store.p.rel(d.path)}: has no `sent:` date, so LAE can't tell when this update went out and puts "
+                          "it after every dated one; add when it was sent, such as `sent: '2026-12-01T10:00:00+01:00'`.")
     part_ids = {p.meta.get("id") for p in store.parts}
     for flow in store.flows:
         where = store.p.rel(flow.path)

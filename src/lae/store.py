@@ -213,8 +213,12 @@ class Store:
 
     @cached_property
     def reports(self) -> list[Doc]:
-        # By time, not by text: a report written with another UTC offset must still sort where it belongs.
-        return sorted(self._docs("reports/REP-*.md"), key=lambda d: ids.parse_time(str(d.meta.get("sent"))), reverse=True)
+        # By time, not by text: a report written with another UTC offset must still sort where it belongs. One kept
+        # without its `sent` date (hand-written; `lae check` reports it) goes last, by file name, which starts with a date.
+        def newest(d: Doc) -> tuple:
+            sent = d.meta.get("sent")
+            return (bool(sent), ids.parse_time(str(sent)) if sent else None, d.path.name)
+        return sorted(self._docs("reports/REP-*.md"), key=newest, reverse=True)
 
     def adoption(self) -> Doc | None:
         path = self.lae / "adoption.md"

@@ -404,7 +404,7 @@ def report_data(store: Store, last: Doc | None) -> dict:
 
 def last_report_sent(store: Store, by: datetime | None = None) -> Doc | None:
     """The newest update kept as sent, or the newest one sent by `by`."""
-    return next((d for d in store.reports if by is None or ids.parse_time(str(d.meta.get("sent"))) <= by), None)
+    return next((d for d in store.reports if by is None or (d.meta.get("sent") and ids.parse_time(str(d.meta["sent"])) <= by)), None)
 
 
 def report_text(store: Store, for_client: bool, last: Doc | None, data: dict | None = None) -> str:

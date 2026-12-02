@@ -556,7 +556,7 @@ Local overrides (for example `me`, the web-app port) live in local state, not he
 | `adoption.json` | Adoption progress cursors and the reading tally (`adoption.md`) |
 | `stats.jsonl` | Hook timings and counters for `lae stats` |
 | `web/` | The web app's port, token, launcher and built data |
-| `hook-errors.log` | Hook failures, appended and never rotated: `lae doctor` warns while it has any, and deleting it clears the warning |
+| `hook-errors.log` | Hook failures: the time, hook and host, then the traceback. It only grows; `lae doctor` warns while it holds any and says how to clear it (`lae doctor --host` shows whether the hooks still fail; deleting the file clears the warning) |
 
 ## 14. Trace and impact
 
@@ -627,6 +627,7 @@ The owner and client often answer in chat rather than in the web app. These comm
 - `agreed` without a source
 - undeclared people
 - an `in-progress` entry carrying a stamp
+- a progress report without its `sent` date (LAE lists it after every dated one)
 - git conflict markers in any record (explained in plain words: which records two lines of work both changed)
 - a statement line (answer, confirmation, agreement) that existed in an earlier commit and is now missing; statements are only ever added to or marked, never deleted
 - a log entry's or decision's `features:` naming something other than a feature folder name (a key such as `ORD` is reported with its folder name, and `lae check --fix` rewrites it)

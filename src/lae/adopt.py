@@ -16,7 +16,7 @@ STEPS = ["survey", "map", "history", "features", "decisions", "works", "health",
 STEP_HELP = {
     "survey": "Run `lae survey`, show the owner the summary and the Quick, Standard and Deep options, then `lae adopt plan <option>`.",
     "map": "Read the code and write 4–12 parts (`lae new part`) with paths and connections, plus flows for the 3–5 main actions; `lae map stamp --all`.",
-    "history": "`lae history git --episodes`: one history log entry per meaningful episode (origin: history). Then past sessions, newest first, in batches (`lae session list`, `lae session show <id> --condensed`).",
+    "history": "`lae history git --episodes`: one history log entry per meaningful episode (origin: history). Then past sessions, newest first, in batches (`lae session list`, `lae session show <id> --condensed`), skipping this conversation and every session `lae coverage --json` lists: those went on after LAE joined.",
     "features": "Write features and requirements from what the code does and what the owner asked for; inferred ones have `source: agent`, agreement draft.",
     "decisions": "Record visible choices as decisions (reason only from a stated source, otherwise unknown) and repeated conventions as proposed house rules.",
     "works": "Ask once before running the project's tests; run them through `lae verify` so passing requirements get evidence.",
@@ -59,6 +59,20 @@ def lae_setup_file(root: Path, path: str) -> bool:
     return all(line.strip() in LAE_LINES[path] for line in text.splitlines() if line.strip())
 
 
+# Folders that tools fill (installed packages, caches). A project's .gitignore may not name them, so their files show
+# as not committed yet; a virtual environment, whatever its name, is the folder holding pyvenv.cfg.
+TOOL_FOLDERS = {"node_modules", "site-packages", "__pycache__", ".tox", ".nox"}
+
+
+def tool_folder(path: str, envs: tuple[str, ...]) -> str | None:
+    """The tool folder an untracked file is in (`env/`, `web/node_modules/`), or None for the project's own file."""
+    env = next((e for e in envs if path.startswith(e)), None)
+    if env:
+        return env
+    parts = path.split("/")[:-1]
+    return next(("/".join(parts[:i + 1]) + "/" for i, p in enumerate(parts) if p in TOOL_FOLDERS), None)
+
+
 def line_count(path: Path, limit_mb: float) -> int | None:
     """Lines in a code file, read in pieces; None for a binary file (a zero byte near the start), one over the
     large-file limit (a data dump, not code to read), or one that can't be read."""
@@ -79,9 +93,14 @@ def line_count(path: Path, limit_mb: float) -> int | None:
 
 def survey(proj: Project) -> dict:
     root = proj.root
-    # Files not committed yet count too: a folder of code that was never in git is still a project to adopt.
+    # Files not committed yet count too: a folder of code that was never in git is still a project to adopt. Those in
+    # a tool folder the .gitignore doesn't name (a virtual environment, node_modules) are left out and counted.
     untracked = [f for f in git(root, "ls-files", "--others", "--exclude-standard").splitlines()
                  if f and not lae_setup_file(root, f)]
+    envs = tuple(f.removesuffix("pyvenv.cfg") for f in untracked if f.endswith("/pyvenv.cfg"))
+    folder_of = {f: tool_folder(f, envs) for f in untracked}
+    tools = Counter(folder for folder in folder_of.values() if folder)
+    untracked = [f for f, folder in folder_of.items() if not folder]
     files = [f for f in gitops.tracked_files(root) if not lae_setup_file(root, f)] + untracked
     langs = Counter(LANGS[Path(f).suffix] for f in files if Path(f).suffix in LANGS)
     manifests = [f for f in files if Path(f).name in ("package.json", "pyproject.toml", "requirements.txt", "Gemfile",
@@ -105,6 +124,7 @@ def survey(proj: Project) -> dict:
     found_sessions = [s for s in sessions.list_project(root) if s["modified"] < cutoff]
     limit = 10
     secrets = [f for f in files if gitops.refused_reason(root, f, limit) and "larger" not in (gitops.refused_reason(root, f, limit) or "")]
+    unsaved = set(untracked)
     large = [f for f in files if (root / f).is_file() and (root / f).stat().st_size > limit * 1024 * 1024]
     session_bytes = sum(s["bytes"] for s in found_sessions)
     data = {
@@ -121,8 +141,10 @@ def survey(proj: Project) -> dict:
         "most_changed": dict(Counter(p for c in commits for p in c.files if p in code_files).most_common(8)),
         "largest": dict(sorted(((f, lines) for f in code_files if (lines := line_count(root / f, limit)) is not None),
                                key=lambda x: (-x[1], x[0]))[:5]),
-        "sessions": len(found_sessions), "session_bytes": session_bytes, "secret_like": secrets, "large": large,
-        "untracked": len(untracked),
+        # A secret-like file is in the repository only once committed; one not saved in git yet can still be kept out.
+        "sessions": len(found_sessions), "session_bytes": session_bytes, "large": large,
+        "secret_like": [f for f in secrets if f not in unsaved], "secret_unsaved": [f for f in secrets if f in unsaved],
+        "untracked": len(untracked), "left_out": dict(sorted(tools.items())),
     }
     # Rough model-token estimates (a token is about four characters). Condensed transcripts are about a sixth
     # of the raw size. Quick reads the code's top levels (about half of it); Standard reads all of it plus the
@@ -155,6 +177,9 @@ def survey_text(data: dict) -> str:
                      "busiest: " + ", ".join(data["busiest_folders"]))
     if data["untracked"]:
         lines.append(f"Not committed yet: {n(data['untracked'], 'file')}")
+    if data["left_out"]:
+        lines.append(f"Left out: {n(sum(data['left_out'].values()), 'file')} in folders of installed packages or caches, "
+                     "not committed yet: " + ", ".join(list(data["left_out"])[:5]))
     if data.get("most_changed"):
         lines.append("Most changed: " + ", ".join(f"{k} ({v})" for k, v in data["most_changed"].items()))
     if data.get("largest"):
@@ -164,6 +189,8 @@ def survey_text(data: dict) -> str:
         lines.append("Documents: " + ", ".join(data["docs"][:8]))
     if data["secret_like"]:
         lines.append("Looks like secrets in the repository: " + ", ".join(data["secret_like"][:5]))
+    if data["secret_unsaved"]:
+        lines.append("Looks like secrets in your files, not saved in git: " + ", ".join(data["secret_unsaved"][:5]))
     if data["large"]:
         lines.append("Very large files: " + ", ".join(data["large"][:5]))
     e = data["estimates"]

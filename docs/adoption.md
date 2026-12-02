@@ -41,9 +41,9 @@ Each learned fact is also listed as a `LEARN-n` item, and each risk as a `HEALTH
    - documents, including the project's own `AGENTS.md`/`CLAUDE.md`;
    - git span, number of commits (merges included) and the most-changed areas;
    - past sessions for this project from before LAE joined, and their total size;
-   - files that look like secrets, and very large files.
+   - files that look like secrets (committed ones as *in the repository*, the others as *in your files, not saved in git*), and very large files.
 
-   Only what LAE wrote is left out: `.lae/`, its record commits (the setup commit among them), the setup conversation, and an `AGENTS.md`, `CLAUDE.md`, `.gitignore` or `.gitattributes` holding nothing but what `lae init` put there. It writes `survey.json` and a plain summary. Once adoption is finished, `survey.json` keeps what adoption read: a later `lae survey`, as a check-up runs, only prints. It then proposes an **adoption plan** with an estimate of how much reading it takes (condensed characters and approximate model tokens), because reading sessions uses the owner's model budget. `lae adopt status` keeps a running tally of what was actually read against the estimate:
+   What LAE wrote is left out: `.lae/`, its record commits (the setup commit among them), the setup conversation, and an `AGENTS.md`, `CLAUDE.md`, `.gitignore` or `.gitattributes` holding nothing but what `lae init` put there. So are files not committed yet inside a folder that tools fill and the `.gitignore` doesn't name (a virtual environment, which holds `pyvenv.cfg`, or `node_modules`, `site-packages`, `__pycache__`, `.tox`, `.nox`); the summary says how many, and in which folders. It writes `survey.json` and a plain summary. Once adoption is finished, `survey.json` keeps what adoption read: a later `lae survey`, as a check-up runs, only prints. It then proposes an **adoption plan** with an estimate of how much reading it takes (condensed characters and approximate model tokens), because reading sessions uses the owner's model budget. `lae adopt status` keeps a running tally of what was actually read against the estimate:
 
    | Option | Reads |
    |---|---|
@@ -55,7 +55,7 @@ Each learned fact is also listed as a `LEARN-n` item, and each risk as a `HEALTH
 2. **Map.** The agent reads the code and writes parts (top level first, deeper on demand for large repositories), their connections, and flows for the 3–5 most important actions. Pages are stamped for freshness.
 3. **History.**
    - **Git:** the agent writes one log entry per meaningful episode (`origin: history`, `type` inferred, the commit range as `source`). Not one per commit.
-   - **Sessions,** newest first, in batches:
+   - **Sessions** from before LAE joined, newest first, in batches. Neither the conversation doing the adoption nor any other session that went on after LAE joined is history: `lae coverage` accounts for those. From each session:
      - requirements the owner asked for, with quotes;
      - decisions, with reasons only when stated;
      - problems and bugs discussed;
@@ -74,7 +74,7 @@ Each learned fact is also listed as a `LEARN-n` item, and each risk as a `HEALTH
 6. **What works now.** If tests exist, the agent asks once ("Run the project's tests to see what works? This runs the project's code.") and runs them through `lae verify`. Passing tests give requirements evidence. Everything else stays **Built, not checked**, with check steps the owner can try.
 7. **Health and future-proofing.** A plain list of risks, each with a proposed system plan:
    - no tests for the main flows;
-   - secrets in the repository;
+   - secrets in the repository (secret-like files not saved in git are mentioned to the owner instead, with a proposal to ignore them);
    - no off-machine backup or remote;
    - very old or vulnerable dependencies where the package manager reports them;
    - missing `.gitignore` rules;

@@ -410,6 +410,26 @@ def test_the_last_update_sent_is_found_by_time_not_by_how_its_clock_reads(repo):
     assert "takes a date" in repo.lae("report", "--since", "last week", ok=False)
 
 
+def test_a_report_kept_without_its_date_goes_last_and_check_names_it(repo):
+    """Reports were sorted by parsing `sent`, so a hand-written record without one (no LAE command writes that) stopped
+    `lae report` and the whole web app with "Invalid isoformat string: 'None'", while `lae check` found nothing."""
+    from lae.web.state import build
+    add_people(repo, DANA)
+    deliver(repo)
+    for rep, sent in (("REP-261201-AAAA", None), ("REP-261203-CCCC", None), ("REP-261202-BBBB", "2026-12-02T13:30:00+00:00")):
+        repo.write(f".lae/reports/{rep}.md", f"---\nid: {rep}\nkind: report\n" + (f"sent: '{sent}'\n" if sent else "") +
+                   "to: dana\nvia: email\nversion: null\nstatuses: {ORD-1: evidence}\nlive: []\n---\nHi Dana,\n")
+    assert [d.meta["id"] for d in repo.store().reports] == ["REP-261202-BBBB", "REP-261203-CCCC", "REP-261201-AAAA"], \
+        "dated ones by time, newest first; then the undated ones by file name, which starts with the date"
+    assert "Hi Dana," in repo.lae("report", "--for-client", "--since-last")
+    assert "A customer can pick a cake" in repo.lae("report", "--for-client", "--since", "2026-01-01"), \
+        "nothing was sent by then, so the update lists everything"
+    assert [x["date"] is None for x in build(repo.store())["reports"]] == [False, True, True]
+    out = repo.lae("check", ok=False)
+    assert ".lae/reports/REP-261201-AAAA.md: has no `sent:` date" in out and ".lae/reports/REP-261203-CCCC.md" in out
+    assert "REP-261202-BBBB" not in out
+
+
 def test_status_says_an_unfinished_plan_is_being_written_not_waiting_for_the_owner(repo):
     """`lae status` told the owner an empty plan was waiting for a go-ahead that `lae freeze` and the app refuse."""
     repo.lae("new", "plan", "--feature", "ORD")

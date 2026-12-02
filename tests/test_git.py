@@ -1,6 +1,7 @@
 """Checkpoints, record commits and undo (harness.md §4, model.md §10)."""
 
 import os
+import re
 import stat
 import subprocess
 
@@ -490,3 +491,94 @@ def test_a_check_up_survey_leaves_what_adoption_read_as_it_was(repo):
     commit_all(repo, "Invoices")
     assert repo.lae("survey").startswith("5 files ·"), "the check-up still sees the project as it is today"
     assert build(repo.store())["adoption"]["read"] == read
+
+
+def test_untracked_tool_folders_are_left_out_of_the_survey_and_counted(tmp_path, monkeypatch, capsys):
+    """A virtual environment the project's own .gitignore doesn't name (`python -m venv env` before Python 3.13 writes no
+    .gitignore inside it) counted as the project's code: hundreds of files, third-party "Largest" files, a licence list
+    flagged as a secret and a reading estimate thousands of times too high, at adoption and at every check-up."""
+    r = fresh_repo(tmp_path, monkeypatch, capsys)
+    r.write(".gitignore", "*.sqlite3\n")
+    r.write("app.py", "print('hi')\n")
+    commit_all(r, "start")
+    r.write("env/pyvenv.cfg", "home = /usr/bin\n")
+    r.write("env/lib/python3.12/site-packages/lexers/_builtins.py", "x = 1\n" * 5000)
+    r.write("env/lib/python3.12/site-packages/licenses/_spdx.py", "KEY = 'sk-live-0123456789abcdefghijklmnop'\n")
+    r.write("web/node_modules/left-pad/index.js", "module.exports = 1;\n")
+    r.write("__pycache__/app.cpython-312.pyc", "compiled\n")
+    r.write(".tox/py312/lib/helper.py", "y = 2\n")
+    r.write("notes.py", "# ideas\n")  # the owner's own file, not committed yet, still counts
+    lae_init(r)
+    out = r.lae("survey")
+    assert out.startswith("3 files · Python 2\n")
+    assert "Not committed yet: 1 file\n" in out
+    assert "Left out: 6 files in folders of installed packages or caches, not committed yet: " \
+           ".tox/, __pycache__/, env/, web/node_modules/\n" in out
+    assert "Largest: app.py (1 line), notes.py (1 line)\n" in out
+    assert "secrets" not in out
+    assert int(re.search(r"Standard ~([\d,]+)", out).group(1).replace(",", "")) < 100
+
+
+def test_a_secret_not_committed_yet_is_not_called_a_secret_in_the_repository(tmp_path, monkeypatch, capsys):
+    """Files never committed went through the secret scan under "Looks like secrets in the repository", which the
+    adoption skill turns into a health item: the owner was told a key was in git when it never was."""
+    from importlib import resources
+    r = fresh_repo(tmp_path, monkeypatch, capsys)
+    r.write(".gitignore", "node_modules/\n")
+    r.write("app.py", "print('hi')\n")
+    r.write("deploy.sh", "TOKEN=ghp_" + "a" * 36 + "\n")
+    commit_all(r, "start")
+    r.write(".env", "DB_PASSWORD=not-a-real-one\n")
+    r.write("settings_local.py", "API_KEY = 'sk-live-0123456789abcdefghijklmnop'\n")
+    lae_init(r)
+    out = r.lae("survey")
+    assert "Looks like secrets in the repository: deploy.sh\n" in out
+    assert "Looks like secrets in your files, not saved in git: .env, settings_local.py\n" in out
+    skill = Path(str(resources.files("lae") / "skills" / "lae-init" / "references" / "adopt.md")).read_text(encoding="utf-8")
+    health = skill.split("7. **Health.**", 1)[1].split("\n8. ", 1)[0]
+    assert "in the repository" in health and "in your files, not saved in git" in health, \
+        "the skill makes a health item only of committed secrets and tells the owner about the others"
+
+
+def test_the_history_step_reads_only_sessions_from_before_lae_joined(tmp_path, monkeypatch, capsys):
+    """`lae session list` lists every transcript of the project, the running setup conversation first, and the history
+    step said only "Sessions, newest first": the agent read its own conversation as a past session to adopt. The step
+    now says to skip what `lae coverage` lists, which is exactly what the survey didn't count as past."""
+    import json
+    import time
+    from importlib import resources
+    from lae.adopt import STEP_HELP
+    from lae.sessions import encode
+    r = fresh_repo(tmp_path, monkeypatch, capsys)
+    r.write("app.py", "print('hi')\n")
+    commit_all(r, "start")
+    folder = tmp_path / "home" / ".claude" / "projects" / encode(r.root.resolve())
+    folder.mkdir(parents=True)
+    old = folder / "old-work.jsonl"
+    old.write_text('{"type": "user"}\n', encoding="utf-8")
+    yesterday = time.time() - 86400
+    os.utime(old, (yesterday, yesterday))
+    setup = folder / "setup-now.jsonl"
+    setup.write_text('{"type": "user"}\n', encoding="utf-8")
+    lae_init(r)
+    with setup.open("a", encoding="utf-8") as f:  # the conversation doing the adoption goes on after `lae init`
+        f.write('{"type": "assistant"}\n')
+    assert "Past agent sessions for this project: 1\n" in r.lae("survey")
+    listed = [line.split()[0].split(":", 1)[1] for line in r.lae("session", "list").splitlines()]
+    since_lae = {s["session_id"] for group in json.loads(r.lae("coverage", "--json"))["conversations"].values() for s in group}
+    assert listed == ["setup-now", "old-work"] and [s for s in listed if s not in since_lae] == ["old-work"]
+    skill = Path(str(resources.files("lae") / "skills" / "lae-init" / "references" / "adopt.md")).read_text(encoding="utf-8")
+    history = skill.split("3. **History.**", 1)[1].split("\n4. ", 1)[0]
+    for step in (history, STEP_HELP["history"]):
+        assert "lae coverage" in step, step
+
+
+def test_the_spec_says_what_happens_to_the_hook_errors_log(repo):
+    """model.md said hook-errors.log is "rotated", but nothing rotates it: hooks only add to it, and `lae doctor`
+    warns while it holds errors and says how to clear it."""
+    local = repo.root / ".git" / "lae"
+    (local / "hook-errors.log").write_text("2026-11-30T09:00:00+01:00 session-start claude-code\nTraceback\n", encoding="utf-8")
+    assert "delete that file to clear this warning" in repo.lae("doctor")
+    model = (Path(__file__).parents[1] / "docs" / "model.md").read_text(encoding="utf-8")
+    row = next(line for line in model.splitlines() if line.startswith("| `hook-errors.log`"))
+    assert "rotated" not in row and "lae doctor" in row and "delet" in row
