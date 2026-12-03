@@ -339,7 +339,7 @@ details.under ul{margin:4px 0 0;padding-left:18px}
 .fdir .fr{font-weight:400;color:var(--ink2)}
 .flist{list-style:none;margin:0;padding:0}
 .flist>li{border-top:1px solid var(--line2)}
-.frow{display:grid;grid-template-columns:minmax(140px,26%) minmax(0,1fr);align-items:baseline;gap:4px 18px;padding:7px 0;color:inherit;text-decoration:none;font-size:14px}
+.frow{display:grid;grid-template-columns:minmax(150px,240px) minmax(0,1fr);align-items:baseline;gap:4px 18px;padding:7px 0;color:inherit;text-decoration:none;font-size:14px}
 a.frow:hover .fn{text-decoration:underline}
 .frow .fn{overflow-wrap:anywhere;color:var(--ink)}
 .frow .fr{color:var(--ink2)}
@@ -1768,7 +1768,7 @@ function vMap(scope, sel, extra){
     G.edges.some(e => e.planned) && '<span><svg width="30" height="10" aria-hidden="true"><path d="M1 5h26" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="5 4"/></svg>Planned</span>',
     G.outside.length && '<span><span class="mswatch" aria-hidden="true"></span>Outside this part</span>',
     staleLine && `<span><span class="t-warn">${icon('alert')}</span>${staleLine}</span>`].filter(Boolean).join('')}<span class="muted hint-mouse">Drag to move · Ctrl/⌘ + scroll to zoom · Double-click opens a part</span><span class="muted hint-touch">Drag to move · + and − to zoom · Open is in the details</span><button class="btn small more-cue" id="morecue" type="button" hidden>More parts →</button></div>`;
-  return head + `<div class="mapgrid"><section class="panel mappanel" aria-labelledby="map-h"><h2 id="map-h" class="sr">Parts and connections</h2>${tool}${list ? partList(G, sel) : canvas + legend}</section>
+  return head + `<div class="mapgrid"><section class="panel mappanel" aria-labelledby="map-h"><h2 id="map-h" class="sr">Parts and connections</h2>${tool}${list ? partList(G, named || (UI.mapChosen || {})[scope] ? sel : null) : canvas + legend}</section>
     <article class="panel detail" id="compdetail" aria-labelledby="ct" aria-live="polite">${compDetail(sel, scope)}</article></div></div>`;
 }
 // A part with no parts inside opens to its files: grouped by folder, each with what it's responsible for.
