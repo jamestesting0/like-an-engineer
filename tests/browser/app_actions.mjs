@@ -303,7 +303,9 @@ await step('a step’s picture from the study’s figures shows in that step, de
   for (let i = 0; i < 50 && !(await stepPicture())?.loaded; i++) await sleep(100);
   pictured = await stepPicture();
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  await run('render(true)'); await sleep(300);
+  await run('render(true)');
+  // The redraw makes a new image; a slow machine takes a moment to show it again.
+  for (let i = 0; i < 50 && !(await stepPicture())?.loaded; i++) await sleep(100);
   phonePicture = await stepPicture();
   await send('Emulation.clearDeviceMetricsOverride'); await run('render(true)'); await sleep(300);
 }, () => pictured?.alt === 'Lena gets an email' && pictured.loaded && pictured.src === `/api/figure/${ORDERS}/order-email.png` && pictured.between
