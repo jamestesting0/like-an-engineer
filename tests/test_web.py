@@ -1093,13 +1093,21 @@ def test_the_map_and_workflow_views_work_in_a_real_browser(sample_app, tmp_path)
 
 
 @pytest.mark.browser
-def test_every_owner_action_and_map_interaction_works_in_a_real_browser(sample_app):
-    """The owner's actions end to end through clicks and forms, then real mouse input on the map and a flow."""
+def test_every_owner_action_works_in_a_real_browser(sample_app):
+    """The owner's actions end to end through clicks and forms."""
     root, url = sample_app
     actions = subprocess.run(["node", str(BROWSER_TESTS / "app_actions.mjs"), url, str(root)], capture_output=True, text=True, timeout=300, encoding="utf-8")
+    if "SKIP" in actions.stdout:
+        pytest.skip("Chrome isn't installed")
     assert actions.returncode == 0, actions.stdout + actions.stderr
-    # Real mouse input on the map and a flow. On a busy map (more than 8 lines), selecting a part once redrew the
-    # map, which left dragging, zoom and Fit moving a detached copy.
+
+
+@pytest.mark.browser
+def test_real_mouse_input_on_the_map_and_a_flow_works_in_a_real_browser(sample_app):
+    """Real mouse input on the map and a flow, on its own sample project so it runs beside the owner's actions. On a
+    busy map (more than 8 lines), selecting a part once redrew the map, which left dragging, zoom and Fit moving a
+    detached copy."""
+    root, url = sample_app
     busy_map(root)
     moves = subprocess.run(["node", str(BROWSER_TESTS / "app_interact.mjs"), url], capture_output=True, text=True, timeout=300, encoding="utf-8")
     assert moves.returncode == 0, moves.stdout + moves.stderr

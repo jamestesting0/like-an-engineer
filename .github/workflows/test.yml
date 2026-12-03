@@ -63,11 +63,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        # Three parts in parallel: each starts its own sample projects and Chrome, so none waits for another.
+        # Four parts in parallel: each starts its own sample projects and Chrome, so none waits for another.
         part:
           - {name: pages, tests: "renders or reworked_pages"}
           - {name: map, tests: "map_and_workflow"}
           - {name: actions, tests: "owner_action"}
+          - {name: mouse, tests: "real_mouse_input"}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
