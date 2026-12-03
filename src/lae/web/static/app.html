@@ -695,6 +695,8 @@ function stepStatus(s){
 
 /* ===== Helpers ===== */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Record prose with its `inline code` shown as code. Only backticks are read; everything else is escaped text.
+const rich = s => esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>');
 // Prose an agent wrote: escaped, with `inline code` shown as code instead of backticks.
 const md = s => esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>');
 const icon = (n, cls='i') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -2414,7 +2416,7 @@ document.addEventListener('click', e => {
   if (t.dataset.wfApprove) { const w = wfOf(t.dataset.wfApprove); wfAct(w.id, 'waiting', {action:'workflow-approve', id:w.id, binding:w.binding}, t); return; }
   if (t.dataset.wfChanges || t.dataset.wfRetire) { const k = t.dataset.wfChanges ? 'changes:' + t.dataset.wfChanges : 'retire:' + t.dataset.wfRetire, f = document.querySelector(`[data-wf-form="${k}"]`);
     f.hidden = !f.hidden; UI.wf.open[k] = !f.hidden; wfKeep(); t.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.querySelector('textarea').focus(); return; }
-  if (t.dataset.wfDecline) { wfAct(t.dataset.wfDecline, 'waiting', {action:'workflow-decline', id:t.dataset.wfDecline}, t); return; }
+  if (t.dataset.wfDecline) { const w = wfOf(t.dataset.wfDecline); wfAct(w.id, 'waiting', {action:'workflow-decline', id:w.id, binding:w.binding}, t); return; }
   if (t.dataset.wfBack) { wfAct(t.dataset.wfBack, 'aside', {action:'workflow-bring-back', id:t.dataset.wfBack}, t); return; }
   if (t.dataset.wfNotnow) { act({action:'workflow-not-now', id:t.dataset.wfNotnow}, null, t); return; }
   if (t.dataset.openq) { const id = t.dataset.openq; UI.openQ.add(id); render(true); document.querySelector(`form[data-q="${id}"] input`)?.focus(); return; }
