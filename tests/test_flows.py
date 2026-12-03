@@ -62,8 +62,8 @@ def test_a_parts_connections_and_key_files_are_read_in_every_form_agents_write_t
     assert key_files(doc) == [("shop/orders.py", "takes an order and checks the slot"), ("shop/templates/", "the order pages"),
                               ("shop/app.py", "starts the server"), ("shop/old-api.py", "the retired endpoints")]
     # Pages written before roles were asked for list paths on one line.
-    page.write_text("---\nid: hosting\n---\n## Key files\nbot/hosting/war/, bot/base_store/AGENTS.md\n", encoding="utf-8")
-    assert key_files(parse(page, page.read_text(encoding="utf-8"))) == [("bot/hosting/war/", ""), ("bot/base_store/AGENTS.md", "")]
+    page.write_text("---\nid: checkout\n---\n## Key files\nshop/checkout/cards/, shop/basket/AGENTS.md\n", encoding="utf-8")
+    assert key_files(parse(page, page.read_text(encoding="utf-8"))) == [("shop/checkout/cards/", ""), ("shop/basket/AGENTS.md", "")]
 
 
 @pytest.mark.parametrize("step, text, tech", [
