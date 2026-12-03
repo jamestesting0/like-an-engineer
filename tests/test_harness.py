@@ -190,6 +190,16 @@ def test_each_study_action_says_what_it_does_in_its_help():
         assert f"{name} {parser.description.split()[0]}" in listing, name
 
 
+def test_the_install_guide_and_readme_name_every_skill_setup_installs():
+    """INSTALL.md said setup installs "LAE's four skills" and named four, after lae-study and lae-workflows made six."""
+    from lae.setup import SKILLS
+    root = Path(__file__).parents[1]
+    count = {4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}[len(SKILLS)]
+    for name in ("INSTALL.md", "README.md"):
+        text = (root / name).read_text(encoding="utf-8")
+        assert f"{count} skills" in text and [s for s in SKILLS if f"`{s}`" not in text] == [], name
+
+
 def test_every_published_install_command_names_the_branch_that_holds_the_program():
     """The documented `uv tool install git+…` fetched the default branch, which has no package yet, and failed."""
     root = Path(__file__).parents[1]

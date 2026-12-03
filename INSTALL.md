@@ -29,7 +29,7 @@ Check it: `lae --version`.
 lae setup                        # connects every coding app installed here; or: --host claude-code, codex, cursor, antigravity
 ```
 
-This installs LAE's four skills (`lae-init`, `lae-draft`, `lae-record`, `lae-engineer`) and its three hooks, after backing up the host's settings file. `lae setup --host claude-code --dry-run` shows what it would change first.
+This installs LAE's six skills (`lae-init`, `lae-draft`, `lae-record`, `lae-engineer`, `lae-study`, `lae-workflows`) and its three hooks, after backing up the host's settings file. `lae setup --host claude-code --dry-run` shows what it would change first.
 
 It checks every coding app before changing any. If someone edited one of LAE's skills there, or a settings file isn't valid JSON, it changes nothing and says which folder or file it means and what to do; tell the person in plain words.
 
