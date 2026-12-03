@@ -21,7 +21,7 @@ from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from ..paths import LaeError, Project, read_json, write_json, write_lock
 from ..store import Store
@@ -135,6 +135,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(404, b"No demonstration", "text/plain")
                 return
             self._send(200, DEMO_BASE + demo.read_bytes(), "text/html; charset=utf-8", {"Content-Security-Policy": DEMO_CSP})
+        elif url.path.startswith("/api/figure/"):
+            # A walkthrough step's picture: a picture file directly in the study's `figures/` folder, nothing else.
+            from ..studies import PICTURE_TYPES, figure
+            parts = [unquote(p) for p in url.path[len("/api/figure/"):].split("/")]
+            slug, name = parts if len(parts) == 2 else ("", "")
+            path = figure(store.lae / "studies" / slug, name) if slug and not any(c in slug for c in "/\\") and slug not in (".", "..") else None
+            if not path:
+                self._send(404, b"Not found", "text/plain")
+                return
+            self._send(200, path.read_bytes(), PICTURE_TYPES[path.suffix.lower()], {"Content-Security-Policy": "default-src 'none'"})
         elif url.path.startswith("/api/attachment/"):
             name = url.path.rsplit("/", 1)[-1]
             path = store.lae / "attachments" / name

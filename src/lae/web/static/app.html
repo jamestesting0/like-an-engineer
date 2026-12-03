@@ -564,6 +564,7 @@ table.cmp .sel{background:var(--accent-soft)}
 .stepbody+.stepbody{border-top:1px solid var(--line2)}
 .stepbody h3{display:flex;align-items:center;gap:10px;font-size:17px;margin-bottom:6px}
 .stepbody>p{max-width:68ch}
+.stepfig{display:block;max-width:100%;height:auto;max-height:440px;margin:4px 0 12px;border:1px solid var(--line2);border-radius:8px;background:var(--sunk)}
 .stepbody form{margin-top:14px}
 .stepbody form input{max-width:420px}
 .flowline{padding:12px 20px 0}
@@ -1925,12 +1926,13 @@ function criteriaPanel(st){
 function walkPanel(st){
   if (!st.steps.length) return '';
   const slug = st.slug, all = !!UI.studyAll[slug], i = Math.max(0, Math.min(UI.studyStep[slug] || 0, st.steps.length - 1)), phone = matchMedia('(max-width: 700px)').matches;
-  const picture = s => { const fl = (s && s.flowId && D.flows.find(x => x.id === s.flowId)) || st.flow; if (!fl) return '';
+  const picture = s => { if (s && s.image) return '';
+    const fl = (s && s.flowId && D.flows.find(x => x.id === s.flowId)) || st.flow; if (!fl) return '';
     const hi = s && fl.id === s.flowId ? s.flowStep : null;
     if (phone) return hi != null ? `<p class="small soft flowline">Step ${hi + 1} of “${esc(fl.title)}” · in ${esc(laneName(fl, fl.steps[hi].c))}</p>` : '';
     return `<div class="flowwrap">${flowSvg(fl, fl.steps, fl.branch && {...fl.branch, t:''}, hi)}</div>`; };
   const body = n => { const s = st.steps[n], qa = st.qa.filter(x => x.step === n + 1);
-    return `<div class="stepbody"><h3><span class="stepn">${n + 1}</span>${esc(s.title)}</h3><p>${esc(s.text)}</p>
+    return `<div class="stepbody"><h3><span class="stepn">${n + 1}</span>${esc(s.title)}</h3>${s.image ? `<img class="stepfig" src="${esc(s.image)}" alt="${esc(s.title)}">` : ''}<p>${esc(s.text)}</p>
       ${s.tech ? `<details class="more"><summary>Technical detail</summary><p class="soft">${esc(s.tech)}</p></details>` : ''}
       ${qa.map(x => `<div class="qa"><p class="small"><strong>You asked:</strong> ${esc(x.q)}</p><p class="small soft">${x.a ? esc(x.a) : 'Waiting for agent'}</p></div>`).join('')}
       <form id="study-ask-${n + 1}" data-study-ask="${slug}" data-step="${n + 1}" class="actions"><label class="sr" for="sq-${n + 1}">Ask about step ${n + 1}</label><input type="text" id="sq-${n + 1}" placeholder="Ask about this step"><button class="btn small" type="submit">Ask</button></form></div>`; };

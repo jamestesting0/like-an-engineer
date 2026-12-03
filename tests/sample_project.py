@@ -65,6 +65,28 @@ def finish_log(root: Path, log_id: str, **fields) -> Path:
     return path
 
 
+def email_picture(width: int = 560, height: int = 300) -> bytes:
+    """A PNG the agent might save for a study step: a sketch of the order email, an inbox card with a header and lines."""
+    import struct
+    import zlib
+
+    def colour(x: int, y: int) -> bytes:
+        if not (24 <= x < width - 24 and 24 <= y < height - 24):
+            return b"\xe9\xec\xf1"                     # the page around the card
+        if y < 76:
+            return b"\x2f\x5d\x8a"                     # the email's header
+        line = (y - 100) // 34
+        if 0 <= line < 5 and (y - 100) % 34 < 12 and 48 <= x < width - 24 - (60 + 70 * (line % 3)):
+            return b"\xc9\xcf\xd8"                     # a line of text
+        return b"\xff\xff\xff"
+    rows = b"".join(b"\0" + b"".join(colour(x, y) for x in range(width)) for y in range(height))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
 def legacy_study(root: Path) -> None:
     """A study adopted before studies had a shape (studies.md §6): `for_you` and `cost` on its options, `recommended:
     true`, an undated `kind: checked` source; and the decision it became, linked both ways."""
@@ -325,7 +347,9 @@ def build(root: Path) -> Path:
     edit(study, "## Walkthrough\n", "## Walkthrough\n### Step 1 · Someone orders\n- picture: flow someone-orders-a-cake step 1\n"
          "A customer picks a cake and a day.\n\n### Step 2 · The order is saved\n- picture: flow someone-orders-a-cake step 3\n"
          "The server keeps the order so nothing is lost.\n\nSaved in SQLite in the same transaction as the checks.\n"
-         "### Step 3 · Lena gets an email\n- picture: flow someone-orders-a-cake step 4\nThe email arrives within a minute.\n")
+         "### Step 3 · Lena gets an email\n- picture: image figures/order-email.png\nThe email arrives within a minute.\n")
+    (study.parent / "figures").mkdir()
+    (study.parent / "figures" / "order-email.png").write_bytes(email_picture())
     edit(study, "## Options\n", "## Options\n### O1 · Email each order\n- recommended: yes\n"
          "- get: An email to Lena for every order, on any phone.\n- money: None: sending stays within the free plan.\n"
          "- time: Half a day.\n- effort: Nothing new to learn.\n- risk: An order email can land among other mail.\n"

@@ -5,6 +5,7 @@ from __future__ import annotations
 import difflib
 import re
 from datetime import datetime
+from urllib.parse import quote
 
 from .. import gitops, ids
 from ..paths import LaeError, git_snapshot, read_json, read_jsonl
@@ -625,14 +626,16 @@ def study_state(store: Store, doc: Doc, flows: dict) -> dict:
     legacy = not study.shape  # written before studies had a shape (studies.md §6)
     steps, flow = [], None
     for s in study.steps:
-        # `picture: flow <id> step <n>` shows that flow with box n highlighted; the study's first flow stands in for
-        # steps that picture something else.
+        # `picture: flow <id> step <n>` shows that flow with box n highlighted; `image figures/<file>` shows that
+        # picture from the study's folder; the study's first flow stands in for steps that picture something else.
         at = re.match(r"^\s*flow\s+([^\s@]+)(?:@v?\d+)?(?:\s+step\s+(\d+))?\s*$", s.picture, re.I)
         pictured = flows.get(at.group(1)) if at else None
         flow = flow or pictured
         n = int(at.group(2)) if at and at.group(2) else 0
+        fig = studies.step_figure(doc.path.parent, s.picture)
         steps.append({"title": s.title, "text": s.text, "tech": s.technical, "flowId": pictured["id"] if pictured else None,
-                      "flowStep": n - 1 if pictured and 1 <= n <= len(pictured["steps"]) else None})
+                      "flowStep": n - 1 if pictured and 1 <= n <= len(pictured["steps"]) else None,
+                      "image": f"/api/figure/{quote(doc.path.parent.name)}/{quote(fig.name)}" if fig else None})
     blocks = {b.id: b for b in doc.blocks("Options")}
     options = []
     for o in study.options:

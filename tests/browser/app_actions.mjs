@@ -299,6 +299,24 @@ const study = (s, slug) => s.studies.find(x => x.slug === slug);
 const studyDecision = (s, slug) => s.decisions.find(d => d.id === study(s, slug).decision);
 const topPanel = () => text('#main section.rec');
 
+// `picture: image figures/order-email.png` passed `lae study ready` and the step showed no picture at all.
+const stepPicture = () => run(`(() => { const body = document.querySelector('#study-walkthrough .stepbody'), img = body?.querySelector('img.stepfig'),
+  h = body?.querySelector('h3').getBoundingClientRect(), p = body?.querySelector(':scope > p').getBoundingClientRect(), r = img?.getBoundingClientRect();
+  return img && { alt: img.alt, loaded: img.complete && img.naturalWidth === 560, src: img.getAttribute('src'), between: r.top >= h.bottom && r.bottom <= p.top,
+    fits: r.right <= body.getBoundingClientRect().right + 1, flows: document.querySelectorAll('#study-walkthrough .flowwrap, #study-walkthrough .flowline').length }; })()`);
+let pictured, phonePicture;
+await step('a step’s picture from the study’s figures shows in that step, described by its title, on a phone too', async () => {
+  await go(`#/studies/${ORDERS}`);
+  await press(`[data-study-step="${ORDERS}:2"]`);
+  for (let i = 0; i < 50 && !(await stepPicture())?.loaded; i++) await sleep(100);
+  pictured = await stepPicture();
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await run('render(true)'); await sleep(300);
+  phonePicture = await stepPicture();
+  await send('Emulation.clearDeviceMetricsOverride'); await run('render(true)'); await sleep(300);
+}, () => pictured?.alt === 'Lena gets an email' && pictured.loaded && pictured.src === `/api/figure/${ORDERS}/order-email.png` && pictured.between
+  && pictured.flows === 0 && phonePicture?.loaded && phonePicture.between && phonePicture.fits || console.log(JSON.stringify({ pictured, phonePicture })));
+
 // Cancel once focused the recommendation's Adopt at the top of the page, so the page jumped away from the options.
 let strip, cancelled;
 await step('“Adopt this instead” says what you accept with that option; Cancel returns to the button that opened it', async () => {

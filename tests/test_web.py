@@ -555,6 +555,34 @@ def test_study_demo_is_served_sandboxed(server):
     assert request(port, "GET", "/api/demo/..%2F..%2Flae.yaml", headers=auth(port, token))[0] == 404
 
 
+def test_a_step_picture_from_the_studys_figures_is_served_as_an_image_and_nothing_else(server):
+    """`picture: image figures/screen.png` reached the page as nothing at all. Only a picture type in the study's
+    `figures/` folder is served; a path that climbs out, another file type, or a link out of the folder is not."""
+    from test_studies import PNG, SLUG, with_picture, with_budget, write_study
+    repo, port, token = server
+    with_budget(repo)
+    path = write_study(repo, with_picture("image figures/screen.png"))
+    figures = path.parent / "figures"
+    figures.mkdir()
+    (figures / "screen.png").write_bytes(PNG)
+    (figures / "page.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>", encoding="utf-8")
+    (figures / "notes.html").write_text("<script>alert(1)</script>", encoding="utf-8")
+    (repo.root / "outside.png").write_bytes(PNG)
+    try:
+        (figures / "linked.png").symlink_to(repo.root / "outside.png")
+    except OSError:  # Windows without the right to make links
+        pass
+    step = study_page(repo)["steps"][1]
+    assert step["image"] == f"/api/figure/{SLUG}/screen.png" and step["flowId"] is None
+    status, body, headers = request(port, "GET", step["image"], headers=auth(port, token))
+    assert status == 200 and body == PNG and headers["Content-Type"] == "image/png"
+    assert headers["X-Content-Type-Options"] == "nosniff" and "default-src 'none'" in headers["Content-Security-Policy"]
+    for bad in ("page.svg", "notes.html", "linked.png", "..%2Fstudy.md", "%2E%2E%2Fstudy.md", "missing.png"):
+        assert request(port, "GET", f"/api/figure/{SLUG}/{bad}", headers=auth(port, token))[0] == 404, bad
+    assert request(port, "GET", f"/api/figure/..%2F..%2Fproject.md/screen.png", headers=auth(port, token))[0] == 404
+    assert request(port, "GET", step["image"])[0] != 200, "the token is needed, as for everything else"
+
+
 def study_page(repo, slug="which-payment-provider-should-the-shop-use"):
     from lae.web.state import build
     return next(s for s in build(repo.store())["studies"] if s["slug"] == slug)
@@ -770,6 +798,7 @@ def more_studies(root):
         if waiting:  # nothing recommended yet, so the email option carries its own sign
             text = text.replace("- recommended: yes\n", "- revisit_if: An order email goes unread for a day.\n")
         path.write_text(text, encoding="utf-8")
+        shutil.copytree(root / ".lae/studies/how-should-the-bakery-get-new-orders/figures", path.parent / "figures")
         if waiting:
             set_meta(path, waiting=waiting, **dict.fromkeys(("short", "strength", "confidence", "confidence_why", "give_up", "undo",
                                                              "undo_how", "revisit_if", "decided_by_criterion", "against")))

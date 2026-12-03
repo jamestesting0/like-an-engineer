@@ -59,6 +59,10 @@ VOLUME = re.compile(r"\b\d[\d,.]*\s*(k|thousand|million)?\s*((more|extra|total|n
 NOTHING = ("none", "nothing", "free", "free of charge", "no cost", "costs nothing", "zero", "0", "€0", "$0", "£0")
 # Words that make "Free" something less than free: "Free for a month, then …", "None, plus fees".
 LATER_COST = re.compile(r"\d|[€$£]|\b(paid|fees?|charges?|subscriptions?|later|after|until|trial|then|plus)\b", re.I)
+# A walkthrough step's picture (presenting.md): a flow, parts of the map, what changes, or a picture file in the
+# study's `figures/` folder. Only types a browser shows as an image, never one that can carry a script (SVG).
+PICTURE_FORMS = re.compile(r"^(flow\s+\S.*|parts\s+\S.*|changes|image\s+(?P<file>\S.*))$", re.I)
+PICTURE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
 
 
 # ----- the record, read -----
@@ -173,6 +177,52 @@ def _step(doc: Doc, block: Block) -> Step:
     number = re.search(r"\d+", block.id)
     return Step(int(number.group()) if number else 0, block.title, str(block.get("picture") or ""), plain.strip(),
                 technical.strip())
+
+
+def _figure_name(picture: str) -> tuple[bool, str]:
+    """Whether a picture is an `image` one, and the file's name in `figures/` ("" when it names no such file)."""
+    m = PICTURE_FORMS.match(picture.strip())
+    file = (m.group("file") or "").strip() if m else ""
+    name = file[len("figures/"):] if file.startswith("figures/") else ""
+    return bool(file), "" if "/" in name or "\\" in name or name in (".", "..") else name
+
+
+def figure(folder: Path, name: str) -> Path | None:
+    """The picture `name` in a study's `figures/` folder, if the page may show it: a plain file (not a link) of a
+    picture type, directly in that folder."""
+    figures = folder / "figures"
+    path = figures / name
+    if (not name or "/" in name or "\\" in name or name in (".", "..") or path.suffix.lower() not in PICTURE_TYPES
+            or path.is_symlink() or not path.is_file() or path.resolve().parent != figures.resolve()):
+        return None
+    return path
+
+
+def step_figure(folder: Path, picture: str) -> Path | None:
+    """The file a step's `picture: image figures/<file>` shows, if the page can show it."""
+    return figure(folder, _figure_name(picture)[1])
+
+
+def picture_problem(store: Store, folder: Path, n: int, picture: str) -> str | None:
+    """Why a step's picture can't be shown, in words the agent can act on; None when it can, or there is none."""
+    picture = picture.strip()
+    if not picture or (PICTURE_FORMS.match(picture) and not _figure_name(picture)[0]):
+        return None
+    if not PICTURE_FORMS.match(picture):
+        return (f"Step {n}'s picture `{picture}` isn't one LAE can show: use `flow <id> step <n>`, "
+                "`parts <scope> highlight <part>`, `changes` or `image figures/<file>`.")
+    name = _figure_name(picture)[1]
+    if not name:
+        return f"Step {n}'s picture must be a file in the study's `figures/` folder: `picture: image figures/<file>`."
+    path = folder / "figures" / name
+    if path.suffix.lower() not in PICTURE_TYPES:
+        kind = f"a {path.suffix} file" if path.suffix else "a file without an extension"
+        return f"Step {n}'s picture `figures/{name}` is {kind}; use a PNG, JPEG, GIF or WebP picture."
+    if path.is_symlink():
+        return f"Step {n}'s picture `figures/{name}` is a link to another file; copy the picture itself into `{store.p.rel(path.parent)}/`."
+    if not figure(folder, name):
+        return f"Step {n}'s picture `figures/{name}` isn't in the study's folder: save it as `{store.p.rel(path)}`, or remove the `picture:` line."
+    return None
 
 
 def evidence_label(store: Store, ev: Evidence) -> str:
@@ -344,7 +394,7 @@ def problems(store: Store, study: Study) -> tuple[list[str], list[str]]:
     # A study with no shape is an older one, and those were all choices: list everything a choice still needs.
     if study.shape != "explain":
         errors += _criteria_problems(store, study) + _option_problems(study) + _recommendation_problems(study)
-    errors += _walkthrough_problems(study) + _evidence_problems(store, study)
+    errors += _walkthrough_problems(store, study) + _evidence_problems(store, study)
     if m.get("size") == "deep":
         errors += _deep_problems(study)
     if m.get("reach") not in ("web", "index", "none"):
@@ -572,7 +622,7 @@ def _recommendation_problems(study: Study) -> list[str]:
     return out
 
 
-def _walkthrough_problems(study: Study) -> list[str]:
+def _walkthrough_problems(store: Store, study: Study) -> list[str]:
     waiting_without_answer = study.shape != "explain" and study.recommended is None and study.meta.get("waiting")
     if not study.steps and waiting_without_answer:
         return []
@@ -583,6 +633,9 @@ def _walkthrough_problems(study: Study) -> list[str]:
     for s in study.steps:
         if not s.text:
             out.append(f"Step {s.n} ({s.title}) has no text; write one to three plain sentences under its title.")
+        problem = picture_problem(store, study.doc.path.parent, s.n, s.picture)
+        if problem:
+            out.append(problem)
     return out
 
 
@@ -753,6 +806,10 @@ def fingerprint(store: Store, doc: Doc) -> str:
     demo = doc.path.parent / "demo.html"
     if demo.is_file():
         h.update(demo.read_bytes())
+    for step in parse(doc).steps:  # the pictures its walkthrough shows
+        path = step_figure(doc.path.parent, step.picture)
+        if path:
+            h.update(path.name.encode() + b"\0" + path.read_bytes())
     for qid in listed(doc.meta.get("depends_on")):
         h.update(f"\n{qid}={_answer_mark(store, qid)}".encode())
     return h.hexdigest()[:16]

@@ -271,6 +271,48 @@ def test_each_rule_refuses_a_choice_study_and_says_what_to_fix(shop, change, exp
     assert study_doc(shop).meta["status"] == "draft"
 
 
+PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                    "1f15c4890000000d49444154789c6360f8cfc0f01f0005fe02fea7d6b1"
+                    "750000000049454e44ae426082")  # a 1×1 picture
+
+
+def with_picture(picture: str) -> dict:
+    s = parts()
+    s["Walkthrough"] = STEPS.replace("### Step 2 · The payment is confirmed\n", f"### Step 2 · The payment is confirmed\n- picture: {picture}\n")
+    return s
+
+
+@pytest.mark.parametrize("picture, files, expected", [
+    ("image figures/screen.png", {}, "Step 2's picture `figures/screen.png` isn't in the study's folder"),
+    ("image figures/screen.svg", {"figures/screen.svg": b"<svg/>"}, "Step 2's picture `figures/screen.svg` is a .svg file; use a PNG, JPEG, GIF or WebP"),
+    ("image ../../project.md", {}, "Step 2's picture must be a file in the study's `figures/` folder"),
+    ("image figures/../study.md", {}, "Step 2's picture must be a file in the study's `figures/` folder"),
+    ("photo of the till", {}, "Step 2's picture `photo of the till` isn't one LAE can show"),
+], ids=["missing", "svg", "outside", "climbs-out", "unknown-form"])
+def test_a_step_picture_that_cant_be_shown_stops_ready(shop, picture, files, expected):
+    """`picture: image figures/screen.png` (the form presenting.md teaches) passed ready and showed nothing; a missing
+    file or a type the page can't show passed too."""
+    path = write_study(shop, with_picture(picture))
+    for rel, data in files.items():
+        (path.parent / rel).parent.mkdir(parents=True, exist_ok=True)
+        (path.parent / rel).write_bytes(data)
+    out = ready(shop, ok=False)
+    assert expected in out, out
+    assert study_doc(shop).meta["status"] == "draft"
+
+
+def test_a_step_picture_in_the_figures_folder_is_ready_and_part_of_what_the_owner_adopts(shop):
+    """A changed picture changes the study as the owner saw it, so adopting a page that showed the old one is refused."""
+    from lae.studies import fingerprint
+    path = write_study(shop, with_picture("image figures/screen.png"))
+    (path.parent / "figures").mkdir()
+    (path.parent / "figures/screen.png").write_bytes(PNG)
+    assert "Ready for the owner" in ready(shop)
+    before = fingerprint(shop.store(), study_doc(shop))
+    (path.parent / "figures/screen.png").write_bytes(PNG + b"\0")
+    assert fingerprint(shop.store(), study_doc(shop)) != before
+
+
 def test_an_explain_study_has_no_options(shop):
     s = parts("explain")
     s["Options"] = OPTIONS

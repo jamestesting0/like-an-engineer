@@ -29,7 +29,7 @@ Mark exactly one `recommended: yes` and the keep-as-is option `baseline: yes`. O
 Absolute numbers, never "3× faster" alone or "1 in X". Colour and order never carry the recommendation: it's stated once, at the top. Balance isn't false balance: a weak option is described honestly.
 
 ## Walkthrough
-3–7 steps that show how the recommended solution works (or, for an explain study, how the current design works). Each step: a title, a picture where it helps (`picture: flow <id> step <n>`, `parts <scope> highlight <part>`, `changes`, or `image figures/<file>`), one to three plain sentences, and technical detail after a blank line.
+3–7 steps that show how the recommended solution works (or, for an explain study, how the current design works). Each step: a title, a picture where it helps (`picture: flow <id> step <n>`, `parts <scope> highlight <part>`, `changes`, or `image figures/<file>`, a PNG, JPEG, GIF or WebP you save in the study's `figures/` folder), one to three plain sentences, and technical detail after a blank line.
 
 ## Writing
 - Plain English, the most important thing first; sentences under 25 words; at most five sentences a paragraph.
