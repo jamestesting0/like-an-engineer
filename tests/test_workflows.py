@@ -482,6 +482,38 @@ def test_only_the_owner_approves(repo):
     assert "Only the owner approves" in out
 
 
+def add_person(repo, approves: list[str]) -> list[str]:
+    """Dana, a client in project.md who approves only what's listed; the CLI words for something she said by email."""
+    from lae.records import load
+    project = load(repo.root / ".lae" / "project.md")
+    project.meta["people"].append({"id": "dana", "name": "Dana Client", "role": "client", "approves": approves})
+    project.save()
+    return ["--by", "dana", "--via", "email", "--session", "mail:1", "--quote", "ok"]
+
+
+@pytest.mark.parametrize("action, extra, words", [
+    ("retire", ["--why", "We stopped hosting the site"], "retires a workflow"),
+    ("decline", [], "declines a workflow"),
+    ("not-now", [], "sets a workflow aside"),
+])
+def test_only_the_owner_or_a_named_approver_decides_on_a_workflow(repo, action, extra, words):
+    """Approve checked who may decide, but retire, decline and not-now accepted anyone in project.md: a client who
+    only agrees requirements could take a workflow out of every coding app."""
+    if action == "retire":
+        approved(repo)
+    else:
+        new_workflow(repo)
+        repo.lae("workflows", "propose", WF)
+    from lae.workflows import find
+    before = find(repo.store(), WF).meta
+    dana = add_person(repo, ["requirements"])
+    out = repo.lae("workflows", action, WF, *extra, *dana, ok=False)
+    assert f"Only the owner {words}" in out and "Ask the owner" in out
+    assert find(repo.store(), WF).meta == before
+    dana = add_person(repo, ["workflows"])
+    repo.lae("workflows", action, WF, *extra, *dana)
+
+
 def test_approval_keeps_a_claude_md_that_links_to_agents_md_a_link(repo):
     """The commit replaced the link with a 9-byte file reading "AGENTS.md": every clone lost its Claude Code
     instructions. The index goes into AGENTS.md, which the link shows."""

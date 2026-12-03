@@ -611,6 +611,23 @@ def test_researched_on_is_the_oldest_price_the_chosen_option_rests_on(shop):
 
 # ----- adopting -----
 
+def test_only_the_owner_or_a_named_approver_adopts_or_sets_aside_a_study(shop):
+    """Adopting writes the project's decision, and setting aside an adopted study can withdraw it, yet both accepted
+    anyone in project.md: a client who only agrees requirements could decide how the project is built."""
+    from test_workflows import add_person
+    write_study(shop, parts())
+    ready(shop)
+    dana = add_person(shop, ["requirements"])
+    assert "Only the owner adopts a study" in shop.lae("study", "adopt", SLUG, *dana, ok=False)
+    assert not decisions(shop) and study_doc(shop).meta["status"] == "ready"
+    assert "Only the owner sets a study aside" in shop.lae("study", "set-aside", SLUG, "--why", "Cash only", *dana, ok=False)
+    assert study_doc(shop).meta["status"] == "ready"
+    dana = add_person(shop, ["decisions"])
+    shop.lae("study", "adopt", SLUG, *dana)
+    shop.lae("study", "set-aside", SLUG, "--why", "Cash only", "--decision", "keep", *dana)
+    assert study_doc(shop).meta["status"] == "aside"
+
+
 def test_only_a_ready_study_is_adopted(shop):
     """Adopting an empty draft once wrote an accepted decision with an empty summary."""
     write_study(shop, parts())
@@ -1006,7 +1023,7 @@ def adopted_then_kept_by_lena(shop) -> str:
     """Lena adopts the study, then sets it aside saying to keep its decision, both by email. Returns the decision."""
     from lae.records import load
     project = load(shop.root / ".lae/project.md")
-    project.meta["people"].append({"id": "lena", "name": "Lena Brandt", "role": "client"})
+    project.meta["people"].append({"id": "lena", "name": "Lena Brandt", "role": "client", "approves": ["decisions"]})
     project.save()
     write_study(shop, parts())
     ready(shop)

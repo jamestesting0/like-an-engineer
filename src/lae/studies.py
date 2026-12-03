@@ -930,6 +930,7 @@ def adopt(store: Store, ref: str, said: Said, option: str | None = None, expecte
     every must. Possible once: run again after an interruption, it finishes the same decision instead of writing a
     second. `expected_fingerprint` is the one the web app showed (`review()`); a study that changed since is refused."""
     said.check(store)
+    said.may_decide(store, "decisions", "adopts a study")
     doc = find(store, ref)
     study = parse(doc)
     status = str(doc.meta.get("status") or "draft")
@@ -1078,6 +1079,7 @@ def set_aside(store: Store, ref: str, why: str, decision: str | None = None, sai
         raise LaeError("--decision is only for a study that was adopted; this one wasn't.")
     if said:
         said.check(store)
+        said.may_decide(store, "decisions", "sets a study aside")
     flagged = []
     if decision == "withdraw" and doc.meta.get("decision"):
         flagged = withdraw_decision(store, store.find_doc(doc.meta["decision"]), said.by, why)

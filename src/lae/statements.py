@@ -33,6 +33,14 @@ class Said:
             raise LaeError("When you record what someone said in a chat, email, call or message, add "
                            "`--session <id>` and `--quote \"<their exact words>\"`. Never record a statement they didn't make.")
 
+    def may_decide(self, store: Store, area: str, what: str) -> None:
+        """Only the owner, or someone project.md lists as approving `area` (`approves: [workflows]`), decides here:
+        anyone else's word is theirs to pass on to the owner, not a decision."""
+        approvers = {"owner"} | {pid for pid, p in store.people().items() if area in (p.get("approves") or [])}
+        if self.by not in approvers:
+            raise LaeError(f"Only the owner {what} (or someone project.md says approves {area}), so nothing changed. "
+                           "Ask the owner, and record their answer.")
+
     def suffix(self) -> str:
         if self.via == "app":
             return ""

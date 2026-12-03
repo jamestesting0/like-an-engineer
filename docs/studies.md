@@ -13,7 +13,7 @@ The page borrows from patient decision aids, which reliably improve people's und
 ## 1. When the agent writes one, and when it doesn't
 
 Three questions are kept apart:
-- **Who decides:** what and why belong to the owner or client; how belongs to the agent. Anything that costs money, collects personal data or is hard to undo is the owner's call, with the agent's recommendation (shared rules).
+- **Who decides:** what and why belong to the owner or client; how belongs to the agent. Anything that costs money, collects personal data or is hard to undo is the owner's call, with the agent's recommendation (shared rules). Adopting a study, and setting one aside in someone's name, is the owner's, or someone `project.md` lists with `approves: [decisions]`; anyone else's word is refused, with nothing changed, for the agent to pass on to the owner.
 - **How much research:** by the cost of being wrong, how hard it is to undo, and how uncertain the answer is (§3).
 - **How it's shown:** a chat answer; a decision with *Options we considered*; a decision marked *proposed* for the owner to accept; or a study page, when the owner or a client must weigh real trade-offs or wants to understand how something works.
 

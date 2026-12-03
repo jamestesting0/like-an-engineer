@@ -1054,7 +1054,7 @@ def cmd_workflows(args):
             print(f"Note: {rel} differs from the version in use (edited outside LAE); it was left as it is. "
                   f"Tell the owner, then undo the edit or take it in (`lae workflows take-edit {args.id}`).")
     elif action == "not-now":
-        wfs.not_now(store, args.id)
+        wfs.not_now(store, args.id, said(args) if args.by else None)
         committed(store, [store.lae], f"workflow {args.id} set aside")
         print(f"Set `{args.id}` aside; propose it again when the owner wants to decide.")
     elif action == "retire":
@@ -1432,7 +1432,9 @@ def build_parser() -> argparse.ArgumentParser:
     c = wp("decline", "Record the owner's no; the job isn't suggested again without clearly new evidence.")
     c.add_argument("id")
     add_said(c)
-    wp("not-now", "Set a waiting workflow aside without deciding.").add_argument("id")
+    c = wp("not-now", "Set a waiting workflow aside without deciding.")
+    c.add_argument("id")
+    add_said(c, by_required=False)
     c = wp("retire", "Remove an installed workflow from the coding apps, keeping its record and versions.")
     c.add_argument("id")
     c.add_argument("--why", help="why it is retired")

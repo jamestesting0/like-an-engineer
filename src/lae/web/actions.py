@@ -278,7 +278,7 @@ def workflow_action(store: Store, a: str, data: dict) -> str:
                     "the version in use (see What your agent reads)")
         return "Declined"
     if a == "workflow-not-now":
-        workflows.not_now(store, wf.id)
+        workflows.not_now(store, wf.id, owner())
         return "Set aside"
     if a == "workflow-retire":
         why = (data.get("why") or "").strip()

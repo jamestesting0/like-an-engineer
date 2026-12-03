@@ -995,8 +995,12 @@ def propose(store: Store, ref: str, asked: bool = False) -> dict:
     return {"version": wf.meta["proposed"]["version"], "warnings": warnings, "changes": changes(store, wf)}
 
 
-def not_now(store: Store, ref: str) -> Workflow:
-    """The owner sets a proposal aside: it stops waiting, and the agent can propose it again later."""
+def not_now(store: Store, ref: str, said: Said | None = None) -> Workflow:
+    """The owner sets a proposal aside: it stops waiting, and the agent can propose it again later. Without `said`,
+    the agent takes back its own proposal."""
+    if said:
+        said.check(store)
+        said.may_decide(store, "workflows", "sets a workflow aside")
     wf = find(store, ref)
     if not wf.meta.get("proposed"):
         raise LaeError("This workflow isn't waiting for the owner.")
@@ -1018,6 +1022,7 @@ def decline(store: Store, ref: str, said: Said, seen: Seen | None = None) -> Wor
     nor `lae workflows candidates` suggests them again until there is clearly more (twice the runs, or a new
     correction). Declining a change to a workflow in use declines that change, not the job."""
     said.check(store)
+    said.may_decide(store, "workflows", "declines a workflow")
     wf = find(store, ref)
     if not wf.meta.get("proposed") and wf.status not in ("draft", "proposed"):
         raise LaeError("Only a workflow waiting for the owner (or still being written) can be declined.")
@@ -1262,9 +1267,7 @@ def approve(store: Store, ref: str, said: Said, seen: Seen | None = None) -> dic
     and nothing is installed."""
     said.check(store)
     # A collaborator's or client's word isn't the owner's decision: what's installed steers every agent in the project.
-    approvers = {"owner"} | {pid for pid, p in store.people().items() if "workflows" in (p.get("approves") or [])}
-    if said.by not in approvers:
-        raise LaeError("Only the owner approves a workflow (or someone project.md says approves workflows).")
+    said.may_decide(store, "workflows", "approves a workflow")
     wf = find(store, ref)
     proposed = wf.meta.get("proposed")
     if not proposed:
@@ -1329,6 +1332,7 @@ def approve(store: Store, ref: str, said: Said, seen: Seen | None = None) -> dic
 def retire(store: Store, ref: str, why: str, said: Said) -> dict:
     """Remove both copies, the policy file and the index line; keep the record, its versions and the reason."""
     said.check(store)
+    said.may_decide(store, "workflows", "retires a workflow")
     if not why.strip():
         raise LaeError('Say why it is retired: --why "<reason>".')
     wf = find(store, ref)

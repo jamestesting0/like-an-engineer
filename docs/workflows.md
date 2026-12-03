@@ -169,6 +169,8 @@ The owner approves on the workflow's page, or in chat (recorded like any approva
 
 > **Approve version 1.** From now on, your agent uses this workflow when you ask to release, publish or put the latest version live. Nothing runs now.
 
+**Who decides.** Approve, Decline, Not now and Retire are the owner's, or someone `project.md` lists with `approves: [workflows]`. Anyone else's word is refused in plain words, with nothing changed; the agent passes it on to the owner and records the owner's answer.
+
 **What the approval binds.** The page sends the branch, the commit it was showing, and the fingerprints of both files as the owner saw them. LAE re-checks all of them under its write lock and refuses with a plain message if anything changed ("This workflow changed since you opened it"), or if the page belongs to another checkout of the project. A chat approval names the version and the person, like `lae freeze`, and binds to what was proposed: if either file changed since `lae workflows propose`, it's refused until the agent proposes it again.
 
 Approval:
@@ -244,7 +246,7 @@ Procedures written as flows before this feature (`type: procedure` in `map/flows
 | `lae workflows check <id>` | The rules in §3 |
 | `lae workflows propose <id> [--asked]` | Check it and put it in front of the owner; a declined workflow only when the owner asks again (`--asked`) or there is clearly new evidence |
 | `lae workflows approve <id> --by <person> --via <channel> [--session … --quote …]` | Approve and install (§4) |
-| `lae workflows decline <id> --by <person> --via <channel> …` · `not-now <id>` | Close a proposal and remember it · set it aside |
+| `lae workflows decline <id> --by <person> --via <channel> …` · `not-now <id> [--by <person> --via <channel> …]` | Close a proposal and remember it · set it aside |
 | `lae workflows retire <id> --why "<…>" --by <person> --via <channel> …` | Remove the installed copies; keep the record |
 | `lae workflows status` · `take-edit <id>` | §6 |
 | `lae workflows adopt <folder>` | Make one of the project's other skills a workflow draft, from its existing text (§7) |
