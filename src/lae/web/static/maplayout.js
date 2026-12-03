@@ -473,15 +473,22 @@
       });
       return {across, downs: downs.map((v, i) => v ? Math.max(GUTTER, 2 * CLEAR + (v - 1) * LANE) : i < lines - 1 ? LINE_GAP : 0)};
     };
+    // A canvas too narrow for two columns at 85 % (a phone): one column of whole boxes, with their summaries, that the
+    // owner moves down, rather than columns cut at the canvas's edge.
+    const widestAll = Math.max(...[nodes, ...spec.rows.map(r => r.nodes)].flat().map(n => n.w));
+    const narrow = (2 * widestAll + MIN_GAP) * READABLE + 2 * Math.min(pad, FOCUS_PAD) > view[0];
     const grid = small => {
       const core = small ? nodes.map(n => ({...n, ...n.small})) : nodes;
       const widest = Math.max(...[core, ...spec.rows.map(r => r.nodes)].flat().map(n => n.w));
       let best = null;
-      for (let columns = 1; columns <= Math.min(6, Math.max(1, core.length)); columns++) {
+      for (let columns = 1; columns <= (narrow ? 1 : Math.min(6, Math.max(1, core.length))); columns++) {
         const {across, downs} = gaps(columns);
         const all = {core: {nodes: [], edges: []}, rows: [{key: 'core', title: '', nodes: core, edges: [], across, downs},
           ...spec.rows.map(r => ({...r, edges: [], across}))]};
         const L = compose(all, {...opts, wrap: columns * widest + (columns - 1) * across, grid: {across, rowGap: ROWS_APART}});
+        // Its boxes all fit across at 85 % (the view less Fit's 16 px margins; they keep 4 px from the canvas's sides), so
+        // Fit never cuts a box at the canvas's sides. One column always counts.
+        if (columns > 1 && L.bounds.w * READABLE > view[0] + 24) continue;
         if (!best || fit(L) > fit(best) + 1e-9) best = {...L, downs, across};
       }
       // Where each of the graph's parts sits in the grid, for fan().
@@ -495,7 +502,7 @@
     };
     // Still too big: the parts' boxes lose their summaries (`small`: each node's size without it), as in the rows.
     const full = grid(false);
-    return full.zoom >= READABLE || !nodes.every(n => n.small) ? full : grid(true);
+    return full.zoom >= READABLE || narrow || !nodes.every(n => n.small) ? full : grid(true);
   }
 
   // How each of the selected part's lines runs in focus mode's grid (`cell`: id -> [line, column], `rows`: how many

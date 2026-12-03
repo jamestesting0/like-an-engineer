@@ -1128,15 +1128,19 @@ def test_the_map_and_workflow_views_work_in_a_real_browser(sample_app, tmp_path)
     readable; and the Workflows section's views work."""
     import sys
     root, url = sample_app
-    # The map's levels on the sample, then the floors on a large map (79 parts, about 320 connections).
+    # The map's levels on the sample, then the floors on a large map (79 parts, about 320 connections), then a fresh
+    # project's first map on a phone.
+    from phone_map import build as phone_map
     from synthetic_map import build as large_map
-    big = large_map(tmp_path / "large")
-    opened = subprocess.run([sys.executable, "-m", "lae", "open", "--no-browser"], cwd=big, capture_output=True, text=True, encoding="utf-8")
+    maps = [large_map(tmp_path / "large"), phone_map(tmp_path / "phone")]
+    links = [subprocess.run([sys.executable, "-m", "lae", "open", "--no-browser"], cwd=m, capture_output=True, text=True, encoding="utf-8").stdout.split()[-1]
+             for m in maps]
     try:
-        map_run = subprocess.run(["node", str(BROWSER_TESTS / "app_map.mjs"), url, opened.stdout.split()[-1]], capture_output=True, text=True,
+        map_run = subprocess.run(["node", str(BROWSER_TESTS / "app_map.mjs"), url, *links], capture_output=True, text=True,
                                  timeout=300, encoding="utf-8")
     finally:
-        subprocess.run([sys.executable, "-m", "lae", "open", "--stop"], cwd=big, capture_output=True)
+        for m in maps:
+            subprocess.run([sys.executable, "-m", "lae", "open", "--stop"], cwd=m, capture_output=True)
     if "SKIP" in map_run.stdout:
         pytest.skip("Chrome isn't installed")
     assert map_run.returncode == 0, map_run.stdout + map_run.stderr

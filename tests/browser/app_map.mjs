@@ -3,12 +3,13 @@
 // parts outside a level are chips; drilling root → area → part's files works by double-click, the Open button and
 // Enter, with the breadcrumb and Back restoring the level, the selection and the camera; the Files tab filters; and at
 // phone width the level is a list with Show diagram. With a second link, the same floors on a large map
-// (tests/synthetic_map.py): its shared and support rows, focus mode and the chips. Chrome and its profile are
-// removed however the script ends.
-// Usage: node app_map.mjs <login-url> [large-map-login-url]
+// (tests/synthetic_map.py): its shared and support rows, focus mode and the chips. With a third, a fresh project's
+// first map on a phone (tests/phone_map.py): the diagram's first view and Fit show whole boxes at its sides and top,
+// and the chips of parts outside a level cover no box. Chrome and its profile are removed however the script ends.
+// Usage: node app_map.mjs <login-url> [large-map-login-url [phone-map-login-url]]
 import { launchChrome } from './chrome.mjs';
 
-const [login, large] = process.argv.slice(2);
+const [login, large, phone] = process.argv.slice(2);
 process.on('uncaughtException', e => { console.log('FAIL the script stopped: ' + (e.stack || e)); process.exit(1); });
 process.on('unhandledRejection', e => { console.log('FAIL the script stopped: ' + (e?.stack || e)); process.exit(1); });
 
@@ -99,8 +100,8 @@ try {
   await dblclick('#canvas .mbox[data-part="ordering-online"]');
   check('double-click opens a part', await hash() === '#/map/part/ordering-online', await hash());
   check('…and the breadcrumb follows', await crumbs() === 'Whole system / Ordering online', await crumbs());
-  check('parts outside it that connect to it are chips, not boxes', JSON.stringify(await run(`[...document.querySelectorAll('#canvas .mchip')].map(c => c.dataset.chip).sort()`)) === JSON.stringify(['for-the-bakery', 'saved-orders'])
-    && await run(`document.querySelectorAll('#canvas .mbox').length`) === 3, await run(`document.querySelector('#canvas .mchipband')?.innerText`));
+  check('parts outside it that connect to it are chips, not boxes', JSON.stringify(await run(`[...document.querySelectorAll('.mappanel .mchip')].map(c => c.dataset.chip).sort()`)) === JSON.stringify(['for-the-bakery', 'saved-orders'])
+    && await run(`document.querySelectorAll('#canvas .mbox').length`) === 3, await run(`document.querySelector('.mappanel .mchipband')?.innerText`));
   check('a planned part shows as planned', await run(`document.querySelector('#canvas .mbox[data-part="card-payments"]')?.classList.contains('planned')`) === true);
   await click('[data-fit]');
   check('Fit shows every box of the area at 85 % or more, no text under 11 px', (await run(allInView)).length === 0 && await zoom() >= 0.85 && await run(smallest) >= 11, `${await run(allInView)} at ${await zoom()} · ${await run(smallest)} px`);
@@ -113,7 +114,7 @@ try {
   check('…and its details say its connections in words', (await run(`document.querySelector('#compdetail .conns').innerText`)).includes('saves orders in Saved orders'), await run(`document.querySelector('#compdetail .conns')?.innerText`));
   check('…marking it and its neighbours, fading the rest', await run(`document.querySelector('#canvas .mbox[data-part="order-pages"]').classList.contains('dim')`) === false
     && await run(`[...document.querySelectorAll('#canvas .medge.on')].length`) === 2, String(await run(`[...document.querySelectorAll('#canvas .medge.on')].length`)));
-  check('…and lighting the chips of the outside parts it connects to', JSON.stringify(await run(`[...document.querySelectorAll('#canvas .mchip.on')].map(c => c.dataset.chip).sort()`)) === JSON.stringify(['for-the-bakery', 'saved-orders']));
+  check('…and lighting the chips of the outside parts it connects to', JSON.stringify(await run(`[...document.querySelectorAll('.mappanel .mchip.on')].map(c => c.dataset.chip).sort()`)) === JSON.stringify(['for-the-bakery', 'saved-orders']));
   const cam = await transform();
   await click('#compdetail [data-open]');
   await settle();
@@ -145,7 +146,7 @@ try {
   await go('#/map/files');
   check('…and #/map/files is still the Files tab', !!await run(`document.querySelector('.fsecs')`));
   await load();
-  check('a part outside the level goes to its place on the map', await (async () => { await go('#/map/for-the-bakery'); await click('#canvas .mchip[data-chip="ordering-online"]'); await settle(); return await hash() === '#/map/root/ordering-online'; })(), await hash());
+  check('a part outside the level goes to its place on the map', await (async () => { await go('#/map/for-the-bakery'); await click('.mappanel .mchip[data-chip="ordering-online"]'); await settle(); return await hash() === '#/map/root/ordering-online'; })(), await hash());
 
   // --- Files tab ---
   await go('#/map/files');
@@ -272,8 +273,8 @@ try {
     check('large map: selecting a part tags the parts it connects to, in words', (await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`) || '').startsWith('→ '),
       await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`));
     await go('#/map/part/classes');
-    check('large map: an area\'s outside parts are chips with how many connections', (await run(`document.querySelector('#canvas .mchip[data-chip="data-and-settings"]')?.textContent`) || '').match(/Data and settings\s*\d+/),
-      await run(`document.querySelector('#canvas .mchipband')?.innerText`));
+    check('large map: an area\'s outside parts are chips with how many connections', (await run(`document.querySelector('.mappanel .mchip[data-chip="data-and-settings"]')?.textContent`) || '').match(/Data and settings\s*\d+/),
+      await run(`document.querySelector('.mappanel .mchipband')?.innerText`));
     // At phone width a row's title can leave no room for a chip beside it: the row once showed only "+4 more".
     await size(390, 844, true);
     await load(large);
@@ -294,6 +295,45 @@ try {
       b = document.querySelector('#canvas .mbox.sel').getBoundingClientRect();
       return document.getElementById('canvas').classList.contains('focus') && b.left >= c.left && b.right <= c.right && b.top >= c.top && b.bottom <= c.bottom; })()`),
       await run(`(() => { const c = document.getElementById('canvas').getBoundingClientRect(), b = document.querySelector('#canvas .mbox.sel').getBoundingClientRect(); return [c.left, c.top, c.right, c.bottom, b.left, b.top, b.right, b.bottom].map(Math.round).join(); })()`));
+  }
+  // --- a fresh project's first map on a phone: whole boxes, the chips clear of them ---
+  // The diagram once opened panned so the left-hand boxes showed only the ends of their names, Fit still cut them,
+  // and the chips of parts outside a level sat over faded boxes.
+  if (phone) {
+    await size(390, 844, true);
+    await load(phone);
+    const view = `(() => { const c = document.getElementById('canvas').getBoundingClientRect(), band = document.querySelector('.mappanel .mchipband')?.getBoundingClientRect();
+      const boxes = [...document.querySelectorAll('#canvas .mbox')].map(b => [b.dataset.part, b.getBoundingClientRect()]);
+      const seen = boxes.map(([id, r]) => [id, r, Math.max(r.left, c.left), Math.max(r.top, c.top), Math.min(r.right, c.right), Math.min(r.bottom, c.bottom)])
+        .filter(([, , l, t, rt, bt]) => rt > l + 0.5 && bt > t + 0.5);
+      const cut = seen.filter(([, r]) => r.left < c.left - 0.5 || r.right > c.right + 0.5 || r.top < c.top - 0.5).map(([id]) => id);
+      const under = band ? seen.filter(([, , l, t, rt, bt]) => l < band.right && rt > band.left && t < band.bottom && bt > band.top).map(([id]) => id) : [];
+      const sel = document.querySelector('#canvas .mbox.sel')?.getBoundingClientRect();
+      return {cut, under, focus: document.getElementById('canvas').classList.contains('focus'), chips: !!band,
+        whole: !!sel && sel.left >= c.left && sel.right <= c.right && sel.top >= c.top && sel.bottom <= c.bottom}; })()`;
+    for (const level of ['#/map/root', '#/map/part/repairs']) {
+      await go(level);
+      await run(`window.scrollTo(0, 0); document.querySelector('[data-mapview="canvas"]').click()`);
+      await settle();
+      for (const when of ['first view', 'after Fit']) {
+        if (when === 'after Fit') { await run(`document.querySelector('[data-fit]').click()`); await sleep(300); }
+        const v = await run(view);
+        check(`phone, a fresh project's ${level === '#/map/root' ? 'whole system' : 'busiest area'}, ${when}: no box cut at the diagram's sides or top, the selected one whole`,
+          v.focus && !v.cut.length && v.whole, JSON.stringify(v));
+        if (level !== '#/map/root') check(`…the chips of the parts outside it cover no box`, v.chips && !v.under.length, JSON.stringify(v));
+      }
+      if (level !== '#/map/root') {
+        // Moved up, the map's boxes pass under the chips' band only if the band lies over the canvas.
+        const [cx, cy] = await run(`(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return [r.left + 12, r.bottom - 20]; })()`);
+        await mouse('mousePressed', cx, cy);
+        for (let i = 1; i <= 8; i++) { await mouse('mouseMoved', cx, cy - 25 * i); await sleep(15); }
+        await mouse('mouseReleased', cx, cy - 200); await sleep(200);
+        const v = await run(view);
+        check('…nor when the map is moved up towards them', !v.under.length, JSON.stringify(v));
+      }
+      await run(`document.querySelector('[data-mapview="list"]').click()`);
+      await settle();
+    }
   }
   check('no script errors', !errors.length, errors.join(' | '));
 } finally {

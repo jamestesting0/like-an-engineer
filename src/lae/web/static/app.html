@@ -279,7 +279,7 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .canvas.active{box-shadow:inset 0 0 0 1px var(--ink3)}
 .hint-touch{display:none}
 @media (pointer:coarse){.hint-touch{display:inline}.hint-mouse{display:none}}
-.canvas{position:relative;height:clamp(440px,calc(100vh - 276px),780px);background:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);overflow:hidden;overflow:clip;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.canvas{position:relative;height:clamp(380px,calc(100vh - 276px - var(--band,0px)),780px);background:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);overflow:hidden;overflow:clip;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
 .canvas.dragging{cursor:grabbing}
 .maptool{display:flex;align-items:center;gap:8px;padding:8px 14px}
 .maptool .scope{display:flex;align-items:center;gap:10px;font-size:14px;margin-right:auto;flex:1 1 auto;min-width:0}
@@ -336,7 +336,7 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .mfocus-note{display:none}
 .mappanel:has(.canvas.focus) .mfocus-note{display:inline}
 .mchips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 14px 10px;font-size:13px}
-.mchipband{position:absolute;z-index:2;top:0;left:0;right:0;padding-top:8px;background:color-mix(in srgb,var(--canvas) 94%,transparent);border-bottom:1px solid var(--line2);cursor:default}
+.mchipband{padding-top:8px;background:var(--canvas);border-top:1px solid var(--line2)}
 .mchipband .mchips{padding:0 14px 8px}
 .mappanel .mchip,.mappanel .mchips-t{flex:none}
 .mchipmore{flex:none;display:inline-flex;align-items:center;border:1px solid var(--line2);border-radius:999px;background:none;padding:2px 10px;color:var(--ink2);font:inherit;font-size:13px;line-height:20px;cursor:pointer}
@@ -1811,7 +1811,8 @@ function vMap(scope, sel, extra, part){
   const zoomctl = `<span class="zoomctl"><button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out">${icon('minus')}</button><span class="zoom" id="zoomlbl">100%</span><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in">${icon('plus')}</button><button class="btn small" type="button" data-fit="1">${icon('fit')}Fit</button></span>`;
   const box = id => { const c = D.comps[id], band = G.band(id), open = canOpen(id), kind = kindLine(id), used = band === 'shared' && G.usedBy(id) >= 3 ? G.usedBy(id) : 0;
     return `<button type="button" class="mbox ${band}${id === sel ? ' sel' : ''}${c.planned ? ' planned' : ''}" data-part="${esc(id)}"${band === 'core' ? '' : ` title="${esc(c.summary)}"`} aria-pressed="${id === sel}" aria-label="${esc(plain(c.title))}. ${esc(kind)}${used ? `. Used by ${used} parts here` : ''}${open ? '. Enter opens it' : ''}"><span class="mk"><span class="mkt">${esc(kind)}</span></span>${open ? icon('chev', 'i mchev') : ''}${used ? `<span class="mtl"><span class="mt">${rich(c.title)}</span><span class="mused">Used by ${used}</span></span>` : `<span class="mt">${rich(c.title)}</span>`}<span class="ms">${rich(c.summary)}</span></button>`; };
-  const canvas = `<div class="canvas${G.lines.length > 14 ? ' busy' : ''}" id="canvas" data-scope="${esc(scope)}" data-named="${named ? 1 : ''}" tabindex="-1" role="group" aria-label="${esc(scope === 'root' ? 'Whole system' : D.comps[scope].title)}: ${plural(all, 'part')}, ${plural(G.edges.filter(e => !e.out).length, 'connection')} between them">${G.outside.uses.length || G.outside.usedBy.length ? `<div class="mchipband">${outsideChips(G)}</div>` : ''}<div class="mstage" id="cam"><svg class="medges" aria-hidden="true"></svg>${G.members.map(box).join('')}${G.lines.map((e, i) => `<span class="mlabel${e.planned ? ' planned' : ''}" data-edge="${i}" data-a="${esc(e.from)}" data-b="${esc(e.to)}" aria-hidden="true">${esc(e.label)}</span>`).join('')}</div></div>`;
+  // The chips of parts outside the level sit in a band above the canvas, so they never cover a box.
+  const canvas = `${G.outside.uses.length || G.outside.usedBy.length ? `<div class="mchipband">${outsideChips(G)}</div>` : ''}<div class="canvas${G.lines.length > 14 ? ' busy' : ''}" id="canvas" data-scope="${esc(scope)}" data-named="${named ? 1 : ''}" tabindex="-1" role="group" aria-label="${esc(scope === 'root' ? 'Whole system' : plain(D.comps[scope].title))}: ${plural(all, 'part')}, ${plural(G.edges.filter(e => !e.out).length, 'connection')} between them"><div class="mstage" id="cam"><svg class="medges" aria-hidden="true"></svg>${G.members.map(box).join('')}${G.lines.map((e, i) => `<span class="mlabel${e.planned ? ' planned' : ''}" data-edge="${i}" data-a="${esc(e.from)}" data-b="${esc(e.to)}" aria-hidden="true">${esc(e.label)}</span>`).join('')}</div></div>`;
   const legend = `<div class="legend"><div class="lg">${[
     '<span><svg width="30" height="10" aria-hidden="true"><path d="M1 5h20" stroke="var(--ink3)" stroke-width="1.5"/><path d="M20 1.6 28 5 20 8.4z" fill="var(--ink3)"/></svg>Connection, thicker for more</span>',
     G.lines.some(e => e.planned) && '<span><svg width="30" height="10" aria-hidden="true"><path d="M1 5h26" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="5 4"/></svg>Planned</span>',
@@ -1987,18 +1988,19 @@ function initCanvas(){
   const line = (e, i) => { const [lw, lh] = size(pills[i]); return {id: e.id, from: e.from, to: e.to, lw, lh}; };
   const within = ids => G.lines.map(line).filter(e => ids.includes(e.from) && ids.includes(e.to));
   // The layout favours a picture the canvas shows near full size. Its size is rounded, so a small resize keeps the picture.
-  const chipband = cv.querySelector('.mchipband')?.offsetHeight || 0;
-  // The room Fit has (the canvas less its margins and the chips' band), rounded down so a small resize keeps the
-  // picture. The layout favours a picture shown near full size; a graph that can't be read whole at 85 % is focus mode
-  // (maplayout.js readable()), its parts in a grid with the selected part's lines and tags.
-  const view = [cv.clientWidth - 32, cv.clientHeight - chipband - 32].map(v => Math.max(200, Math.floor(v / 10) * 10));
+  // The chips' band above the canvas takes its height from the canvas, so the panel keeps its height.
+  cv.closest('.mappanel').style.setProperty('--band', (document.querySelector('.mappanel .mchipband')?.offsetHeight || 0) + 'px');
+  // The room Fit has (the canvas less its margins), rounded down so a small resize keeps the picture. The layout
+  // favours a picture shown near full size; a graph that can't be read whole at 85 % is focus mode (maplayout.js
+  // readable()), its parts in a grid with the selected part's lines and tags.
+  const view = [cv.clientWidth - 32, cv.clientHeight - 32].map(v => Math.max(200, Math.floor(v / 10) * 10));
   const rows = [['shared', G.shared], ['support', G.support]].map(([key, ids]) => ({key, title: BAND[key], nodes: ids.map(node), edges: within(ids)}));
   const spec = {core: {nodes: G.core.map(node), edges: within(G.core)}, rows}, key = JSON.stringify([spec, view]);
   if (!LAYOUTS.has(key)) LAYOUTS.set(key, MapLayout.readable(spec, {view, pad: PAD, services: G.core.filter(id => D.comps[id].role === 'service')}));
   const L = LAYOUTS.get(key), P = L.pad;  // this layout's margin round the drawing
   cv.classList.toggle('focus', L.focus);
   if (L.compact) G.core.forEach(id => { const b = boxes.find(x => x.dataset.part === id); b.classList.add('compact'); b.title = D.comps[id].summary; });
-  const W = L.bounds.w + 2 * P, H = L.bounds.h + 2 * P, byId = new Map(L.edges.map(e => [e.id, e]));
+  const W = L.bounds.w + 2 * P, H = L.bounds.h + 2 * P, byId = new Map(L.edges.map(e => [e.id, e])), lay = `${view}|${W}x${H}|${L.focus}`;
   const at = (el, r) => { el.style.left = r.x + P + 'px'; el.style.top = r.y + P + 'px'; };
   boxes.forEach(b => at(b, L.boxes[b.dataset.part]));
   G.lines.forEach((e, i) => { const placed = byId.get(e.id); if (placed && placed.label) at(pills[i], placed.label); else pills[i].hidden = true; });
@@ -2035,18 +2037,20 @@ function initCanvas(){
   // to reach the rest.
   // The chips' band covers the canvas's top edge, so the drawing fits in the room under it.
   // A graph whose rows don't fit under it (`tall`) is shown whole, at the top; the rows are reached by moving the map.
-  const fit = () => { const c = cv.getBoundingClientRect(), pad = 16, top = cv.querySelector('.mchipband')?.offsetHeight || 0, room = c.height - top;
+  const fit = () => { const c = cv.getBoundingClientRect(), pad = 16, top = 0, room = c.height;
     const k = Math.min(1, (c.width - 2 * pad) / W, (room - 2 * pad) / (L.tall ? L.head + 2 * P : H));
     if (k >= 0.85) UI.cam[scope] = {k, x: (c.width - W * k) / 2, y: L.tall ? top + pad : top + (room - H * k) / 2};
     else if (cv.classList.contains('focus')) {
-      // Focus mode at 85 %, from the top; moved, if need be, so the selected part (and the tag in it) is wholly in view.
-      const kf = 0.85, b = L.boxes[UI.mapSel[scope]];
-      let x = Math.max(pad, (c.width - W * kf) / 2), y = top + pad;
-      if (b) {
-        const l = x + (b.x + P) * kf, r = l + b.w * kf, t0 = y + (b.y + P) * kf, bt = t0 + b.h * kf;
-        if (r > c.width - pad) x -= r - (c.width - pad);
-        if (l + (x - Math.max(pad, (c.width - W * kf) / 2)) < pad) x += pad - (l + (x - Math.max(pad, (c.width - W * kf) / 2)));
-        if (bt > c.height - pad) y -= bt - (c.height - pad);
+      // Focus mode at 85 %: its columns all fit across (maplayout.js keeps them to the width), so the camera starts
+      // at the top with whole boxes at both sides; when the selected part doesn't show whole there, its top goes just
+      // under the canvas's top edge, in the gap above it, so no box is cut there either. The rest is reached by
+      // moving down (More parts →).
+      const kf = 0.85, b = L.boxes[UI.mapSel[scope]], x = (c.width - W * kf) / 2;
+      let y = top + pad;
+      if (b && y + (b.y + P + b.h) * kf > c.height - 2) {
+        const above = Math.max(-Infinity, ...Object.values(L.boxes).filter(o => o.y + o.h <= b.y && o.x < b.x + b.w && o.x + o.w > b.x).map(o => o.y + o.h));
+        const room = above === -Infinity ? pad : Math.min(pad, Math.max(2, (b.y - above) * kf - 2));
+        y = top + room - (b.y + P) * kf;
       }
       UI.cam[scope] = {k: kf, x, y};
     }
@@ -2060,11 +2064,13 @@ function initCanvas(){
       const b = L.boxes[sel], [mx, my] = want >= 0.85 ? [(x0 + x1) / 2, (y0 + y1) / 2] : [b.x + P + b.w / 2, b.y + P + b.h / 2];
       UI.cam[scope] = {k: kn, x: c.width / 2 - mx * kn, y: c.height / 2 - my * kn};
     }
+    UI.cam[scope].lay = lay;
     apply(); };
   const zoomAt = (f, px, py) => { const c = UI.cam[scope], k = Math.max(.3, Math.min(2, c.k * f)); c.x = px - (px - c.x) * (k / c.k); c.y = py - (py - c.y) * (k / c.k); c.k = k; apply(); };
   const drill = UI.drill && UI.drill.to === scope ? UI.drill : null;
   UI.drill = null;
-  if (UI.cam[scope]) { keepCentre(); apply(); } else fit();
+  // A camera kept from another picture of this level (another canvas size, so another layout) means nothing here.
+  if (UI.cam[scope] && UI.cam[scope].lay === lay) { keepCentre(); apply(); } else fit();
   new ResizeObserver(() => { if (cv.isConnected && cv.clientWidth) { keepCentre(); apply(); } }).observe(cv);
   // Opening a part grows its level out of the box that was opened.
   if (drill && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
