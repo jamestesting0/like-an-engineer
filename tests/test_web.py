@@ -421,6 +421,22 @@ def test_setting_aside_declining_and_retiring_from_the_page(repo):
     assert "workflow-retired" in {d.meta.get("request") for d in repo.store().inbox}
 
 
+def test_a_workflow_no_run_backs_tells_the_page_it_is_not_tried_here(repo):
+    """Gate review: only a workflow the owner asked for said "not tried here yet"; one written from history or an
+    offer with no verified run read as proven. The page gets both facts, and asked-for wins the wording."""
+    from lae.records import load
+    from lae.web.state import safe_build
+    from test_workflows import WF, lae_dir, new_workflow
+    new_workflow(repo)
+    w = next(x for x in safe_build(repo.store())["workflows"] if x["id"] == WF)
+    assert w["untried"] and w["notTried"], "asked for: the page says 'Requested by you · not tried here yet'"
+    doc = load(lae_dir(repo) / "workflow.md")
+    doc.meta["started"] = "offered"
+    doc.save()
+    w = next(x for x in safe_build(repo.store())["workflows"] if x["id"] == WF)
+    assert w["untried"] and not w["notTried"], "offered with no run behind it: the page says 'Not tried here yet'"
+
+
 @pytest.mark.parametrize("on_request, said", [
     (True, "Your agent no longer uses this, even when you ask for it by name."),
     (False, "Your agent no longer uses this when you ask to release or put the latest version live.")])

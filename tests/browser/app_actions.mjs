@@ -2,7 +2,7 @@
 // Built for the sample project in tests/sample_project.py, with test_web.more_to_do's additions.
 // Usage: node app_actions.mjs <login-url> <project-folder>
 import { launchChrome } from './chrome.mjs';
-import { mkdtempSync, existsSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, existsSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -26,6 +26,7 @@ const run = async expr => {
   return res.result?.result?.value;
 };
 const downloads = mkdtempSync(join(tmpdir(), 'lae-downloads-'));
+process.on('exit', () => rmSync(downloads, { recursive: true, force: true }));
 await send('Runtime.enable'); await send('Page.enable');
 await send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
 await send('Page.navigate', { url: login });

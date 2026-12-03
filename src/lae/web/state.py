@@ -796,7 +796,7 @@ def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict
         out.append({
             "id": p["id"], "title": p["title"], "when": when, "run": run, "status": p["status"],
             "trigger": trigger, "wording": wording,
-            "statusWords": words, "notTried": p["not_tried"], "sentence": sentence,
+            "statusWords": words, "notTried": p["not_tried"], "untried": p["untried"], "sentence": sentence,
             "learnedFrom": p["learned_from"], "checkedRuns": p["checked"].rstrip(".") + "." if p["checked"] else "",
             "installed": {"version": int(inst["version"]),
                           "approved": f"{short(inst['at'])} by {people.who(inst.get('by'))}"} if inst else None,

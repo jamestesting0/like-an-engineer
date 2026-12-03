@@ -2297,7 +2297,7 @@ function vWorkflow(id, tab, extra){
   return `<div class="page">${wfTop(id)}
     <div class="head"><div><h1>${rich(w.title)}</h1><p class="lede">${rich(w.sentence)}</p>
       ${w.antigravity ? `<p class="small t-warn" style="margin-top:6px;display:flex;gap:6px;align-items:center">${icon('alert')}Antigravity may still use it on its own.</p>` : ''}
-      <p class="small soft" style="margin-top:6px">${[uses, w.notTried && 'Requested by you · not tried here yet'].filter(Boolean).join(' · ')}</p></div></div>
+      <p class="small soft" style="margin-top:6px">${[uses, (w.notTried ? 'Requested by you · not tried here yet' : w.untried && 'Not tried here yet')].filter(Boolean).join(' · ')}</p></div></div>
     <section class="panel">${wfVersionRows(w)}${facts.length ? `<div class="wfhead">${facts.join('')}</div>` : ''}</section>
     <div class="wfbar${tabs.length > 1 ? '' : ' notabs'}">${tabs.length > 1 ? `<nav class="tabs" aria-label="Workflow">${tabs.map(([k, l]) => `<a href="#/workflows/${id}/${k}" ${tab === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>` : ''}
       ${tab === 'flow' && !old && w.waiting && w.installed ? `<span class="small soft">Showing version ${w.waiting.version}, waiting for you</span>` : ''}

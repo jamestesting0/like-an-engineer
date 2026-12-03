@@ -4,33 +4,14 @@
 // findings (a study waiting on the owner's priority, "Choose this if", Decline, toasts, tab bars, contrast, Needs you's order, a
 // study's step after a reload, a log entry's workflow). Built for the sample project with test_web.more_to_do,
 // more_studies and pages_extras. Usage: node app_pages.mjs <login-url>
-import { spawn } from 'node:child_process';
-import { mkdtempSync, existsSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { launchChrome } from './chrome.mjs';
 
 const [login] = process.argv.slice(2);
-const CHROME = process.env.CHROME || [
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium',
-  'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
-if (!CHROME) { console.log('SKIP no Chrome'); process.exit(0); }
-const profile = mkdtempSync(join(tmpdir(), 'lae-chrome-'));
-const port = 9100 + Math.floor(Math.random() * 190);
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run',
-  ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--no-default-browser-check', '--window-size=1440,1000', 'about:blank'], { stdio: 'ignore' });
-// Chrome and its profile go however this ends: a pass, a failed check, an exception or a signal.
-const cleanup = () => { try { chrome.kill('SIGKILL'); } catch {} try { rmSync(profile, { recursive: true, force: true }); } catch {} };
-process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(1));
-
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fail = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) fail++; };
 try {
-  let target;
-  for (let i = 0; i < 300 && !target; i++) {  // CI machines can take many seconds to start Chrome
-    try { target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page'); } catch { await sleep(100); }
-  }
+  const target = await launchChrome(9100 + Math.floor(Math.random() * 190), ['--window-size=1440,1000']);
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise(r => ws.addEventListener('open', r));
   let seq = 0; const pending = new Map(); const errors = [];
