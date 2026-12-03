@@ -98,6 +98,29 @@ def stamp(store: Store, part_id: str | None) -> list[str]:
     return done
 
 
+# A part's or flow's id: it names the page's file and every link to it, so it never changes (`lae map rename`).
+PART_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+# A part's `role` (model.md §11). The page draws service and support parts quietly, beside the areas.
+ROLES = {
+    "internal": "a piece of this project's own code (the default)",
+    "service": "an outside service the project uses, named in `service:`; it owns no files",
+    "planned": "something not built yet",
+    "support": "tests, docs, guides, assets or tooling: what helps build the project rather than what it does",
+}
+# Files that aren't code (pictures, fonts, sound, video, archives, data): they don't make a part too big to read.
+ASSETS = {"png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "bmp", "tif", "tiff", "avif", "heic", "psd",
+          "ttf", "otf", "woff", "woff2", "eot", "mp3", "wav", "ogg", "flac", "m4a", "aac", "mp4", "mov", "webm", "avi",
+          "mkv", "zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "jar", "whl", "pdf", "bin", "dat", "db", "sqlite",
+          "sqlite3", "pkl", "pickle", "npy", "npz", "parquet", "feather", "arrow", "h5", "hdf5", "pt", "pth", "onnx",
+          "ckpt", "safetensors"}
+
+
+def is_source(path: str) -> bool:
+    """A file that counts toward a part's size: anything but the assets above."""
+    name = path.rsplit("/", 1)[-1]
+    return "." not in name or name.rsplit(".", 1)[-1].lower() not in ASSETS
+
+
 # Files about the project rather than parts of it: they belong on no part of the map.
 PROJECT_FILES = ["README*", "AGENTS.md", "**/AGENTS.md", "CLAUDE.md", "**/CLAUDE.md", "LICENSE*", "CHANGELOG*",
                  ".gitignore", "**/.gitignore", ".gitattributes", "**/.gitkeep"]

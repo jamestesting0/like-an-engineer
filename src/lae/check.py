@@ -217,12 +217,15 @@ def run(store: Store) -> tuple[list[str], list[str]]:
 
 
 # Names that say nothing about what a part does for people: fine deep inside the code, not as an area or its parts.
-GENERIC_NAMES = {"utils", "util", "utilities", "helpers", "helper", "core", "common", "misc", "miscellaneous", "other",
-                 "others", "manager", "managers", "shared", "lib", "stuff"}
+# Only as a part's whole name, and not singulars such as "Helper", which is often a real component's name.
+GENERIC_NAMES = {"utils", "utilities", "helpers", "core", "common", "misc", "miscellaneous", "other", "others", "managers",
+                 "shared", "lib", "libs", "stuff"}
 # Connection labels that say only that two parts are connected, not what one does with the other.
 VAGUE_LABELS = {"uses", "use", "calls", "call", "depends on", "depend on", "talks to", "connects to", "interacts with",
                 "communicates with", "relies on", "related to", "linked to", "accesses"}
-OUTSIDE = ("service", "external")
+# Parts that sit at the top beside the areas rather than being areas: outside services (`external` in older maps) and
+# support.
+BESIDE_AREAS = ("service", "external", "support")
 
 
 def _names_a_file(text: str, files: list[str]) -> bool:
@@ -242,7 +245,7 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
     labelled with what one part does with the other, each file in exactly one leaf part, and flows that follow the
     map's connections. Only a connection to a part that doesn't exist, a parent that doesn't, a part inside itself, or
     more than 12 parts in one place is an error; the rest are warnings, each with what to do."""
-    from .mapping import coverage, connections, flow_steps, key_files, owners
+    from .mapping import ROLES, connections, coverage, flow_steps, is_source, key_files, owners
     errors: list[str] = []
     warnings: list[str] = []
     parts = {p.meta.get("id"): p for p in store.parts}
@@ -285,7 +288,7 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
                 todo += children.get(x, [])
         return out
 
-    areas = [pid for pid in children.get(None, []) if parts[pid].meta.get("role") not in OUTSIDE]
+    areas = [pid for pid in children.get(None, []) if parts[pid].meta.get("role") not in BESIDE_AREAS]
     if len(areas) > 7:
         warnings.append(f"The map has {len(areas)} parts at the top; group them into 3–7 areas named by what they do for "
                         "people (an area is a part with its parts inside it: `lae new part … --parent <area>`).")
@@ -304,6 +307,10 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
         m = p.meta
         title = str(m.get("title") or "")
         words = title.split()
+        role = m.get("role") or "internal"
+        if role not in ROLES:
+            warnings.append(f"{where[pid]}: its role `{role}` isn't one LAE knows: internal, service, planned or support "
+                            "(an outside service is `service`; tests, docs, assets and tooling are `support`).")
         if level[pid] > 3:
             warnings.append(f"{where[pid]}: it is {level[pid]} levels deep; keep the map to 3 levels by folding it into "
                             "the part it sits in.")
@@ -327,8 +334,10 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
                 errors.append(f"{where[pid]}: it connects to `{target}`, which isn't a part on the map (`lae list parts`); "
                               "fix the id, or add the part.")
             elif not label:
-                warnings.append(f"{where[pid]}: its connection to {target} has no label; write what {pid} does with "
-                                f"{target}, as a few words from {pid}'s side: `{{id: {target}, label: <saves orders in>}}`.")
+                named = parts[target].meta.get("title") or target
+                warnings.append(f"{where[pid]}: its connection to {target} has no label; say in a few words, from "
+                                f"{pid}'s side, what it does with {named}: `{{id: {target}, label: <what {pid} does with "
+                                f"{named}>}}`.")
             elif label.lower().strip(" .") in VAGUE_LABELS:
                 warnings.append(f"{where[pid]}: its connection to {target} says only “{label}”; say what {pid} does with "
                                 f"it, such as “saves orders in” or “sends emails through”.")
@@ -339,8 +348,9 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
         leaf = not children.get(pid)
         mine = sorted(files_of.get(pid, []))
         n_files = f"{len(mine)} file{'' if len(mine) == 1 else 's'}"
-        if leaf and len(mine) > 25:
-            warnings.append(f"{where[pid]}: it has {n_files} and no parts inside it; give it 2–8 parts by job "
+        source = [f for f in mine if is_source(f)]
+        if leaf and len(source) > 25 and role != "support":
+            warnings.append(f"{where[pid]}: it has {len(source)} source files and no parts inside it; give it 2–8 parts by job "
                             f"(`lae new part \"<name>\" --parent {pid}`).")
         if not leaf and mine:
             warnings.append(f"{where[pid]}: {len(mine)} of its files belong to none of the parts inside it (such as "

@@ -128,11 +128,14 @@ CASES = [
     ("more than 7 areas at the top", "warn", lambda r: many_parts(r, 6, parent=None), "8 parts at the top"),
     ("a big part with no parts inside", "warn",
      lambda r: (add_files(r, *[f"kitchen/pack/step{i}.py" for i in range(26)]),
-                part(r, "packing", paths=["kitchen/pack.py", "kitchen/pack/**"])), "27 files and no parts inside it"),
+                part(r, "packing", paths=["kitchen/pack.py", "kitchen/pack/**"])), "27 source files and no parts inside it"),
     # Names and summaries
+    ("a role LAE doesn't know", "warn", lambda r: part(r, "packing", role="feature"),
+     "role `feature` isn't one LAE knows"),
     ("a name of more than 4 words", "warn", lambda r: part(r, "packing", title="Packing the orders for pickup"), "has 5 words"),
     ("two parts side by side with one name", "warn", lambda r: part(r, "packing", title="Baking list"), "with the same name"),
     ("a bare generic name at the top", "warn", lambda r: part(r, "kitchen", title="Core"), "“Core” says nothing"),
+    ("a plural generic name", "warn", lambda r: part(r, "kitchen", title="Helpers"), "“Helpers” says nothing"),
     ("a summary over 100 characters", "warn",
      lambda r: write_part(r, "packing", *MAP["packing"], summary="Packs " + "each order " * 10 + "for pickup."), "characters"),
     ("a summary that names a file", "warn",
@@ -193,3 +196,55 @@ def test_a_part_is_created_only_inside_a_part_that_exists(repo):
     assert not (repo.root / ".lae/map/parts/order-page.md").exists()
     repo.lae("new", "part", "Ordering")
     assert "Key files" in repo.lae("new", "part", "Order page", "--parent", "ordering")
+
+
+def test_a_name_that_only_looks_generic_is_left_alone(mapped):
+    """A real-use trial's project had a component named Helper: "helper" was on the generic list, so a real
+    component's name was flagged."""
+    part(mapped, "kitchen", title="Helper")
+    assert not [line for line in map_lines(mapped) if "says nothing" in line]
+
+
+def test_pictures_and_support_parts_dont_count_toward_a_parts_size(mapped):
+    """In a real-use trial the leaf-size rule counted dozens of images and hundreds of tests like code, which forced a
+    third of the project's map into test parts. Only source files count, and a support part (tests, docs, assets, tooling) is exempt."""
+    add_files(mapped, *[f"kitchen/pictures/cake{i}.png" for i in range(30)], *[f"tests/test_{i}.py" for i in range(30)])
+    part(mapped, "packing", paths=["kitchen/pack.py", "kitchen/pictures/**"])
+    write_part(mapped, "tests", "Tests", None, "support", ["tests/**"], [], "- tests/ — checks every area\n")
+    assert not [line for line in map_lines(mapped) if "no parts inside it" in line]
+    add_files(mapped, *[f"kitchen/pack/step{i}.py" for i in range(26)])
+    part(mapped, "packing", paths=["kitchen/pack.py", "kitchen/pack/**", "kitchen/pictures/**"])
+    assert [line for line in map_lines(mapped) if "27 source files and no parts inside it" in line]
+
+
+def test_support_and_outside_parts_sit_at_the_top_beside_seven_areas(mapped):
+    many_parts(mapped, 5, parent=None)
+    write_part(mapped, "tests", "Tests", None, "support", [], [], "")
+    assert not [line for line in map_lines(mapped) if "at the top" in line]
+
+
+def test_a_missing_label_is_asked_for_in_words_that_fit_the_part(mapped):
+    """The hint said `label: <saves orders in>` for every connection, an email service included."""
+    part(mapped, "order-server", depends_on=[{"id": "baking-list", "label": "adds orders to"}, "email-sender"])
+    hint = next(line for line in map_lines(mapped) if "no label" in line)
+    assert "saves orders in" not in hint and "Email sender" in hint
+
+
+@pytest.mark.parametrize("role, says, not_says", [
+    ("service", "`service:`", "Key files"),
+    ("support", "Key files", "`service:`"),
+])
+def test_new_part_says_what_to_fill_in_for_its_role(repo, role, says, not_says):
+    """After `lae new part --role service` the agent was told to fill in paths and Key files, which a service has none of."""
+    out = repo.lae("new", "part", "Email sender", "--role", role)
+    assert says in out and not_says not in out
+
+
+def test_new_part_refuses_a_role_lae_doesnt_know_and_takes_an_id(repo):
+    """Old maps used feature/data/core/interface: `--role` took any word, and the page drew such a part as a plain one."""
+    out = repo.lae("new", "part", "Order page", "--role", "interface", ok=False)
+    assert "internal, service, planned or support" in out
+    assert not list((repo.root / ".lae/map/parts").glob("*.md"))
+    repo.lae("new", "part", "Order page", "--id", "web-order-page")
+    assert (repo.root / ".lae/map/parts/web-order-page.md").is_file()
+    assert "lowercase" in repo.lae("new", "part", "Another", "--id", "Bad Id", ok=False)

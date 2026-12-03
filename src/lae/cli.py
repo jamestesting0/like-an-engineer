@@ -187,20 +187,33 @@ def cmd_new(args):
                            LOG_SECTIONS, monthly=True)
         out(args, {"id": doc.meta["id"], "path": str(doc.path)}, f"Created {doc.meta['id']} at {store.p.rel(doc.path)}")
     elif kind in ("part", "flow"):
-        slug = ids.slugify(args.title)
+        from .mapping import PART_ID, ROLES
+        if args.id and not PART_ID.match(args.id):
+            raise LaeError(f"`{args.id}` can't be an id: lowercase letters and digits joined by single hyphens.")
+        slug = args.id or ids.slugify(args.title)
         folder = store.lae / "map" / ("parts" if kind == "part" else "flows")
         path = folder / f"{slug}.md"
         if path.exists():
             raise LaeError(f"{store.p.rel(path)} already exists.")
         meta = {"kind": kind, "id": slug, "title": args.title, "summary": args.summary or ""}
         if kind == "part":
+            role = args.role or "internal"
+            if role not in ROLES:
+                raise LaeError(f"`--role` is internal, service, planned or support, not `{role}`: "
+                               + "; ".join(f"{name}: {what}" for name, what in ROLES.items()) + ".")
             if args.parent and not (folder / f"{args.parent}.md").is_file():
-                raise LaeError(f"No part `{args.parent}` to put this one inside (`lae list parts`).")
-            meta.update({"parent": args.parent or None, "role": args.role or "internal", "service": "", "paths": [],
-                         "depends_on": [], "reviewed": {}})
-            fill = ("Fill in `summary` (one plain sentence of at most 100 characters, naming no files), `paths:` (globs), "
-                    "`depends_on:` as `{id: <part>, label: <what this part does with it>}`, and under Key files 2–5 lines "
-                    "`- path — what it is responsible for`.")
+                raise LaeError(f"No part `{args.parent}` to put this one inside (`lae list parts`); create parts top-down.")
+            meta.update({"parent": args.parent or None, "role": role, **({"service": ""} if role == "service" else {}),
+                         "paths": [], "depends_on": [], "reviewed": {}})
+            summary = "`summary` (one plain sentence of at most 100 characters, naming no files)"
+            if role == "service":
+                fill = (f"Fill in `service:` (the outside service's name, such as Resend) and {summary}. It owns no "
+                        "files, so `paths:` stays empty; each part that uses it connects to it, with a label.")
+            else:
+                fill = (f"Fill in {summary}, `paths:` (globs), `depends_on:` as `{{id: <part>, label: <what this part does "
+                        "with it>}`, and under Key files up to 5 lines `- path — what it is responsible for`."
+                        + (" A support part needs no connections; tests may have one, `checks`, to what they test."
+                           if role == "support" else ""))
         else:
             meta.update({"type": "procedure" if args.procedure else "system", "parts": []})
             tag = "person or tool" if args.procedure else "part-id"
@@ -1141,7 +1154,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = p("new", cmd_new, help="create a record")
     s.add_argument("kind", choices=["feature", "source", "plan", "decision", "log", "part", "flow", "study", "learned", "health"])
     s.add_argument("title", nargs="?", default="")
-    for flag in ("--key", "--summary", "--type", "--feature", "--scope", "--parent", "--role", "--by", "--reason",
+    for flag in ("--key", "--summary", "--type", "--feature", "--scope", "--parent", "--role", "--id", "--by", "--reason",
                  "--why", "--session", "--stage", "--origin", "--level", "--plan"):
         s.add_argument(flag)
     s.add_argument("--size", choices=["light", "standard", "deep"], help="a study: how much research it needs (required)")
