@@ -314,3 +314,34 @@ Every UI change is checked against these conventions as well as `docs/UI-CLARITY
 - **Don't** add eyebrow labels, subtitles that repeat the title, or explanations of obvious controls.
 - **Don't** put a bordered card inside another, or use a coloured side stripe for emphasis.
 - **Don't** present an agent's report as verified, or a later explanation as the original reason.
+
+## Detail standard
+
+The owner judged an earlier build "not up to standard" on details no review had a rule for: raw backticks, a control row of mixed heights, a browser file button, a radio list with a blue focus box, text packed against the next block. Every rule here is measurable, and `tests/browser/app_lint.mjs` checks each one on every route, at 1440 × 900 and 390 × 844, in both themes, on the sample project and on a large real-shaped map.
+
+### Text
+- **Everything the agent writes is rendered, never shown raw.** `` `code` `` is code, `**bold**` is bold, `- ` lines are a list, wherever record text appears (summaries, steps, Try it, guides, quotes, plans, notes). No literal backticks, `**`, or leading `- ` in visible text.
+- **Inline code** is mono at 0.9em on a tinted chip (`--code-bg`) with text at 4.5:1 in both themes; a chip never breaks inside a word or after a leading `/` (`/match base set` wraps only at its spaces).
+- **Breathing room:** prose is line-height 1.5; between stacked blocks (a paragraph and a list, a quote and its items, text and the tab bar below it) at least 8px, before a heading or a tab bar at least 22px. Nothing touches.
+- **No silent truncation.** Text is cut only in a list row, with "…" and the full text one click away on the record's page; never inside a sentence the owner is reading.
+- **Contrast:** every visible text node is at least 4.5:1 against what is actually behind it (3:1 at 18px and up, or 14px bold), in both themes, including placeholders, disabled labels and text on tinted chips.
+
+### Controls
+- **One height per row.** Controls on one line (search, selects, buttons, toggles) share one height: 36px on desktop, 44px on a phone, ±1px, and their centres line up.
+- **Icons sit on the text's centre line:** 16px icons beside 14–15px text, vertically centred (±1px), with a 6px gap.
+- **No native browser chrome where we have our own:**
+  - choices of 2–4 (Appearance, Where?, a filter of few values) are a **segmented control**, never radio buttons or a dropdown;
+  - longer choice lists use the app's own styled select, same height and border as the field beside it;
+  - files are **pasted or dropped onto the field they belong to** (the description box takes a screenshot), with a quiet "Add a picture" text button as the fallback; never a browser "Browse…" button;
+  - validation is the app's own message under the field, in words ("Say what happened"), never the browser's "Please fill out this field" bubble (`novalidate`).
+- **Focus is for keyboards:** a 2px ring with a 2px offset on `:focus-visible` only; a click never leaves a ring or a box around a control.
+- **Attached controls look attached:** a select and its direction button share one border and one height; otherwise they get the 8px row gap.
+
+### Containers and layout
+- **Alignment:** within a panel, every left edge sits on the panel's 20px padding line; labels and their controls share a baseline.
+- **Rows breathe:** list rows have at least 12px vertical padding; chips in a row have 6px gaps and wrap as whole chips.
+- **A diagram can fill the screen:** every map and flow has a Full screen control (Esc to leave) that keeps the selection and camera.
+
+### Review that can't miss these
+- `app_lint.mjs` fails on any breach of the measurable rules above, with the route, the element and the numbers.
+- A person (or reviewer agent) still reads every route on the **owner's own project** in the theme the owner uses, not only on the sample, before a release.
