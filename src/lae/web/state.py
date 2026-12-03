@@ -575,7 +575,7 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
                       "keyFiles": [[path, role] for path, role in keys], "files": files, "fileCount": len(owned[pid]),
                       "described": sum(r["status"] == "described" for r in roles.values()),
                       "covered": {f: roles[f]["by"] for f in files if roles[f].get("by")},
-                      "noLine": {f: roles[f]["status"] for f in files if roles[f]["status"] in ("package file", "asset")},
+                      "noLine": {f: roles[f]["status"] for f in files if roles[f]["status"] not in ("described", "undescribed")},
                       "fresh": fresh,
                       "staleWhy": None if fresh else ("Never compared with the code." if not reviewed.get("fingerprint")
                                                       else "The code changed since this page was last reviewed."),

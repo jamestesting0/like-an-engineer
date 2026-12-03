@@ -2173,9 +2173,10 @@ function partFiles(id){
 }
 // Files grouped by folder. A folder of more than 15 files shows the described ones and folds the rest away.
 // `href`: where each row leads (its part on the map); `bare`: list names only (files on no part have no description).
-// A Key files line for a folder covers every file under it (`covered`): its words go once on the folder's heading, and
-// its files don't each say "Not described yet"; nor do package files that only re-export, or pictures (`noLine`).
-const NO_LINE = {'package file': 'Package file, nothing to describe', asset: 'Picture or data file'};
+// Which files still need a line is `lae map files`' rule (mapping.file_roles): a folder line that counts covers the
+// files under it (`covered`), and its words go once on the folder's heading; files that need no line (`noLine`: a
+// package file that only re-exports, anything that isn't code) say so quietly. Only the rest say "Not described yet".
+const NO_LINE = {'package file': 'Package file, nothing to describe', 'not code': 'Not code, no description needed'};
 function fileList(c, href, level, bare){
   const role = new Map(c.keyFiles.filter(([p, r]) => r && !p.endsWith('/'))), covered = c.covered || {}, noLine = c.noLine || {};
   const folders = c.keyFiles.filter(([p, r]) => r && p.endsWith('/'));
@@ -2188,7 +2189,7 @@ function fileList(c, href, level, bare){
   bare = bare || none;
   const groups = new Map();
   c.files.forEach(f => { const dir = f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : ''; if (!groups.has(dir)) groups.set(dir, []); groups.get(dir).push(f); });
-  const row = f => { const r = role.get(f), body = `<span class="fn mono">${esc(f.slice(f.lastIndexOf('/') + 1)).replace(/[_-]/g, '$&<wbr>').replace(/\.(?=[^.]+$)/, '<wbr>.')}</span>${bare || covered[f] ? '' : r ? `<span class="fr">${rich(r)}</span>` : `<span class="fr muted">${NO_LINE[noLine[f]] || 'Not described yet'}</span>`}`;
+  const row = f => { const r = role.get(f), body = `<span class="fn mono">${esc(f.slice(f.lastIndexOf('/') + 1)).replace(/[_-]/g, '$&<wbr>').replace(/\.(?=[^.]+$)/, '<wbr>.')}</span>${bare || covered[f] ? '' : r ? `<span class="fr">${rich(r)}</span>` : `<span class="fr muted">${noLine[f] ? NO_LINE[noLine[f]] || 'No description needed' : 'Not described yet'}</span>`}`;
     return `<li data-find="${esc((f + ' ' + (r || (covered[f] && folderRole(f.slice(0, f.lastIndexOf('/')))) || '')).toLowerCase())}" title="${esc(f)}">${href ? `<a class="frow" href="${href}">${body}</a>` : `<div class="frow">${body}</div>`}</li>`; };
   // A folder's path, kept to its last 32 characters (from a "/"), the whole path on hover.
   const path = d => { const full = d + '/'; if (full.length <= 34) return `<span class="mono fpath">${esc(full)}</span>`;

@@ -1332,28 +1332,37 @@ def test_each_file_is_listed_once_under_its_most_specific_part_with_the_maps_lab
 
 
 def test_files_a_folder_line_covers_and_files_that_need_no_line_are_told_apart_from_undescribed_ones(repo):
-    """The Files tab and a part's files say "Not described yet" only for source files no Key files line covers: a
-    folder line covers every file under it (in folders below it too), and a package file that only re-exports and a
-    picture need no line (the rule `lae map files` uses)."""
+    """The Files tab and a part's files say "Not described yet" only for the code files `lae map files` calls
+    undescribed: a folder line covers a folder of 3 or more code files of one kind (in folders below it too), a folder
+    line over less covers nothing, and a package file that only re-exports and files that aren't code need no line."""
+    import json
     import yaml
     from lae.web.state import build
     repo.write("shop/__init__.py", "from shop.orders import summary\n\n__all__ = ['summary']\n")
     repo.write("shop/orders.py", "def summary(cake):\n    return cake\n")
     repo.write("shop/pricing.py", "PRICE = 3\n")
     repo.write("shop/logo.png", "not really a picture\n")
-    repo.write("shop/templates/order.html", "<form></form>\n")
+    for page in ("order.html", "summary.html", "mail/confirm.html"):
+        repo.write(f"shop/templates/{page}", "<p></p>\n")
     repo.write("shop/templates/mail/confirm.txt", "Thanks for your order.\n")
+    repo.write("shop/static/site.css", "body { margin: 0; }\n")
     repo.git("add", "shop")
     repo.git("commit", "-qm", "Shop code")
     repo.lae("new", "part", "Shop")
     path = repo.root / ".lae/map/parts/shop.md"
     _, front, body = path.read_text(encoding="utf-8").split("---\n", 2)
     body = body.replace("## Key files\n", "## Key files\n- `shop/orders.py` — builds the order summary\n"
-                        "- `shop/templates/` — the pages and emails customers see\n")
+                        "- `shop/templates/` — the pages and emails customers see\n- `shop/static/` — how the pages look\n")
     path.write_text("---\n" + yaml.safe_dump({**yaml.safe_load(front), "paths": ["shop/**"]}, sort_keys=False) + "---\n" + body,
                     encoding="utf-8")
     shop = build(repo.store())["comps"]["shop"]
-    assert shop["covered"] == {"shop/templates/mail/confirm.txt": "shop/templates/", "shop/templates/order.html": "shop/templates/"}
-    assert shop["noLine"] == {"shop/__init__.py": "package file", "shop/logo.png": "asset"}
-    # Described: its own line, or its folder's; shop/pricing.py is the one file still waiting for a line.
-    assert shop["described"] == 3 and shop["fileCount"] == 6
+    templates = ["shop/templates/mail/confirm.html", "shop/templates/mail/confirm.txt", "shop/templates/order.html", "shop/templates/summary.html"]
+    assert shop["covered"] == dict.fromkeys(templates, "shop/templates/")
+    assert shop["noLine"] == {"shop/__init__.py": "package file", "shop/logo.png": "not code"}
+    # Described: its own line, or its folder's. One stylesheet is too few for its folder's line to cover it.
+    assert shop["described"] == 5 and shop["fileCount"] == 9
+    waiting = [f for f in shop["files"] if f not in shop["covered"] and f not in shop["noLine"] and f != "shop/orders.py"]
+    assert waiting == ["shop/pricing.py", "shop/static/site.css"]
+    # The page and `lae map files` agree on which files still need a line.
+    rows = json.loads(repo.lae("map", "files", "shop", "--json"))["files"]
+    assert [r["path"] for r in rows if r["status"] == "undescribed"] == waiting
