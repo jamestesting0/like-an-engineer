@@ -474,3 +474,25 @@ def test_a_feature_on_an_area_follows_the_code_of_the_parts_inside_it(repo, chan
     log = new_log(repo, "Change the wording", outcome="done", type=["refactor"])
     repo.lae("checkpoint", log)
     assert repo.status("ORD-2") == "stale"
+
+
+@pytest.mark.parametrize("change", ["edit", "delete"])
+def test_a_recheck_of_affected_work_includes_a_requirement_on_an_area(repo, change):
+    """`lae verify --recheck --affected` compared only a requirement's own `paths:`; one linked to an area has none,
+    so a change to the area's code never made its test run again."""
+    write_code(repo)
+    for pid, parent, paths in (("ordering", None, []), ("order-server", "ordering", ["shop/orders.py"])):
+        repo.write(f".lae/map/parts/{pid}.md", f"---\nkind: part\nid: {pid}\ntitle: {pid}\nparent: {parent or ''}\n"
+                   f"role: internal\npaths: {paths}\ndepends_on: []\n---\n## What it does\n")
+    feature = repo.root / ".lae/features/order-a-cake/feature.md"
+    feature.write_text(feature.read_text(encoding="utf-8").replace("parts: []", "parts: [ordering]"), encoding="utf-8")
+    repo.git("add", "-A")
+    repo.git("commit", "-qm", "the shop and its map")
+    repo.lae("verify", "--covers", "ORD-2", *check_cmd())
+    assert "Re-running" not in repo.lae("verify", "--recheck", "--affected"), "nothing changed yet"
+    if change == "edit":
+        repo.write("shop/orders.py", "def summary(cake):\n    return f'{cake} ordered'  # reworded\n")
+    else:
+        repo.git("rm", "-q", "shop/orders.py")
+    out = repo.lae("verify", "--recheck", "--affected", ok=change == "edit")  # with the file gone, the test fails
+    assert "Re-running for ORD-2" in out

@@ -170,6 +170,22 @@ def run_check(store: Store, covers: list[str], cmd: list[str], steps: list[int] 
     return receipt
 
 
+def _affected(store: Store, receipt: dict, rid: str, doc, block) -> bool:
+    """Whether a requirement's code changed since its receipt ran. Its own `paths:` are compared file by file. One
+    with none follows the parts it's linked to: any path their globs claim that changed since the receipt's commit,
+    in a commit or not yet, deleted and moved files included (today's file list no longer names those)."""
+    paths = block.items("paths")
+    if paths:
+        return changed_since(store.p.root, receipt, rid, paths)
+    from .mapping import claims, effective_paths
+    linked = set(doc.meta.get("parts") or []) | set(block.items("parts"))
+    globs = [g for part in store.parts if part.meta.get("id") in linked for g in effective_paths(store, part)]
+    if not globs or not receipt.get("head"):
+        return False
+    changed = gitops.git(store.p.root, "diff", "--name-only", "--no-renames", receipt["head"], check=False).split("\n")
+    return any(claims(g, f) for f in changed if f for g in globs)
+
+
 def recheck(store: Store, affected_only: bool, allow_any: bool) -> list[dict]:
     """Re-run the newest receipt of each requirement; affected-only keeps those whose files changed since."""
     root = store.p.root
@@ -187,7 +203,7 @@ def recheck(store: Store, affected_only: bool, allow_any: bool) -> list[dict]:
             _doc, block = store.find_block(rid)
         except LaeError:
             continue
-        if affected_only and not changed_since(root, r, rid, block.items("paths")):
+        if affected_only and not _affected(store, r, rid, _doc, block):
             continue
         todo.setdefault(r["id"], (r, []))[1].append(rid)
     results = []
