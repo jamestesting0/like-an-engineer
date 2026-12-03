@@ -43,6 +43,12 @@ def changed_since(root, receipt: dict, rid: str, paths: list[str]) -> bool:
     return files_at_receipt(root, receipt, rid, paths) != gitops.blobs(root, paths)
 
 
+def project_wide(path: str, patterns: list[str]) -> bool:
+    """Whether a change to `path` counts for every requirement (`staleness.global_paths`). LAE's own records never do:
+    `**/settings.*` would otherwise name the map page of a part called Settings."""
+    return not path.startswith(".lae/") and gitops.matches(path, patterns)
+
+
 def receipt_order(receipt: dict) -> tuple:
     """Oldest first. Start times have one-second precision; `started_ns` orders runs within the same second."""
     return (receipt["started"], receipt.get("started_ns") or 0)
@@ -160,7 +166,7 @@ class Engine:
                 break
             if c.trailers("LAE-Record") and all(f.startswith(".lae/") for f in c.files):
                 continue
-            if any(owned(f) for f in c.files) or (include_global and any(gitops.matches(f, self.global_patterns) for f in c.files)):
+            if any(owned(f) for f in c.files) or (include_global and any(project_wide(f, self.global_patterns) for f in c.files)):
                 out.append(c)
         return out
 
@@ -281,7 +287,7 @@ class Engine:
         def recheck_for(later: list[gitops.Commit]):
             """The newest passing receipt that tested exactly what the latest change committed. The working
             agreement re-checks before checkpointing, so the receipt usually predates the commit it proves."""
-            touched = set(paths) | {f for c in later for f in c.files if owned(f) or gitops.matches(f, self.global_patterns)}
+            touched = set(paths) | {f for c in later for f in c.files if owned(f) or project_wide(f, self.global_patterns)}
             for r in reversed(passing):
                 seen = sorted(touched | set(r["covers"][rid].get("files") or {}))
                 if files_at_receipt(self.root, r, rid, seen) == self._blobs_at(seen, later[0].sha):

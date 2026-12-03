@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import __version__, gitops, ids
 from .paths import LaeError, write_json
-from .status import changed_since, receipt_order, text_hash
+from .status import changed_since, project_wide, receipt_order, text_hash
 from .store import Store
 
 SECRET_ARG = re.compile(r"((?:--?[\w-]*(?:token|key|secret|password|pass)[\w-]*[= ])|(?:\b[A-Z_]*(?:TOKEN|KEY|SECRET|PASSWORD)[A-Z_]*=))(\S+)", re.I)
@@ -171,19 +171,25 @@ def run_check(store: Store, covers: list[str], cmd: list[str], steps: list[int] 
 
 
 def _affected(store: Store, receipt: dict, rid: str, doc, block) -> bool:
-    """Whether a requirement's code changed since its receipt ran. Its own `paths:` are compared file by file. One
+    """Whether a requirement's code changed since its receipt ran, counting what status counts. A project-wide file
+    (`staleness.global_paths`) that changed affects every requirement. Its own `paths:` are compared file by file. One
     with none follows the parts it's linked to: any path their globs claim that changed since the receipt's commit,
     in a commit or not yet, deleted and moved files included (today's file list no longer names those)."""
+    root = store.p.root
+    changed = []
+    if receipt.get("head"):
+        changed = [f for f in gitops.git(root, "diff", "--name-only", "--no-renames", receipt["head"], check=False).split("\n")
+                   + gitops.unstaged_changes(root, check=False) if f]
+    wide = sorted({f for f in changed if project_wide(f, store.settings["staleness"]["global_paths"])})
+    if wide and changed_since(root, receipt, rid, wide):
+        return True
     paths = block.items("paths")
     if paths:
-        return changed_since(store.p.root, receipt, rid, paths)
+        return changed_since(root, receipt, rid, paths)
     from .mapping import claims, effective_paths
     linked = set(doc.meta.get("parts") or []) | set(block.items("parts"))
     globs = [g for part in store.parts if part.meta.get("id") in linked for g in effective_paths(store, part)]
-    if not globs or not receipt.get("head"):
-        return False
-    changed = gitops.git(store.p.root, "diff", "--name-only", "--no-renames", receipt["head"], check=False).split("\n")
-    return any(claims(g, f) for f in changed if f for g in globs)
+    return any(claims(g, f) for f in changed for g in globs)
 
 
 def recheck(store: Store, affected_only: bool, allow_any: bool) -> list[dict]:

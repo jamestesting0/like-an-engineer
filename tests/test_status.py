@@ -119,6 +119,29 @@ def test_confirmation_then_later_change_then_recheck(repo):
     assert repo.status("ORD-1") == "stillpassing", "a re-check of exactly the committed code keeps it green"
 
 
+def test_lae_records_are_never_project_wide_files(repo):
+    """The default project-wide pattern `**/settings.*` matched the map page of a part named "Settings"
+    (`.lae/map/parts/settings.md`), so editing that page made every requirement checked by a test run need checking."""
+    deliver(repo)
+    repo.lae("new", "part", "Settings")
+    repo.git("add", "-A")
+    repo.git("commit", "-qm", "Map the settings page")
+    assert repo.status("ORD-1") == "evidence"
+
+
+def test_a_recheck_of_affected_work_follows_project_wide_files_as_status_does(repo):
+    """A change to a project-wide file (`staleness.global_paths`: pyproject.toml here) counts against every requirement
+    checked by a test run, but `lae verify --recheck --affected` compared only each requirement's own files: it said
+    nothing needed re-checking while status said the work needed checking."""
+    deliver(repo)
+    repo.write("pyproject.toml", "[project]\nname = 'shop'\n")
+    assert "Re-running for ORD-1" in repo.lae("verify", "--recheck", "--affected")
+    log = new_log(repo, "Declare the project", outcome="done", type=["refactor"])
+    repo.git("add", "pyproject.toml")
+    repo.lae("checkpoint", log)
+    assert repo.status("ORD-1") == "evidence"
+
+
 def test_failing_check(repo):
     deliver(repo)
     repo.write("shop/orders.py", "def summary(cake):\n    return 'broken'\n")
