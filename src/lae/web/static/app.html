@@ -1450,7 +1450,8 @@ function entry(l, solo, dated){
   if (l.status === 'in-progress') bits.push('<span class="chip info">In progress</span>');
   if (l.origin) bits.push('<span>Before LAE</span>');
   if (l.release) bits.push(`<span class="t-ok">${icon('live')}</span><span>${releaseWhere(l)}</span>`);
-  if (ev) bits.push(`<span><span class="t-ok">${glyph('evidence')}</span>${rich(ev.plain)}</span>`);
+  // Work checked in several runs says what every run showed ("3 test runs passed: 22, 4 and 18 automated tests").
+  if (ev) bits.push(`<span><span class="t-ok">${glyph('evidence')}</span>${rich(l.evidencePlain || ev.plain)}</span>`);
   if (l.how && l.checked.length) bits.push(`<span><span class="t-ok">${glyph('reported')}</span>Reported working</span>`);
   if (l.recheck) bits.push(`<span><span class="${l.recheck.exit ? 't-bad' : 't-ok'}">${glyph(l.recheck.exit ? 'failing' : 'evidence')}</span>Earlier work re-checked</span>`);
   if (l.notChecked) { const what = l.notCheckedWhat || ''; bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not checked${what ? ': ' + rich(what.length > 60 ? what.slice(0, 58) + '…' : what) : ''}</span>`); }
