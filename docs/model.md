@@ -75,7 +75,6 @@ Two rules hold this together:
     parts/booking-server.md
     flows/book-a-class.md
     flows/versions/book-a-class-v1.md
-    layout.json                    # map positions saved by the web app
 ```
 
 **Filed by month:** log entries and evidence receipts go in `YYYY-MM/` folders, so a project with thousands of them stays easy to browse on GitHub. IDs don't change, and LAE finds records by ID wherever they are.
@@ -503,8 +502,9 @@ parts: [website, booking-server, database, email-sender]
 - **Versions:** approved flows freeze to `flows/versions/<id>-vN.md` (steps and `parts:`, so an old version is drawn as approved), and log entries cite `flow: <id>@v<N>`.
 - **Freshness:** a part's fingerprint is a SHA-256 over the git blob hashes of its `paths`. When it changes, the page shows **May be out of date**.
 - **Coverage:** `lae map coverage` lists files that belong to no part (project files such as the README, `map.ignore` and LAE's own records left out).
+- **Key files:** `- path — what it is responsible for` lines (also `path: text`); a folder ends with `/`. The Files tab and a part's files show these.
 - **What `lae check` says about the map** (warnings, unless marked as errors), each with what to do: a connection to a part that doesn't exist, a `parent` that doesn't exist, or a part inside itself (errors); more than 12 parts directly inside one part (an error), more than 9, or exactly 1; more than 3 levels; a leaf with more than 25 files; more than 7 parts at the top, outside services left out; a name of more than 4 words, the same name as a part beside it, or a bare generic word ("Utils", "Core", "Misc") in the top two levels; a summary over 100 characters or naming a file; a connection with no label, a vague one ("uses", "calls", "talks to"), or more than one the same way between two parts; a leaf with files but no Key files saying what they do, or a Key files path that doesn't exist or isn't the part's; files a parent claims that none of its parts do; a file two parts claim equally; files in no part (a count, pointing to `lae map coverage`); a flow of fewer than 3 or more than 12 steps, a step over 25 words, a branch with no condition, and, in a system flow, two steps in a row in parts the map doesn't connect.
-- **Layout:** the web app computes layered positions and saves manual adjustments in `map/layout.json`.
+- **Layout:** the web app lays out each level itself, from the parts and their connections (`web-app.md`, How it works); nothing about positions is stored.
 - **Shareable diagrams** come from the agent's Archify skill when installed, never from the CLI.
 
 ## 12. Settings (`lae.yaml`)

@@ -19,7 +19,7 @@
   const NODE_SEP = 36;     // between boxes in one column
   const EDGE_SEP = 18;     // between lines passing through a column, and between a line and a label
   const TRACK = 18;        // between the vertical runs in a gap between columns
-  const MIN_GAP = 36;      // the narrowest gap between columns: room for an arrowhead
+  const MIN_GAP = 28;      // the narrowest gap between columns: room for an arrowhead
   const PORT_MARGIN = 14;  // ports keep clear of a box's rounded corners
   const PORT_GAP = 12;     // between two ports on one side
   const TRACK_PAD = 24;    // two vertical runs share a track only this far apart
@@ -351,16 +351,14 @@
     if (!nodes.length) return {boxes: {}, edges: [], bounds: {x: 0, y: 0, w: 0, h: 0}, dir: 'LR'};
     const view = opts.view || [1000, 620], fit = r => Math.min(view[0] / Math.max(1, r.bounds.w), view[1] / Math.max(1, r.bounds.h));
     let best = null;
-    // Left to right reads first; top to bottom is tried only when no left-to-right picture fits the canvas at 60 %.
-    for (const dir of opts.dirs || ['LR', 'TB']) {
-      if (dir === 'TB' && !opts.dirs && fit(best) >= 0.6) break;
-      for (const seed of opts.seeds || [0, -1, 7, 13]) {
-        const r = attempt(nodes, edges, dir === 'TB', seed), q = quality(r), zoom = fit(r);
-        // Crossings matter most; then a picture that fits the canvas at a readable zoom, few bends and short lines.
-        r.score = q.crossings * 1000 + Math.max(0, q.worst - 4) * 4000 + q.bends * 20 + q.length / 40
-          + Math.max(0, 0.6 - zoom) * 40000 + (1 - Math.min(1, zoom)) * 1000 + (dir === 'TB' ? 600 : 0);
-        if (!best || r.score < best.score) best = r;
-      }
+    for (const dir of opts.dirs || ['LR', 'TB']) for (const seed of opts.seeds || [0, -1, 7, 13]) {
+      const r = attempt(nodes, edges, dir === 'TB', seed), q = quality(r), zoom = fit(r);
+      // Crossings matter most. Then text the canvas shows near full size: every 10 % of zoom lost to fitting it all
+      // weighs half a crossing, and below 60 % a picture can't be read whole at all. Then few bends and short lines;
+      // left to right reads first when the two are otherwise close.
+      r.score = q.crossings * 1000 + Math.max(0, q.worst - 4) * 4000 + (1 - Math.min(1, zoom)) * 5000 + (zoom < 0.6 ? 20000 : 0)
+        + q.bends * 20 + q.length / 40 + (dir === 'TB' ? 400 : 0);
+      if (!best || r.score < best.score) best = r;
     }
     delete best.score;
     return best;

@@ -55,6 +55,10 @@ def app_html() -> bytes:
     return (resources.files("lae") / "web" / "static" / "app.html").read_bytes()
 
 
+# The page's scripts besides its own: the map's layout and the library it builds on (vendor/dagre.min.js.LEGAL.txt).
+SCRIPTS = {"/static/maplayout.js": ("maplayout.js",), "/static/vendor/dagre.min.js": ("vendor", "dagre.min.js")}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "LAE"
     root: Path
@@ -121,8 +125,11 @@ class Handler(BaseHTTPRequestHandler):
         store = Store(Project(self.root))
         if url.path == "/":
             nonce = secrets.token_urlsafe(18)
-            page = app_html().replace(b"<script>", f'<script nonce="{nonce}">'.encode())
+            page = app_html().replace(b"<script", f'<script nonce="{nonce}"'.encode())
             self._send(200, page, "text/html; charset=utf-8", {"Content-Security-Policy": APP_CSP.format(nonce=nonce)})
+        elif url.path in SCRIPTS:
+            body = (resources.files("lae") / "web" / "static").joinpath(*SCRIPTS[url.path]).read_bytes()
+            self._send(200, body, "text/javascript; charset=utf-8")
         elif url.path == "/api/state":
             from .state import safe_build
             self._json(200, safe_build(store))

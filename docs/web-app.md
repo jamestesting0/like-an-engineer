@@ -213,30 +213,34 @@ A piece of work keeps its page at `#/activity/<LOG>`, and a decision its place a
 - One line explains why they're here: "Your agent follows these in every session, whichever agent you use."
 
 ### How it works (map)
-The map follows `UI-CLARITY-REQUIREMENTS.md` §6.
+The map follows `UI-CLARITY-REQUIREMENTS.md` §6. Three tabs: **Parts · Flows · Files**.
 
-- **Canvas:**
-  - parts as labelled boxes: what they are ("Part of your site", "Outside service · Resend", "Planned · Stripe", "… · 4 inside");
-  - typed connections with labels that never overlap a box or each other; planned parts and connections dashed;
-  - one line in the legend bar saying how many parts may be out of date ("3 of 13 parts may be out of date"); the parts themselves carry no marker.
+- **Levels (Parts):**
+  - the whole system shows the top-level parts; a part with parts inside opens to them, one level per view; a part without parts inside opens to its **files**: grouped by folder, each with what it's responsible for (from its page's Key files), the others in muted "Not described yet", a folder of more than 15 files folding away all but its described files. A part with no files doesn't open;
+  - the breadcrumb is the title of the view (*Whole system / Ordering online / Order server*); **Up** and its links return;
+  - parts outside the level that connect to it show as faded **Outside this part** boxes, as the part around them nearest the top that isn't around the level too; clicking one goes to its place on the map.
+- **Boxes:** a kind line ("Part · 3 parts inside", "Part · 12 files", "Outside service · Resend", "Planned"), the name in up to two lines and the summary in up to three. Boxes are measured as drawn, wide enough for that; a longer summary makes its box taller, so no text is ever cut. A box that opens shows a chevron. Planned parts are dashed.
+- **Connections:**
+  - a connection between two boxes stands for every connection between the parts inside them (or the boxes themselves). Its label is what one part does with the other ("saves orders in"), "saves and reads" for two different verbs, or "3 connections"; a connection the records don't label counts as "uses";
+  - right-angled lines with arrowheads, each in its own lane, never through a box or along another line; labels sit on their line and never on a box or another label; planned connections are dashed;
+  - on a level with more than 14 connections, labels show on the selected part's connections only;
+  - the details say every connection in words ("→ saves orders in Saved orders", "← Order pages sends orders to it"), with the connections inside it under a disclosure.
+- **Layout:** in the page, by `maplayout.js`: dagre places the boxes in columns or rows (whichever the canvas shows larger, left to right when they're close) and our router draws the lines; a few restarts are scored by crossings, readable zoom and bends. The same level, box sizes and canvas size always give the same picture.
 - **Interaction:**
-  - **single click or Enter** selects and updates the detail panel without moving the camera (in one column, the page scrolls to the details, which start with **Back to the map**; after a mouse click it waits half a second first, so a double-click's second click still lands on the part);
-  - **double-click** or **Explore n parts inside** opens exactly one level, on a map of any size, and leaves have no Explore;
+  - **single click** or **Space** selects and updates the detail panel without moving the camera; the selected part's connections and neighbours stand out and the rest fade (in one column, the page scrolls to the details, which start with **Back to the map**; after a mouse click it waits half a second first, so a double-click's second click still lands on the part);
+  - **double-click**, **Enter** or **Open · 4 parts** / **Open · 12 files** in the details opens one level; the new level grows out of the opened box in 300 ms, without animation when reduced motion is asked for;
   - a part reached with **Tab** off the visible canvas is brought into view;
-  - **Up** and the breadcrumb (*Whole system / Booking server*) return;
-  - **drag empty space** to pan;
-  - **Ctrl/⌘ + wheel** (or pinch on a trackpad) zooms at the pointer;
-  - a plain wheel pans the canvas only after the canvas has been clicked or focused, so page scrolling isn't trapped while passing over it;
+  - **drag empty space** to pan; **Ctrl/⌘ + wheel** (or pinch on a trackpad) zooms at the pointer; a plain wheel pans the canvas only after the canvas has been clicked or focused, so page scrolling isn't trapped while passing over it;
   - **+ / − / Fit** buttons;
-  - on touch screens, the hint reads "Drag to move · + and − to zoom · Explore opens a part";
-  - Back restores scope, selection, zoom and pan;
-  - theme changes and selection never recentre the map.
+  - on touch screens, the hint reads "Drag to move · + and − to zoom · Open is in the details";
+  - Back restores the level, selection, zoom and pan; theme changes and selection never recentre the map, and a resize keeps what was in the middle of the canvas there.
 - **Readable first view:**
   - the canvas takes the full content width, with the detail panel narrower beside it;
-  - Fit takes in the connections as well as the parts, and never goes below a readable zoom (85 %);
-  - if everything doesn't fit, the view starts at the content's left edge so the most parts show, and a **More parts →** button in the legend bar below the canvas (never on the canvas itself) pans to the rest;
-  - inside a part, the neighbouring parts appear as "Outside this part" context boxes.
-- **Detail panel:** kind, summary, "May be out of date" with the reason when it may be, **Explore** (when it has parts inside), Used by, Decisions about it, Plans that touch it, Flows through it, Files (disclosure).
+  - Fit shows everything at 60 % or more. When that isn't possible, it shows the selected part with its neighbours (on a level that big, the part with the most connections until one is chosen), and **More parts →** in the legend bar below the canvas (never on the canvas itself) pans to the nearest box out of view;
+  - until a part is chosen, the details show the first part in reading order;
+  - below 600 px the level shows as a list of cards (name, kind, summary, connections in words, Open) with **Show diagram**; the diagram scrolls inside its frame.
+- **Detail panel:** kind, summary, "May be out of date" with the reason when it may be, **Open**, Connections, Used by, Decisions about it, Plans that touch it, Flows through it, Files (its key files with their roles, how many files with **Show in Files**, and where its files are under a disclosure).
+- **Files (`#/map/files`):** which files are responsible for what, by top-level part and then each part inside it (not a folder tree, `UI-CLARITY-REQUIREMENTS.md` §6.1), each file with what it's responsible for and a link to its part on the map. A box filters by file name or by words in what files do. **Not in any part** lists the files no part claims (`lae map coverage`) with one line: they belong to no part yet, so the map doesn't show them, and the agent adds them when it next updates the map. `#/map/files/<part>` opens at that part. A file several parts match is listed once, under the deepest part, then the one whose pattern is most specific.
 - **Flows:**
   - a **flow selector** above the canvas lists every system flow ("Someone books a class", "Someone cancels", …). A card says "Waiting for approval" only while other flows aren't waiting; the selected flow's title and version row then say each fact once. Work procedures are under Workflows, as *Documented procedures*;
   - each flow is a **numbered list of its steps**, top to bottom, so a step reads in full on any screen. A step has its number, its part (named as on the map, linked to it, and on a phone above the words), its whole text with `inline code` shown as code, and **Technical detail** when the step names a file (a path in brackets moves there). Between two steps in different parts, a slim line names the next part and the map's label for that connection when it has one ("→ Database · saves matches in"). A branch is an indented amber block under its step, "If …" and what happens then, in its part; "back to 3" is a loop, "Back to step 3", linked. From 600 px a narrow column per part (up to 6, named at the top, rotated, the full name on hover) sits on the left with a dot per step joined to the next, like `git log --graph`, the hand-offs as bends, a branch as a hollow amber dot and a loop as a return mark. The list is the diagram, so there is no separate Map or Steps view;
@@ -423,7 +427,7 @@ All interface text lives in one `strings.en.json`.
 - **Accessibility:**
   - landmarks, skip link, real links and buttons;
   - focus rings; `aria-expanded`, `aria-current` and `aria-pressed`;
-  - keyboard-selectable map nodes, with Explore as a button;
+  - map boxes are buttons: Space selects, Enter opens, and Open is also a button in the details;
   - progress bars with text equivalents; an `aria-live` toast;
   - the map has a **List** view (parts, what each does, and their connections as text), like the Steps view of a flow;
   - Windows high-contrast (forced colours) keeps every status readable by its shape and word; print styles for the guide and reports;
@@ -450,7 +454,7 @@ All interface text lives in one `strings.en.json`.
 - writes go through the CLI core; the page never sends file contents;
 - the page's own content-security policy allows nothing from outside the app; screenshots are PNG, JPEG, GIF or WebP under 5 MB.
 
-**Map layout:** computed by the server with a small layered layout. Manual nudges are saved as layout hints in `map/layout.json`, so positions stay stable between visits and machines.
+**Map layout:** computed in the page from the parts and their connections (`maplayout.js` with dagre, How it works). The server sends no positions; the same level and canvas size always give the same picture.
 
 ## 11. Compared with the earlier demo
 
@@ -498,7 +502,7 @@ Projects run for years, and records pile up. Every screen must stay short, scann
 | **Decisions** | 30 at a time; replaced decisions hidden behind one line; the reading pane stays in view while the list scrolls. Add reasons: 10 at a time ("Showing 10 of 60"). | Search, filters (including by feature), "Show 30 more" |
 | **Preferences and house rules** | Over 12: conflicting and proposed first; retired hidden behind one line | "Show retired (n)" |
 | **Plans** | Each group shows 10, then "Show n more"; Done folds when over 5 | Opening a group |
-| **Map** | One level at a time (explore, never everything at once). The layout is computed in columns of at most 4 parts. Over 8 connections at a level: only the selected part's connections are named and the rest are drawn faint. Over 12 parts: "Find a part". Zoom never goes below 85 %. | Explore, Find a part, selecting a part |
+| **Map** | One level at a time (open a part, never everything at once); a part without parts inside opens to its files. Over 14 connections at a level: only the selected part's connections are labelled. Over 12 parts: "Find a part". Fit never goes below 60 %; a bigger level opens on the selected part's neighbourhood with **More parts**. Files: folders over 15 files fold to their described files; at most 3,000 files are listed, each part's described files first, the rest counted. | Open, Find a part, selecting a part, the Files filter |
 | **Part details** | Used by: 8 features; decisions, plans and flows: 6 each, then "and n more" | Search, Flows |
 | **Flows** | Over 6 flows: a list instead of buttons; a flow's steps show in full, never cut | The list |
 | **Workflows** | At most three wait for you; retired and declined ones fold into one line; a workflow's map keeps full-size text and scrolls sideways inside its frame | Opening the group |

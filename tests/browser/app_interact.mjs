@@ -46,7 +46,7 @@ async function key(k, code, vk, modifiers = 0) {
 const center = async sel => { await run(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`); await sleep(150); const r = await rect(sel); return r && [r[0] + r[2] / 2, r[1] + r[3] / 2]; };
 // An action is done when the page stops saving (`aria-busy`) and has re-rendered.
 const settle = async () => { await sleep(300); for (let i = 0; i < 100; i++) { if (!await run(`document.getElementById('main').hasAttribute('aria-busy')`)) break; await sleep(100); } await sleep(300); };
-const cam = () => run(`(() => { const t = document.getElementById('cam')?.getAttribute('transform') || ''; const m = t.match(/translate\\(([-\\d.]+) ([-\\d.]+)\\) scale\\(([-\\d.]+)\\)/); return m ? m.slice(1).map(Number) : null; })()`);
+const cam = () => run(`(() => { const t = document.getElementById('cam')?.style.transform || ''; const m = t.match(/translate\\(([-\\d.e]+)px, ([-\\d.e]+)px\\) scale\\(([-\\d.e]+)\\)/); return m ? m.slice(1).map(Number) : null; })()`);
 const rect = sel => run(`(() => { const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height] : null; })()`);
 const go = async hash => { await run(`location.hash = ${JSON.stringify(hash)}`); await sleep(500); };
 let fail = 0;
@@ -54,7 +54,7 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 
 // --- the parts map ---
 await go('#/map/root');
-const edges = await run(`D.scopes.root.edges.length`);
+const edges = await run(`scopeGraph('root').edges.length`);
 check('the test map is busy enough to redraw on selection', edges > 8, `only ${edges} connections`);
 const cv = await rect('#canvas');
 let before = await cam();
@@ -62,20 +62,20 @@ await drag(cv[0] + 24, cv[1] + cv[3] - 24, 140, -60);   // empty canvas near the
 let after = await cam();
 check('drag on empty canvas moves the map', after && Math.abs(after[0] - before[0] - 140) < 2 && Math.abs(after[1] - before[1] + 60) < 2, `${before} → ${after}`);
 
-const ids = await run(`[...document.querySelectorAll('#canvas g.node')].map(n => n.dataset.node)`);
-const selected = await run(`document.querySelector('#canvas g.node.sel')?.dataset.node`);
+const ids = await run(`[...document.querySelectorAll('#canvas .mbox')].map(n => n.dataset.part)`);
+const selected = await run(`document.querySelector('#canvas .mbox.sel')?.dataset.part`);
 const other = ids.find(id => id !== selected);
-let nr = await rect(`#canvas g.node[data-node="${other}"] rect`);
+let nr = await rect(`#canvas .mbox[data-part="${other}"]`);
 before = await cam();
 await drag(nr[0] + nr[2] / 2, nr[1] + nr[3] / 2, -90, 40);
 after = await cam();
 check('drag that starts on a part moves the map', after && Math.abs(after[0] - before[0] + 90) < 2, `${before} → ${after}`);
-check('…and doesn\'t select that part', await run(`document.querySelector('#canvas g.node.sel')?.dataset.node`) === selected);
+check('…and doesn\'t select that part', await run(`document.querySelector('#canvas .mbox.sel')?.dataset.part`) === selected);
 check('dragging selects no text', await run(`String(getSelection())`) === '');
 
-nr = await rect(`#canvas g.node[data-node="${other}"] rect`);
+nr = await rect(`#canvas .mbox[data-part="${other}"]`);
 await click(nr[0] + nr[2] / 2, nr[1] + nr[3] / 2);
-check('click on a part selects it', await run(`document.querySelector('#canvas g.node.sel')?.dataset.node`) === other);
+check('click on a part selects it', await run(`document.querySelector('#canvas .mbox.sel')?.dataset.part`) === other);
 check('…and its details show beside the map', (await run(`document.getElementById('compdetail').querySelector('h2')?.textContent`)) === (await run(`D.comps[${JSON.stringify(other)}].title`)));
 check('…and the address names it', (await run(`location.hash`)).endsWith('/' + other));
 
@@ -103,20 +103,20 @@ check('Fit resets the view', after && (after[0] !== before[0] || after[2] !== be
 // A busy map once drew only the selected part's connections, so the rest looked like unrelated boxes; Fit measured
 // only the parts, cutting off the lines that run above the top row; and selecting a part redrew the map, so a
 // double-click's second click landed on a new copy and no double-click happened.
-const sel = await run(`document.querySelector('#canvas g.node.sel').dataset.node`);
-const lines = await run(`[...document.querySelectorAll('#canvas path.edge')].map(p => [p.dataset.a, p.dataset.b, p.classList.contains('dim')])`);
+const sel = await run(`document.querySelector('#canvas .mbox.sel').dataset.part`);
+const lines = await run(`[...document.querySelectorAll('#canvas .medge')].map(p => [p.dataset.a, p.dataset.b, p.classList.contains('dim')])`);
 check('a busy map draws every connection', lines.length === edges, `${lines.length} of ${edges}`);
 check('…the selected part\'s in full and the others faintly', lines.every(([a, b, dim]) => dim === (a !== sel && b !== sel)), JSON.stringify(lines));
-// Lines between columns run through the gap above the top row, so Fit must leave room above the parts for them.
-const lineTop = await run(`(() => { const k = UI.cam.root; return k.y + Math.min(...routes(D.scopes.root).flat().map(p => p[1])) * k.k; })()`);
+// Lines can run above the top row of parts, so Fit must leave room above the parts for them.
+const lineTop = await run(`(() => Math.min(...[...document.querySelectorAll('#canvas .medge')].map(p => p.getBoundingClientRect().top)) - document.getElementById('canvas').getBoundingClientRect().top)()`);
 check('after Fit no connection is cut off at the top', lineTop >= 0, `the highest line is at ${lineTop} px`);
-await run(`document.addEventListener('dblclick', e => { window.dblOn = e.target.closest?.('g.node')?.dataset.node || null; })`);
+await run(`document.addEventListener('dblclick', e => { window.dblOn = e.target.closest?.('.mbox')?.dataset.part || null; })`);
 const twice = await run(`(() => { const c = document.getElementById('canvas').getBoundingClientRect();
-  const n = [...document.querySelectorAll('#canvas g.node:not(.sel)')].find(n => { const r = n.getBoundingClientRect(); return r.left > c.left && r.right < c.right && r.top > c.top && r.bottom < c.bottom; });
-  const r = n.querySelector('rect').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, n.dataset.node]; })()`);
+  const n = [...document.querySelectorAll('#canvas .mbox:not(.sel)')].find(n => { const r = n.getBoundingClientRect(); return r.left > c.left && r.right < c.right && r.top > c.top && r.bottom < c.bottom; });
+  const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, n.dataset.part]; })()`);
 await dblclick(twice[0], twice[1]);
 check('double-click on a part of a busy map reaches that part', await run('window.dblOn') === twice[2], `${await run('window.dblOn')} ≠ ${twice[2]}`);
-check('…and selects it', await run(`document.querySelector('#canvas g.node.sel')?.dataset.node`) === twice[2]);
+check('…and opens it, or selects it when there is nothing inside', await run(`location.hash`) === '#/map/' + twice[2] || await run(`document.querySelector('#canvas .mbox.sel')?.dataset.part`) === twice[2], await run(`location.hash`));
 
 // --- one column (1080 px or less) ---
 // A click on a part scrolls the page to its details below the map. Done at once, that moved the part from under the
@@ -126,9 +126,9 @@ await go('#/map/root');
 await run(`window.scrollTo(0, 0)`); await sleep(150);
 const fit1 = await rect('[data-fit]'); await click(fit1[0] + fit1[2] / 2, fit1[1] + fit1[3] / 2);
 const inView = `(() => { const c = document.getElementById('canvas').getBoundingClientRect();
-  const n = [...document.querySelectorAll('#canvas g.node:not(.sel)')].find(n => { const r = n.querySelector('rect').getBoundingClientRect();
-    return !n.dataset.ctx && r.left > c.left && r.right < c.right && r.top > c.top && r.bottom < Math.min(c.bottom, innerHeight); });
-  if (!n) return null; const r = n.querySelector('rect').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, n.dataset.node]; })()`;
+  const n = [...document.querySelectorAll('#canvas .mbox:not(.sel):not(.out)')].find(n => { const r = n.getBoundingClientRect();
+    return r.left > c.left && r.right < c.right && r.top > c.top && r.bottom < Math.min(c.bottom, innerHeight); });
+  if (!n) return null; const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, n.dataset.part]; })()`;
 const one = await run(inView);
 check('one column: a part is in view', !!one);
 if (one) {
@@ -154,7 +154,7 @@ if (flow) {
   if (step) {
     await click(step[0] + step[2] / 2, step[1] + step[3] / 2); await sleep(400);
     check('click on a flow step\'s part opens it', (await run(`location.hash`)).endsWith('/' + part), await run(`location.hash`));
-    check('…with that part selected on the map', await run(`document.querySelector('#canvas g.node.sel')?.dataset.node`) === part);
+    check('…with that part selected on the map', await run(`document.querySelector('#canvas .mbox.sel')?.dataset.part`) === part);
   }
 }
 
@@ -203,12 +203,13 @@ if (back) await tap(...back);
 check('…with a way back to the list', !!back && await run(`location.hash`) === '#/history/decisions' && await run(`document.querySelectorAll('.ld .list a').length`) > 0);
 
 await go('#/map/root');
-await tap(...await center('[data-mapview="canvas"]'));
+const diagram = await center('[data-mapview="canvas"]');   // "Show diagram", when the list is showing
+if (diagram) await tap(...diagram);
 await tap(...await center('[data-fit]'));
 await run(`window.scrollTo(0, 0)`); await sleep(200);   // the page as it opens, where the details start near the bottom
 const part = await run(`(() => { const c = document.getElementById('canvas').getBoundingClientRect(), mid = r => [r.left + r.width / 2, r.top + r.height / 2];
-  const n = [...document.querySelectorAll('#canvas g.node:not(.sel)')].find(n => { const [x, y] = mid(n.querySelector('rect').getBoundingClientRect()); return x > c.left + 10 && x < c.right - 10 && y > Math.max(c.top, 80) + 10 && y < Math.min(c.bottom, innerHeight) - 10; });
-  return n ? [...mid(n.querySelector('rect').getBoundingClientRect()), n.dataset.node] : null; })()`);
+  const n = [...document.querySelectorAll('#canvas .mbox:not(.sel):not(.out)')].find(n => { const [x, y] = mid(n.getBoundingClientRect()); return x > c.left + 10 && x < c.right - 10 && y > Math.max(c.top, 80) + 10 && y < Math.min(c.bottom, innerHeight) - 10; });
+  return n ? [...mid(n.getBoundingClientRect()), n.dataset.part] : null; })()`);
 check('phone: a part is on the canvas to tap', !!part);
 if (part) await tap(part[0], part[1]);
 check('phone: tapping a map part brings its details into view', await run(`(() => { const t = document.getElementById('ct'), r = t.getBoundingClientRect(); return t.textContent === D.comps[${JSON.stringify(part[2])}].title && r.top >= 64 && r.bottom <= innerHeight; })()`),
@@ -253,8 +254,8 @@ await run(`document.querySelector('[data-fit]').focus()`);
 const unseen = [];
 for (let i = 0; i < ids.length; i++) {
   await key('Tab', 'Tab', 9);
-  const at = await run(`(() => { const n = document.activeElement.closest?.('g.node'); if (!n) return null; const a = n.querySelector('rect').getBoundingClientRect(), c = document.getElementById('canvas').getBoundingClientRect();
-    return [n.dataset.node, a.left >= c.left - 1 && a.right <= c.right + 1 && a.top >= c.top - 1 && a.bottom <= c.bottom + 1]; })()`);
+  const at = await run(`(() => { const n = document.activeElement.closest?.('.mbox'); if (!n) return null; const a = n.getBoundingClientRect(), c = document.getElementById('canvas').getBoundingClientRect();
+    return [n.dataset.part, a.left >= c.left - 1 && a.right <= c.right + 1 && a.top >= c.top - 1 && a.bottom <= c.bottom + 1]; })()`);
   if (at && !at[1]) unseen.push(at[0]);
 }
 check('Tab brings each part it reaches into view', !unseen.length, unseen.join(', '));

@@ -854,14 +854,15 @@ BROWSER_TESTS = Path(__file__).parent / "browser"
 
 
 def busy_map(root):
-    """Five more parts, each using the sample's parts, so the whole-system map has more than 8 connections."""
+    """Five more top-level parts, each using two of the sample's areas, so the whole-system map has more than 8
+    connections."""
     import sys
     parts = root / ".lae/map/parts"
-    existing = [p.stem for p in parts.glob("*.md")]
     for i in range(5):
         subprocess.run([sys.executable, "-m", "lae", "new", "part", f"Extra part {i + 1}"], cwd=root, capture_output=True, check=True)
         page = parts / f"extra-part-{i + 1}.md"
-        page.write_text(page.read_text(encoding="utf-8").replace("depends_on: []", "depends_on:\n" + "".join(f"- {e}\n" for e in existing[:2])), encoding="utf-8")
+        page.write_text(page.read_text(encoding="utf-8").replace("depends_on: []", "depends_on:\n- {id: saved-orders, label: reads}\n"
+                                                                 "- {id: for-the-bakery, label: tells}\n"), encoding="utf-8")
 
 
 def more_to_do(root):
@@ -981,8 +982,9 @@ def sample_app(tmp_path, monkeypatch):
 
 
 @pytest.mark.browser
-def test_every_page_renders_and_the_workflow_views_work_in_a_real_browser(sample_app, tmp_path):
-    """Every route renders without script errors or leaked placeholders, and the Workflows section's views work."""
+def test_every_page_renders_and_the_map_and_workflow_views_work_in_a_real_browser(sample_app, tmp_path):
+    """Every route renders without script errors or leaked placeholders; the map's levels, files and Files tab work
+    by mouse, keyboard and at phone width; and the Workflows section's views work."""
     import sys
     root, url = sample_app
     study = "how-should-the-bakery-get-new-orders"
@@ -1009,6 +1011,8 @@ def test_every_page_renders_and_the_workflow_views_work_in_a_real_browser(sample
         if "SKIP" in smoke.stdout:
             pytest.skip("Chrome isn't installed")
         assert smoke.returncode == 0, smoke.stdout + smoke.stderr
+    map_run = subprocess.run(["node", str(BROWSER_TESTS / "app_map.mjs"), url], capture_output=True, text=True, timeout=300, encoding="utf-8")
+    assert map_run.returncode == 0, map_run.stdout + map_run.stderr
     flows = subprocess.run(["node", str(BROWSER_TESTS / "app_workflows.mjs"), url, str(root), sys.executable],
                            capture_output=True, text=True, timeout=300, encoding="utf-8")
     assert flows.returncode == 0, flows.stdout + flows.stderr
@@ -1035,6 +1039,12 @@ def test_the_page_only_runs_its_own_script(server):
     nonce = csp.split("'nonce-")[1].split("'")[0]
     assert "unsafe-inline" not in csp.split("script-src")[1].split(";")[0]
     assert f'<script nonce="{nonce}">'.encode() in body
+    # The map's layout scripts run with the same nonce, and only for the signed-in owner.
+    for path in ("static/vendor/dagre.min.js", "static/maplayout.js"):
+        assert f'<script nonce="{nonce}" src="{path}">'.encode() in body
+        status, script, headers = request(port, "GET", "/" + path, headers=auth(port, token))
+        assert status == 200 and headers["Content-Type"].startswith("text/javascript") and script
+        assert request(port, "GET", "/" + path)[0] == 401
 
 
 def test_ids_that_could_carry_markup_never_reach_the_page(server):
@@ -1044,3 +1054,35 @@ def test_ids_that_could_carry_markup_never_reach_the_page(server):
                                                    "- for: owner\n- status: open\n- affects: ORD-1, <img/src=x/onerror=alert(1)>\n"), encoding="utf-8")
     body = request(port, "GET", "/api/state", headers=auth(port, token))[1].decode()
     assert "onerror" not in body and "invalid-id" in body
+
+
+def test_each_file_is_listed_once_under_its_most_specific_part_with_the_maps_labels_and_roles(repo):
+    """The map's Files tab and a part's files level list each file once: under the deepest part whose paths match it,
+    not also under the area around it. Connections keep their labels and key files what they're responsible for."""
+    import yaml
+    from lae.web.state import build
+    from conftest import write_code
+    write_code(repo)
+    repo.write("shop/templates/order.html", "<form></form>\n")
+    repo.git("add", "shop", "tests_shop")
+    repo.git("commit", "-qm", "Shop code")
+    for title, extra in (("Shop", ["--summary", "Everything customers use."]), ("Order code", ["--parent", "shop"]),
+                         ("Pages", ["--parent", "shop"]), ("Mailer", ["--role", "service"])):
+        repo.lae("new", "part", title, *extra)
+    meta = {"shop": {"paths": ["shop/**"]},
+            "order-code": {"paths": ["shop/orders.py"], "depends_on": [{"id": "mailer", "label": "sends emails through"}]},
+            "pages": {"paths": ["shop/templates/**"], "depends_on": ["order-code"]}}
+    for pid, fields in meta.items():
+        path = repo.root / ".lae/map/parts" / f"{pid}.md"
+        _, front, body = path.read_text(encoding="utf-8").split("---\n", 2)
+        data = {**yaml.safe_load(front), **fields}
+        body = body.replace("## Key files\n", "## Key files\n- `shop/orders.py` — checks the pickup day and builds the summary\n") if pid == "order-code" else body
+        path.write_text("---\n" + yaml.safe_dump(data, sort_keys=False) + "---\n" + body, encoding="utf-8")
+    state = build(repo.store())
+    comps = state["comps"]
+    assert {pid: comps[pid]["files"] for pid in ("shop", "order-code", "pages", "mailer")} == {
+        "shop": ["shop/__init__.py"], "order-code": ["shop/orders.py"], "pages": ["shop/templates/order.html"], "mailer": []}
+    assert comps["order-code"]["deps"] == [["mailer", "sends emails through"]] and comps["pages"]["deps"] == [["order-code", None]]
+    assert comps["order-code"]["keyFiles"] == [["shop/orders.py", "checks the pickup day and builds the summary"]]
+    assert comps["pages"]["kind"] == "Inside Shop" and "scopes" not in state
+    assert "tests_shop/test_orders.py" in state["mapFiles"]["unmapped"]

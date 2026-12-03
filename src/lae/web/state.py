@@ -463,9 +463,16 @@ def source_state(doc: Doc, people: People) -> dict:
             "summary": m.get("summary") or first(doc.section("Summary")), "quotes": quotes}
 
 
-def map_state(store: Store, engine: Engine) -> tuple[dict, dict]:
-    from ..mapping import fingerprint
-    comps, scopes = {}, {}
+FILES_SHOWN = 3000  # files listed in the page's data, across all parts; the rest are only counted
+
+
+def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
+    """The map's parts, for the page to lay out itself (web-app.md, How it works): connections with their labels, key
+    files with what each is responsible for, and the files each part holds. A file several parts match belongs to the
+    deepest of them, then to the one whose pattern is most specific (the most characters that aren't wildcards), so
+    every file is listed once. `unmapped`: the files on no part (coverage.report)."""
+    from ..mapping import connections, fingerprint, key_files
+    comps = {}
     by_feature: dict[str, list[str]] = {}
     for f in store.features:
         for p in f.doc.meta.get("parts") or []:
@@ -477,69 +484,45 @@ def map_state(store: Store, engine: Engine) -> tuple[dict, dict]:
                 if slug in slugs and slug not in by_feature.setdefault(p, []):
                     by_feature[p].append(slug)
     building = {p for d in store.log if d.meta.get("outcome") == "in-progress" for p in d.meta.get("parts") or []}
-    for part in store.parts:
+    parts = {p.meta["id"]: p for p in store.parts}
+
+    def depth(pid: str) -> int:
+        seen: list[str] = []
+        while pid in parts and pid not in seen:  # a parent loop (`lae check` reports it) still ends
+            seen.append(pid)
+            pid = parts[pid].meta.get("parent")
+        return len(seen)
+    patterns = [(depth(pid), len(pat) - sum(pat.count(c) for c in "*?["), pid, pat)
+                for pid, p in parts.items() for pat in p.meta.get("paths") or []]
+    owned: dict[str, list[str]] = {pid: [] for pid in parts}
+    for f in gitops.tracked_files(store.p.root):
+        hits = [(d, spec, pid) for d, spec, pid, pat in patterns if gitops.matches(f, [pat])]
+        if hits:
+            owned[max(hits, key=lambda h: (h[0], h[1]))[2]].append(f)
+    total = sum(len(v) for v in owned.values())
+    for pid, part in parts.items():
         m = part.meta
         reviewed = m.get("reviewed") or {}
         fresh = bool(reviewed.get("fingerprint")) and reviewed["fingerprint"] == fingerprint(store, part)
-        files = gitops.expand(store.p.root, m.get("paths") or [])
-        comps[m["id"]] = {"title": m.get("title"), "parent": m.get("parent"),
-                          "kind": {"service": f"Outside service · {m.get('service') or ''}".strip(" ·"), "planned": "Planned"}
-                          .get(m.get("role"), "Part of your project" if not m.get("parent") else f"Inside {m.get('parent')}"),
-                          "summary": m.get("summary") or first(part.section("What it does")),
-                          "features": by_feature.get(m["id"], []), "files": ", ".join(m.get("paths") or []) or "no files yet",
-                          "fileCount": len(files), "fresh": fresh,
-                          "staleWhy": None if fresh else ("Never compared with the code." if not reviewed.get("fingerprint")
-                                                          else "The code changed since this page was last reviewed."),
-                          "planned": m.get("role") == "planned", "building": m["id"] in building,
-                          "details": part.section("How it works").strip() or None, "watch": part.section("Watch out for").strip() or None}
-    children: dict[str | None, list[str]] = {}
-    for pid, c in comps.items():
-        children.setdefault(c["parent"], []).append(pid)
-    deps = {p.meta["id"]: p.meta.get("depends_on") or [] for p in store.parts}
-    layout = read_json(store.lae / "map" / "layout.json", {})
-
-    def place(scope: str, members: list[str]) -> dict:
-        """Layered positions: what people use on the left, each part one column right of the parts that use it."""
-        depth: dict[str, int] = {}
-        users = {pid: [x for x in members if pid in deps.get(x, [])] for pid in members}
-
-        def d(pid: str, seen=()) -> int:
-            if pid in depth:
-                return depth[pid]
-            inner = [x for x in users[pid] if x not in seen]
-            depth[pid] = 0 if not inner else 1 + max(d(x, seen + (pid,)) for x in inner)
-            return depth[pid]
-        cols: dict[int, list[str]] = {}
-        for pid in sorted(members):
-            cols.setdefault(d(pid), []).append(pid)
-        # Order each column by where its neighbours sit (the barycentre heuristic, a few sweeps each way), so
-        # connections cross as little as possible.
-        near = {pid: set(deps.get(pid, [])) | set(users[pid]) for pid in members}
-        order = sorted(cols)
-        for sweep in order[1:] + order[-2::-1] + order[1:]:
-            row_of = {pid: i for c in cols for i, pid in enumerate(cols[c])}
-
-            def centre(pid: str) -> float:
-                rows = [row_of[n] for n in near[pid] if n in row_of and n not in cols[sweep]]
-                return sum(rows) / len(rows) if rows else row_of[pid]
-            cols[sweep].sort(key=centre)
-        nodes = {}
-        for col, ids_ in sorted(cols.items()):
-            for row, pid in enumerate(ids_):
-                nodes[pid] = (layout.get(scope) or {}).get(pid) or [col * 300, row * 160]
-        return nodes
-
-    for scope, members in [("root", children.get(None, []))] + [(k, v) for k, v in children.items() if k]:
-        nodes = place(scope, members)
-        edges = []
-        for pid in members:
-            for dep in deps.get(pid, []):
-                if dep in comps:
-                    if dep not in nodes:
-                        nodes[dep] = [max((x[0] for x in nodes.values()), default=0) + 300, 0, "ctx"]
-                    edges.append([pid, dep, "uses", "planned" if comps[dep]["planned"] else None])
-        scopes[scope] = {"nodes": {k: list(v) for k, v in nodes.items()}, "edges": [[e for e in edge if e] for edge in edges]}
-    return comps, scopes
+        keys = key_files(part)
+        files = sorted(owned[pid])
+        if total > FILES_SHOWN:  # each part keeps its share, the files its Key files describe first
+            described = {k for k, _ in keys}
+            files = sorted(sorted(files, key=lambda f: f not in described)[:max(20, FILES_SHOWN * len(files) // total)])
+        parent = m.get("parent")
+        comps[pid] = {"title": m.get("title"), "parent": parent, "role": m.get("role") or "internal",
+                      "kind": {"service": f"Outside service · {m.get('service') or ''}".strip(" ·"), "planned": "Planned"}
+                      .get(m.get("role"), f"Inside {parts[parent].meta.get('title')}" if parent in parts else "Part of your project"),
+                      "summary": m.get("summary") or first(part.section("What it does")),
+                      "features": by_feature.get(pid, []), "paths": m.get("paths") or [],
+                      "deps": [[to, label] for to, label in connections(part) if to in parts and to != pid],
+                      "keyFiles": [[path, role] for path, role in keys], "files": files, "fileCount": len(owned[pid]),
+                      "fresh": fresh,
+                      "staleWhy": None if fresh else ("Never compared with the code." if not reviewed.get("fingerprint")
+                                                      else "The code changed since this page was last reviewed."),
+                      "planned": m.get("role") == "planned", "building": pid in building,
+                      "details": part.section("How it works").strip() or None, "watch": part.section("Watch out for").strip() or None}
+    return comps, {"unmapped": unmapped[:500], "unmappedN": len(unmapped)}
 
 
 # A file path in brackets ("(shop/orders.py)") is technical detail; other asides are part of the sentence.
@@ -997,12 +980,12 @@ def _build(store: Store) -> dict:
         live = {"version": rel["release"]["tag"].lstrip("v"), "where": place.get("url") or rel["release"]["where"],
                 "since": rel["date"], "log": rel["id"], "verified": rel["release"]["verified"]}
     flows = {d.meta["id"]: flow_state(store, d, baseline) for d in store.flows}
-    comps, scopes = map_state(store, engine)
     results = {b.id: res for pairs in statuses.values() for b, res in pairs}  # as engine.all() gives them
     sessions = read_jsonl(store.p.local / "sessions.jsonl")
     from ..views import pending_sessions
     from .. import coverage
     cov = coverage.report(store)
+    comps, map_files = map_state(store, cov["unmapped"])
     outside_commits = cov["commits"]["not_written_up"]
     crashed = {s["session_id"] for s in pending_sessions(sessions, store) if s.get("unexpected")}
     web = read_json(store.p.local / "web.json", {})
@@ -1038,7 +1021,7 @@ def _build(store: Store) -> dict:
         "outside": {"n": len(outside_commits), "who": ", ".join(sorted({c.author for c in outside_commits if c.author})) or "someone"} if outside_commits else None,
         "adoption": adoption_state(store),
         "sources": [source_state(d, people) for d in store.sources],
-        "comps": comps, "scopes": scopes or {"root": {"nodes": {}, "edges": []}},
+        "comps": comps, "mapFiles": map_files,
         "flows": list(flows.values()),
         "workflows": workflows_state(store, people, inbox),
         "prefs": [{"id": b.id, "text": b.title, "status": b.get("status") or "proposed", "rule": b.id.startswith("RULE-"),

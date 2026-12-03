@@ -278,29 +278,96 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .canvas.active{box-shadow:inset 0 0 0 1px var(--ink3)}
 .hint-touch{display:none}
 @media (pointer:coarse){.hint-touch{display:inline}.hint-mouse{display:none}}
-.canvas{position:relative;height:clamp(460px,62vh,720px);background:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);overflow:hidden;cursor:grab;touch-action:none}
+.canvas{position:relative;height:clamp(460px,calc(100vh - 300px),760px);background:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);overflow:hidden;overflow:clip;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
 .canvas.dragging{cursor:grabbing}
-.canvas{cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
-.canvas .node{cursor:pointer}
-.canvas svg{width:100%;height:100%;display:block}
 .maptool{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px}
-.maptool .scope{display:flex;align-items:center;gap:6px;font-size:14px;margin-right:auto;flex-wrap:wrap}
+.maptool .scope{display:flex;align-items:center;gap:10px;font-size:14px;margin-right:auto;flex-wrap:wrap}
 .maptool .scope a{text-decoration:none}
+.maptool .zoomctl{display:inline-flex;align-items:center;gap:6px}
 .maptool .zoom{font-size:12.5px;color:var(--ink3);min-width:40px;text-align:center}
-.legend{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 14px;font-size:12.5px;color:var(--ink2)}
-.legend svg{vertical-align:-3px;margin-right:6px}
-.node rect{fill:var(--raise);stroke:var(--line);stroke-width:1.2}
-.node.sel rect{stroke:var(--accent);stroke-width:2.2;fill:var(--accent-soft)}
-.node.planned rect{stroke-dasharray:5 4;fill:var(--surface)}
-.node.ctx rect{fill:var(--sunk);stroke-dasharray:2 3}
-.node text{fill:var(--ink);font:600 16px var(--font)}
-.node text.k{fill:var(--ink3);font:500 12.5px var(--font)}
-.node{cursor:pointer;outline:none}
-.node:focus-visible rect{stroke:var(--accent);stroke-width:2.6}
+.crumbs a{color:var(--ink2)}
+.crumbs a:hover{color:var(--ink);text-decoration:underline}
+.crumbs strong{font-weight:600}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:10px 14px;font-size:12.5px;color:var(--ink2)}
+.legend svg{vertical-align:-1px;margin-right:6px}
+.legend svg.i{width:15px;height:15px;vertical-align:-3px}
+.mswatch{display:inline-block;width:18px;height:11px;border:1px solid var(--line);background:var(--sunk);border-radius:3px;margin-right:6px;vertical-align:-1px}
+/* The stage is drawn at 100 % and moved and scaled as one; boxes and labels are HTML so text wraps and is measured. */
+.mstage{position:absolute;left:0;top:0;transform-origin:0 0;visibility:hidden}
+.mstage.placed{visibility:visible}
+.medges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.medge{fill:none;stroke:var(--ink3);stroke-width:1.5;stroke-linejoin:round;transition:opacity .15s}
+.medge.planned{stroke-dasharray:6 5}
+.medge.on{stroke:var(--ink);stroke-width:2.2}
+.medge.dim{opacity:.22}
+.marr{fill:var(--ink3)}
+.marr.on{fill:var(--ink)}
+.mlabel{position:absolute;max-width:128px;padding:1px 8px 2px;border-radius:9px;background:var(--canvas);color:var(--ink2);font:500 12px/16px var(--font);text-align:center;white-space:normal;overflow-wrap:anywhere;pointer-events:none;transition:opacity .15s}
+.mlabel.on{color:var(--ink);font-weight:650}
+.mlabel.dim{opacity:.35}
+.canvas.busy .mlabel:not(.on){visibility:hidden}
+.mbox{position:absolute;display:flex;flex-direction:column;gap:3px;text-align:left;padding:10px 14px 12px;border:1px solid var(--line);border-radius:11px;background:var(--raise);color:var(--ink);font:inherit;cursor:pointer;box-shadow:0 1px 2px rgb(16 20 18 / .05);transition:opacity .15s,border-color .15s}
+.mbox:hover{border-color:var(--ink3)}
+.mbox:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+.mbox.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:var(--accent-soft)}
+.mbox.planned{border-style:dashed;background:var(--surface)}
+.mbox.out{border-color:var(--line2);background:var(--sunk);box-shadow:none}
+.mbox.out .mt{color:var(--ink2)}
+.mbox.out .ms{color:var(--ink3)}
+.mbox.dim{opacity:.45}
+.mbox.dim:hover,.mbox.dim:focus-visible{opacity:1}
+.mbox .mk{display:flex;align-items:center;gap:4px;font-size:12px;line-height:16px;font-weight:550;color:var(--ink3)}
+.mbox .mchev{width:14px;height:14px;margin-left:auto;color:var(--ink3)}
+.mbox .mt{font-size:15.5px;line-height:20px;font-weight:650;letter-spacing:-.005em}
+.mbox .ms{font-size:13px;line-height:18px;color:var(--ink2)}
+.conns{list-style:none;margin:0;padding:0}
+.conns>li{padding:5px 0;line-height:1.4}
+.conns .cw{color:var(--ink3);margin-right:2px}
+.conns a{font-weight:550;text-decoration:none}
+.conns a:hover{text-decoration:underline}
+details.under{margin:2px 0 0 18px;font-size:13px;color:var(--ink2)}
+details.under summary{cursor:pointer;color:var(--ink3)}
+details.under ul{margin:4px 0 0;padding-left:18px}
+.kfiles{list-style:none;margin:0 0 8px;padding:0}
+.kfiles li{display:flex;flex-direction:column;padding:4px 0;font-size:13.5px}
+.kfiles .mono{font-size:12.5px;overflow-wrap:anywhere}
+/* a part's files, and the Files tab */
+.mfiles{padding:6px 20px 20px;border-top:1px solid var(--line2)}
+.fsum{margin:8px 0 2px}
+.fgroup{margin-top:16px}
+.fdir{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-size:13.5px;font-weight:600;color:var(--ink);margin:0 0 4px}
+.fdir .fr{font-weight:400;color:var(--ink2)}
+.flist{list-style:none;margin:0;padding:0}
+.flist>li{border-top:1px solid var(--line2)}
+.frow{display:grid;grid-template-columns:minmax(140px,26%) minmax(0,1fr);align-items:baseline;gap:4px 18px;padding:7px 0;color:inherit;text-decoration:none;font-size:14px}
+a.frow:hover .fn{text-decoration:underline}
+.frow .fn{overflow-wrap:anywhere;color:var(--ink)}
+.frow .fr{color:var(--ink2)}
+.frow .fr.muted{color:var(--ink3);font-style:italic}
+details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--ink2);border-top:1px solid var(--line2)}
+.fbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 16px}
+.fbar .search{flex:1 1 260px;max-width:420px;font:inherit;font-size:14.5px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--raise);color:var(--ink)}
+.fsecs{display:grid;gap:18px}
+.fsec .panel-h h2 a{color:inherit;font-size:inherit;font-weight:inherit}
+.fsec .panel-h h2 a::after{content:none}
+.fbody{padding:0 20px 18px}
+.fpart{margin-top:18px}
+.fpart-h{font-size:15px;margin:0 0 2px}
+.fpart-h a{text-decoration:none}
+.fpart-h a:hover{text-decoration:underline}
+.mcards{list-style:none;margin:0;padding:0;border-top:1px solid var(--line2)}
+.mcards>li{padding:14px 16px;border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:3px}
+.mcards>li:first-child{border-top:0}
+.mcards>li.sel{background:var(--accent-soft)}
+.mcards .mct{font-weight:650;font-size:15.5px;text-decoration:none;color:var(--ink)}
+.mcards .mct:hover{text-decoration:underline}
+.mcards .mk{font-size:12.5px;color:var(--ink3)}
+.mcards .conns{margin-top:4px}
+.mouts{padding:12px 16px;border-top:1px solid var(--line2)}
+@media (max-width:599px){.frow{grid-template-columns:minmax(0,1fr);gap:1px}.mfiles{padding:4px 16px 16px}.fbody{padding:0 16px 16px}}
 .edge{stroke:var(--ink3);stroke-width:1.3;fill:none}
 .edge.planned{stroke-dasharray:5 4}
 .el{fill:var(--ink2);font:500 12.5px var(--font);paint-order:stroke;stroke:var(--canvas);stroke-width:4px;stroke-linejoin:round}
-.el.dim{display:none}
 .st-col .untried{display:block;margin-top:2px;text-align:inherit}
 .flowwrap{overflow-x:auto;border-top:1px solid var(--line2);background:var(--canvas)}
 .flowwrap svg{display:block;max-width:none}
@@ -706,6 +773,8 @@ table.cmp .sel{background:var(--accent-soft)}
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="static/vendor/dagre.min.js"></script>
+<script src="static/maplayout.js"></script>
 <script>
 'use strict';
 /* ===== State: one document from the local server (D33) ===== */
@@ -868,7 +937,7 @@ const UI = {
     decisions:{q:'', sort:'date', dir:'desc', reason:'all', by:'all', feature:'all'},
     reqs:{q:'', sort:'id', dir:'asc', status:'all', feature:'all', agreement:'all'}
   },
-  visit:false, since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, flowView:matchMedia('(max-width: 700px)').matches ? 'steps' : 'map', mapView:matchMedia('(max-width: 700px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, studyAll:{}, studyPick:{}, studyAside:null, decNot:null, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
+  visit:false, since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, flowView:matchMedia('(max-width: 700px)').matches ? 'steps' : 'map', mapView:matchMedia('(max-width: 599px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, studyAll:{}, studyPick:{}, studyAside:null, decNot:null, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
   openQ:new Set(), openGroups:{}, reqFilter:{}, reqLimit:{}, actLimit:20, histLimit:30, allLimit:50, decLimit:30, historyFilter:null, showReplaced:false, showRetired:false, learnedAll:false
 };
 // A study's chosen step, and Show all steps, are kept in the browser tab: a refresh keeps them, as a workflow's page does.
@@ -1489,49 +1558,22 @@ function vReview(){
   </form>` : `<section class="panel empty">Every decision has a reason.</section>`}</div>`;
 }
 /* ----- map ----- */
-const NW = 210, NH = 74;
-function scopeOf(id){ return id === 'root' ? D.scopes.root : D.scopes[id]; }
-const partHref = id => `#/map/${D.comps[id].parent || 'root'}/${id}`;
-function children(id){ return Object.entries(D.comps).filter(([,c]) => c.parent === id).map(([k]) => k); }
-/* Connections run through the gaps between columns and rows, never across a part: out of the side facing the
-   other part, along the column gap, through the row gap (a "channel") when other columns lie in between, and in.
-   Lines from one part share a trunk and branch off, lines into one part merge before it, and different trunks in the
-   same gap or channel get their own lane, so the map reads like tidy wiring. */
-function routes(S){
-  const P = S.nodes, xs = [...new Set(Object.values(P).map(p => p[0]))].sort((a, b) => a - b);
-  const ys = [...new Set(Object.values(P).map(p => p[1]))].sort((a, b) => a - b);
-  const gapRight = x => { const n = xs.find(v => v > x + NW); return [x + NW, n === undefined ? x + NW + 60 : n]; };
-  const gapLeft = x => { const n = [...xs].reverse().find(v => v + NW < x); return [n === undefined ? x - 60 : n + NW, x]; };
-  const chans = [ys[0] - 36, ...ys.slice(1).map((y, i) => (ys[i] + NH + y) / 2), ys.at(-1) + NH + 36];
-  const plan = S.edges.map(([a, b]) => {
-    const [ax, ay] = P[a], [bx, by] = P[b];
-    const right = bx > ax + NW, left = bx + NW < ax;
-    const out = right || !left ? 'r' : 'l', inn = right ? 'l' : 'r';
-    const g1 = out === 'r' ? gapRight(ax) : gapLeft(ax), g2 = inn === 'l' ? gapLeft(bx) : gapRight(bx);
-    const between = xs.some(x => right ? x > ax && x < bx : left ? x < ax && x > bx : false);
-    return {a, b, out, inn, g1, g2, between, far: between || g1.join() !== g2.join()};
-  });
-  // All of one part's long connections share the row gap that suits them together, so they branch off one trunk
-  // instead of fanning out above and below and boxing in the parts between.
-  const costOf = (c, e) => Math.abs(c - P[e.a][1] - NH/2) + Math.abs(c - P[e.b][1] - NH/2);
-  [...new Set(plan.map(e => e.a))].forEach(a => { const mine = plan.filter(e => e.a === a && e.between); if (!mine.length) return;
-    const cy = chans.reduce((best, c) => mine.reduce((t, e) => t + costOf(c, e), 0) < mine.reduce((t, e) => t + costOf(best, e), 0) ? c : best);
-    mine.forEach(e => { e.cy = cy; }); });
-  plan.forEach(e => { if (!e.between) e.cy = null; });
-  // One lane per trunk: a gap or channel is shared out evenly among the trunks that use it.
-  const lanes = {}, lane = (place, owner) => { (lanes[place] = lanes[place] || []).includes(owner) || lanes[place].push(owner); };
-  plan.forEach(e => { lane(e.g1.join(), 'from' + e.a); if (e.far) lane(e.g2.join(), 'to' + e.b); if (e.cy !== null) lane('c' + e.cy, 'from' + e.a); });
-  const at = (place, owner) => { const l = lanes[place]; return (l.indexOf(owner) + 1) / (l.length + 1); };
-  return plan.map(e => {
-    const [ax, ay] = P[e.a], [bx, by] = P[e.b], ROWGAP = 44;
-    const y1 = ay + NH / 2, y2 = by + NH / 2;
-    const x1 = e.out === 'r' ? ax + NW : ax, x2 = e.inn === 'l' ? bx : bx + NW;
-    const v1 = e.g1[0] + (e.g1[1] - e.g1[0]) * at(e.g1.join(), 'from' + e.a);
-    if (!e.far) return Math.abs(y1 - y2) < 1 ? [[x1, y1], [x2, y2]] : [[x1, y1], [v1, y1], [v1, y2], [x2, y2]];
-    const v2 = e.g2[0] + (e.g2[1] - e.g2[0]) * at(e.g2.join(), 'to' + e.b);
-    const cy = e.cy === null ? y2 : e.cy - ROWGAP / 2 + ROWGAP * at('c' + e.cy, 'from' + e.a);
-    return [[x1, y1], [v1, y1], [v1, cy], [v2, cy], [v2, y2], [x2, y2]];
-  });
+// One level at a time (web-app.md, How it works): a part's parts as boxes, their connections rolled up from the parts
+// inside them, and the parts outside it that connect in, faded. maplayout.js places them after the boxes are
+// measured, so no title or summary is ever cut. A part without parts inside opens to its files.
+const parentOf = id => { const p = D.comps[id]?.parent; return p && D.comps[p] ? p : 'root'; };
+function children(id){ return Object.keys(D.comps).filter(k => parentOf(k) === id); }
+// The part and the parts around it, outermost first. A parent loop (`lae check` reports it) still ends.
+function lineage(id){ const out = []; for (let x = id; x && x !== 'root' && !out.includes(x); x = parentOf(x)) out.unshift(x); return out; }
+const partHref = id => `#/map/${parentOf(id)}/${id}`;
+function allFiles(id, seen = new Set()){ if (seen.has(id)) return 0; seen.add(id); return D.comps[id].fileCount + children(id).reduce((n, k) => n + allFiles(k, seen), 0); }
+const canOpen = id => children(id).length > 0 || D.comps[id].fileCount > 0;
+const openLabel = id => { const n = children(id).length; return n ? `Open · ${plural(n, 'part')}` : `Open · ${plural(D.comps[id].fileCount, 'file')}`; };
+function kindLine(id, outside){
+  const c = D.comps[id], n = children(id).length;
+  if (outside) return 'Outside this part';
+  if (c.role === 'service' || c.planned) return c.kind;
+  return n ? `Part · ${plural(n, 'part')} inside` : c.fileCount ? `Part · ${plural(c.fileCount, 'file')}` : 'Part · no files yet';
 }
 function rounded(pts, r = 8){
   let d = `M${pts[0][0]} ${pts[0][1]}`;
@@ -1543,36 +1585,76 @@ function rounded(pts, r = 8){
   }
   return d + ` L${pts.at(-1)[0]} ${pts.at(-1)[1]}`;
 }
-function mapSvg(scope, sel){
-  const S = scopeOf(scope), many = S.edges.length > 8, paths = routes(S);
-  // On a busy map the selected part's connections are drawn in full and on top; the rest faintly and unnamed, so
-  // the map still shows how everything connects. Every connection is "uses" unless the agent named it; only a
-  // named one carries a label. selectNode() moves the emphasis without redrawing.
-  const edges = S.edges.map(([a,b,label,pl], i) => {
-    const dim = many && a !== sel && b !== sel ? ' dim' : '', pts = paths[i], [lx, ly] = pts.at(-2), ends = `data-a="${esc(a)}" data-b="${esc(b)}"`;
-    const named = label && label !== 'uses';
-    return [dim, `<path class="edge${pl ? ' planned' : ''}${dim}" ${ends} d="${rounded(pts)}" marker-end="url(#arr)"/>${named ? `<text class="el${dim}" ${ends} x="${lx + 6}" y="${ly - 6}">${esc(label)}</text>` : ''}`];
-  }).sort((x, y) => (y[0] ? 1 : 0) - (x[0] ? 1 : 0)).map(x => x[1]);
-  const nodes = Object.entries(S.nodes).map(([id,[x,y,role]]) => { const c = D.comps[id], kids = children(id).length;
-    const kind = role === 'ctx' ? 'Outside this part' : c.planned || c.kind.startsWith('Outside') ? c.kind : '';
-    const sub = [kind, kids ? `${kids} parts inside` : ''].filter(Boolean).join(' · ');
-    const lines = wrapText(c.title, NW - 30, '600 16px'), top = sub ? y + 46 : y + NH / 2 + 6 - (lines.length - 1) * 10;
-    return `<g class="node ${id===sel?'sel':''} ${c.planned?'planned':''} ${role==='ctx'?'ctx':''}" tabindex="0" role="button" aria-pressed="${id===sel}" aria-label="${esc(c.title)}${sub ? '. ' + esc(sub) : ''}" data-node="${id}" data-ctx="${role==='ctx'?1:''}"><rect x="${x}" y="${y}" width="${NW}" height="${NH}" rx="10"/>${sub ? `<text class="k" x="${x+14}" y="${y+24}">${esc(sub)}</text>` : ''}<text x="${x+14}" y="${top}">${lines.map((ln, j) => `<tspan x="${x+14}" dy="${j ? 20 : 0}">${esc(ln)}</tspan>`).join('')}</text></g>`; }).join('');
-  return `<svg id="mapsvg" role="group" aria-label="${scope==='root' ? 'Whole system' : esc(D.comps[scope].title)}: parts and connections"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--ink3)"/></marker></defs><g id="cam"><g id="edges">${edges.join('')}</g>${nodes}</g></svg>`;
+const said = l => l || 'uses';
+// A rolled-up connection says what its one connection says, "saves and reads" for two different verbs, or how many.
+function edgeLabel(under){
+  const words = [...new Set(under.map(u => said(u.label)))];
+  if (words.length === 1) return words[0];
+  const verbs = words.map(w => w.split(' ')[0]);
+  return words.length === 2 && verbs[0] !== verbs[1] ? `${verbs[0]} and ${verbs[1]}` : plural(under.length, 'connection');
 }
-function compDetail(id, scope){
-  const c = D.comps[id], kids = children(id), decs = D.decisions.filter(d => d.comp === id), plans = D.plans.filter(p => p.comp === id || (!c.parent && c.features.includes(p.feature))), flows = D.flows.filter(fl => fl.lanes.includes(id));
+// What one level shows: the scope's parts, and every connection between parts inside them rolled up to the boxes they
+// sit in. A part outside the scope that connects in shows as the part around it nearest the top that isn't around the
+// scope too, so the reader sees where it is.
+function scopeGraph(scope){
+  const members = children(scope), inside = new Set(members), around = new Set(scope === 'root' ? [] : lineage(scope));
+  const rep = id => {
+    if (around.has(id)) return null;
+    const line = lineage(id), m = line.find(x => inside.has(x));
+    if (m) return {id: m, out: false};
+    const o = line.find(x => !around.has(x) && (parentOf(x) === 'root' || around.has(parentOf(x))));
+    return o ? {id: o, out: true} : null;
+  };
+  const byPair = new Map(), outside = [];
+  Object.entries(D.comps).forEach(([a, c]) => c.deps.forEach(([b, label]) => {
+    const ra = rep(a), rb = rep(b);
+    if (!ra || !rb || ra.id === rb.id || (ra.out && rb.out)) return;
+    const key = ra.id + '>' + rb.id;
+    if (!byPair.has(key)) byPair.set(key, {id: key, from: ra.id, to: rb.id, under: []});
+    byPair.get(key).under.push({a, b, label});
+    [ra, rb].forEach(r => { if (r.out && !outside.includes(r.id)) outside.push(r.id); });
+  }));
+  const edges = [...byPair.values()].map(e => ({...e, label: edgeLabel(e.under), planned: !!(D.comps[e.from].planned || D.comps[e.to].planned)}));
+  // The parts in the order their connections run, what uses before what it's used by (a loop keeps the records' order),
+  // so the list reads that way and the layout starts from it.
+  const waiting = new Map(members.map(m => [m, edges.filter(e => e.to === m && inside.has(e.from)).length])), ordered = [];
+  while (ordered.length < members.length) {
+    const next = members.find(m => !ordered.includes(m) && !waiting.get(m)) || members.find(m => !ordered.includes(m));
+    ordered.push(next);
+    edges.forEach(e => { if (e.from === next && waiting.has(e.to)) waiting.set(e.to, waiting.get(e.to) - 1); });
+  }
+  return {scope, members: ordered, outside, edges};
+}
+const crumbs = scope => `<nav class="crumbs" aria-label="Where you are on the map">${scope === 'root' ? '<strong aria-current="page">Whole system</strong>' : `<a href="#/map/root">Whole system</a>`}${lineage(scope).map((x, i, all) => ` <span class="muted" aria-hidden="true">/</span> ${i === all.length - 1 ? `<strong aria-current="page">${esc(D.comps[x].title)}</strong>` : `<a href="#/map/${x}">${esc(D.comps[x].title)}</a>`}`).join('')}</nav>`;
+// A connection in words, from the point of view of `id`: "→ saves orders in Saved orders", "← Order pages sends orders to it".
+function connWords(e, id, link){
+  const name = x => link ? `<a href="${partHref(x)}">${esc(D.comps[x].title)}</a>` : `<strong>${esc(D.comps[x].title)}</strong>`;
+  const own = e.from === id;
+  const head = own ? `<span class="cw" aria-hidden="true">→</span> ${esc(e.label)} ${name(e.to)}` : `<span class="cw" aria-hidden="true">←</span> ${name(e.from)} ${esc(e.label)} it`;
+  const inner = e.under.filter(u => u.a !== e.from || u.b !== e.to);
+  return inner.length || e.under.length > 1 ? `${head}<details class="under"><summary>${plural(e.under.length, 'connection')} inside</summary><ul>${e.under.map(u => `<li>${esc(D.comps[u.a].title)} ${esc(said(u.label))} ${esc(D.comps[u.b].title)}</li>`).join('')}</ul></details>` : head;
+}
+function keyFilesList(c){
+  const keys = c.keyFiles.filter(([, r]) => r);
+  return keys.length ? `<ul class="kfiles">${keys.slice(0, 6).map(([p, r]) => `<li><span class="mono">${esc(p)}</span><span class="soft">${rich(r)}</span></li>`).join('')}</ul>` : '';
+}
+// `here`: the details describe the level being shown (a part's files), so there's nothing to open.
+function compDetail(id, scope, here){
+  const c = D.comps[id], G = scopeGraph(scope), decs = D.decisions.filter(d => d.comp === id), plans = D.plans.filter(p => p.comp === id || (parentOf(id) === 'root' && c.features.includes(p.feature))), flows = D.flows.filter(fl => fl.lanes.includes(id));
+  const conns = G.edges.filter(e => e.from === id || e.to === id).sort((a, b) => (a.from === id ? 0 : 1) - (b.from === id ? 0 : 1));
+  const n = allFiles(id), opens = !here && canOpen(id);
   // In one column the details sit below the map, and selecting a part scrolls here: this is the way back.
   return `<p class="narrow-only" style="margin:-6px 0 10px"><button class="linkbtn small" type="button" data-tomap="1" style="display:inline-flex;align-items:center;gap:4px">${icon('up')}Back to the ${UI.mapView === 'list' ? 'list' : 'map'}</button></p>
-    ${c.planned || c.kind.startsWith('Outside') ? `<div class="meta"><span>${esc(c.kind)}</span></div>` : ''}
-    <h2 id="ct">${esc(c.title)}</h2><p class="soft" style="font-size:16px">${esc(c.summary)}</p>
+    <div class="meta"><span>${esc(kindLine(id))}</span></div>
+    <h2 id="ct">${esc(c.title)}</h2><p class="soft" style="font-size:16px">${rich(c.summary)}</p>
     ${c.fresh ? '' : `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span><strong style="font-weight:600">May be out of date.</strong> ${esc(c.staleWhy)} Waiting for agent to review it.</span></p>`}
-    ${kids.length ? `<div class="actions" style="margin-top:14px"><a class="btn" href="#/map/${id}">${icon('explore')}Explore ${plural(kids.length,'part')} inside</a></div>` : ''}
+    ${opens ? `<div class="actions" style="margin-top:14px"><a class="btn" href="#/map/${id}" data-open="${id}">${icon('explore')}${openLabel(id)}</a></div>` : ''}
+    ${conns.length ? `<section><h3>Connections</h3><ul class="conns">${conns.map(e => `<li>${connWords(e, id, true)}</li>`).join('')}</ul></section>` : ''}
     ${c.features.length ? `<section><h3>Used by</h3><ul class="links">${c.features.slice(0, 8).map(s => `<li><a href="#/features/${s}">${esc(feat(s).title)}</a></li>`).join('')}</ul>${c.features.length > 8 ? `<p class="small soft">and ${c.features.length - 8} more</p>` : ''}</section>` : ''}
     ${decs.length ? `<section><h3>Decisions about it</h3><ul class="links">${decs.slice(0, 6).map(d => `<li><a href="#/decisions/${d.id}">${esc(d.title)}</a></li>`).join('')}</ul>${decs.length > 6 ? `<p class="small soft">and ${decs.length - 6} more</p>` : ''}</section>` : ''}
     ${plans.length ? `<section><h3>Plans that touch it</h3><ul class="links">${plans.slice(0, 6).map(p => `<li><a href="#/plans/${p.key}">${esc(p.title)}</a></li>`).join('')}</ul>${plans.length > 6 ? `<p class="small soft">and ${plans.length - 6} more</p>` : ''}</section>` : ''}
     ${flows.length ? `<section><h3>Flows through it</h3><ul class="links">${flows.slice(0, 6).map(fl => `<li><a href="#/map/flows/${fl.id}">${esc(fl.title)}</a></li>`).join('')}</ul>${flows.length > 6 ? `<p class="small soft">and ${flows.length - 6} more in Flows</p>` : ''}</section>` : ''}
-    <details class="tech"><summary>Files</summary><p class="mono" style="margin-top:8px">${esc(c.files)}</p></details>`;
+    <section><h3>Files</h3>${here ? '' : keyFilesList(c)}<p class="small soft">${n ? `${plural(n, 'file')} · <a href="#/map/files/${id}">Show in Files</a>` : 'No files yet'}</p>${c.paths.length ? `<details class="tech"><summary>Where its files are</summary><p class="mono" style="margin-top:8px">${esc(c.paths.join(', '))}</p></details>` : ''}</section>`;
 }
 const measureCtx = document.createElement('canvas').getContext('2d');
 const textW = (t, font = '500 14.5px') => { measureCtx.font = `${font} ${getComputedStyle(document.body).fontFamily}`; return measureCtx.measureText(t).width; };
@@ -1630,7 +1712,7 @@ function pickFlowStep(row){
 // Procedures are steps people do, so they live under Workflows (workflows.md §9); How it works shows system flows.
 const flowNote = x => x.draft && systemFlows().some(y => !y.draft) ? 'Waiting for approval' : '';
 const flowHref = fl => (fl.kind === 'Work procedure' ? '#/workflows/' : '#/map/flows/') + fl.id;
-const mapTabs = cur => `<nav class="tabs" aria-label="How it works"><a href="#/map/root" ${cur==='parts'?'aria-current="page"':''}>Parts</a><a href="#/map/flows" ${cur==='flows'?'aria-current="page"':''}>Flows${systemFlows().length ? `<span class="n">${systemFlows().length}</span>` : ''}</a></nav>`;
+const mapTabs = cur => `<nav class="tabs" aria-label="How it works"><a href="#/map/root" ${cur==='parts'?'aria-current="page"':''}>Parts</a><a href="#/map/flows" ${cur==='flows'?'aria-current="page"':''}>Flows${systemFlows().length ? `<span class="n">${systemFlows().length}</span>` : ''}</a><a href="#/map/files" ${cur==='files'?'aria-current="page"':''}>Files</a></nav>`;
 function vFlows(id, extra){
   const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('flows')}`, flows = systemFlows();
   if (!flows.length) return head + `<section class="panel empty">No flows yet. Ask your agent how something works, and it can draw the steps here.</section></div>`;
@@ -1662,59 +1744,213 @@ function flowPanel(fl, extra, alone){
 }
 function vMap(scope, sel, extra){
   if (scope === 'flows') return vFlows(sel, extra);
-  if (!Object.keys(D.scopes.root.nodes).length) return `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('parts')}<section class="panel empty">The map appears once there’s code. Your agent draws it as the project takes shape.</section></div>`;
-  scope = scope && (scope === 'root' || D.scopes[scope]) ? scope : 'root';
-  const S = scopeOf(scope);
-  sel = sel && S.nodes[sel] ? sel : (UI.mapSel[scope] || Object.keys(S.nodes).find(id => S.nodes[id][2] !== 'ctx'));
+  if (scope === 'files') return vFiles();
+  const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('parts')}`;
+  if (!Object.keys(D.comps).length) return head + `<section class="panel empty">The map appears once there’s code. Your agent draws it as the project takes shape.</section></div>`;
+  scope = scope === 'root' || D.comps[scope] ? scope : 'root';
+  if (scope !== 'root' && !children(scope).length) return head + partFiles(scope) + '</div>';
+  const G = scopeGraph(scope), named = G.members.includes(sel);
+  sel = named ? sel : G.members.includes(UI.mapSel[scope]) ? UI.mapSel[scope] : G.members[0];
   UI.mapSel[scope] = sel;
-  const c = scope === 'root' ? null : D.comps[scope];
-  const crumbs = `<a href="#/map/root">Whole system</a>${c ? ` <span class="muted">/</span> <strong>${esc(c.title)}</strong>` : ''}`;
   // How many parts may be out of date is said once here, not marked on every part.
-  const parts = Object.keys(S.nodes).filter(id => S.nodes[id][2] !== 'ctx'), stale = parts.filter(id => !D.comps[id].fresh).length;
-  const staleLine = !stale ? '' : stale === parts.length ? (stale === 1 ? 'This part may be out of date' : `All ${stale} parts may be out of date`) : `${stale} of ${parts.length} parts may be out of date`;
-  return `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('parts')}
-  <div class="mapgrid">
-    <section class="panel" aria-labelledby="map-h"><h2 id="map-h" class="sr">System map</h2>
-      <div class="maptool"><span class="scope">${c ? `<a class="btn small" href="#/map/${c.parent || 'root'}" aria-label="Up one level">${icon('up')}Up</a>` : ''}${crumbs}</span>${Object.keys(D.comps).length > 12 ? findPart() : ''}
-        <nav class="seg-switch" aria-label="Map view"><a href="#/map/${scope}/${sel}" data-mapview="canvas" ${UI.mapView!=='list'?'aria-current="page"':''}>Map</a><a href="#/map/${scope}/${sel}" data-mapview="list" ${UI.mapView==='list'?'aria-current="page"':''}>List</a></nav>
-        ${UI.mapView === 'list' ? '' : `<button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out">${icon('minus')}</button><span class="zoom" id="zoomlbl">100%</span><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in">${icon('plus')}</button><button class="btn small" type="button" data-fit="1">${icon('fit')}Fit</button>`}</div>
-      ${UI.mapView === 'list' ? partList(scope, sel) : `<div class="canvas" id="canvas" data-scope="${scope}" tabindex="-1">${mapSvg(scope, sel)}</div>`}
-      ${UI.mapView === 'list' ? '' : `<div class="legend">${[
-        '<span><svg width="26" height="10" aria-hidden="true"><path d="M0 5h22" stroke="var(--ink3)" stroke-width="1.3"/></svg>Connection</span>',
-        Object.keys(S.nodes).some(id => D.comps[id].planned) && '<span><svg width="26" height="10" aria-hidden="true"><path d="M0 5h22" stroke="var(--ink3)" stroke-width="1.3" stroke-dasharray="5 4"/></svg>Planned</span>',
-        staleLine && `<span><span class="t-warn">${icon('alert')}</span>${staleLine}</span>`].filter(Boolean).join('')}<span class="muted hint-mouse">Drag to move · Ctrl/⌘ + scroll to zoom</span><span class="muted hint-touch">Drag to move · + and − to zoom · Explore opens a part</span><button class="btn small more-cue" id="morecue" type="button" hidden>More parts →</button></div>`}
-    </section>
-    <article class="panel detail" id="compdetail" aria-labelledby="ct" aria-live="polite">${compDetail(sel, scope)}</article>
-  </div></div>`;
+  const stale = G.members.filter(id => !D.comps[id].fresh).length, all = G.members.length;
+  const staleLine = !stale ? '' : stale === all ? (stale === 1 ? 'This part may be out of date' : `All ${stale} parts may be out of date`) : `${stale} of ${all} parts may be out of date`;
+  const list = UI.mapView === 'list';
+  const tool = `<div class="maptool"><span class="scope">${scope === 'root' ? '' : `<a class="btn small" href="#/map/${parentOf(scope)}/${scope}" aria-label="Up one level">${icon('up')}Up</a>`}${crumbs(scope)}</span>${Object.keys(D.comps).length > 12 ? findPart() : ''}
+    <button class="btn small" type="button" data-mapview="${list ? 'canvas' : 'list'}">${list ? 'Show diagram' : 'Show list'}</button>
+    ${list ? '' : `<span class="zoomctl"><button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out">${icon('minus')}</button><span class="zoom" id="zoomlbl">100%</span><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in">${icon('plus')}</button><button class="btn small" type="button" data-fit="1">${icon('fit')}Fit</button></span>`}</div>`;
+  const box = id => { const c = D.comps[id], out = G.outside.includes(id), open = !out && canOpen(id), kind = kindLine(id, out);
+    return `<button type="button" class="mbox${id === sel ? ' sel' : ''}${out ? ' out' : ''}${c.planned ? ' planned' : ''}" data-part="${esc(id)}"${out ? ' data-out="1"' : ''} aria-pressed="${id === sel}" aria-label="${esc(c.title)}. ${esc(kind)}${out ? '. Goes to its place on the map' : open ? '. Enter opens it' : ''}"><span class="mk">${esc(kind)}${open ? icon('chev', 'i mchev') : ''}</span><span class="mt">${esc(c.title)}</span><span class="ms">${rich(c.summary)}</span></button>`; };
+  // On a busy level the labels show on the selected part's connections only; the details list them all in words.
+  const canvas = `<div class="canvas${G.edges.length > 14 ? ' busy' : ''}" id="canvas" data-scope="${esc(scope)}" data-named="${named ? 1 : ''}" tabindex="-1" role="group" aria-label="${esc(scope === 'root' ? 'Whole system' : D.comps[scope].title)}: ${plural(all, 'part')}, ${plural(G.edges.length, 'connection')}"><div class="mstage" id="cam"><svg class="medges" aria-hidden="true"></svg>${[...G.members, ...G.outside].map(box).join('')}${G.edges.map((e, i) => `<span class="mlabel${e.planned ? ' planned' : ''}" data-edge="${i}" data-a="${esc(e.from)}" data-b="${esc(e.to)}" aria-hidden="true">${esc(e.label)}</span>`).join('')}</div></div>`;
+  const legend = `<div class="legend">${[
+    '<span><svg width="30" height="10" aria-hidden="true"><path d="M1 5h20" stroke="var(--ink3)" stroke-width="1.5"/><path d="M20 1.6 28 5 20 8.4z" fill="var(--ink3)"/></svg>Connection</span>',
+    G.edges.some(e => e.planned) && '<span><svg width="30" height="10" aria-hidden="true"><path d="M1 5h26" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="5 4"/></svg>Planned</span>',
+    G.outside.length && '<span><span class="mswatch" aria-hidden="true"></span>Outside this part</span>',
+    staleLine && `<span><span class="t-warn">${icon('alert')}</span>${staleLine}</span>`].filter(Boolean).join('')}<span class="muted hint-mouse">Drag to move · Ctrl/⌘ + scroll to zoom · Double-click opens a part</span><span class="muted hint-touch">Drag to move · + and − to zoom · Open is in the details</span><button class="btn small more-cue" id="morecue" type="button" hidden>More parts →</button></div>`;
+  return head + `<div class="mapgrid"><section class="panel mappanel" aria-labelledby="map-h"><h2 id="map-h" class="sr">Parts and connections</h2>${tool}${list ? partList(G, sel) : canvas + legend}</section>
+    <article class="panel detail" id="compdetail" aria-labelledby="ct" aria-live="polite">${compDetail(sel, scope)}</article></div></div>`;
 }
-function partList(scope, sel){ const S = scopeOf(scope);
-  return `<ul class="list" style="border-top:1px solid var(--line2)">${Object.keys(S.nodes).map(id => { const c = D.comps[id], out = S.edges.filter(e => e[0] === id), inn = S.edges.filter(e => e[1] === id), kids = children(id).length;
-    return `<li><a class="rowlink" href="#/map/${scope}/${id}" ${id === sel ? 'aria-current="true"' : ''}><span class="t">${esc(c.title)}</span>${[S.nodes[id][2] === 'ctx' ? 'Outside this part' : c.planned || c.kind.startsWith('Outside') ? c.kind : '', kids ? `${kids} parts inside` : ''].filter(Boolean).map(x => ` <span class="small muted">${esc(x)}</span>`).join('')}<p class="small soft">${esc(c.summary)}</p>${out.length ? `<p class="small soft">Uses ${out.map(e => esc(D.comps[e[1]].title) + (e[2] && e[2] !== 'uses' ? ` (${esc(e[2])})` : '')).join(', ')}</p>` : ''}${inn.length ? `<p class="small soft">Used by ${inn.map(e => esc(D.comps[e[0]].title)).join(', ')}</p>` : ''}</a></li>`; }).join('')}</ul>`; }
+// A part with no parts inside opens to its files: grouped by folder, each with what it's responsible for.
+function partFiles(id){
+  const c = D.comps[id], described = c.files.filter(f => c.keyFiles.some(([p, r]) => r && p === f)).length;
+  const tool = `<div class="maptool"><span class="scope"><a class="btn small" href="#/map/${parentOf(id)}/${id}" aria-label="Up one level">${icon('up')}Up</a>${crumbs(id)}</span></div>`;
+  return `<div class="mapgrid"><section class="panel mappanel" aria-labelledby="files-h"><h2 id="files-h" class="sr">Files of ${esc(c.title)}</h2>${tool}
+    <div class="mfiles" id="mfiles">${c.fileCount ? `<p class="small soft fsum">${plural(c.fileCount, 'file')}${described ? ` · ${described} described by your agent` : ''}${c.files.length < c.fileCount ? ` · ${c.files.length} listed here` : ''}</p>${fileList(c, '', 3)}` : '<p class="soft">No files belong to this part yet.</p>'}</div></section>
+    <article class="panel detail" id="compdetail" aria-labelledby="ct">${compDetail(id, parentOf(id), true)}</article></div>`;
+}
+// Files grouped by folder. A folder of more than 15 files shows the described ones and folds the rest away.
+// `href`: where each row leads (its part on the map); `bare`: list names only (files on no part have no description).
+function fileList(c, href, level, bare){
+  const role = new Map(c.keyFiles.filter(([p, r]) => r && !p.endsWith('/')));
+  const folderRole = new Map(c.keyFiles.filter(([p, r]) => r && p.endsWith('/')).map(([p, r]) => [p.replace(/\/+$/, ''), r]));
+  // When none of a part's files is described, that is said once rather than on every row.
+  const none = !bare && !role.size && !folderRole.size;
+  bare = bare || none;
+  const groups = new Map();
+  c.files.forEach(f => { const dir = f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : ''; if (!groups.has(dir)) groups.set(dir, []); groups.get(dir).push(f); });
+  const row = f => { const r = role.get(f), body = `<span class="fn mono">${esc(f.slice(f.lastIndexOf('/') + 1))}</span>${bare ? '' : r ? `<span class="fr">${rich(r)}</span>` : '<span class="fr muted">Not described yet</span>'}`;
+    return `<li data-find="${esc((f + ' ' + (r || '')).toLowerCase())}">${href ? `<a class="frow" href="${href}">${body}</a>` : `<div class="frow">${body}</div>`}</li>`; };
+  return (none ? '<p class="small muted fnone">Not described yet: your agent adds what each file is for when it next updates the map.</p>' : '') + [...groups.keys()].sort().map(dir => {
+    const fs = groups.get(dir), fr = folderRole.get(dir), many = fs.length > 15, shown = many ? fs.filter(f => role.has(f)) : fs, rest = many ? fs.filter(f => !role.has(f)) : [];
+    return `<div class="fgroup"><h${level + 1} class="fdir">${dir ? `<span class="mono">${esc(dir)}/</span>` : '<span>Project folder</span>'}${fr ? `<span class="fr">${rich(fr)}</span>` : ''}</h${level + 1}>${shown.length ? `<ul class="flist">${shown.map(row).join('')}</ul>` : ''}${rest.length ? `<details class="fmore"><summary>${plural(rest.length, shown.length ? 'more file' : 'file')}</summary><ul class="flist">${rest.map(row).join('')}</ul></details>` : ''}</div>`;
+  }).join('');
+}
+// Which files are responsible for what, by top-level part and then by part (UI-CLARITY-REQUIREMENTS.md §6.1: the
+// project's own structure, not a folder tree). `#/map/files/<part>` opens at that part.
+function vFiles(){
+  const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('files')}`;
+  if (!Object.keys(D.comps).length) return head + `<section class="panel empty">The files appear once there’s a map. Your agent draws it as the project takes shape.</section></div>`;
+  const comps = Object.values(D.comps), shown = comps.reduce((n, c) => n + c.files.length, 0), total = comps.reduce((n, c) => n + c.fileCount, 0);
+  const within = id => { const out = [], walk = x => { if (out.includes(x)) return; out.push(x); children(x).forEach(walk); }; walk(id); return out; };
+  const part = (id, top) => { const c = D.comps[id];
+    if (!c.files.length && (id === top || children(id).length)) return '';
+    const title = id === top ? (children(id).length ? `<h3 class="fpart-h">In ${esc(c.title)} itself</h3>` : '') : `<h3 class="fpart-h"><a href="${partHref(id)}">${esc(lineage(id).slice(1).map(x => D.comps[x].title).join(' / '))}</a></h3><p class="small soft">${rich(c.summary)}</p>`;
+    return `<div class="fpart"${id === top ? '' : ` id="files-${esc(id)}"`}>${title}${c.files.length ? fileList(c, partHref(id), id === top && !children(id).length ? 2 : 3) : '<p class="small muted">No files yet.</p>'}${c.files.length < c.fileCount ? `<p class="small muted">and ${c.fileCount - c.files.length} more not listed</p>` : ''}</div>`; };
+  const section = id => { const c = D.comps[id], n = allFiles(id), k = children(id).length;
+    return `<section class="panel fsec" id="files-${esc(id)}"><div class="panel-h"><h2><a href="${partHref(id)}">${esc(c.title)}</a></h2><span class="small muted">${[k && plural(k, 'part') + ' inside', plural(n, 'file')].filter(Boolean).join(' · ')}</span></div><div class="fbody"><p class="small soft">${rich(c.summary)}</p>${within(id).map(x => part(x, id)).join('') || '<p class="small soft">No files yet.</p>'}</div></section>`; };
+  const M = D.mapFiles || {unmapped: [], unmappedN: 0};
+  const none = M.unmappedN ? `<section class="panel fsec" id="files-none"><div class="panel-h"><h2>Not in any part</h2><span class="small muted">${plural(M.unmappedN, 'file')}</span></div><div class="fbody"><p class="small soft">These files belong to no part yet, so the map doesn’t show them. Your agent adds them to a part when it next updates the map.</p>${fileList({files: M.unmapped, keyFiles: []}, '', 2, true)}${M.unmappedN > M.unmapped.length ? `<p class="small muted">and ${M.unmappedN - M.unmapped.length} more</p>` : ''}</div></section>` : '';
+  return head + `<div class="fbar"><label class="sr" for="filefind">Find a file</label><input class="search" id="filefind" type="search" placeholder="Find a file, or what it does" autocomplete="off" value="${esc(UI.fileQ || '')}"><span class="small muted" id="filecount" aria-live="polite"></span></div>
+    ${shown < total ? `<p class="small soft" style="margin:-6px 0 14px">Listing ${shown} of ${total} files; each part lists its described files first.</p>` : ''}
+    <div class="fsecs">${children('root').map(section).join('')}${none}</div><p class="noresults" id="filenone" hidden>No file matches.</p></div>`;
+}
+function initFiles(){
+  const q = document.getElementById('filefind');
+  if (!q) return;
+  const apply = () => {
+    UI.fileQ = q.value;
+    const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let n = 0, all = 0;
+    document.querySelectorAll('.fsecs li[data-find]').forEach(li => { all++; li.hidden = !words.every(w => li.dataset.find.includes(w)); if (!li.hidden) n++; });
+    document.querySelectorAll('.fsecs details.fmore, .fsecs .fgroup, .fsecs .fpart, .fsecs .fsec').forEach(g => {
+      const any = !!g.querySelector('li[data-find]:not([hidden])');
+      g.hidden = words.length > 0 && !any;
+      if (g.matches('details') && words.length && any) g.open = true;
+    });
+    document.getElementById('filecount').textContent = words.length ? `${n} of ${plural(all, 'file')}` : plural(all, 'file');
+    document.getElementById('filenone').hidden = !words.length || n > 0;
+  };
+  q.addEventListener('input', apply);
+  apply();
+  // render() scrolls a newly opened page to the top after this runs.
+  const part = location.hash.split('/')[3];
+  if (part) setTimeout(() => document.getElementById('files-' + part)?.scrollIntoView({block: 'start'}));
+}
+// The list alternative to the diagram, and the first view on a phone: the same parts with their connections in words.
+function partList(G, sel){
+  const card = id => { const c = D.comps[id], conns = G.edges.filter(e => e.from === id || e.to === id);
+    return `<li class="mcard${id === sel ? ' sel' : ''}"><a class="mct" href="#/map/${G.scope}/${id}" ${id === sel ? 'aria-current="true"' : ''}>${esc(c.title)}</a><span class="mk">${esc(kindLine(id))}</span><p class="small soft">${rich(c.summary)}</p>${conns.length ? `<ul class="conns small">${conns.map(e => `<li>${connWords(e, id, true)}</li>`).join('')}</ul>` : ''}${canOpen(id) ? `<p style="margin-top:10px"><a class="btn small" href="#/map/${id}">${icon('explore')}${openLabel(id)}</a></p>` : ''}</li>`; };
+  return `<ul class="mcards">${G.members.map(card).join('')}</ul>${G.outside.length ? `<p class="small soft mouts">Outside this part and connected to it: ${G.outside.map(x => `<a href="${partHref(x)}">${esc(D.comps[x].title)}</a>`).join(', ')}</p>` : ''}`;
+}
+// Where the box that was opened sat on the canvas, so the next level grows out of it.
+function drillFrom(b){ const c = document.getElementById('canvas').getBoundingClientRect(), r = b.getBoundingClientRect();
+  UI.drill = {to: b.dataset.part, x: r.left - c.left, y: r.top - c.top, w: r.width, h: r.height}; }
+document.addEventListener('click', e => { const a = e.target.closest?.('[data-open]'), b = a && document.querySelector(`#canvas .mbox[data-part="${CSS.escape(a.dataset.open)}"]`); if (b) drillFrom(b); }, true);
+const LAYOUTS = new Map();
+const PAD = 28;  // around the drawing
+// The selected part's connections and neighbours stand out when it was picked; the rest fade. Only classes change, so a
+// double-click's second click lands on the box it started on.
+function highlight(cv, id, strong){
+  const near = new Set([id]), svg = cv.querySelector('.medges');
+  cv.querySelectorAll('.medge, .mlabel').forEach(el => { const lit = el.dataset.a === id || el.dataset.b === id;
+    if (lit) { near.add(el.dataset.a); near.add(el.dataset.b); }
+    el.classList.toggle('on', strong && lit); el.classList.toggle('dim', strong && !lit);
+    if (el.matches('.medge')) { el.setAttribute('marker-end', `url(#${strong && lit ? 'marr-on' : el.classList.contains('planned') ? 'marr-pl' : 'marr'})`); if (lit) svg.append(el); } });
+  cv.querySelectorAll('.mbox').forEach(b => { const on = b.dataset.part === id; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.classList.toggle('dim', strong && !near.has(b.dataset.part)); });
+}
 function initCanvas(){
-  const cv = document.getElementById('canvas'); if (!cv) return;
-  const scope = cv.dataset.scope, S = scopeOf(scope);
-  const cue = document.getElementById('morecue');
-  const apply = () => { const k = UI.cam[scope]; document.getElementById('cam').setAttribute('transform', `translate(${k.x} ${k.y}) scale(${k.k})`); document.getElementById('zoomlbl').textContent = Math.round(k.k * 100) + '%';
-    const r = cv.getBoundingClientRect(), maxX = Math.max(...Object.values(S.nodes).map(n => n[0])) + NW; cue.hidden = (k.x + maxX * k.k) <= r.width - 8; };
-  cue.onclick = () => { UI.cam[scope].x -= cv.getBoundingClientRect().width * .6; apply(); };
+  initFiles();
+  const mf = document.getElementById('mfiles');
+  if (mf && UI.drill && location.hash.split('/')[2] === UI.drill.to && !matchMedia('(prefers-reduced-motion: reduce)').matches) mf.animate([{opacity: 0, transform: 'scale(.97)'}, {opacity: 1, transform: 'none'}], {duration: 300, easing: 'ease-out'});
+  const cv = document.getElementById('canvas');
+  if (!cv) { UI.drill = null; return; }
+  const scope = cv.dataset.scope, G = scopeGraph(scope), stage = document.getElementById('cam');
+  const boxes = [...stage.querySelectorAll('.mbox')], pills = [...stage.querySelectorAll('.mlabel')];
+  // Boxes as narrow as lets every title fit in two lines and every summary in three; a longer summary makes its box
+  // taller, never cut. Measured as drawn, with the page's own fonts.
+  stage.style.width = '4000px';
+  const lines = el => Math.round(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight));
+  for (const w of [216, 232, 256, 280, 304, 328]) {
+    boxes.forEach(b => { b.style.width = w + 'px'; });
+    if (boxes.every(b => lines(b.querySelector('.mt')) <= 2 && lines(b.querySelector('.ms')) <= 3)) break;
+  }
+  const size = el => [Math.ceil(el.offsetWidth), Math.ceil(el.offsetHeight)];
+  const input = {nodes: boxes.map(b => { const [w, h] = size(b); return {id: b.dataset.part, w, h}; }),
+    edges: G.edges.map((e, i) => { const [lw, lh] = size(pills[i]); return {id: e.id, from: e.from, to: e.to, lw, lh}; })};
+  // The layout favours a picture the canvas shows near full size. Its size is rounded, so a small resize keeps the picture.
+  const view = [cv.clientWidth, cv.clientHeight].map(v => Math.max(200, Math.round(v / 100) * 100) - 2 * PAD), key = JSON.stringify([input, view]);
+  if (!LAYOUTS.has(key)) LAYOUTS.set(key, MapLayout.layout(input, {view}));
+  const L = LAYOUTS.get(key), W = L.bounds.w + 2 * PAD, H = L.bounds.h + 2 * PAD;
+  const at = (el, r) => { el.style.left = r.x + PAD + 'px'; el.style.top = r.y + PAD + 'px'; };
+  boxes.forEach(b => at(b, L.boxes[b.dataset.part]));
+  L.edges.forEach((e, i) => { if (e.label) at(pills[i], e.label); });
+  const svg = stage.querySelector('.medges'), arrow = (id, cls) => `<marker id="${id}" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 10 5 0 9z" class="${cls}"/></marker>`;
+  svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = `<defs>${arrow('marr', 'marr')}${arrow('marr-pl', 'marr')}${arrow('marr-on', 'marr on')}</defs>` + L.edges.map((e, i) => `<path class="medge${G.edges[i].planned ? ' planned' : ''}" data-a="${esc(e.from)}" data-b="${esc(e.to)}" d="${rounded(e.points.map(([x, y]) => [x + PAD, y + PAD]))}" marker-end="url(#marr)"/>`).join('');
+  stage.style.width = W + 'px'; stage.style.height = H + 'px';
+  // Until a part is chosen, the details show the first one in reading order; on a level too big to read whole, the
+  // part with the most connections, whose neighbourhood the first view then shows.
+  if (!cv.dataset.named && !(UI.mapChosen || {})[scope]) {
+    const [u, v] = L.dir === 'TB' ? ['y', 'x'] : ['x', 'y'], links = id => G.edges.filter(e => e.from === id || e.to === id).length;
+    const whole = Math.min(1, (cv.clientWidth - 32) / W, (cv.clientHeight - 32) / H) >= 0.6;
+    const first = G.members.slice().sort((a, b) => (whole ? 0 : links(b) - links(a)) || L.boxes[a][u] - L.boxes[b][u] || L.boxes[a][v] - L.boxes[b][v])[0];
+    if (first !== UI.mapSel[scope]) { UI.mapSel[scope] = first; document.getElementById('compdetail').innerHTML = compDetail(first, scope); }
+  }
+  highlight(cv, UI.mapSel[scope], !!cv.dataset.named || cv.classList.contains('busy'));
+  stage.classList.add('placed');
+
+  const cue = document.getElementById('morecue'), zl = document.getElementById('zoomlbl');
+  const seen = (b, k, c) => k.x + (b.x + PAD) * k.k >= -1 && k.y + (b.y + PAD) * k.k >= -1 && k.x + (b.x + PAD + b.w) * k.k <= c.width + 1 && k.y + (b.y + PAD + b.h) * k.k <= c.height + 1;
+  const apply = () => { const k = UI.cam[scope], c = cv.getBoundingClientRect();
+    stage.style.transform = `translate(${k.x}px, ${k.y}px) scale(${k.k})`; zl.textContent = Math.round(k.k * 100) + '%';
+    k.cw = c.width; k.ch = c.height;
+    cue.hidden = Object.values(L.boxes).every(b => seen(b, k, c)); };
+  // When the canvas changes size (a resize, or a view kept from a wider window), what was in its middle stays there.
+  const keepCentre = () => { const k = UI.cam[scope], c = cv.getBoundingClientRect();
+    if (k.cw && (k.cw !== c.width || k.ch !== c.height)) { k.x += (c.width - k.cw) / 2; k.y += (c.height - k.ch) / 2; } };
+  // More parts pans to the nearest box that isn't wholly in view.
+  cue.onclick = () => { const k = UI.cam[scope], c = cv.getBoundingClientRect(), mid = b => [k.x + (b.x + PAD + b.w / 2) * k.k, k.y + (b.y + PAD + b.h / 2) * k.k];
+    const next = Object.values(L.boxes).filter(b => !seen(b, k, c)).sort((a, b) => Math.hypot(...mid(a).map((v, i) => v - [c.width, c.height][i] / 2)) - Math.hypot(...mid(b).map((v, i) => v - [c.width, c.height][i] / 2)))[0];
+    if (next) { k.x = c.width / 2 - (next.x + PAD + next.w / 2) * k.k; k.y = c.height / 2 - (next.y + PAD + next.h / 2) * k.k; apply(); } };
   UI.mapActive = false;
   cv.addEventListener('pointerdown', e => { UI.mapActive = true; UI.pointer = e.pointerType; cv.classList.add('active'); });
-  // Fit what is drawn: the parts and their connections, which run through the gaps around them (also above the top row).
-  const fit = () => { const r = cv.getBoundingClientRect(), pts = [...Object.values(S.nodes).flatMap(([x, y]) => [[x, y], [x + NW, y + NH]]), ...routes(S).flat()];
-    const x0 = Math.min(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), bw = Math.max(...pts.map(p => p[0])) - x0, bh = Math.max(...pts.map(p => p[1])) - y0, pad = 40;
-    const want = Math.min(1.1, (r.width - pad*2) / bw, (r.height - pad*2) / bh), k = Math.max(.85, want);
-    if (want >= .85) UI.cam[scope] = {k, x:(r.width - bw*k)/2 - x0*k, y:(r.height - bh*k)/2 - y0*k};
-    else UI.cam[scope] = {k, x:pad/2 - x0*k, y:Math.max(pad/2, (r.height - bh*k)/2) - y0*k};
+  // Fit shows everything when it's readable (60 % or more); otherwise the selected part and its neighbours, with
+  // More parts to reach the rest.
+  const fit = () => { const c = cv.getBoundingClientRect(), pad = 16;
+    const k = Math.min(1, (c.width - 2 * pad) / W, (c.height - 2 * pad) / H);
+    if (k >= 0.6) UI.cam[scope] = {k, x: (c.width - W * k) / 2, y: (c.height - H * k) / 2};
+    else {
+      const sel = UI.mapSel[scope], near = new Set([sel]);
+      G.edges.forEach(e => { if (e.from === sel) near.add(e.to); if (e.to === sel) near.add(e.from); });
+      const bs = [...near].map(id => L.boxes[id]), x0 = Math.min(...bs.map(b => b.x)) + PAD, y0 = Math.min(...bs.map(b => b.y)) + PAD;
+      const x1 = Math.max(...bs.map(b => b.x + b.w)) + PAD, y1 = Math.max(...bs.map(b => b.y + b.h)) + PAD;
+      const want = Math.min(1, (c.width - 2 * pad) / (x1 - x0), (c.height - 2 * pad) / (y1 - y0)), kn = Math.max(0.6, want);
+      // When even the neighbours don't fit, the selected part itself is what's centred.
+      const b = L.boxes[sel], [mx, my] = want >= 0.6 ? [(x0 + x1) / 2, (y0 + y1) / 2] : [b.x + PAD + b.w / 2, b.y + PAD + b.h / 2];
+      UI.cam[scope] = {k: kn, x: c.width / 2 - mx * kn, y: c.height / 2 - my * kn};
+    }
     apply(); };
-  const zoomAt = (f, px, py) => { const c = UI.cam[scope], k = Math.max(.4, Math.min(2.4, c.k * f)); c.x = px - (px - c.x) * (k / c.k); c.y = py - (py - c.y) * (k / c.k); c.k = k; apply(); };
-  if (UI.cam[scope]) apply(); else fit();
-  // A part off the canvas is brought into view when a link leads to it (from a flow step, search or a feature) or
-  // the keyboard reaches it. A click never moves the map, so only keyboard focus counts.
-  const show = id => { const p = S.nodes[id]; if (!p) return; const r = cv.getBoundingClientRect(), k = UI.cam[scope], sx = k.x + p[0] * k.k, sy = k.y + p[1] * k.k;
-    if (sx < 0 || sy < 0 || sx + NW * k.k > r.width || sy + NH * k.k > r.height) {
-      k.x = r.width / 2 - (p[0] + NW / 2) * k.k; k.y = r.height / 2 - (p[1] + NH / 2) * k.k; apply(); } };
-  show(UI.mapSel[scope]);
-  cv.addEventListener('focusin', e => { const n = e.target.closest('g.node'); if (n && n.matches(':focus-visible')) show(n.dataset.node); });
+  const zoomAt = (f, px, py) => { const c = UI.cam[scope], k = Math.max(.3, Math.min(2, c.k * f)); c.x = px - (px - c.x) * (k / c.k); c.y = py - (py - c.y) * (k / c.k); c.k = k; apply(); };
+  const drill = UI.drill && UI.drill.to === scope ? UI.drill : null;
+  UI.drill = null;
+  if (UI.cam[scope]) { keepCentre(); apply(); } else fit();
+  new ResizeObserver(() => { if (cv.isConnected && cv.clientWidth) { keepCentre(); apply(); } }).observe(cv);
+  // Opening a part grows its level out of the box that was opened.
+  if (drill && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const end = stage.style.transform, k0 = Math.min(drill.w / W, drill.h / H);
+    stage.style.transition = 'none'; stage.style.opacity = '.3';
+    stage.style.transform = `translate(${drill.x + (drill.w - W * k0) / 2}px, ${drill.y + (drill.h - H * k0) / 2}px) scale(${k0})`;
+    stage.getBoundingClientRect();
+    stage.style.transition = 'transform 300ms ease-out, opacity 300ms ease-out'; stage.style.transform = end; stage.style.opacity = '';
+    setTimeout(() => { stage.style.transition = ''; }, 320);
+  }
+  // A part off the canvas is brought into view when the keyboard reaches it. A click never moves the map.
+  const show = id => { const b = L.boxes[id], k = UI.cam[scope], c = cv.getBoundingClientRect();
+    if (b && !seen(b, k, c)) { k.x = c.width / 2 - (b.x + PAD + b.w / 2) * k.k; k.y = c.height / 2 - (b.y + PAD + b.h / 2) * k.k; apply(); } };
+  cv.addEventListener('focusin', e => { const b = e.target.closest('.mbox'); if (b && b.matches(':focus-visible')) show(b.dataset.part); });
+  // Focus would scroll the canvas itself to a box out of view (where `overflow: clip` isn't supported); the camera does that.
+  cv.addEventListener('scroll', () => { cv.scrollLeft = 0; cv.scrollTop = 0; });
   let drag = null;
   cv.addEventListener('pointerdown', e => { if (e.button !== 0) return; drag = {x:e.clientX, y:e.clientY, cx:UI.cam[scope].x, cy:UI.cam[scope].y, id:e.pointerId, moved:false}; });
   cv.addEventListener('pointermove', e => { if (!drag) return;
@@ -1727,19 +1963,21 @@ function initCanvas(){
   cv.addEventListener('wheel', e => { const r = cv.getBoundingClientRect();
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .0025), e.clientX - r.left, e.clientY - r.top); }
     else if (UI.mapActive) { e.preventDefault(); UI.cam[scope].x -= e.deltaX; UI.cam[scope].y -= e.deltaY; apply(); } }, {passive:false});
-  cv.addEventListener('dblclick', e => { const n = e.target.closest('.node'); if (n && children(n.dataset.node).length && !n.dataset.ctx) { clearTimeout(detailScroll); location.hash = '#/map/' + n.dataset.node; } });
+  const open = b => { clearTimeout(detailScroll); drillFrom(b); location.hash = '#/map/' + b.dataset.part; };
+  cv.addEventListener('click', e => { const b = e.target.closest('.mbox'); if (!b || UI.dragged) return;
+    if (b.dataset.out) location.hash = partHref(b.dataset.part); else selectNode(b.dataset.part, UI.pointer !== 'touch'); });
+  cv.addEventListener('dblclick', e => { const b = e.target.closest('.mbox'); if (b && !b.dataset.out && canOpen(b.dataset.part)) open(b); });
+  // Enter opens a part (or goes to an outside one); Space selects it, as a click does.
+  cv.addEventListener('keydown', e => { const b = e.target.closest?.('.mbox'); if (!b || e.key !== 'Enter') return; e.preventDefault();
+    if (b.dataset.out) location.hash = partHref(b.dataset.part); else if (canOpen(b.dataset.part)) open(b); else selectNode(b.dataset.part); });
   document.querySelector('[data-fit]').onclick = fit;
   document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => { const r = cv.getBoundingClientRect(); zoomAt(b.dataset.zoom > 0 ? 1.2 : 1/1.2, r.width/2, r.height/2); });
 }
 let detailScroll;
 function selectNode(id, mouse){
-  const cv = document.getElementById('canvas'), scope = cv.dataset.scope, S = scopeOf(scope);
-  if (S.nodes[id][2] === 'ctx') { location.hash = `#/map/${D.comps[id].parent || 'root'}/${id}`; return; }
-  UI.mapSel[scope] = id;
-  // Only classes change, never the parts themselves, so a double-click's second click lands on the part it started on.
-  cv.querySelectorAll('.node').forEach(n => { const on = n.dataset.node === id; n.classList.toggle('sel', on); n.setAttribute('aria-pressed', on); });
-  if (S.edges.length > 8) { const edges = document.getElementById('edges');
-    cv.querySelectorAll('#edges [data-a]').forEach(el => { const lit = el.dataset.a === id || el.dataset.b === id; el.classList.toggle('dim', !lit); if (lit) edges.append(el); }); }
+  const cv = document.getElementById('canvas'), scope = cv.dataset.scope;
+  UI.mapSel[scope] = id; cv.dataset.named = '1'; (UI.mapChosen = UI.mapChosen || {})[scope] = true;
+  highlight(cv, id, true);
   const detail = document.getElementById('compdetail');
   detail.innerHTML = compDetail(id, scope);
   history.replaceState(null, '', `#/map/${scope}/${id}`);
@@ -1871,16 +2109,6 @@ function vReport(){
   ${(D.reports || []).length ? `<section class="panel" style="margin-top:22px;max-width:760px"><div class="panel-h"><h2>Earlier updates</h2></div><ul class="list">${D.reports.map(x => `<li>${fmtShort(x.date)} · to ${esc(x.to)} by ${esc(x.via)}${x.version !== '—' ? ` · version ${esc(x.version)} was live` : ''}</li>`).join('')}</ul></section>` : ''}</div>`;
 }
 function monthName(k){ return new Date(k + '-15T12:00').toLocaleDateString('en-GB', {month:'long', year:'numeric'}); }
-function layoutScope(ids, edges){
-  const L = Object.fromEntries(ids.map(i => [i, 0]));
-  for (let pass = 0; pass < ids.length; pass++) edges.forEach(([a, b]) => { if (a in L && b in L && L[b] < L[a] + 1) L[b] = Math.min(L[a] + 1, ids.length); });
-  const layers = []; ids.forEach(i => (layers[L[i]] = layers[L[i]] || []).push(i));
-  const pos = {}, cols = [];
-  const bary = id => { const ys = edges.filter(e => e[1] === id && pos[e[0]]).map(e => pos[e[0]][1]); return ys.length ? ys.reduce((a, v) => a + v, 0) / ys.length : 0; };
-  layers.filter(Boolean).forEach(layer => { layer.sort((p, q) => bary(p) - bary(q)); for (let i = 0; i < layer.length; i += 4) { const col = layer.slice(i, i + 4); cols.push(col); col.forEach((id, y) => { pos[id] = [(cols.length - 1) * 340, y * 130]; }); } });
-  const tall = Math.max(...cols.map(c => c.length)); cols.forEach(col => col.forEach(id => { pos[id][1] += (tall - col.length) * 65; }));
-  return pos;
-}
 function findPart(){ return `<label class="sr" for="findpart">Find a part</label><input class="search" id="findpart" list="partlist" placeholder="Find a part" autocomplete="off"><datalist id="partlist">${Object.entries(D.comps).map(([, c]) => `<option value="${esc(c.title)}">${c.parent ? esc(D.comps[c.parent].title) : 'Whole system'}</option>`).join('')}</datalist>`; }
 function flowSelect(fl, flows){ return `<div class="flowsel"><label class="lbl" for="flowsel" style="margin:0">Flow</label><select id="flowsel">${flows.map(x => `<option value="${x.id}" ${x.id === fl.id ? 'selected' : ''}>${esc(bare(x.title))}${x.draft ? ' · waiting for approval' : ''}</option>`).join('')}</select><span class="small muted">${flows.length} flows · ${flows.filter(x => x.draft).length} waiting for approval</span></div>`; }
 const slugify = x => x.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -2508,7 +2736,7 @@ async function copy(text, msg){ try { await navigator.clipboard.writeText(text);
 // A file built from text the page already holds, so what's saved is exactly what's shown.
 function saveFile(text, name){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/html'})); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
 document.addEventListener('click', e => {
-  const t = e.target.closest('button, g.node, g.wstep, li[data-wstep], [data-fstep][tabindex], [data-flowview], [data-mapview]'); if (!t) return;
+  const t = e.target.closest('button, g.wstep, li[data-wstep], [data-fstep][tabindex], [data-flowview], [data-mapview]'); if (!t) return;
   // A flow's step is selected by a click anywhere on it but its links and its technical detail.
   if (t.dataset.fstep) { if (!e.target.closest('a, details')) pickFlowStep(t); return; }
   if (t.dataset.flowview) { e.preventDefault(); UI.flowView = UI.wf.view = t.dataset.flowview; wfKeep(); render(true); return; }
@@ -2531,7 +2759,6 @@ document.addEventListener('click', e => {
   if (t.dataset.decNotCancel) { UI.decNot = null; render(true); document.querySelector(`[data-dec-not="${t.dataset.decNotCancel}"]`)?.focus(); return; }
   if (t.dataset.studyRead) { act({action:'study-read', id:D.studies.find(x => x.slug === t.dataset.studyRead).id}, null, t); return; }
   if (t.dataset.mapview) { e.preventDefault(); UI.mapView = t.dataset.mapview; render(true); return; }
-  if (t.dataset.node) { if (UI.dragged) return; selectNode(t.dataset.node, UI.pointer !== 'touch'); return; }
   if (t.dataset.wstep) { if (!UI.dragged) wfSelect(+t.dataset.wstep); return; }
   if (t.dataset.wfApprove) { const w = wfOf(t.dataset.wfApprove); wfAct(w.id, 'waiting', {action:'workflow-approve', id:w.id, binding:w.binding}, t); return; }
   if (t.dataset.wfChanges || t.dataset.wfRetire) { const k = t.dataset.wfChanges ? 'changes:' + t.dataset.wfChanges : 'retire:' + t.dataset.wfRetire, f = document.querySelector(`[data-wf-form="${k}"]`);
@@ -2598,8 +2825,6 @@ document.addEventListener('pointerdown', e => { const cv = document.getElementBy
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && document.getElementById('side').classList.contains('open')) { setMenu(false); document.getElementById('menu').focus(); return; }
   if (e.key === '/' && !e.target.closest?.('input,textarea,select,[contenteditable]')) { e.preventDefault(); document.getElementById('gq')?.focus(); return; }
-  const n = e.target.closest?.('g.node'); if (!n) return;
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectNode(n.dataset.node); }
 });
 // A note to the agent being written is kept as it's typed, so leaving the page, Back or a refresh doesn't lose it.
 document.addEventListener('input', e => { const f = e.target.closest?.('form[data-wf-form]'); if (f) { UI.wf.notes[f.dataset.wfForm] = e.target.value; wfKeep(); } });

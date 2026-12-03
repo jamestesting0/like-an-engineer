@@ -20,17 +20,17 @@ const edge = (from, to, text = 'uses') => ({ id: `${from}>${to}`, from, to, ...l
 const sample = {
   'sample · whole system': {
     nodes: [box('ordering', 256, 112), box('for-the-bakery', 256, 112), box('order-store', 256, 96)],
-    edges: [edge('ordering', 'order-store', 'saves orders in'), edge('ordering', 'for-the-bakery', 'asks for the email'),
+    edges: [edge('ordering', 'order-store', 'saves orders in'), edge('ordering', 'for-the-bakery', 'emails each order through'),
       edge('for-the-bakery', 'order-store', 'reads orders from')],
   },
   'sample · Ordering online': {
     nodes: [box('order-pages'), box('order-server'), box('card-payments', 256, 80), box('order-store', 256, 96), box('for-the-bakery', 256, 112)],
     edges: [edge('order-pages', 'order-server', 'sends orders to'), edge('order-server', 'card-payments', 'will charge cards through'),
-      edge('order-server', 'order-store', 'saves orders in'), edge('order-server', 'for-the-bakery', 'asks for the email')],
+      edge('order-server', 'order-store', 'saves orders in'), edge('order-server', 'for-the-bakery', 'emails each order through')],
   },
   'sample · For the bakery': {
     nodes: [box('email-sender', 256, 80), box('order-list'), box('ordering', 256, 112), box('order-store')],
-    edges: [edge('ordering', 'email-sender', 'asks for the email'), edge('order-list', 'order-store', 'reads orders from')],
+    edges: [edge('ordering', 'email-sender', 'emails each order through'), edge('order-list', 'order-store', 'reads orders from')],
   },
 };
 

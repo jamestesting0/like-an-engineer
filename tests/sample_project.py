@@ -270,14 +270,42 @@ def build(root: Path) -> Path:
     lae(root, "new", "decision", "Host the site on Render", "--by", "agent", "--reason", "unknown",
         "--summary", "The site runs on Render, a hosting service.")
 
-    # The map.
-    lae(root, "new", "part", "Order pages", "--role", "internal", "--summary", "What customers see: the order form and the summary.")
-    lae(root, "new", "part", "Order server", "--role", "internal", "--summary", "Checks and saves orders, and asks for the email.")
-    lae(root, "new", "part", "Email sender", "--role", "service", "--summary", "Sends the order email to the bakery.")
+    # The map: three areas at the top, the parts inside two of them, connections labelled with what one part does
+    # with the other, and what each key file is responsible for.
+    for title, extra in (
+            ("Ordering online", ["--summary", "Lets customers choose a cake and a pickup day, then checks and keeps the order."]),
+            ("For the bakery", ["--summary", "Tells the bakery about each new order and lists the day's orders for packing."]),
+            ("Saved orders", ["--summary", "Keeps every order in one database file on the server."]),
+            ("Order pages", ["--parent", "ordering-online", "--summary", "What customers see: the order form and the summary."]),
+            ("Order server", ["--parent", "ordering-online", "--summary", "Checks the pickup day, saves the order and asks for the email."]),
+            ("Card payments", ["--parent", "ordering-online", "--role", "planned", "--summary", "Will let customers pay when they order."]),
+            ("Email sender", ["--parent", "for-the-bakery", "--role", "service", "--summary", "Sends the order email to the bakery."]),
+            ("Order list", ["--parent", "for-the-bakery", "--summary", "The page where Lena sees the day's orders and packs them."])):
+        lae(root, "new", "part", title, *extra)
     parts = root / ".lae" / "map" / "parts"
-    set_meta(parts / "order-pages.md", paths=["shop/templates/**"], depends_on=["order-server"])
-    set_meta(parts / "order-server.md", paths=["shop/orders.py", "shop/app.py"], depends_on=["email-sender"])
+    pages, server = ["shop/templates/order.html", "shop/templates/summary.html", "shop/static/**"], ["shop/app.py", "shop/orders.py"]
+    order_list, store = ["shop/admin.py", "shop/templates/orders.html"], ["shop/db.py", "shop/schema.sql"]
+    set_meta(parts / "ordering-online.md", paths=pages + server)
+    set_meta(parts / "order-pages.md", paths=pages, depends_on=[{"id": "order-server", "label": "sends orders to"}])
+    set_meta(parts / "order-server.md", paths=server, depends_on=[
+        {"id": "saved-orders", "label": "saves orders in"}, {"id": "email-sender", "label": "emails each order through"},
+        {"id": "card-payments", "label": "will charge cards through"}])
+    set_meta(parts / "card-payments.md", service="Stripe")
+    set_meta(parts / "for-the-bakery.md", paths=["shop/email.py"] + order_list)
     set_meta(parts / "email-sender.md", paths=["shop/email.py"], service="Resend")
+    set_meta(parts / "order-list.md", paths=order_list, depends_on=[{"id": "saved-orders", "label": "reads orders from"}])
+    set_meta(parts / "saved-orders.md", paths=store)
+    for pid, keys in (
+            ("order-pages", "- `shop/templates/order.html` — the order form: a cake, a pickup day and how to reach the customer\n"
+                            "- `shop/templates/summary.html` — the summary customers check before they confirm\n"
+                            "- `shop/static/cakes/` — a picture of each cake on the menu\n"),
+            ("order-server", "- `shop/app.py` — starts the site and sends each page address to its code\n"
+                             "- `shop/orders.py` — refuses closed days and builds the order summary\n"),
+            ("order-list", "- `shop/admin.py` — loads the day's orders for the list\n"
+                           "- `shop/templates/orders.html` — the list Lena packs from, one row per cake\n"),
+            ("saved-orders", "- `shop/db.py` — opens the database file and saves or reads orders\n"
+                             "- `shop/schema.sql` — the tables: orders, and the cakes in each\n")):
+        edit(parts / f"{pid}.md", "## Key files\n", "## Key files\n" + keys)
     lae(root, "new", "flow", "Someone orders a cake")
     flow = root / ".lae" / "map" / "flows" / "someone-orders-a-cake.md"
     set_meta(flow, parts=["order-pages", "order-server", "email-sender"])
@@ -307,6 +335,19 @@ def build(root: Path) -> Path:
     write(root, "shop/orders.py", "CLOSED = {'Monday'}\n\n\ndef summary(cake, day):\n    if day in CLOSED:\n"
           "        raise ValueError(\"We're closed that day\")\n    return f\"{cake} for pickup on {day}\"\n")
     write(root, "shop/templates/order.html", "<form><select name=cake></select><input name=day></form>\n")
+    # The rest of the site the map describes, with a folder of cake pictures long enough to fold away in a list.
+    write(root, "shop/app.py", "from shop import admin, orders\n\nROUTES = {'/order': orders.summary, '/orders': admin.today}\n")
+    write(root, "shop/templates/summary.html", "<p>{{ cake }} for pickup on {{ day }}</p><button>Confirm</button>\n")
+    write(root, "shop/templates/orders.html", "<table>{% for o in orders %}<tr><td>{{ o.cake }}</td></tr>{% endfor %}</table>\n")
+    write(root, "shop/admin.py", "from shop import db\n\n\ndef today():\n    return db.orders_for('today')\n")
+    write(root, "shop/db.py", "import sqlite3\n\n\ndef orders_for(day):\n    return sqlite3.connect('orders.db').execute("
+          "'select * from orders where day = ?', (day,)).fetchall()\n")
+    write(root, "shop/schema.sql", "create table orders (id integer primary key, cake text, day text);\n")
+    write(root, "shop/static/site.css", "body { font-family: sans-serif; }\n")
+    write(root, "shop/static/print.css", "@media print { nav { display: none; } }\n")
+    for cake in ("almond", "apple", "banana", "carrot", "cheese", "cherry", "chocolate", "coffee", "ginger", "hazelnut",
+                 "lemon", "lime", "orange", "plum", "poppy", "raspberry"):
+        write(root, f"shop/static/cakes/{cake}.svg", f"<svg xmlns='http://www.w3.org/2000/svg'><title>{cake} cake</title></svg>\n")
     write(root, "tests/test_orders.py", "import pytest\nfrom shop.orders import summary\n\n\ndef test_summary():\n"
           "    assert summary('Lemon tart', 'Saturday') == 'Lemon tart for pickup on Saturday'\n\n\ndef test_closed():\n"
           "    with pytest.raises(ValueError):\n        summary('Lemon tart', 'Monday')\n")
@@ -320,6 +361,8 @@ def build(root: Path) -> Path:
                _how="2 automated tests passed.\n\nNot checked: how it looks on a phone.")
     sh(root, "git", "add", "shop", "tests")
     lae(root, "checkpoint", log1)
+    for part in ("order-pages", "order-server", "saved-orders"):  # reviewed against the code; the rest may be out of date
+        lae(root, "map", "stamp", part)
     lae(root, "confirm", "ORD-1", "works", "Ordered a tart for Saturday", "--by", "owner", "--via", "chat", "--on", "local",
         "--session", SESSION, "--quote", "I just ordered a tart for Saturday, works!")
 
