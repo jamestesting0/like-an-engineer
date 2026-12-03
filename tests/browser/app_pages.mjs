@@ -216,6 +216,30 @@ try {
     check('retiring says Retired, and the page says the agent no longer uses it', await text('#toast') === 'Retired'
       && await text('#main .head .lede') === 'Your agent no longer uses this, even when you ask for it by name.', `${await text('#toast')} | ${await text('#main .head .lede')}`);
   });
+  // --- what an acceptance trial found on Home, a plan and the Project guide ---
+  await section('Home, a plan and the guide', async () => {
+    // One reply that settled several things was quoted in full under each of them: three times on a desktop, about
+    // 30 lines on a phone (Home shows the same card as Needs you).
+    await go('#/needs');
+    if (await run(`!!document.querySelector('[data-ackmore]')`)) await press('[data-ackmore]');
+    const said = 'Yes to both: half-hour slots, and orders close at 6 pm.';
+    const card = await run(`document.querySelector('[data-card="ack:"]')?.innerText || ''`);
+    check('a reply is quoted once, with the things it settled under it', card.split(said).length - 1 === 1
+      && card.includes('Pickup slots are half an hour') && card.includes('Orders close at 6 pm the day before'), card);
+    // A plan's cost written as a list read as one line with its dashes.
+    await go('#/plans/BU');
+    const cost = await run(`(() => { const h = [...document.querySelectorAll('#main h3')].find(x => x.textContent === 'Cost'); const s = h?.parentElement;
+      return s ? { items: [...s.querySelectorAll('li')].map(li => li.textContent), text: s.innerText } : null; })()`);
+    check('a plan\'s cost written as a list shows as a list', JSON.stringify(cost?.items) === JSON.stringify(['Money: about €1 a month.', 'Time: an hour of agent work.'])
+      && !cost.text.includes('- Money'), JSON.stringify(cost));
+    await go('#/guide');
+    const guide = await run(`(() => { const sec = t => [...document.querySelectorAll('#main h3')].find(h => h.textContent === t)?.parentElement;
+      return { main: document.getElementById('main').innerText, play: sec('How your agent works here')?.innerHTML || '', got: [...(sec('How it got here')?.querySelectorAll('li') || [])].map(li => li.innerText.split('\\n')[0]) }; })()`);
+    check('the guide lists a house rule once', guide.main.split('Prices are stored in cents').length - 1 === 1, guide.main.split('\n').filter(l => l.includes('cents')).join(' | '));
+    check('…shows the playbook\'s inline code as code', !guide.play.includes('\`') && guide.play.includes('<code>'), guide.play.slice(0, 400));
+    check('…and puts the project\'s own history before LAE joined', guide.got.indexOf('Built the first version of the order site') > -1
+      && guide.got.indexOf('Built the first version of the order site') < guide.got.indexOf('LAE joined the project'), JSON.stringify(guide.got));
+  });
   // --- tab bars and contrast ---
   await section('tab bars and contrast', async () => {
     for (const page of ['#/features/order-a-cake', '#/map/flows', '#/history', '#/workflows/add-a-cake']) {

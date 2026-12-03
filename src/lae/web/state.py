@@ -886,7 +886,7 @@ def adoption_state(store: Store) -> dict | None:
         read = {"files": survey["files"], "commits": survey["commits"], **read}
     return {"joined": short(doc.meta.get("joined")), "joinedIso": local(doc.meta.get("joined")),
             "plan": str(doc.meta.get("plan") or "").capitalize(),
-            "read": ", ".join(f"{v:,} {k}" for k, v in read.items()) or "not recorded on this computer",
+            "read": ", ".join(f"{v:,} {k.removesuffix('s') if v == 1 else k}" for k, v in read.items()) or "not recorded on this computer",
             "steps": [[names[s], int(s in data.get("done", []))] for s in STEPS], "learned": learned}
 
 
@@ -895,7 +895,8 @@ def guide_state(store: Store, engine: Engine, health_items: list) -> dict:
     run = p.section("How to run it").strip()
     cmd = re.search(r"`([^`]+)`", run)
     accounts = []
-    for line in p.section("Accounts and costs").splitlines():
+    # An agent may bold an account's name ("- **Shop email account** (owned by …): …"); the page shows names bold anyway.
+    for line in re.sub(r"\*\*(.+?)\*\*", r"\1", p.section("Accounts and costs")).splitlines():
         if line.startswith("|") and not re.match(r"^\|\s*-", line) and "---" not in line:
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
             if cells and cells[0].lower() not in ("what", "service", "account"):

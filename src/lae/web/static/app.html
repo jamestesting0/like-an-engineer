@@ -573,9 +573,13 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 @media (max-width:760px){.qtoggle{grid-template-columns:auto minmax(0,1fr) 18px}.qtoggle .muted{display:none}button.linkbtn{display:inline-block;padding:3px 0}}
 .ackrow{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line2)}
 .ackrow:first-child{border-top:0}
+.ackgroup{padding:10px 0 2px;border-top:1px solid var(--line2)}
+.ackgroup>.ackrow{border-top:0;margin-top:8px;padding:2px 0 2px 14px;border-left:2px solid var(--line)}
 .pbgroup h4{font-size:13.5px;color:var(--ink3);font-weight:600;margin:12px 0 4px}
 .pbgroup ul{margin:0;padding-left:18px}
 .pbgroup li{margin:3px 0}
+.blocklist{margin:0;padding-left:18px}
+.blocklist li+li{margin-top:3px}
 @media (max-width:760px){.tabs{mask-image:linear-gradient(to right,#000 85%,transparent);scroll-padding-inline:16px}}
 @media (forced-colors:active){textarea,input,select,.opt{border-color:CanvasText}.seg span{border:1px solid CanvasText}.node rect,.fstep rect{stroke:CanvasText}.chip,.st{border:1px solid CanvasText}}
 @media print{.side,.top,.toast,.btn,.coll{display:none!important}.app{display:block}.panel{break-inside:avoid}}
@@ -857,6 +861,12 @@ function stepStatus(s){
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Record prose with its `inline code` shown as code. Only backticks are read; everything else is escaped text.
 const rich = s => esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>');
+// A record's section, which may hold "- " list lines: those as a list, the other lines as paragraphs.
+const richBlock = s => { const item = /^\s*(?:[-*]|\d+\.)\s+/, lines = String(s ?? '').split('\n').filter(l => l.trim());
+  let out = '', list = [];
+  const flush = () => { if (list.length) out += `<ul class="blocklist">${list.map(x => `<li>${rich(x)}</li>`).join('')}</ul>`; list = []; };
+  lines.forEach(l => { if (item.test(l)) list.push(l.replace(item, '')); else { flush(); out += `<p>${rich(l.trim())}</p>`; } });
+  flush(); return out; };
 // The same words where markup can't go (an attribute, an accessible name, a select's option): without the backticks.
 const bare = s => String(s ?? '').replaceAll('`', '');
 const icon = (n, cls='i') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -1149,10 +1159,16 @@ function needRow(it, grouped){
   if (it.kind === 'ack') { const all = UI.acksAll || it.list.length <= 3, shown = all ? it.list : it.list.slice(0, 3);
     const more = [shown.length > 1 && `<button class="btn small" type="button" data-ackall="${shown.map(x => esc(x.id)).join(' ')}">${icon('check')}${all ? 'All correct' : `All ${shown.length} correct`}</button>`,
       !all && `<button class="linkbtn" type="button" data-ackmore="1">Show ${it.list.length - shown.length} more</button>`].filter(Boolean).join('');
-    return `<li data-need="ack" data-card="ack:"><div class="need">${icon('check')}<div><span class="t">Check what your agent recorded for you</span>
-    ${shown.map(x => `<div class="ackrow"><span>${esc(x.who)} ${rich(x.text)}${x.quote ? `, in ${x.who === 'You' ? 'your' : 'their'} words: “${rich(x.quote)}”` : ''} <span class="small muted">(${esc(x.how)})</span></span><span class="actions">${UI.ackConfirm === x.id
+    const answer = x => `<span class="actions">${UI.ackConfirm === x.id
       ? `<span class="small">${rich(withdrawQuestion(x))}</span><button class="btn small" type="button" data-ackno-sure="${esc(x.id)}">${x.kind === 'workflow-approve' ? 'Take back' : 'Withdraw'}</button><button class="btn quiet small" type="button" data-ackno-cancel="1">Cancel</button>`
-      : `<button class="btn small" type="button" data-ackyes="${esc(x.id)}">Right</button><button class="btn quiet small" type="button" data-ackno="${esc(x.id)}">That’s not right</button>`}</span></div>`).join('')}
+      : `<button class="btn small" type="button" data-ackyes="${esc(x.id)}">Right</button><button class="btn quiet small" type="button" data-ackno="${esc(x.id)}">That’s not right</button>`}</span>`;
+    // One reply often settles several things at once: its words show once, with what it settled under them.
+    const groups = []; shown.forEach(x => { const k = x.quote ? [x.who, x.quote, x.how].join('\n') : x.id, g = groups.find(y => y.k === k); if (g) g.xs.push(x); else groups.push({k, xs:[x]}); });
+    const said = x => `in ${x.who === 'You' ? 'your' : x.who + '’s'} words`;
+    return `<li data-need="ack" data-card="ack:"><div class="need">${icon('check')}<div><span class="t">Check what your agent recorded for you</span>
+    ${groups.map(({xs:[x, ...rest]}) => !rest.length
+      ? `<div class="ackrow"><span>${esc(x.who)} ${rich(x.text)}${x.quote ? `, ${said(x)}: “${rich(x.quote)}”` : ''} <span class="small muted">(${esc(x.how)})</span></span>${answer(x)}</div>`
+      : `<div class="ackgroup"><p>${cap(said(x))} <span class="small muted">(${esc(x.how)})</span>: “${rich(x.quote)}”</p>${[x, ...rest].map(y => `<div class="ackrow"><span>${esc(y.who)} ${rich(y.text)}</span>${answer(y)}</div>`).join('')}</div>`).join('')}
     ${more ? `<div class="actions" style="margin-top:10px;gap:8px 16px">${more}</div>` : ''}</div></div></li>`; }
   if (it.kind === 'playbook') return row('guide', '#/guide/playbook', `${plural(it.n, 'suggested change')} to how your agent works`, '');
   if (it.kind === 'learned') return row('guide', '#/guide/learned', `Check ${plural(it.n,'thing')} LAE learned about your project`, '');
@@ -1405,7 +1421,7 @@ function planBody(p, top){
       ${kind}${top ? '' : `<h2 style="margin-top:0">${rich(p.title)}</h2>`}
       <section style="margin-top:8px"><p style="max-width:70ch">${esc(p.inShort || p.summary)}</p></section>
       ${p.users.length ? `<section><h3>What will change for people using the site</h3><ul style="margin:0;padding-left:18px">${p.users.map(u => `<li>${esc(u)}</li>`).join('')}</ul></section>` : ''}
-      ${p.cost && !(p.status === 'waiting' && p.cost === p.costShort) ? `<section><h3>Cost</h3><p>${rich(p.cost)}</p></section>` : ''}
+      ${p.cost && !(p.status === 'waiting' && p.cost === p.costShort) ? `<section><h3>Cost</h3>${richBlock(p.cost)}</section>` : ''}
       <section><h3>Steps</h3><ol class="steps">${p.steps.map(s => { const [l,t] = stepStatus(s); return `<li><span><strong style="font-weight:600">${rich(s.title)}</strong><br><span class="small soft">${s.covers.length ? 'Covers ' + s.covers.map(reqLink).join(', ') : 'Preparation'}</span></span><span class="chip ${t}">${l}</span></li>`; }).join('')}</ol></section>
       ${decs.length ? `<section><h3>Decisions in this plan</h3><ul class="list flat">${decs.map(d => `<li><a class="rowlink" href="#/decisions/${d.id}"><span class="t" style="font-weight:600">${rich(d.title)}</span>${d.status==='proposed' ? ` <span class="chip warn">${esc(d.decided)}</span>` : ''}<p class="small soft">${rich(d.forYou)}</p></a></li>`).join('')}</ul></section>` : ''}
       ${p.risks.length ? `<section><h3>Risks and how they’re handled</h3><ul style="margin:0;padding-left:18px">${p.risks.map(r => `<li>${esc(r)}</li>`).join('')}</ul></section>` : ''}
@@ -2124,14 +2140,18 @@ const ORIGIN = {'Read in the code':'muted','Said in a past session':'info','From
 function vGuide(sub){
   const A = D.adoption, G = D.guide;
   const topParts = Object.entries(D.comps).filter(([,c]) => !c.parent);
-  const tl = [...D.log].filter(l => l.status === 'done').sort(byDate), timeline = [];
-  tl.forEach(l => { if (A && l.date > (A.joinedIso || '') && !timeline.some(x => x.lae)) timeline.push({lae:true}); timeline.push(l); });
+  // Work from the project's history happened before LAE joined, though adoption wrote it up after; LAE's own work after.
+  const tl = [...D.log].filter(l => l.status === 'done').sort(byDate), timeline = tl.filter(l => l.origin);
+  tl.filter(l => !l.origin).forEach(l => { if (A && l.date >= (A.joinedIso || '') && !timeline.some(x => x.lae)) timeline.push({lae:true}); timeline.push(l); });
+  if (A && !timeline.some(x => x.lae)) timeline.push({lae:true});
   const milestones = timeline.length > 15 ? timeline.filter(x => x.lae || x.release || x.origin) : timeline, earlier = milestones.slice(0, Math.max(0, milestones.length - 10)), recent = milestones.slice(-10);
   // The server says "not recorded on this computer" when it has no count of what adoption read; that isn't worth a line.
   const read = A && A.read !== 'not recorded on this computer' ? A.read : '', left = A ? A.steps.filter(s => !s[1]).map(s => s[0].toLowerCase()) : [];
   const tlItem = x => x.lae ? `<li><span><strong>LAE joined the project</strong><br><span class="small soft">${A.joined}${read ? ` · learned from ${esc(read)}` : ''}</span></span><span class="chip accent">LAE</span></li>` : `<li><span><a href="#/activity/${x.id}">${rich(x.title)}</a><br><span class="small soft">${fmtShort(x.date)}${x.origin ? ' · ' + esc(x.origin) : ''}</span></span>${x.origin ? '<span class="chip">History</span>' : x.release ? '<span class="kind">Live</span>' : ''}</li>`;
   const openL = A ? A.learned.filter(l => l.state === 'open') : [], learnedShown = A ? (UI.learnedAll ? A.learned : [...openL, ...A.learned.filter(l => l.state !== 'open')].slice(0, 8)) : [];
-  const adoptedP = D.prefs.filter(p => p.status === 'adopted');
+  // Preferences and house rules the playbook lists under Always or Never aren't listed again under Things to know.
+  const inPlaybook = new Set(D.playbook && D.playbook.exists ? [...D.playbook.always, ...D.playbook.never].map(([t]) => t) : []);
+  const adoptedP = D.prefs.filter(p => p.status === 'adopted' && !inPlaybook.has(p.text));
   const done = A ? A.steps.filter(s => s[1]).length : 0;
   const learned = A ? `<section class="panel" id="learned" aria-labelledby="g-learned"><div class="panel-h"><h2 id="g-learned">What LAE learned</h2><span class="small muted">${A.joined}</span></div>
         ${read || left.length ? `<div style="padding:0 20px 6px">${left.length ? `<p class="small soft">Still learning: ${done} of ${A.steps.length} steps done</p>` : ''}<details class="more"><summary>How LAE learned this project</summary><p class="small soft">${[read && `It read ${esc(read)}.`, left.length && `Still to do: ${left.join(', ')}.`].filter(Boolean).join(' ')}</p></details></div>` : ''}
@@ -2142,15 +2162,15 @@ function vGuide(sub){
     <div class="stack">
       <section class="panel detail" aria-labelledby="g-what"><h2 id="g-what" style="margin-top:0">${esc(D.project.name)}</h2>${D.project.summary ? `<p class="soft" style="font-size:16px">${rich(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : '<p class="soft">Your agent writes this once you’ve said what you’re building.</p>'}${liveLine()}<p class="small jump" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 18px">${[['g-run','How to run it', true],['g-live','Going live', G.live],['g-breaks','If something breaks', G.breaks],['g-play','How your agent works', true],['g-health','Health', true]].filter(([, , shown]) => shown).map(([id, l]) => `<button class="linkbtn" type="button" data-jump="${id}">${l}</button>`).join('')}</p>
         <section id="g-run"><h3>How to run it</h3>${G.run ? `<p>${rich(G.run)}</p>${(G.runMore || []).map(x => `<p style="margin-top:8px">${rich(x)}</p>`).join('')}${(G.cmds || []).length || G.cmd ? `<details class="more"><summary>Exact command${(G.cmds || []).length > 1 ? 's' : ''}</summary><pre>${((G.cmds || []).length ? G.cmds : [G.cmd]).map(c => (c.startsWith('#') ? '' : '$ ') + esc(c)).join('\n')}</pre></details>` : ''}` : '<p class="soft">Your agent fills this in once there’s something to run.</p>'}</section>
-        ${G.live ? `<section id="g-live"><h3>Going live</h3><p>${rich(G.live)}</p></section>` : ''}${G.breaks ? `<section id="g-breaks"><h3>If something breaks</h3><p>${rich(G.breaks)}</p></section>` : ''}
-        ${G.accounts.length ? `<section id="g-accounts"><h3>Accounts and costs</h3><ul class="list flat">${G.accounts.map(([svc, what, whose, cost, renew]) => `<li><span style="font-weight:600">${esc(svc)}</span> <span class="small muted">· ${esc(cost)}</span>${renew ? ` <span class="small ${Date.parse(renew) - NOW < 30 * 864e5 ? 't-warn' : 'muted'}">· renews ${fmtShort(renew)}</span>` : ''}<p class="small soft">${rich(what)} · ${esc(whose)}</p></li>`).join('')}</ul></section>` : ''}
+        ${G.live ? `<section id="g-live"><h3>Going live</h3>${richBlock(G.live)}</section>` : ''}${G.breaks ? `<section id="g-breaks"><h3>If something breaks</h3>${richBlock(G.breaks)}</section>` : ''}
+        ${G.accounts.length ? `<section id="g-accounts"><h3>Accounts and costs</h3><ul class="list flat">${G.accounts.map(([svc, what, whose, cost, renew]) => `<li><span style="font-weight:600">${esc(svc)}</span>${cost ? ` <span class="small muted">· ${esc(cost)}</span>` : ''}${renew ? ` <span class="small ${Date.parse(renew) - NOW < 30 * 864e5 ? 't-warn' : 'muted'}">· renews ${fmtShort(renew)}</span>` : ''}${what || whose ? `<p class="small soft">${[what && rich(what), whose && esc(whose)].filter(Boolean).join(' · ')}</p>` : ''}</li>`).join('')}</ul></section>` : ''}
         ${topParts.length ? `<section><h3>How it fits together</h3><ul class="list flat">${topParts.map(([id,c]) => `<li><a class="rowlink" href="#/map/root/${id}"><span class="t" style="font-weight:600">${rich(c.title)}</span>${c.planned || c.kind.startsWith('Outside') ? ` <span class="small muted">${esc(c.kind)}</span>` : ''}<p class="small soft">${rich(c.summary)}</p></a></li>`).join('')}</ul></section>` : ''}
         ${D.features.length ? `<section><h3>Features</h3><ul class="list flat">${D.features.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${rich(f.title)}</span>${fchip(f)}</div></a></li>`).join('')}</ul></section>` : ''}
         ${G.branch ? `<section><h3>This branch compared with ${esc(G.branch.base.split('/').pop())}</h3><p class="small soft">You’re working on <span class="mono">${esc(G.branch.name)}</span>.</p>
           ${G.branch.hereN ? `<p style="margin-top:8px">${plural(G.branch.hereN, 'change')} here that ${esc(G.branch.base.split('/').pop())} doesn’t have yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.here.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.hereN > G.branch.here.length ? `<li class="soft">and ${G.branch.hereN - G.branch.here.length} more</li>` : ''}</ul>` : ''}
           ${G.branch.thereN ? `<p style="margin-top:8px">${plural(G.branch.thereN, 'change')} on ${esc(G.branch.base.split('/').pop())} that aren’t here yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.there.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.thereN > G.branch.there.length ? `<li class="soft">and ${G.branch.thereN - G.branch.there.length} more</li>` : ''}</ul>` : ''}</section>` : ''}
         ${milestones.length ? `<section><h3>How it got here</h3>${earlier.length ? `<details class="more" data-keep="guide:tl" ${UI.openGroups['guide:tl'] ? 'open' : ''}><summary>Earlier milestones (${earlier.length})</summary><ol class="steps" style="margin-top:8px">${earlier.map(tlItem).join('')}</ol></details>` : ''}<ol class="steps">${recent.map(tlItem).join('')}</ol></section>` : ''}
-        ${D.playbook && (D.playbook.exists || D.playbook.proposals.length) ? `<section id="g-play"><h3>How your agent works here</h3>${D.playbook.exists ? '' : '<p class="small soft">No playbook yet.</p>'}<div class="pbgroup">${[['Where things go', D.playbook.where],['Always', D.playbook.always],['Never', D.playbook.never],['Checks before saving', D.playbook.checks]].filter(([, xs]) => xs.length).map(([h, xs]) => `<h4>${h}</h4><ul>${xs.map(([t, w]) => `<li>${esc(t)} <span class="small muted">· ${esc(w)}</span></li>`).join('')}</ul>`).join('')}</div>${D.playbook.proposals.some(p => p.state === 'open') ? `<p class="small" style="margin-top:8px"><a href="#/guide/playbook">${plural(D.playbook.proposals.filter(p => p.state === 'open').length, 'suggested change')} · Review</a></p>` : ''}</section>` : ''}
+        ${D.playbook && (D.playbook.exists || D.playbook.proposals.length) ? `<section id="g-play"><h3>How your agent works here</h3>${D.playbook.exists ? '' : '<p class="small soft">No playbook yet.</p>'}<div class="pbgroup">${[['Where things go', D.playbook.where],['Always', D.playbook.always],['Never', D.playbook.never],['Checks before saving', D.playbook.checks]].filter(([, xs]) => xs.length).map(([h, xs]) => `<h4>${h}</h4><ul>${xs.map(([t, w]) => `<li>${rich(t)} <span class="small muted">· ${esc(w)}</span></li>`).join('')}</ul>`).join('')}</div>${D.playbook.proposals.some(p => p.state === 'open') ? `<p class="small" style="margin-top:8px"><a href="#/guide/playbook">${plural(D.playbook.proposals.filter(p => p.state === 'open').length, 'suggested change')} · Review</a></p>` : ''}</section>` : ''}
         ${D.decisions.length || D.prefs.length ? `<section><h3>Things to know</h3><ul style="margin:0;padding-left:18px">${D.decisions.filter(d => d.status === 'accepted').slice(0,3).map(d => `<li><a href="#/decisions/${d.id}">${rich(d.title)}</a></li>`).join('')}${adoptedP.slice(0, 6).map(p => `<li>${rich(p.text)} <span class="small muted">(${p.rule ? 'house rule' : 'preference'})</span></li>`).join('')}</ul>${adoptedP.length > 6 ? `<p class="small" style="margin-top:6px"><a href="#/decisions/preferences">All ${adoptedP.length} preferences and house rules</a></p>` : ''}</section>` : ''}
         ${G.words.length ? `<section><h3>Words we use</h3><dl class="kv">${G.words.slice(0, 8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${esc(m)}</dd>`).join('')}</dl>${G.words.length > 8 ? `<details class="more" data-keep="guide:words" ${UI.openGroups['guide:words'] ? 'open' : ''}><summary>All ${G.words.length} words</summary><dl class="kv" style="margin-top:8px">${G.words.slice(8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${esc(m)}</dd>`).join('')}</dl></details>` : ''}</section>` : ''}
       </section>

@@ -616,6 +616,20 @@ def test_a_workflow_retired_or_declined_after_not_now_says_so_and_offers_nothing
         assert w["retired"]["version"] == 1, "the page shows the steps of the version it retired, not the draft set aside"
 
 
+def test_the_project_guide_reads_what_adoption_read_and_the_accounts_as_written(repo):
+    """An acceptance trial's guide said "learned from 45 files, 1 commits", and showed an account written as a list
+    item, `- **Shop email account** (owned by …): what it's for`, with its asterisks."""
+    from lae.web.state import build
+    repo.lae("survey")
+    repo.lae("adopt", "plan", "standard")
+    brief = repo.root / ".lae/project.md"
+    brief.write_text(brief.read_text(encoding="utf-8").replace("## Accounts and costs\n", "## Accounts and costs\n"
+                     "- **Shop email account** (owned by Sam): sends the confirmation emails. No extra cost.\n"), encoding="utf-8")
+    state = build(repo.store())
+    assert state["guide"]["accounts"][0][:2] == ["Shop email account (owned by Sam)", "sends the confirmation emails. No extra cost."]
+    assert state["adoption"]["read"] == "1 file, 1 commit"
+
+
 def test_a_flow_reads_as_whole_steps_and_every_branch(repo):
     """The swimlane cut steps to three lines and drew one branch. The list shows each step whole, a file path aside
     as its technical detail, and every branch, a "back to n" one as a loop."""
@@ -1005,6 +1019,29 @@ def pages_extras(root):
     shutil.copytree(root / ".lae/studies/how-should-the-bakery-get-new-orders/figures", path.parent / "figures")
     set_meta(path, strength="depends", turns_on="whether Lena wants to hear about orders on her day off")
     lae("study", "ready", path.parent.name)
+    # One reply of the owner's that settled two things: the agent records both, in the same words.
+    from datetime import timedelta
+    from sample_project import SESSION
+    for text in ("Pickup slots are half an hour", "Orders close at 6 pm the day before"):
+        lae("pref", "add", text, "--by", "owner", "--via", "chat", "--session", SESSION, "--quote", "Yes to both: half-hour slots, and orders close at 6 pm.")
+    # A cost written as a list.
+    edit(root / ".lae/plans/back-up-the-orders-every-night/plan.md", "## Cost\nAbout €1 a month plus 0.5 % of storage.\n",
+         "## Cost\n- Money: about €1 a month.\n- Time: an hour of agent work.\n")
+    # The playbook in force, and the project adopted after a first version built without LAE.
+    proposal = next((root / ".lae/playbook/proposals").glob("PB-*.md")).name[:14]
+    lae("playbook", "approve", proposal)
+    lae("playbook", "apply", proposal)
+    lae("survey")
+    lae("adopt", "plan", "standard")
+    learned = json.loads(lae("new", "log", "LAE learned this project", "--json"))
+    set_meta(Path(learned["path"]), outcome="no-code-change", type=["research"])
+    lae("checkpoint", learned["id"], "--adopt")
+    from lae.ids import parse_time
+    import yaml
+    joined = parse_time(str(yaml.safe_load((root / ".lae/adoption.md").read_text(encoding="utf-8").split("---\n")[1])["joined"]))
+    history = json.loads(lae("new", "log", "Built the first version of the order site", "--json"))
+    # Written up after LAE joined, as an adoption does: its date is later, though the work came first.
+    set_meta(Path(history["path"]), outcome="done", origin="history", type=["feature"], started=(joined + timedelta(minutes=2)).isoformat())
 
 
 @pytest.mark.browser
