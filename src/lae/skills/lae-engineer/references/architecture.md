@@ -3,7 +3,7 @@
 Good architecture here means: each part has one clear job, parts depend on each other in one direction, and the important rules about that are checked by a tool, not remembered.
 
 ## Where code goes
-- The map's parts (`lae context`, `.lae/map/parts/`) say what each part does and which files it owns. Put new code in the part whose job it is; if none fits, that's a new part (a decision, and `lae new part` with its `paths:`).
+- The map's parts (`lae context`, `.lae/map/parts/`) say what each part does and which files it owns. Put new code in the part whose job it is; if none fits, that's a new part (a decision, and `lae new part "<name>" --parent <id>` with its `paths:`, a one-sentence `summary` and Key files `- path — what it is responsible for`). A part that grows past about 25 files or takes on a second job gets parts of its own; the map stays at 3 levels.
 - **Deep modules:** a part or module should hide a lot behind a small interface (Ousterhout, *A Philosophy of Software Design*). Prefer one function that does a whole job over three the caller must combine in the right order.
 - **Dependencies point one way:** interface → features → shared services → data and outside services. Lower layers never import higher ones; one feature doesn't reach into another feature's insides, it goes through what that feature offers.
 - Configuration comes from the environment or a settings file, not from constants scattered in code (The Twelve-Factor App); secrets come only from the environment or a secret store.
@@ -22,4 +22,4 @@ When the project has at least two parts with a clear direction between them, tur
 - **Hyrum's law:** anything observable is depended on. When you change behaviour others can see (an API, a file format, a URL), say what changes and for whom.
 
 ## Recording
-When correctness depends on how it's deployed (one process, one machine, one time zone), write that on the part's page under "Watch out for" and record it as a decision. A structural choice (a new part, a new dependency direction, a framework, a data store) is a decision with its options and reason (`lae new decision … --why …`), so a future agent doesn't undo it by accident. Update the part's page and `paths:`, then `lae map stamp <part>`.
+When correctness depends on how it's deployed (one process, one machine, one time zone), write that on the part's page under "Watch out for" and record it as a decision. A structural choice (a new part, a new dependency direction, a framework, a data store) is a decision with its options and reason (`lae new decision … --why …`), so a future agent doesn't undo it by accident. Update the part's page and `paths:`; a new or changed dependency is a `depends_on` entry `{id: <part>, label: <what this part does with it>}` on the part that starts it, written where the import is, never "uses". Then `lae check` and `lae map stamp <part>`.

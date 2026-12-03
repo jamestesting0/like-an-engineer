@@ -452,21 +452,28 @@ When the output isn't on this machine, the app shows **Evidence recorded · outp
 kind: part
 id: booking-server
 title: Booking server
-parent:                    # another part's id for nesting
-role: internal             # internal | external | planned
-service: ""                # for external parts, e.g. "Resend"
-summary: Receives bookings from the website, checks there's a free spot, and saves them.
+parent: bookings           # the area or part it sits inside; empty for an area at the top
+role: internal             # internal | service (an outside service) | planned
+service: ""                # for an outside service, e.g. "Resend"
+summary: Takes bookings from the website, checks a spot is free, and saves them.
 paths: ["server/bookings/**", "server/app.py"]
-depends_on:
-  - {id: database, label: saves and reads}
-  - {id: email-sender, label: sends emails}
+depends_on:                # what this part does with each part it reaches, said from its side
+  - {id: database, label: saves bookings in}
+  - {id: email-sender, label: sends confirmations through}
 reviewed: {commit: 4f2a9c1, at: 2026-12-01T11:10+01:00, fingerprint: "sha256:…"}
 ---
 ## What it does          (plain)
-## How it works          (technical)
+## How it works          (technical, with the evidence for each connection: an import, a call, a URL)
 ## Key files
+- server/bookings/views.py — takes a booking and checks the spot is still free
+- server/app.py — starts the server and its routes
 ## Watch out for
 ```
+
+- **Levels:** the map is read one level at a time. The top holds 3–7 **areas**, each a part with parts inside it, named by what it does for people ("Bookings", "Payments"), plus any outside services. An area holds 2–8 parts; a part with more than about 25 files or several distinct jobs gets parts of its own; there are at most 3 levels. A part with no parts inside it (a **leaf**) opens to its files.
+- **Files:** every tracked source file belongs to exactly one leaf part. When the `paths:` of two parts match a file, the most specific glob owns it: the exact path first, then the longer fixed start (`server/bookings/**` before `server/**`), then more fixed characters (`server/*.py` before `server/**`). **Key files** lists 2–5 files or folders of a leaf (a folder ends with `/`), each with what it is responsible for.
+- **Connections:** `depends_on` entries are `{id, label}`. The label is a short verb phrase from the side that starts the interaction ("saves bookings in"), never "uses", "calls" or "depends on"; one connection each way per pair. A connection is written at the lowest level where it is true, and the app rolls it up: two boxes are connected when any part inside one connects to any part inside the other. A bare id still reads, unlabelled.
+- **Ids are stable:** a part is renamed by its `title`; its `id` stays, so links keep working.
 
 **Flows:**
 
@@ -484,16 +491,19 @@ parts: [website, booking-server, database, email-sender]
 3. [booking-server] Checks a spot is still free.
    - if no spot is free → [website] Shows "This class is full" and offers the waitlist.
 4. [database] Saves the booking.
-5. [email-sender] Sends the confirmation with a cancel link.
-6. [website] Shows "You're booked".
+5. [booking-server] Hands the confirmation to the email sender.
+6. [email-sender] Sends the confirmation with a cancel link.
+7. [booking-server] Tells the website the booking is made.
+8. [website] Shows "You're booked".
 ## Notes                 (activity notes added by people, each with date and author)
 ```
 
-- **Step grammar:** numbered lines, each with a `[part]` tag, or a `[person or tool]` tag for a procedure. Branches are indented `- if <condition> → [part] …` lines under the step they leave from. The diagram draws one branch per flow (`lae check` warns about more).
+- **Step grammar:** 3–12 numbered lines of at most 25 words, each with a `[part]` tag, or a `[person or tool]` tag for a procedure. Two steps in a row in different parts follow a connection on the map (either way), so every hand-off is one the map shows. Branches are indented `- if <condition> → [part] …` lines under the step they leave from. The diagram draws one branch per flow (`lae check` warns about more).
 - **Rows:** the diagram's rows are the flow's `parts:` plus any tag it leaves out, so every step is drawn. Steps without a tag share a last row, and `lae check` reports them.
 - **Versions:** approved flows freeze to `flows/versions/<id>-vN.md` (steps and `parts:`, so an old version is drawn as approved), and log entries cite `flow: <id>@v<N>`.
 - **Freshness:** a part's fingerprint is a SHA-256 over the git blob hashes of its `paths`. When it changes, the page shows **May be out of date**.
-- **Coverage:** `lae map coverage` lists files that belong to no part.
+- **Coverage:** `lae map coverage` lists files that belong to no part (project files such as the README, `map.ignore` and LAE's own records left out).
+- **What `lae check` says about the map** (warnings, unless marked as errors), each with what to do: a connection to a part that doesn't exist, a `parent` that doesn't exist, or a part inside itself (errors); more than 12 parts directly inside one part (an error), more than 9, or exactly 1; more than 3 levels; a leaf with more than 25 files; more than 7 parts at the top, outside services left out; a name of more than 4 words, the same name as a part beside it, or a bare generic word ("Utils", "Core", "Misc") in the top two levels; a summary over 100 characters or naming a file; a connection with no label, a vague one ("uses", "calls", "talks to"), or more than one the same way between two parts; a leaf with files but no Key files saying what they do, or a Key files path that doesn't exist or isn't the part's; files a parent claims that none of its parts do; a file two parts claim equally; files in no part (a count, pointing to `lae map coverage`); a flow of fewer than 3 or more than 12 steps, a step over 25 words, a branch with no condition, and, in a system flow, two steps in a row in parts the map doesn't connect.
 - **Layout:** the web app computes layered positions and saves manual adjustments in `map/layout.json`.
 - **Shareable diagrams** come from the agent's Archify skill when installed, never from the CLI.
 
@@ -642,6 +652,7 @@ The owner and client often answer in chat rather than in the web app. These comm
 - a statement line (answer, confirmation, agreement) that existed in an earlier commit and is now missing; statements are only ever added to or marked, never deleted
 - a log entry's or decision's `features:` naming something other than a feature folder name (a key such as `ORD` is reported with its folder name, and `lae check --fix` rewrites it)
 - a study's demonstration that isn't self-contained: over 1 MB, or loading anything from outside its own file; a study's unknown `status`, `size` or `shape`
+- on the map: a connection to a part that doesn't exist, a `parent` that doesn't exist, a part inside itself, or more than 12 parts directly inside one part (§11)
 
 **Warnings:**
 - requirements without check steps
@@ -660,7 +671,8 @@ The owner and client often answer in chat rather than in the web app. These comm
 - an agent-recorded statement whose quote isn't in the cited transcript
 - a receipt from an unrecognised command cited as evidence
 - the playbook: stale rows, a root file over its budget, rules not from LAE that contradict an adopted rule (`playbook.md`)
-- a part with more than 12 parts directly inside it (add a level), or a feature with more than 25 requirements (consider splitting it); both keep the map and the feature pages readable as the project grows
+- the map's shape, connections, files and flows as §11 lists them, so it stays readable one level at a time as the project grows
+- a feature with more than 25 requirements (consider splitting it), which keeps its page readable
 
 `lae check --fix` repairs only mechanical problems: missing timestamps, filename slugs, back-links.
 

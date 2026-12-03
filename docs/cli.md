@@ -39,7 +39,7 @@ Every command:
 | `lae new decision "<the choice>" [--why "<the reason as stated>" \| --reason unknown] [--found] [--status proposed\|accepted] [--feature <key>] [--summary …]` | `decisions/DEC-….md`, with the reason in **Why**. `--found` records a choice that was already in the code or docs, not one the agent made (`decided_by: found`, `learned_from: code`; shown as "Found in the code"). `--status proposed` records a choice waiting for the owner's yes: decided by nobody (no `--by` or `--found`) until `lae decision accept` | 1 |
 | `lae new log "<title>" --type … [--feature …] [--session <id>]` | `log/LOG-….md`; without `--session`, the current session as the session-start hook recorded it | 1 |
 | `lae log set <LOG-ID> [--outcome …] [--delivers IDs] [--checked IDs] [--evidence EV-IDs] [--steps IDs] [--decisions IDs] [--parts IDs] [--summary …] [--workflow <id>@v<n>]` | Fill in a log entry's fields; unknown IDs are refused, and so is a workflow version that was never approved | 1 |
-| `lae new part "<name>" [--parent <id>] [--role internal\|service\|planned]` · `lae new flow "<name>" [--procedure]` | Map pages (`map/parts/<slug>.md`, `map/flows/<slug>.md`) | 1 |
+| `lae new part "<name>" [--parent <id>] [--role internal\|service\|planned]` · `lae new flow "<name>" [--procedure]` | Map pages (`map/parts/<slug>.md`, `map/flows/<slug>.md`), saying what to fill in (`model.md` §11). `--parent` must name an existing part: the area or part the new one sits inside | 1 |
 | `lae new learned "<fact>" --type … --origin code\|history\|session\|docs --summary …` · `lae new health "<risk>" --level warn\|risk --plan "<fix>"` | A `LEARN-n` or `HEALTH-n` item in `adoption.md` | 2 |
 | `lae next <KEY> [--question\|--step\|--goal]` | Prints the next free ID (`BK-7`, `BK-Q3`, `BK-S4`, `BU-G2`) | 1 |
 
@@ -132,7 +132,7 @@ The agent uses these whenever the owner or client answers, confirms, reports a p
 
 | Command | Purpose | Phase |
 |---|---|---|
-| `lae check [--fix]` | Validate everything (`model.md` §17), including records git would ignore, recorded quotes missing from their session's transcript, study demonstrations that aren't self-contained, links between studies, the records they cite and their decisions, and every workflow against `lae workflows check` (for a workflow whose draft is still the installed version, as warnings) with its approved versions unchanged | 1 |
+| `lae check [--fix]` | Validate everything (`model.md` §17), including the map's shape, connections, files and flows (`model.md` §11), records git would ignore, recorded quotes missing from their session's transcript, study demonstrations that aren't self-contained, links between studies, the records they cite and their decisions, and every workflow against `lae workflows check` (for a workflow whose draft is still the installed version, as warnings) with its approved versions unchanged | 1 |
 | `lae private export <folder>` | Copy the private material that exists only on this computer (client originals, condensed sessions, evidence output) to a folder the owner chooses, such as their own cloud drive | 2 |
 | `lae merge-driver %O %A %B` | Internal; git calls it to merge `.lae/` records block by block (`model.md` §18) | 1 |
 | `lae index` | Rebuild the local index | 1 |

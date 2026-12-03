@@ -72,13 +72,13 @@ description: Set up, reconnect, repair, upgrade or remove Like an Engineer (LAE)
    5. finish with one question batch; after the owner's review, draft the project playbook (or additions to the instruction files the project already has) for approval (`playbook.md`), then `lae checkpoint --adopt`.
 
    If the session runs long, stop after any step: `lae adopt status` shows where to resume.
-8. **New project: first map and playbook.** Once there is code, create 4–12 parts with `lae new part` (with `parent`, `role` and `depends_on`) plus `overview.md`, then run `lae map stamp --all`. Then draft a short first playbook (Overview, Structure, Checking a change, Commands) with `lae playbook draft` and show it for approval.
+8. **New project: first map and playbook.** Once there is code, map it as adoption does (`references/adopt.md` step 2): 3–7 areas named by what they do for people, 2–8 parts inside each (`lae new part … --parent <area-id>`), every file in exactly one part, connections labelled with what one part does with the other, and Key files with what each is responsible for; then run `lae map stamp --all`. Then draft a short first playbook (Overview, Structure, Checking a change, Commands) with `lae playbook draft` and show it for approval.
 9. **Backup.** Offer once to connect a private GitHub repository and push after each checkpoint (`harness.md` §4). Leave it off unless the owner agrees. If the remote is **public**, say plainly that client quotes and names in `.lae/` would be published, and offer `raw_sources: local` and shorter quotes.
 10. **Finish.**
     - Run `lae check`, then `lae open` (Project guide for an adopted project, Home for a new one).
     - Tell the owner in three lines what exists now and how to carry on: talk to the agent as usual, and open the web app (or the launcher LAE created) to see progress and answer questions.
 
-**Done when:** `lae check` passes, the digest prints, the brief exists, and every top-level folder belongs to a part or the ignore list. For an adopted project, also: the adoption plan's steps are done or explicitly deferred, `adoption.md` lists what was learned, and the baseline checkpoint exists.
+**Done when:** `lae check` passes with nothing to say about the map, the digest prints, the brief exists, and `lae map coverage` is empty (every file in a part, or in the ignore list). For an adopted project, also: the adoption plan's steps are done or explicitly deferred, `adoption.md` lists what was learned, and the baseline checkpoint exists.
 
 **Upgrade and remove** (`references/lifecycle.md`, `harness.md` §5):
 - "Update LAE": `uv tool upgrade like-an-engineer`, `lae setup`, `lae migrate` when the record format changed, then `lae doctor`. Report what changed in one line.
@@ -160,8 +160,9 @@ The body routes to one of three references.
 A **system flow** is how one action moves through the system ("someone books a class"). Recurring jobs people and agents do are **workflows**, which belong to `lae-workflows`; options and research belong to `lae-study`.
 
 1. **Draft the flow** with `lae new flow <slug>`:
-   - numbered plain steps, each tagged with its part;
-   - branches ("if the class is full…");
+   - 3–12 numbered plain steps of at most 25 words, each tagged with its part;
+   - branches, each with its condition ("if the class is full…");
+   - two steps in a row in different parts follow a connection on the map (add it to the part that starts it if it's missing);
    - what's declared versus observed in the code.
 2. **Ask** the open questions in one batch, as above.
 3. **Versions.** Freeze the approved version with `lae freeze <flow> flow --by <person> --via <channel>`. Later edits create new versions; recorded activity stays linked to the version it used.
@@ -253,7 +254,8 @@ The body routes to one of four references.
 - **After work that changed a part of the system,** or when the digest reports out-of-date pages:
   1. Run `git diff <reviewed.commit>..HEAD -- <paths>`.
   2. Update the page only where the meaning changed, then stamp it.
-  3. Give important unmapped files (`lae map coverage`) a part.
+  3. Give every unmapped file (`lae map coverage`) a part.
+- **Writing the map** (`model.md` §11): a hierarchy read one level at a time. 3–7 areas at the top named by what they do for people (never a folder name or "utils"), 2–8 parts inside each, sub-parts for a part with more than about 25 files or several jobs, at most 3 levels. Boxes come from folders and manifests, connections from static imports (with the evidence named). Leaves first, then parents summarised from their children. Each part: a one-sentence summary of at most 100 characters naming no files; `paths:` putting every file in exactly one leaf (the most specific glob wins); `depends_on:` as `{id, label}` with a verb phrase from the side that starts it, at the lowest level where it's true; 2–5 Key files as `- path — what it is responsible for`. Flows of 3–12 steps of at most 25 words, whose hand-offs follow the map's connections. Stable ids. `lae check` reports what breaks these rules.
 - **Check-up** ("how is the project doing?", or offered by the digest after a long gap): out-of-date pages, requirements without proof or with "Worked before later changes" or "Check now fails", old confirmations, unknown reasons, open health items, dependency age, backup, renewals due, the playbook (`lae playbook status`), unmerged branches holding the owner's statements, and the upkeep list in `model.md` §18. Offer `lae verify --recheck` (it runs the project's checks), and propose system plans for real risks. Never run on a schedule of its own.
 
 **Rules**

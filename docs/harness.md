@@ -342,7 +342,7 @@ A record is only as good as what it leaves out, so LAE counts what happened inde
 | **Conversations** with agents on this computer | The hooks' session queue **and** each host's own session files (Claude Code projects, Codex rollouts), so a host without LAE's hooks, or a session the hooks missed, is still found | A log entry cites it, it's marked recorded or skipped, or its transcript shows no file edits (talk only). One still being written to is "in progress" |
 | **Changes** (commits) | git | An LAE command made it (its trailer), or a log entry names it (a commit or an `a..b` range, as history entries do) |
 | **Unsaved work** | `git status` | Nothing is changed and unsaved outside `.lae/` |
-| **Code** | Tracked files | Each belongs to a part of the map or to `map.ignore` (project documents such as the README and instruction files belong to no part) |
+| **Code** | Tracked files | Each belongs to exactly one part of the map (the most specific glob owns it, `model.md` §11) or to `map.ignore` (project documents such as the README and instruction files belong to no part) |
 | **Work** | Checkpoints | Each saved piece of code work delivers a requirement (a tidy-up may not; a request must) |
 
 Each gap is listed with the command that closes it, and the digest asks the agent to catch up at the next handoff. `lae coverage --strict` exits 1 while anything is unaccounted for, for a check before a release or a hand-over. Limits: only this computer's conversations can be found (another computer's are reported there); a session a host has already deleted (Claude Code keeps 30 days by default) can't be read, only its write-up remains.
