@@ -31,12 +31,12 @@ const heights = `[...document.querySelectorAll('.maptool, .zoomctl')].map(r => [
   .map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.height * 10) / 10, Math.round(b.top + b.height / 2)]; }))`;
 // Every control `h` px tall; those on one line (a phone's toolbar wraps to two) with their centres level.
 const oneHeight = (rows, h) => rows.length > 0 && rows.every(r => r.every(([x, c]) => Math.abs(x - h) <= 1 && r.every(([, d]) => Math.abs(d - c) <= 1 || Math.abs(d - c) >= h / 2)));
-const contrast = `(() => { const rgb = s => (s.match(/[\\d.]+/g) || []).map(Number);
+const contrastOf = sel => `(() => { const rgb = s => (s.match(/[\\d.]+/g) || []).map(Number);
   const lum = c => c.slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0);
   const mix = (a, b, t) => a.map((v, i) => v * t + b[i] * (1 - t));
   const bgOf = el => { for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length >= 3 && (c.length < 4 || c[3] > 0)) return [e, c.slice(0, 3)]; } return [document.documentElement, [255, 255, 255]]; };
   const out = [];
-  document.querySelectorAll('#canvas .mkt, #canvas .mt, #canvas .ms, #canvas .mtag, #canvas .mused, #canvas .mlabel, #canvas .mband-t, .mappanel .mchip, .mappanel .mchips-t, .legend span, .zoomctl .zoom').forEach(el => {
+  document.querySelectorAll(${JSON.stringify(sel)}).forEach(el => {
     if (!el.offsetParent || getComputedStyle(el).visibility === 'hidden' || !el.textContent.trim()) return;
     const r0 = el.getBoundingClientRect(), cv = document.getElementById('canvas')?.getBoundingClientRect();
     if (el.closest('#canvas') && cv && (r0.bottom < cv.top || r0.top > cv.bottom || r0.right < cv.left || r0.left > cv.right)) return;
@@ -46,6 +46,7 @@ const contrast = `(() => { const rgb = s => (s.match(/[\\d.]+/g) || []).map(Numb
     const size = parseFloat(getComputedStyle(el).fontSize), big = size >= 18 || (size >= 14 && +getComputedStyle(el).fontWeight >= 700);
     if (r < (big ? 3 : 4.5)) out.push(el.className + ' "' + el.textContent.trim().slice(0, 24) + '" ' + r.toFixed(2)); });
   return out; })()`;
+const contrast = contrastOf('#canvas .mkt, #canvas .mt, #canvas .ms, #canvas .mtag, #canvas .mused, #canvas .mlabel, #canvas .mband-t, .mappanel .mchip, .mappanel .mchips-t, .legend span, .zoomctl .zoom');
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) fail++; };
 const size = async (width, height, mobile = false) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
 const load = async (url = login) => {
@@ -153,6 +154,18 @@ try {
   check('a flow fills the screen too', await full() && await run(`(() => { const f = document.querySelector('.fullable').getBoundingClientRect(); return f.width >= innerWidth - 2 && f.height >= innerHeight - 2; })()`));
   await key('Escape', 'Escape', 27);
   check('…and Esc leaves it', !await full());
+  // A flow's part chips: 12 px or more, 4.5:1 in both themes; each rail dot level with its step's first line.
+  for (const theme of ['dark', 'light']) {
+    await run(`document.documentElement.dataset.theme = '${theme}'`); await sleep(150);
+    check(`a flow's part chips are 12 px or more and 4.5:1 (${theme})`, await run(`[...document.querySelectorAll('.fl-part')].every(e => parseFloat(getComputedStyle(e).fontSize) >= 12)`)
+      && !(await run(contrastOf('.fl-part'))).length, JSON.stringify(await run(contrastOf('.fl-part'))));
+  }
+  await run(`document.documentElement.dataset.theme = 'light'`);
+  check('…and each rail dot sits level with its step\'s first line', await run(`[...document.querySelectorAll('.fl-step')].filter(r => r.querySelector('.fl-dot')).every(r => {
+      const d = r.querySelector('.fl-dot').getBoundingClientRect(), t = r.querySelector('.fl-text'), range = document.createRange(); range.selectNodeContents(t);
+      const first = [...range.getClientRects()].filter(x => x.height > 4).sort((a, b) => a.top - b.top)[0], line = parseFloat(getComputedStyle(t).lineHeight);
+      return Math.abs((d.top + d.height / 2) - (first.top + Math.min(first.height, line) / 2)) <= 2; })`),
+    JSON.stringify(await run(`[...document.querySelectorAll('.fl-step')].filter(r => r.querySelector('.fl-dot')).map(r => { const d = r.querySelector('.fl-dot').getBoundingClientRect(), t = r.querySelector('.fl-text').getBoundingClientRect(); return [Math.round(d.top + 5), Math.round(t.top)]; })`)));
 
   // --- a leaf part's level leads with what it does and what people can do, as a table; the side panel stays short ---
   const can = ["- `/orders today` — lists the day's orders (staff)", "- `/orders close` — stops new orders for tomorrow (senior staff)",
@@ -358,6 +371,21 @@ try {
     check('…and selecting another part draws its lines instead', f.sel === other && f.drawn === f.want && f.good === f.want, JSON.stringify(f));
     check('…tagging the parts it connects to quietly, inside their boxes', await run(`[...document.querySelectorAll('#canvas .mtag')].every(t => { const b = t.closest('.mbox').getBoundingClientRect(), r = t.getBoundingClientRect();
       return r.top >= b.top && r.bottom <= b.bottom && getComputedStyle(t).backgroundColor !== getComputedStyle(document.documentElement).getPropertyValue('--accent'); })`));
+    // The details' connections: the six most-linked, then "All n" opening the rest in place, the order kept.
+    await go('#/map/root/classes');
+    const conns = () => run(`[...document.querySelectorAll('#compdetail .conns > li')].filter(li => li.offsetParent).map(li => li.textContent.trim().slice(0, 40))`);
+    const shortList = await conns();
+    check('large map: a part with many connections lists the six most-linked, then "All n"', shortList.length === 6 && !!await run(`document.querySelector('#compdetail button[data-allconns]')?.textContent.match(/All \\d+/)`),
+      JSON.stringify(shortList));
+    await run(`document.querySelector('#compdetail button[data-allconns]').focus()`);
+    await key('Enter', 'Enter', 13);
+    const longList = await conns();
+    check('…and "All n" (by keyboard) shows the rest in place, in the same order', longList.length > 6 && JSON.stringify(longList.slice(0, 6)) === JSON.stringify(shortList)
+      && await run(`!document.querySelector('#compdetail button[data-allconns]')`), JSON.stringify(longList));
+    // A service has no files: its details say nothing about files.
+    const service = await run(`Object.keys(D.comps).find(id => D.comps[id].role === 'service' && !D.comps[id].parent)`);
+    await go(`#/map/root/${service}`);
+    check('large map: an outside service\'s details have no Files section', await run(`![...document.querySelectorAll('#compdetail h3')].some(h => h.textContent === 'Files') && !document.querySelector('#compdetail').textContent.includes('No files yet')`));
     // Choosing a part fades the parts it doesn't connect to, to 70 % at the least, so they stay readable.
     await go('#/map/part/class-running');
     const loner = await run(`(() => { const G = scopeGraph('class-running'), near = id => new Set(G.edges.filter(e => !e.out && (e.from === id || e.to === id)).flatMap(e => [e.from, e.to]));
