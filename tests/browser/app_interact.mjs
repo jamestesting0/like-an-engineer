@@ -120,7 +120,7 @@ const twice = await run(`(() => { const c = document.getElementById('canvas').ge
   const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, n.dataset.part]; })()`);
 await dblclick(twice[0], twice[1]);
 check('double-click on a part of a busy map reaches that part', await run('window.dblOn') === twice[2], `${await run('window.dblOn')} ≠ ${twice[2]}`);
-check('…and opens it, or selects it when there is nothing inside', await run(`location.hash`) === '#/map/' + twice[2] || await run(`document.querySelector('#canvas .mbox.sel')?.dataset.part`) === twice[2], await run(`location.hash`));
+check('…and opens it, or selects it when there is nothing inside', await run(`location.hash`) === '#/map/part/' + twice[2] || await run(`document.querySelector('#canvas .mbox.sel')?.dataset.part`) === twice[2], await run(`location.hash`));
 
 // --- one column (1080 px or less) ---
 // A click on a part scrolls the page to its details below the map. Done at once, that moved the part from under the

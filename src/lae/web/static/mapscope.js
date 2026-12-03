@@ -16,11 +16,14 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   const PARTICLES = new Set(['up', 'out', 'in', 'on', 'off', 'over', 'through', 'back', 'down', 'into', 'for']);
+  const AUXILIARIES = new Set(['will', 'would', 'can', 'could', 'may', 'might', 'must', 'shall', 'should', 'does', 'do',
+    'did', 'is', 'are', 'was', 'were', 'has', 'have', 'had']);
 
-  // The verb of a connection's words: "reads" from "reads rules from", "looks up" from "looks up titles in".
+  // The verb of a connection's words: "reads" from "reads rules from", "looks up" from "looks up titles in", "will
+  // charge" from "will charge cards through".
   function verb(text) {
-    const w = (text || 'uses').replace(/[,;:.]/g, '').split(/\s+/);
-    return w.length > 2 && PARTICLES.has(w[1]) ? w[0] + ' ' + w[1] : w[0];
+    const w = (text || 'uses').replace(/[,;:.]/g, '').split(/\s+/), i = w.length > 1 && AUXILIARIES.has(w[0].toLowerCase()) ? 1 : 0;
+    return w.slice(0, w.length > i + 2 && PARTICLES.has(w[i + 1]) ? i + 2 : i + 1).join(' ');
   }
   // A connection's label on the canvas: its words when they're short, else its verb; for several, the two most common
   // verbs and how many connections the line stands for ("reads and saves · 35"). Never just a count. The details
@@ -35,6 +38,14 @@
     under.forEach(u => { const v = verb(u.label); count.set(v, (count.get(v) || 0) + 1); });
     const top = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(e => e[0]);
     return `${top.join(' and ')}\u00a0·\u00a0${under.length}`;
+  }
+  // A tag's words, on a part the selected one connects to: the connection's words when short, else its verb; for
+  // several, the most common verb and how many ("reads · 7"); the details say every connection in full.
+  function brief(under) {
+    if (under.length === 1) { const w = under[0].label || 'uses'; return w.length <= SHORT ? w : verb(w); }
+    const count = new Map();
+    under.forEach(u => { const v = verb(u.label); count.set(v, (count.get(v) || 0) + 1); });
+    return `${[...count.entries()].sort((a, b) => b[1] - a[1])[0][0]}\u00a0·\u00a0${under.length}`;
   }
 
   function tree(comps) {
@@ -130,5 +141,5 @@
       band, edges, lines, lead, usedBy: m => ins(m).length, outside: {uses: chips('uses'), usedBy: chips('usedBy')}};
   }
 
-  return {level, label, tree};
+  return {level, label, brief, tree};
 });

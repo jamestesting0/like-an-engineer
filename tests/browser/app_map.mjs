@@ -90,9 +90,14 @@ try {
   check('no box text or label is cut', (await run(cut)).length === 0, JSON.stringify(await run(cut)));
   check('no boxes overlap and no label sits on a box', (await run(overlaps)).length === 0, JSON.stringify(await run(overlaps)));
 
+  const fits = `(() => { const p = document.querySelector('.mappanel').getBoundingClientRect(), t = document.querySelector('.maptool');
+    return p.bottom <= innerHeight && t.getBoundingClientRect().height < 56; })()`;
+  check('the map panel, its legend and hint included, ends inside a 1440 × 900 window, its toolbar one row', await run(fits));
+  check('on arrival nothing is faded', await run(`document.querySelectorAll('#canvas .mbox.dim, #canvas .medge.dim').length`) === 0);
+
   // --- root → area by double-click ---
   await dblclick('#canvas .mbox[data-part="ordering-online"]');
-  check('double-click opens a part', await hash() === '#/map/ordering-online', await hash());
+  check('double-click opens a part', await hash() === '#/map/part/ordering-online', await hash());
   check('…and the breadcrumb follows', await crumbs() === 'Whole system / Ordering online', await crumbs());
   check('parts outside it that connect to it are chips, not boxes', JSON.stringify(await run(`[...document.querySelectorAll('#canvas .mchip')].map(c => c.dataset.chip).sort()`)) === JSON.stringify(['for-the-bakery', 'saved-orders'])
     && await run(`document.querySelectorAll('#canvas .mbox').length`) === 3, await run(`document.querySelector('#canvas .mchipband')?.innerText`));
@@ -112,25 +117,34 @@ try {
   const cam = await transform();
   await click('#compdetail [data-open]');
   await settle();
-  check('Open in the details goes to the part\'s files', await hash() === '#/map/order-server' && await crumbs() === 'Whole system / Ordering online / Order server', `${await hash()} ${await crumbs()}`);
+  check('Open in the details goes to the part\'s files', await hash() === '#/map/part/order-server' && await crumbs() === 'Whole system / Ordering online / Order server', `${await hash()} ${await crumbs()}`);
   check('…each with what it is responsible for', (await run(`document.getElementById('mfiles').innerText`)).includes('refuses closed days and builds the order summary'));
   await run('history.back()'); await settle();
-  check('Back returns to the level with the part selected', await hash() === '#/map/ordering-online/order-server' && await selected() === 'order-server', `${await hash()} ${await selected()}`);
+  check('Back returns to the level with the part selected', await hash() === '#/map/part/ordering-online/order-server' && await selected() === 'order-server', `${await hash()} ${await selected()}`);
   check('…and the map where it was', await transform() === cam, `${cam} → ${await transform()}`);
 
   // --- keyboard: Enter opens, Up returns ---
   await run(`document.querySelector('#canvas .mbox[data-part="order-pages"]').focus()`);
   await key('Enter', 'Enter', 13);
-  check('Enter opens the focused part', await hash() === '#/map/order-pages', await hash());
+  check('Enter opens the focused part', await hash() === '#/map/part/order-pages', await hash());
   check('a folder of more than 15 files folds away, its description still shown', await run(`(() => { const g = [...document.querySelectorAll('#mfiles .fgroup')].find(g => g.innerText.includes('shop/static/cakes/'));
     return !!g && g.innerText.includes('a picture of each cake') && !!g.querySelector('details.fmore:not([open])') && g.querySelector('details summary').textContent === '16 files'; })()`));
   check('files nobody described yet say so', (await run(`document.getElementById('mfiles').innerText`)).includes('Not described yet'));
   await run(`document.querySelector('.maptool a[aria-label="Up one level"]').focus()`);
   await key('Enter', 'Enter', 13);
-  check('Up returns one level, to the part just left', await hash() === '#/map/ordering-online/order-pages' && await selected() === 'order-pages', `${await hash()} ${await selected()}`);
+  check('Up returns one level, to the part just left', await hash() === '#/map/part/ordering-online/order-pages' && await selected() === 'order-pages', `${await hash()} ${await selected()}`);
   await click('.crumbs a[href="#/map/root"]');
   await settle();
   check('the breadcrumb goes back to the whole system', await hash() === '#/map/root', await hash());
+  await go('#/map/ordering-online');
+  check('an old link to a part\'s level, #/map/<id>, still opens it', await crumbs() === 'Whole system / Ordering online', await crumbs());
+  // A part called like a tab keeps its own address under #/map/part/; #/map/files stays the Files tab.
+  await run(`D.comps.files = {...D.comps['order-list'], parent: null, title: 'Files part', features: []}; UI.mapView = 'canvas'`);
+  await go('#/map/part/files');
+  check('a part called "files" opens at #/map/part/files', await crumbs() === 'Whole system / Files part', await crumbs());
+  await go('#/map/files');
+  check('…and #/map/files is still the Files tab', !!await run(`document.querySelector('.fsecs')`));
+  await load();
   check('a part outside the level goes to its place on the map', await (async () => { await go('#/map/for-the-bakery'); await click('#canvas .mchip[data-chip="ordering-online"]'); await settle(); return await hash() === '#/map/root/ordering-online'; })(), await hash());
 
   // --- Files tab ---
@@ -146,7 +160,7 @@ try {
   check('…and by its name', JSON.stringify(await rows()) === JSON.stringify(['orders.html']), JSON.stringify(await rows()));
   await click('.fsecs li[data-find]:not([hidden]) a.frow');
   await settle();
-  check('a file opens its part on the map', await hash() === '#/map/for-the-bakery/order-list' && await selected() === 'order-list', `${await hash()} ${await selected()}`);
+  check('a file opens its part on the map', await hash() === '#/map/part/for-the-bakery/order-list' && await selected() === 'order-list', `${await hash()} ${await selected()}`);
 
   // --- phone: a list first, the diagram on request ---
   await size(390, 844, true);
@@ -171,6 +185,7 @@ try {
       await click('[data-fit]');
       const z = await zoom(), small = await run(smallest);
       check(`large map, ${what}: every box shows at 85 % or more, no text under 11 px`, (await run(allInView)).length === 0 && z >= 0.85 && small >= 11, `${await run(allInView)} at ${z} · ${small} px`);
+      check(`large map, ${what}: the panel ends inside the window, its toolbar one row`, await run(fits));
       check(`large map, ${what}: nothing is cut or overlapping`, !(await run(cut)).length && !(await run(overlaps)).length, JSON.stringify([await run(cut), await run(overlaps)]));
     }
     await go('#/map/root');
@@ -183,8 +198,13 @@ try {
       .every(p => { const g = id => document.querySelector('#canvas .mbox[data-part="' + id + '"]').classList; return ['core', 'shared', 'support'].some(k => g(p.dataset.a).contains(k) && g(p.dataset.b).contains(k)); })`));
     // The whole system can't be drawn at 85 % here: focus mode. It opens on the graph's part with the most connections,
     // draws that part's lines to the graph's other parts and no others, and says what to do in one short line.
-    check('large map: the whole system is in focus mode, under one short line', await run(`document.getElementById('canvas').classList.contains('focus')`)
-      && await run(`document.querySelector('#canvas .mband-t')?.textContent`) === 'Select a part to see its connections.', await run(`document.querySelector('#canvas .mband-t')?.textContent`));
+    check('large map: the whole system is in focus mode, with no hint over the canvas while a part is selected, nothing faded',
+      await run(`document.getElementById('canvas').classList.contains('focus')`) && !(await run(`[...document.querySelectorAll('#canvas .mband-t')].map(t => t.textContent).join()`)).includes('Select a part')
+      && await run(`document.querySelectorAll('#canvas .mbox.dim').length`) === 0, await run(`[...document.querySelectorAll('#canvas .mband-t')].map(t => t.textContent).join()`));
+    // Every box of the whole system on one grid of columns, each line of boxes starting at the left.
+    check('…all its boxes on the graph\'s columns, left-aligned', await run(`(() => { const xs = [...document.querySelectorAll('#canvas .mbox')].map(b => Math.round(b.getBoundingClientRect().left));
+      const cols = new Set([...document.querySelectorAll('#canvas .mbox.core')].map(b => Math.round(b.getBoundingClientRect().left)));
+      return xs.every(x => cols.has(x)) && Math.min(...xs) === Math.min(...cols); })()`));
     const most = await run(`(() => { const G = scopeGraph('root'), n = id => G.edges.filter(e => !e.out && (e.from === id || e.to === id)).reduce((k, e) => k + e.under.length, 0);
       return G.core.filter(id => D.comps[id].role !== 'service').sort((a, b) => n(b) - n(a))[0]; })()`);
     check('…and opens on the part with the most connections', await selected() === most, `${await selected()} ≠ ${most}`);
@@ -193,26 +213,45 @@ try {
       const want = G.lines.filter(e => (e.from === sel || e.to === sel) && G.band(e.from) === 'core' && G.band(e.to) === 'core').length;
       const near = (pt, id) => { const r = document.querySelector('#canvas .mbox[data-part="' + id + '"]').getBoundingClientRect();
         return pt.x >= r.left - 3 && pt.x <= r.right + 3 && pt.y >= r.top - 3 && pt.y <= r.bottom + 3; };
+      // Thin and in the muted colour of a drawn level's lines: 1.5 to 2 px at 100 %.
+      const probe = document.createElement('span'); probe.style.color = 'var(--ink3)'; document.body.append(probe);
+      const muted = getComputedStyle(probe).color; probe.remove();
       const lines = [...cv.querySelectorAll('.medge')].filter(p => getComputedStyle(p).display !== 'none').map(p => {
         const m = p.getScreenCTM(), a = p.getPointAtLength(0).matrixTransform(m), b = p.getPointAtLength(p.getTotalLength()).matrixTransform(m);
-        return (p.dataset.a === sel || p.dataset.b === sel) && p.classList.contains('on') && near(a, p.dataset.a) && near(b, p.dataset.b); });
+        const st = getComputedStyle(p), w = parseFloat(st.strokeWidth);
+        return (p.dataset.a === sel || p.dataset.b === sel) && st.stroke === muted && w >= 1.5 && w <= 2 && near(a, p.dataset.a) && near(b, p.dataset.b); });
       return {sel, want, drawn: lines.length, good: lines.filter(Boolean).length}; })()`);
     let f = await fanned();
-    check('…drawing all its lines to the graph\'s other parts, end to end, and no others', f.want > 0 && f.drawn === f.want && f.good === f.want, JSON.stringify(f));
+    check('…drawing all its lines to the graph\'s other parts, end to end, thin and muted, and no others', f.want > 0 && f.drawn === f.want && f.good === f.want, JSON.stringify(f));
     const other = await run(`(() => { const G = scopeGraph('root'); return G.core.find(id => id !== UI.mapSel.root && G.lines.some(e => (e.from === id || e.to === id) && G.band(e.from) === 'core' && G.band(e.to) === 'core')); })()`);
     await click(`#canvas .mbox[data-part="${other}"]`);
     f = await fanned();
     check('…and selecting another part draws its lines instead', f.sel === other && f.drawn === f.want && f.good === f.want, JSON.stringify(f));
+    check('…tagging the parts it connects to quietly, inside their boxes', await run(`[...document.querySelectorAll('#canvas .mtag')].every(t => { const b = t.closest('.mbox').getBoundingClientRect(), r = t.getBoundingClientRect();
+      return r.top >= b.top && r.bottom <= b.bottom && getComputedStyle(t).backgroundColor !== getComputedStyle(document.documentElement).getPropertyValue('--accent'); })`));
+    // Choosing a part fades the parts it doesn't connect to, to 70 % at the least, so they stay readable.
+    await go('#/map/part/class-running');
+    const loner = await run(`(() => { const G = scopeGraph('class-running'), near = id => new Set(G.edges.filter(e => !e.out && (e.from === id || e.to === id)).flatMap(e => [e.from, e.to]));
+      return G.members.find(id => near(id).size > 1 && near(id).size < G.members.length); })()`);
+    check('large map: on arrival nothing is faded', await run(`document.querySelectorAll('#canvas .mbox.dim').length`) === 0);
+    await click(`#canvas .mbox[data-part="${loner}"]`);
+    check('…choosing a part fades the others, still readable (70 % or more)', await run(`(() => { const d = [...document.querySelectorAll('#canvas .mbox.dim')];
+      return d.length > 0 && d.every(b => +getComputedStyle(b).opacity >= 0.7); })()`), await run(`[...document.querySelectorAll('#canvas .mbox')].map(b => b.dataset.part + ':' + getComputedStyle(b).opacity).join()`));
+    // A part with no connections inside its level fades nothing (the tests area: tests check parts elsewhere).
+    await go('#/map/part/testing-and-docs');
+    await click('#canvas .mbox:not(.sel)');
+    check('large map: choosing a part with no connections on its level fades nothing', await run(`document.querySelectorAll('#canvas .mbox.dim').length`) === 0);
+    await go('#/map/root');
     await click('#canvas .mbox[data-part="classes"]');
     check('large map: selecting a part tags the parts it connects to, in words', (await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`) || '').startsWith('→ '),
       await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`));
-    await go('#/map/classes');
+    await go('#/map/part/classes');
     check('large map: an area\'s outside parts are chips with how many connections', (await run(`document.querySelector('#canvas .mchip[data-chip="data-and-settings"]')?.textContent`) || '').match(/Data and settings\s*\d+/),
       await run(`document.querySelector('#canvas .mchipband')?.innerText`));
     // At phone width a row's title can leave no room for a chip beside it: the row once showed only "+4 more".
     await size(390, 844, true);
     await load(large);
-    await go('#/map/classes');
+    await go('#/map/part/classes');
     const chipRows = () => run(`[...document.querySelectorAll('.mappanel .mchips')].map(r => { const all = [...r.querySelectorAll('.mchip')], shown = all.filter(c => !c.hidden),
       more = r.querySelector('.mchipmore'), tops = new Set(shown.map(c => Math.round(c.getBoundingClientRect().top)));
       return [shown.length, all.length, more ? +more.textContent.match(/\\d+/)[0] : 0, tops.size, shown.every(c => c.getBoundingClientRect().right <= r.getBoundingClientRect().right + 1)]; })`);
@@ -221,6 +260,14 @@ try {
       rows.length > 0 && rows.some(([, , more]) => more) && rows.every(([shown, all, more, lines, inside]) => shown >= 1 && shown + more === all && lines === 1 && inside), JSON.stringify(rows));
     await click('.mappanel .mchipmore');
     check('…and "+n more" shows them all', (await chipRows()).some(([shown, all, more]) => shown === all && all > 1 && !more), JSON.stringify(await chipRows()));
+    await go('#/map/root');
+    await run('window.scrollTo(0, 0)');
+    await click('[data-mapview="canvas"]');
+    await settle();
+    check('phone, large map: focus mode opens with the selected part wholly in view', await run(`(() => { const c = document.getElementById('canvas').getBoundingClientRect(),
+      b = document.querySelector('#canvas .mbox.sel').getBoundingClientRect();
+      return document.getElementById('canvas').classList.contains('focus') && b.left >= c.left && b.right <= c.right && b.top >= c.top && b.bottom <= c.bottom; })()`),
+      await run(`(() => { const c = document.getElementById('canvas').getBoundingClientRect(), b = document.querySelector('#canvas .mbox.sel').getBoundingClientRect(); return [c.left, c.top, c.right, c.bottom, b.left, b.top, b.right, b.bottom].map(Math.round).join(); })()`));
   }
   check('no script errors', !errors.length, errors.join(' | '));
 } finally {

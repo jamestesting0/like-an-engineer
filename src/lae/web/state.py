@@ -9,7 +9,7 @@ from urllib.parse import quote
 
 from .. import gitops, ids
 from ..paths import LaeError, git_snapshot, read_json, read_jsonl
-from ..records import Block, Doc, unquote_all
+from ..records import Block, Doc, outside_fences, unquote_all
 from ..status import Engine, parse_confirmation
 from ..store import Store, listed
 
@@ -482,6 +482,16 @@ SUPPORT_FILE = re.compile(r"(^|/)(tests?|__tests__|spec|specs|docs?|\.github)/|(
                           r"|conftest\.py|[^/]*\.(md|rst))$", re.I)
 
 
+# A part page's sections the details panel shows on their own (the summary, Key files) or as How it works and Watch out
+# for; any other section the agent wrote shows under its own heading.
+PART_SECTIONS = ("what it does", "how it works", "key files", "watch out for")
+
+
+def authored(part: Doc) -> list[list[str]]:
+    heads = [line[3:].strip() for _, line in outside_fences(part.lines) if line.startswith("## ")]
+    return [[h, part.section(h)] for h in heads if not h.lower().startswith(PART_SECTIONS) and part.section(h)]
+
+
 def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
     """The map's parts, for the page to lay out itself (web-app.md, How it works): connections with their labels, key
     files with what each is responsible for, and the files each part holds: each file under its one owner
@@ -553,7 +563,8 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
                       "staleWhy": None if fresh else ("Never compared with the code." if not reviewed.get("fingerprint")
                                                       else "The code changed since this page was last reviewed."),
                       "planned": m.get("role") == "planned", "building": pid in building,
-                      "details": part.section("How it works").strip() or None, "watch": part.section("Watch out for").strip() or None}
+                      "details": part.section("How it works").strip() or None, "watch": part.section("Watch out for").strip() or None,
+                      "more": authored(part)}
     return comps, {"unmapped": unmapped[:500], "unmappedN": len(unmapped)}
 
 

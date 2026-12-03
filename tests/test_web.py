@@ -1151,7 +1151,9 @@ def test_each_file_is_listed_once_under_its_most_specific_part_with_the_maps_lab
         path = repo.root / ".lae/map/parts" / f"{pid}.md"
         _, front, body = path.read_text(encoding="utf-8").split("---\n", 2)
         data = {**yaml.safe_load(front), **fields}
-        body = body.replace("## Key files\n", "## Key files\n- `shop/orders.py` — checks the pickup day and builds the summary\n") if pid == "order-code" else body
+        if pid == "order-code":
+            body = body.replace("## Key files\n", "## Key files\n- `shop/orders.py` — checks the pickup day and builds the summary\n")
+            body = body.replace("## How it works\n", "## How it works\nIt checks the day first.\n") + "\n## Design notes\nKept small on purpose.\n"
         path.write_text("---\n" + yaml.safe_dump(data, sort_keys=False) + "---\n" + body, encoding="utf-8")
     state = build(repo.store())
     comps = state["comps"]
@@ -1159,5 +1161,8 @@ def test_each_file_is_listed_once_under_its_most_specific_part_with_the_maps_lab
         "shop": ["shop/__init__.py"], "order-code": ["shop/orders.py"], "pages": ["shop/templates/order.html"], "mailer": []}
     assert comps["order-code"]["deps"] == [["mailer", "sends emails through"]] and comps["pages"]["deps"] == [["order-code", None]]
     assert comps["order-code"]["keyFiles"] == [["shop/orders.py", "checks the pickup day and builds the summary"]]
+    # The page's own words for the details panel: How it works, and any other section under its own heading.
+    assert comps["order-code"]["details"] == "It checks the day first." and comps["order-code"]["more"] == [["Design notes", "Kept small on purpose."]]
+    assert comps["pages"]["more"] == []
     assert comps["pages"]["kind"] == "Inside Shop" and "scopes" not in state
     assert "tests_shop/test_orders.py" in state["mapFiles"]["unmapped"]

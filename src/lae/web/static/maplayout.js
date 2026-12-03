@@ -369,9 +369,10 @@
   // that connect are laid out left to right together; the pieces sit side by side, wrapping at `opts.wrap` (by default
   // the width the canvas shows at 85 %). spec: {core: {nodes, edges}, rows: [{key, title, nodes, edges}]}, a row
   // optionally with its own gaps, `across` between pieces and `downs` under each of its lines (the last: room under
-  // the row); the result is layout()'s, plus `titles`.
-  // `opts.coreView`: the room the graph is laid out for, by default what the rows leave of the view.
-  const ROW_GAP = 36, PIECE_GAP = 20, LINE_GAP = 18, TITLE = 32;  // TITLE: room for a title and the tags under it
+  // the row); the result is layout()'s, plus `titles`. `opts.coreView`: the room the graph is laid out for, by default
+  // what the rows leave of the view. `opts.grid` (focus mode): every line starts at the left, rows on one line are set
+  // `across` apart like the parts in them, and `opts.grid.rowGap` apart from the lines above them.
+  const ROW_GAP = 36, PIECE_GAP = 20, LINE_GAP = 18, TITLE = 26;  // TITLE: room for a row's title
   function compose(spec, opts) {
     opts = opts || {};
     const view = opts.view || [1000, 620], wrap = opts.wrap || Math.max(480, view[0] / 0.85);
@@ -395,13 +396,13 @@
       return {r, placed, w, h: y + lineH + (r.downs ? down(line) : 0) + (r.title ? TITLE : 0)};
     });
     // Rows set on lines: a row joins the line before it when both fit the wrap width.
-    const lines = [];
+    const lines = [], beside = opts.grid ? opts.grid.across : ROW_GAP, gap = opts.grid ? opts.grid.rowGap : ROW_GAP;
     rows.forEach(row => {
       const last = lines.at(-1);
-      if (last && last.w + ROW_GAP + row.w <= wrap) { last.rows.push(row); last.w += ROW_GAP + row.w; last.h = Math.max(last.h, row.h); }
+      if (last && last.w + beside + row.w <= wrap) { last.rows.push(row); last.w += beside + row.w; last.h = Math.max(last.h, row.h); }
       else lines.push({rows: [row], w: row.w, h: row.h});
     });
-    const below = lines.reduce((h, l) => h + ROW_GAP + l.h, 0);
+    const below = lines.reduce((h, l) => h + gap + l.h, 0);
     const core = spec.core.nodes.length ? layout(spec.core, {...opts, view: opts.coreView || [view[0], Math.max(160, view[1] - below)]})
       : {boxes: {}, edges: [], bounds: {w: 0, h: 0}, dir: 'LR'};
     const W = Math.max(core.bounds.w, ...lines.map(l => l.w)), out = {boxes: {}, edges: [], titles: [], dir: core.dir};
@@ -413,12 +414,12 @@
     put(core, (W - core.bounds.w) / 2, 0);
     let y = core.bounds.h;
     lines.forEach(l => {
-      y += core.bounds.h || y ? ROW_GAP : 0;
-      let x = (W - l.w) / 2;
+      y += core.bounds.h || y ? gap : 0;
+      let x = opts.grid ? 0 : (W - l.w) / 2;
       l.rows.forEach(({r, placed, w}) => {
         if (r.title) out.titles.push({key: r.key, title: r.title, x, y, w});
         placed.forEach(({p, x: px, y: py}) => put(p, x + px, y + (r.title ? TITLE : 0) + py));
-        x += w + ROW_GAP;
+        x += w + beside;
       });
       y += l.h;
     });
@@ -430,12 +431,16 @@
   // A level as the page shows it. Its graph is drawn whenever the graph's own parts and lines show at 85 % or more in
   // the canvas (`view`, with `pad` around the drawing): with the rows under it, laid out for what they leave when
   // everything fits, else for the whole canvas, the rows then reached by moving the map. Only a graph that can't be
-  // shown at 85 % is focus mode: its parts set out in a grid, as many to a line as shows them largest, under
-  // `opts.focusTitle`, with gaps between them as wide as any one part's lines need (fan() draws the selected part's).
-  // The boxes lose their summaries (`small`) only when the grid can't be shown at 85 % with them. `services`: graph
-  // parts put after the others there.
-  const READABLE = 0.85, FAN = 8;  // FAN: between two lines in a gap of focus mode, and between a line and a box
-  const ENTRY = 28;                 // focus mode: where a line enters a box from above, from the box's right edge
+  // shown at 85 % is focus mode: its parts and the rows' parts on one grid of columns, left-aligned, as many to a line
+  // as shows them largest, with gaps between the graph's lines of parts as tall as any one part's lines need (fan()
+  // draws the selected part's). The boxes lose their summaries (`small`) only when the grid can't be shown at 85 % with
+  // them. `services`: graph parts put after the others there.
+  const READABLE = 0.85;
+  const CLEAR = 16;       // focus mode: the least room between a line and a box it passes
+  const LANE = 10;        // focus mode: between two lines running side by side in a gap
+  const GUTTER = 56;      // focus mode: the least height of a gap that lines run along
+  const NEIGHBOUR = 40;   // focus mode: the least gap for a line straight across to the part beside
+  const ROWS_APART = 20;  // focus mode: between the graph's grid and each row under it
   function readable(spec, opts) {
     opts = opts || {};
     const view = opts.view || [1000, 620], pad = opts.pad || 0;
@@ -448,41 +453,39 @@
       return {...tall, focus: false, tall: true, zoom: Math.min(1, view[0] / (tall.bounds.w + 2 * pad), view[1] / (tall.head + 2 * pad))};
     }
     const later = new Set(opts.services || []), nodes = [...spec.core.nodes.filter(n => !later.has(n.id)), ...spec.core.nodes.filter(n => later.has(n.id))];
-    // The gaps a grid of `columns` needs: under each line of parts, room for as many lines as any one part runs along
-    // it; between columns, for as many as run down one gap.
+    // The gaps a grid of `columns` needs: under each line of parts, room for as many lines as any one part runs along it
+    // (none: a plain gap); between columns, MIN_GAP, a line down its middle.
     const gaps = columns => {
       const cell = {}, lines = Math.ceil(nodes.length / columns), downs = new Array(lines).fill(0);
-      let most = 0;
       nodes.forEach((n, i) => { cell[n.id] = [Math.floor(i / columns), i % columns]; });
       nodes.forEach(n => {
-        const runs = new Map(), sides = new Map(), bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
-        plan(cell, columns, n.id, spec.core.edges.filter(e => e.from === n.id || e.to === n.id)).filter(p => !p.across).forEach(p => {
-          bump(runs, p.first);
-          if (p.k !== undefined) { bump(runs, p.last); bump(sides, p.k); }
+        const runs = new Map(), bump = k => runs.set(k, (runs.get(k) || 0) + 1);
+        plan(cell, columns, MIN_GAP, n.id, spec.core.edges.filter(e => e.from === n.id || e.to === n.id)).filter(p => !p.across).forEach(p => {
+          bump(p.first);
+          if (p.k !== undefined) bump(p.last);
         });
         runs.forEach((v, r) => { downs[r] = Math.max(downs[r], v); });
-        sides.forEach(v => { most = Math.max(most, v); });
       });
-      return {across: Math.max(MIN_GAP, (most + 1) * FAN), downs: downs.map((v, i) => v ? (v + 1) * FAN : i < lines - 1 ? LINE_GAP : 0)};
+      return downs.map((v, i) => v ? Math.max(GUTTER, 2 * CLEAR + (v - 1) * LANE) : i < lines - 1 ? LINE_GAP : 0);
     };
     const grid = small => {
       const core = small ? nodes.map(n => ({...n, ...n.small})) : nodes;
       const widest = Math.max(...[core, ...spec.rows.map(r => r.nodes)].flat().map(n => n.w));
       let best = null;
       for (let columns = 1; columns <= Math.min(6, Math.max(1, core.length)); columns++) {
-        const {across, downs} = gaps(columns);
-        const all = {core: {nodes: [], edges: []}, rows: [{key: 'core', title: opts.focusTitle || '', nodes: core, edges: [], across, downs},
-          ...spec.rows.map(r => ({...r, edges: []}))]};
-        const L = compose(all, {...opts, wrap: columns * widest + (columns - 1) * across});
-        if (!best || zoom(L) > zoom(best) + 1e-9) best = {...L, columns, across, downs};
+        const downs = gaps(columns), across = MIN_GAP;
+        const all = {core: {nodes: [], edges: []}, rows: [{key: 'core', title: '', nodes: core, edges: [], across, downs},
+          ...spec.rows.map(r => ({...r, edges: [], across}))]};
+        const L = compose(all, {...opts, wrap: columns * widest + (columns - 1) * across, grid: {across, rowGap: ROWS_APART}});
+        if (!best || zoom(L) > zoom(best) + 1e-9) best = {...L, downs, across};
       }
       // Where each of the graph's parts sits in the grid, for fan().
       const at = core.map(n => best.boxes[n.id]), xs = [...new Set(at.map(b => b.x))].sort((a, b) => a - b);
       const ys = [...new Set(at.map(b => b.y))].sort((a, b) => a - b), cell = {};
       core.forEach((n, i) => { cell[n.id] = [ys.indexOf(at[i].y), xs.indexOf(at[i].x)]; });
-      const grid = {cell, colX: xs, colW: Math.max(...at.map(b => b.w)), rowTop: ys,
+      const grid = {cell, colX: xs, colW: Math.max(...at.map(b => b.w)), across: best.across, rowTop: ys,
         rowBottom: ys.map(y => Math.max(...at.filter(b => b.y === y).map(b => b.y + b.h))), under: best.downs.at(-1)};
-      const {columns, across, downs, ...shown} = best;
+      const {downs, across, ...shown} = best;
       return {...shown, focus: true, compact: small, zoom: zoom(best), grid};
     };
     // Still too big: the parts' boxes lose their summaries (`small`: each node's size without it), as in the rows.
@@ -490,17 +493,18 @@
     return full.zoom >= READABLE || !nodes.every(n => n.small) ? full : grid(true);
   }
 
-  // How each of the selected part's lines runs in focus mode's grid (`cell`: id -> [line, column]): straight across to
-  // a part beside it in its line; else out of its bottom into the gap under its line (`first`; the gap under line r is
-  // gap r), or out of its top into the gap above, for a part in a line above, or one further along its own line
-  // unless that's the first; when it must pass a line, along the gap beside a column (`k`: the gap left of column k;
-  // past a part in its own column, the gap outside the grid when the column is at its edge) to the gap next to the
-  // other part's line (`last`), which it enters from above or below.
-  function plan(cell, columns, sel, lines) {
+  // How each of the selected part's lines runs in focus mode's grid (`cell`: id -> [line, column], `across`: the gap
+  // between columns): straight across to a part beside it in its line when that gap is wide enough to read; else out
+  // of its bottom into the gap under its line (`first`; the gap under line r is gap r), or out of its top into the gap
+  // above, for a part in a line above, or one along its own line unless that's the first; when it must pass a line,
+  // down the gap beside a column (`k`: the gap left of column k; past a part in its own column, the gap outside the
+  // grid when the column is at its edge) to the gap next to the other part's line (`last`), which it enters from
+  // above or below.
+  function plan(cell, columns, across, sel, lines) {
     const [rs, cs] = cell[sel];
     return lines.filter(e => (e.from === sel ? e.to : e.from) in cell).map(e => {
       const other = e.from === sel ? e.to : e.from, [rt, ct] = cell[other];
-      if (rt === rs && Math.abs(ct - cs) === 1) return {e, other, across: true};
+      if (rt === rs && Math.abs(ct - cs) === 1 && across >= NEIGHBOUR) return {e, other, across: true};
       const up = rt < rs || (rt === rs && rs > 0), first = up ? rs - 1 : rs;
       const p = {e, other, up, first, last: rt === rs ? first : up ? rt : rt - 1};
       if (Math.abs(rt - rs) > 1) p.k = ct > cs ? ct : ct < cs ? ct + 1 : cs === columns - 1 ? columns : cs;
@@ -509,27 +513,31 @@
   }
 
   // Focus mode draws the selected part's lines only, to the graph's other parts in readable()'s grid, along plan()'s
-  // routes, nested so the fan doesn't cross itself. A line that runs on away from the part (Z-shaped) takes, the
-  // further it goes, a port further out and a track nearer the side it comes from; a line that turns back into the
-  // part's own line of the grid (U-shaped) takes a track above those, the further it goes the lower, and a port
-  // outside the others on its side, the further it goes the further out. `lines`: [{id, from, to}], each with `sel`
-  // at one end; the result: [{id, from, to, points}], the points running from `from` to `to`.
+  // routes, nested so the fan doesn't cross itself, each line CLEAR of the boxes it passes and LANE from the next. A
+  // line that runs on away from the part (Z-shaped) takes, the further it goes, a port further out and a track nearer
+  // the side it comes from; a line that turns back into the part's own line of the grid (U-shaped) takes a track
+  // nearer still, the further it goes the further in, and a port outside the others on its side, the further it goes
+  // the further out. `lines`: [{id, from, to}], each with `sel` at one end; the result: [{id, from, to, points}], the
+  // points running from `from` to `to`.
   function fan(L, sel, lines) {
     const g = L.grid, B = L.boxes;
     if (!g || !(sel in g.cell)) return [];
     const S = B[sel], C = g.colX.length, rows = g.rowTop.length, rs = g.cell[sel][0];
     const mid = b => b.x + b.w / 2;
     const gapTop = r => g.rowBottom[r], gapBottom = r => r + 1 < rows ? g.rowTop[r + 1] : g.rowBottom[r] + g.under;
-    // The gap left of column k (k = C: right of the grid): its edge on the selected part's side, and its tracks.
-    const side = k => k === 0 ? g.colX[0] : g.colX[k - 1] + g.colW, track = (k, t) => side(k) + (k === 0 ? -1 : 1) * FAN * (t + 1);
-    const plans = plan(g.cell, C, sel, lines);
-    // A line enters a part from above right of the middle, clear of the tag the page puts on the box's top left.
-    plans.forEach(p => { const T = B[p.other], rt = g.cell[p.other][0];
-      p.top = !p.across && rt > p.last; p.tx = p.top ? T.x + T.w - ENTRY : mid(T); p.u = !p.across && rt === rs; });
-    const turn = p => p.k !== undefined ? side(p.k) : p.tx, right = p => turn(p) > mid(S);
+    // The gap left of column k (k = C: right of the grid): its edge on the selected part's side, and its tracks, the
+    // first down its middle (outside the grid, CLEAR out).
+    const side = k => k === 0 ? g.colX[0] : g.colX[k - 1] + g.colW;
+    const track = (k, t) => k === 0 ? side(0) - CLEAR - t * LANE : k === C ? side(C) + CLEAR + t * LANE
+      : side(k) + g.across / 2 + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * (LANE / 2);
+    const plans = plan(g.cell, C, g.across, sel, lines);
+    plans.forEach(p => { const rt = g.cell[p.other][0]; p.top = !p.across && rt > p.last; p.tx = mid(B[p.other]); p.u = !p.across && rt === rs; });
+    const turn = p => p.k !== undefined ? track(p.k, 0) : p.tx, right = p => turn(p) > mid(S);
     [false, true].forEach(up => {
       const list = plans.filter(p => !p.across && p.up === up), byX = (a, b) => turn(a) - turn(b) || a.tx - b.tx;
-      const ordered = [...list.filter(p => p.u && !right(p)).sort(byX), ...list.filter(p => !p.u).sort(byX),
+      // Ports, left to right: the U-shaped lines going left, the nearest first; the others; those going right, the
+      // furthest first. So each U nests inside the ones going further, and the others start between them.
+      const ordered = [...list.filter(p => p.u && !right(p)).sort((a, b) => byX(b, a)), ...list.filter(p => !p.u).sort(byX),
         ...list.filter(p => p.u && right(p)).sort((a, b) => byX(b, a))];
       const xs = spread(ordered.map(p => p.u ? (right(p) ? Infinity : -Infinity) : turn(p)), S.x + PORT_MARGIN, S.x + S.w - PORT_MARGIN);
       ordered.forEach((p, i) => { p.px = xs[i]; });
@@ -538,23 +546,24 @@
     const add = (r, p, key, a, b, fromTop) => { if (!runs.has(r)) runs.set(r, []); runs.get(r).push({p, key, a, b, fromTop}); };
     plans.filter(p => !p.across).forEach(p => {
       add(p.first, p, 'y1', p.px, turn(p), !p.up);
-      if (p.k !== undefined) add(p.last, p, 'y2', side(p.k), p.tx, !p.up);
+      if (p.k !== undefined) add(p.last, p, 'y2', turn(p), p.tx, !p.up);
     });
     // In a gap, the U-shaped runs nearest the side they come from, the shortest first; then the others, those going
-    // furthest out first, on each side.
+    // furthest out first, on each side. The runs sit in the middle of the gap, LANE apart.
     runs.forEach((list, r) => {
       const u = x => x.p.u && x.key === 'y1', left = x => x.b < x.a;
       const out = (a, b) => left(a) ? a.b - b.b : b.b - a.b, back = (a, b) => left(a) ? b.b - a.b : a.b - b.b;
+      const edge = (gapBottom(r) - gapTop(r) - (list.length - 1) * LANE) / 2;
       [...list.filter(x => u(x) && left(x)).sort(back), ...list.filter(x => u(x) && !left(x)).sort(back),
         ...list.filter(x => !u(x) && left(x)).sort(out), ...list.filter(x => !u(x) && !left(x)).sort(out)].forEach((x, i) => {
-        x.p[x.key] = x.fromTop ? gapTop(r) + FAN * (i + 1) : gapBottom(r) - FAN * (i + 1);
+        x.p[x.key] = x.fromTop ? gapTop(r) + edge + LANE * i : gapBottom(r) - edge - LANE * i;
       });
     });
     const byGap = new Map();
     plans.filter(p => p.k !== undefined).sort((a, b) => Math.abs(b.y2 - b.y1) - Math.abs(a.y2 - a.y1)).forEach(p => {
       const taken = byGap.get(p.k) || [], lo = Math.min(p.y1, p.y2), hi = Math.max(p.y1, p.y2);
       let t = 0;
-      while (taken.some(o => o.t === t && o.lo < hi + FAN && lo < o.hi + FAN)) t++;
+      while (taken.some(o => o.t === t && o.lo < hi + LANE && lo < o.hi + LANE)) t++;
       taken.push({t, lo, hi}); byGap.set(p.k, taken);
       p.vx = track(p.k, t);
     });

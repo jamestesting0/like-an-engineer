@@ -3,8 +3,10 @@
 // no two lines running along each other, no label touching a box, another label or another line, a label on its own
 // line, few bends and crossings, and the same picture for the same input. Then the levels of a large map
 // (tests/synthetic_map.py) as the page builds them (mapscope.js, then readable()): each must show its graph on the
-// canvas a 1440 × 900 window gives, at 85 % or more, drawn as cleanly; in focus mode, each of its parts selected has its
-// lines drawn (fan()) as cleanly. Prints a JSON report; exits 1 on a failure.
+// canvas a 1440 × 900 window gives, at 85 % or more, drawn as cleanly; in focus mode, all its boxes on one grid of
+// columns, left-aligned, and each of its parts selected has its lines drawn (fan()) as cleanly, every line running at
+// least 16 px from the boxes it passes (14 down the middle of a 28 px gap between columns), with no crossings.
+// Prints a JSON report; exits 1 on a failure.
 // Usage: node tests/map_layout.mjs [large-map.json [level,level,…]]
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -202,7 +204,7 @@ report.random = {
 };
 
 // ----- a large map's levels, as the page builds them -----
-// The canvas at 1440 × 900 is about 780 × 650 px; Fit keeps 16 px each side and the chips of outside parts take about
+// The canvas at 1440 × 900 is about 780 × 620 px; Fit keeps 16 px each side and the chips of outside parts take about
 // 80 px at its top. Boxes are estimated as the page measures them: 256 px wide, 110 px tall in the graph and 64 in the
 // rows below it (no summary there); labels 7 px a character, wrapping at 180 px.
 const LARGE = process.argv[2];
@@ -211,13 +213,13 @@ if (LARGE) {
   report.large = {};
   for (const scope of process.argv[3] ? process.argv[3].split(',') : ['root', 'classes', 'class-running', 'exams-and-rewards']) {
     const L = level(comps, scope), chips = L.outside.uses.length || L.outside.usedBy.length ? 80 : 0;
-    const view = [780 - 32, 650 - chips - 32].map(v => Math.floor(v / 20) * 20);
+    const view = [780 - 32, 620 - chips - 32].map(v => Math.floor(v / 20) * 20);
     const box = (id, h) => ({ id, w: 256, h, small: { w: 256, h: 64 } });
     const line = e => { const w = Math.min(180, e.label.length * 7 + 16); return { id: e.id, from: e.from, to: e.to, lw: w, lh: e.label.length * 7 + 16 > 180 ? 37 : 20 }; };
     const within = ids => L.lines.filter(e => ids.includes(e.from) && ids.includes(e.to)).map(line);
     const spec = { core: { nodes: L.core.map(id => box(id, 110)), edges: within(L.core) },
       rows: [['shared', L.shared], ['support', L.support]].map(([key, ids]) => ({ key, title: key, nodes: ids.map(id => box(id, 64)), edges: within(ids) })) };
-    const opts = { view, pad: 20, focusTitle: 'Select a part to see its connections.' };
+    const opts = { view, pad: 20 };
     const out = readable(spec, opts);
     const shown = out.compact ? spec.core.nodes.map(n => ({ ...n, ...n.small })) : spec.core.nodes;
     const drawn = out.focus ? { nodes: [...shown, ...spec.rows.flatMap(r => r.nodes)], edges: [] }
@@ -226,20 +228,38 @@ if (LARGE) {
     if (out.zoom < 0.85) fail.push(`shown at ${Math.round(out.zoom * 100)} %`);
     if (m.maxBends > 4) fail.push(`an edge with ${m.maxBends} bends`);
     if (JSON.stringify(readable(spec, opts)) !== JSON.stringify(out)) fail.push('a second run drew a different picture');
-    // Focus mode: every part of the graph, selected, has all its lines to the others drawn, clear of every box.
-    const fans = { lines: 0, crossings: 0, maxBends: 0 };
-    if (out.focus) for (const id of L.core) {
-      const mine = spec.core.edges.filter(e => e.from === id || e.to === id).map(({ id: eid, from, to }) => ({ id: eid, from, to }));
-      const lines = fan(out, id, mine), f = measure({ nodes: drawn.nodes, edges: mine }, { boxes: out.boxes, edges: lines });
-      fail.push(...f.problems.map(p => `selecting ${id}: ${p}`));
-      fans.lines += lines.length; fans.crossings = Math.max(fans.crossings, f.crossings); fans.maxBends = Math.max(fans.maxBends, f.maxBends);
+    // Focus mode: every box on the graph's columns, each line of boxes starting at the left; and every part of the
+    // graph, selected, has all its lines to the others drawn, clear of every box, none crossing another.
+    const fans = { lines: 0, crossings: 0, maxBends: 0, nearest: Infinity, nearestDown: Infinity };
+    if (out.focus) {
+      const cols = new Set(out.grid.colX), xs = Object.values(out.boxes).map(b => b.x);
+      if (!xs.every(x => cols.has(x)) || Math.min(...xs) !== out.grid.colX[0]) fail.push(`boxes off the grid's columns: ${[...new Set(xs)].join(', ')} vs ${out.grid.colX.join(', ')}`);
+      for (const id of L.core) {
+        const mine = spec.core.edges.filter(e => e.from === id || e.to === id).map(({ id: eid, from, to }) => ({ id: eid, from, to }));
+        const lines = fan(out, id, mine), f = measure({ nodes: drawn.nodes, edges: mine }, { boxes: out.boxes, edges: lines });
+        fail.push(...f.problems.map(p => `selecting ${id}: ${p}`));
+        if (f.crossings) fail.push(`selecting ${id}: ${f.crossings} crossings`);
+        // How near each line comes to a box: along a gap, to any box; down from or into a box, to the others.
+        for (const l of lines) segments(l).forEach(([a, b], i, all) => {
+          for (const [bid, r] of Object.entries(out.boxes)) {
+            if ((i === 0 && bid === l.from) || (i === all.length - 1 && bid === l.to)) continue;
+            const dx = Math.max(r.x - Math.max(a[0], b[0]), Math.min(a[0], b[0]) - (r.x + r.w), 0);
+            const dy = Math.max(r.y - Math.max(a[1], b[1]), Math.min(a[1], b[1]) - (r.y + r.h), 0);
+            const d = Math.hypot(dx, dy);
+            if (horizontal([a, b])) fans.nearest = Math.min(fans.nearest, d); else fans.nearestDown = Math.min(fans.nearestDown, d);
+          }
+        });
+        fans.lines += lines.length; fans.crossings = Math.max(fans.crossings, f.crossings); fans.maxBends = Math.max(fans.maxBends, f.maxBends);
+      }
+      if (fans.nearest < 16) fail.push(`a line runs ${fans.nearest} px from a box`);
+      if (fans.nearestDown < 14) fail.push(`a line runs down ${fans.nearestDown} px from a box`);
     }
     if (fans.maxBends > 4) fail.push(`a selected part's line with ${fans.maxBends} bends`);
     if (fail.length) report.failures.push({ name: `large map · ${scope}`, fail: fail.slice(0, 8) });
     report.large[scope] = { parts: L.members.length, graph: L.core.length, shared: L.shared.length, support: L.support.length,
       compact: !!out.compact, lines: drawn.edges.length, connections: L.edges.filter(e => !e.out).reduce((n, e) => n + e.under.length, 0), focus: out.focus,
       zoom: Math.round(out.zoom * 100) / 100, crossings: m.crossings, maxBends: m.maxBends, problems: m.problems.length,
-      ...(out.focus ? { focusLines: fans.lines, focusMaxCrossings: fans.crossings, focusMaxBends: fans.maxBends } : {}) };
+      ...(out.focus ? { focusLines: fans.lines, focusMaxCrossings: fans.crossings, focusMaxBends: fans.maxBends, focusNearest: fans.nearest, focusNearestDown: fans.nearestDown } : {}) };
   }
 }
 console.log(JSON.stringify(report, null, 1));

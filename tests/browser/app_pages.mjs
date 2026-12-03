@@ -142,14 +142,14 @@ try {
     await press('#main .fl-step[data-fstep="3"] .fl-say');
     check('clicking a step marks it and puts it in the address, with Show on map leading to its part', (await run('location.hash')) === `${fhash}/3`
       && await run(`document.querySelector('.fl-step[aria-current="step"]')?.dataset.fstep`) === '3'
-      && await run(`document.querySelector('.fl-step[aria-current="step"] a.fl-show')?.getAttribute('href')`) === '#/map/ordering-online/order-server');
+      && await run(`document.querySelector('.fl-step[aria-current="step"] a.fl-show')?.getAttribute('href')`) === '#/map/part/ordering-online/order-server');
     await run(`document.querySelector('.fl-step[data-fstep="2"]').focus()`); await key('Enter', 'Enter', 13);
     check('Enter on a step selects it', (await run('location.hash')) === `${fhash}/2` && await run(`document.querySelector('.fl-step[aria-current="step"]')?.dataset.fstep`) === '2'
       && await run(`document.activeElement.dataset.fstep`) === '2', await run('location.hash'));
     await reload();
     check('a reload keeps the selected step', await run(`document.querySelector('.fl-step[aria-current="step"]')?.dataset.fstep`) === '2');
     await press('#main .fl-step[data-fstep="2"] a.fl-part');
-    check('a step\'s part opens on the map, inside its area', (await run('location.hash')) === '#/map/ordering-online/order-server', await run('location.hash'));
+    check('a step\'s part opens on the map, inside its area', (await run('location.hash')) === '#/map/part/ordering-online/order-server', await run('location.hash'));
     await go('#/workflows/the-bakery-packs-the-morning-orders');
     check('a documented procedure reads as the same list', await run(`document.querySelectorAll('#main .flowlist .fl-step').length`) === 3);
     await press('#main .fl-step[data-fstep="2"] .fl-say');
