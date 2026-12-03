@@ -1089,6 +1089,32 @@ def test_ids_that_could_carry_markup_never_reach_the_page(server):
     assert "onerror" not in body and "invalid-id" in body
 
 
+def test_the_maps_file_list_keeps_to_one_budget_with_every_described_file(repo, monkeypatch):
+    """Each part kept at least 20 rows of its own, so a map of 3,142 files listed 3,001 against a budget of 3,000. The
+    budget is shared by the whole map, the files the Key files describe first; a small part still lists all of its."""
+    import yaml
+    import lae.web.state as state
+    monkeypatch.setattr(state, "FILES_SHOWN", 30)
+    files = {"cakes": [f"cakes/c{i:02}.py" for i in range(20)], "orders": [f"orders/o{i:02}.py" for i in range(15)],
+             "stock": [f"stock/s{i}.py" for i in range(5)]}
+    for path in sum(files.values(), []):
+        repo.write(path, "# code\n")
+    repo.git("add", "-A")
+    repo.git("commit", "-qm", "Shop code")
+    for pid in files:
+        repo.lae("new", "part", pid.title())
+        path = repo.root / ".lae/map/parts" / f"{pid}.md"
+        _, front, body = path.read_text(encoding="utf-8").split("---\n", 2)
+        body = body.replace("## Key files\n", "## Key files\n- cakes/c19.py — the cake list\n") if pid == "cakes" else body
+        path.write_text("---\n" + yaml.safe_dump({**yaml.safe_load(front), "paths": [f"{pid}/**"]}, sort_keys=False)
+                        + "---\n" + body, encoding="utf-8")
+    comps = state.build(repo.store())["comps"]
+    shown = {pid: comps[pid]["files"] for pid in files}
+    assert sum(len(v) for v in shown.values()) <= 30
+    assert "cakes/c19.py" in shown["cakes"] and shown["stock"] == files["stock"]
+    assert [comps[pid]["fileCount"] for pid in files] == [20, 15, 5]
+
+
 def test_each_file_is_listed_once_under_its_most_specific_part_with_the_maps_labels_and_roles(repo):
     """The map's Files tab and a part's files level list each file once: under the deepest part whose paths match it,
     not also under the area around it. Connections keep their labels and key files what they're responsible for."""

@@ -466,6 +466,16 @@ def source_state(doc: Doc, people: People) -> dict:
 FILES_SHOWN = 3000  # files listed in the page's data, across all parts; the rest are only counted
 
 
+def fair_shares(sizes: dict[str, int], budget: int) -> dict[str, int]:
+    """How many of each part's files fit in one budget: every part the same number, or all of its own when it has
+    fewer, so a small part still lists every file and the total never exceeds the budget."""
+    out, left = {}, budget
+    for i, (pid, n) in enumerate(sorted(sizes.items(), key=lambda kv: kv[1])):
+        out[pid] = min(n, left // (len(sizes) - i))
+        left -= out[pid]
+    return out
+
+
 # Files that test or document the project rather than run it: a part holding only these is support. (Images are
 # left out: a site's pictures are part of what it does.)
 SUPPORT_FILE = re.compile(r"(^|/)(tests?|__tests__|spec|specs|docs?|\.github)/|(^|/)(test_[^/]*|[^/]*_test\.[a-z]+|[^/]*\.(test|spec)\.[a-z]+"
@@ -514,16 +524,21 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
             held[up] += files
     support = {pid for pid, p in parts.items() if p.meta.get("role") == "support"
                or ((p.meta.get("role") or "internal") == "internal" and held[pid] and all(SUPPORT_FILE.search(f) for f in held[pid]))}
-    total = sum(len(v) for v in owned.values())
+    keys_of = {pid: key_files(part) for pid, part in parts.items()}
+    shown = {pid: sorted(files) for pid, files in owned.items()}
+    if sum(len(v) for v in owned.values()) > FILES_SHOWN:
+        # One budget for the whole map: first the files each part's Key files describe, then the rest.
+        described = {pid: [f for f in shown[pid] if f in {k for k, _ in keys_of[pid]}] for pid in parts}
+        rest = {pid: [f for f in shown[pid] if f not in described[pid]] for pid in parts}
+        n_described = fair_shares({pid: len(v) for pid, v in described.items()}, FILES_SHOWN)
+        n_rest = fair_shares({pid: len(v) for pid, v in rest.items()}, FILES_SHOWN - sum(n_described.values()))
+        shown = {pid: sorted(described[pid][:n_described[pid]] + rest[pid][:n_rest[pid]]) for pid in parts}
     for pid, part in parts.items():
         m = part.meta
         reviewed = m.get("reviewed") or {}
         fresh = bool(reviewed.get("fingerprint")) and reviewed["fingerprint"] == fingerprint(store, part)
-        keys = key_files(part)
-        files = sorted(owned[pid])
-        if total > FILES_SHOWN:  # each part keeps its share, the files its Key files describe first
-            described = {k for k, _ in keys}
-            files = sorted(sorted(files, key=lambda f: f not in described)[:max(20, FILES_SHOWN * len(files) // total)])
+        keys = keys_of[pid]
+        files = shown[pid]
         parent = m.get("parent")
         comps[pid] = {"title": m.get("title"), "parent": parent, "role": m.get("role") or "internal", "support": pid in support,
                       "kind": {"service": f"Outside service · {m.get('service') or ''}".strip(" ·"), "planned": "Planned"}
