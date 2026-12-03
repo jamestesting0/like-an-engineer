@@ -85,6 +85,7 @@ class Option:
     baseline: bool
     ruled_out: str              # the must it fails; empty for an option on the page
     revisit_if: list[str]       # when to look at it again if it's adopted (see signs())
+    choose_if: str              # with `strength: depends`, the answer to the priority that points to it
 
 
 @dataclass
@@ -146,7 +147,7 @@ def parse(doc: Doc) -> Study:
     criteria = [Criterion(b.id, b.title, str(b.get("source") or ""), yes(b.get("must"))) for b in doc.blocks("Criteria")]
     options = [Option(b.id, b.title, {row: str(b.get(row) or "").strip() for row in ROWS}, b.items("evidence"),
                       yes(b.get("recommended")), yes(b.get("baseline")), str(b.get("ruled_out") or "").strip(),
-                      _sign_list(b.get("revisit_if")))
+                      _sign_list(b.get("revisit_if")), str(b.get("choose_if") or "").strip())
                for b in doc.blocks("Options")]
     steps = [_step(doc, b) for b in doc.blocks("Walkthrough")]
     evidence = []
@@ -532,6 +533,9 @@ def _option_problems(study: Study) -> list[str]:
             out.append("Add at least one sign that would change the answer under `revisit_if:`." if o.recommended else
                        f"{o.id} ({o.title}) needs `revisit_if:`: at least one sign that would make the owner look at "
                        "this choice again if they adopt it.")
+        if study.meta.get("strength") == "depends" and not o.choose_if:
+            out.append(f"{o.id} ({o.title}) needs `choose_if:`: the answer to the priority in `turns_on:` that points to "
+                       "it (“Your customers want to pay when they order.”), so the owner can choose.")
     return out
 
 
@@ -725,6 +729,7 @@ def _owner_text(study: Study) -> list[tuple[str, str]]:
     for o in study.options:
         out += [(f"{o.id} {row}", o.rows[row]) for row in ROWS if o.rows[row]]
         out += [(f"{o.id} ruled_out", o.ruled_out)] if o.ruled_out else []
+        out += [(f"{o.id} choose_if", o.choose_if)] if o.choose_if else []
     out += [(f"Step {s.n}", s.text) for s in study.steps if s.text]
     return out
 

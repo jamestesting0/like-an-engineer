@@ -4,7 +4,7 @@ The owner reads the top of the page and may read nothing else. Put the decision 
 
 ## The recommendation (frontmatter; shown at the top)
 - `short:` one sentence naming the option and the main reason ("Use Stripe: no monthly fee, and customers can pay by card or Apple Pay"). It never opens with "it depends".
-- `strength:` `clear`, or `depends` when the answer turns on the owner's priorities; then `turns_on:` names the one priority in plain words ("whether paying by bank transfer matters to your customers"), and each option says which answer points to it.
+- `strength:` `clear`, or `depends` when the answer turns on the owner's priorities; then `turns_on:` names the one priority in plain words ("whether paying by bank transfer matters to your customers"), and each option says which answer points to it in `choose_if:` (below).
 - `confidence:` and `confidence_why:` (`evidence.md`).
 - `give_up:` the main thing the recommendation costs, in the owner's terms.
 - `undo:` `easy` (Easy to change later), `work` (Takes work) or `hard` (Hard to undo), and `undo_how:` what undoing takes.
@@ -22,7 +22,8 @@ Every option gets the same rows, in this order, with the same level of detail:
 - `risk`: what could go wrong;
 - `undo`: changing your mind later;
 - `evidence`: the evidence items behind its facts;
-- `revisit_if`: the signs to look at the choice again if the owner adopts this option (the recommended option's are the `revisit_if:` at the top).
+- `revisit_if`: the signs to look at the choice again if the owner adopts this option (the recommended option's are the `revisit_if:` at the top);
+- `choose_if`, with `strength: depends`: the answer to the priority in `turns_on:` that points to this option, in the owner's words ("Your customers want to pay when they order."). The page shows it as the first row, **Choose this if**, so the owner can pick; `lae study ready` asks for it on every option the page compares.
 
 Mark exactly one `recommended: yes` and the keep-as-is option `baseline: yes`. Options ruled out early get `ruled_out: <the must they fail>` and no rows.
 

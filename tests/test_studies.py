@@ -2,6 +2,7 @@
 the owner saw and to the answers it waited on), reading, setting aside, disputes, older studies, and `lae check`."""
 
 import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -160,10 +161,21 @@ def waiting_on_priority() -> dict:
     s["meta"].update(strength="depends", turns_on="whether paying at pickup matters to your customers",
                      waiting="Your answer on whether paying at pickup matters.",
                      short="Stripe if customers pay ahead, a card reader if they pay at pickup; we need your priority.")
-    # Nothing is recommended, so Stripe carries its own signs, like every option.
-    s["Options"] = s["Options"].replace("- recommended: yes\n", "- revisit_if: Monthly card fees pass €40.\n")
+    # Nothing is recommended, so Stripe carries its own signs, like every option; each says which answer points to it.
+    s["Options"] = choosing(s["Options"].replace("- recommended: yes\n", "- revisit_if: Monthly card fees pass €40.\n"))
     del s["Walkthrough"]
     return s
+
+
+CHOOSE_IF = {"O1": "Your customers want to pay when they order.", "O2": "Your customers are happy to pay at pickup.",
+             "O3": "Your customers pay at pickup, but by card."}
+
+
+def choosing(options: str) -> str:
+    """Each option on the page with its `choose_if:`, the answer to the priority that points to it."""
+    for oid, answer in CHOOSE_IF.items():
+        options = re.sub(rf"(### {oid} · [^\n]*\n)", rf"\1- choose_if: {answer}\n", options)
+    return options
 
 
 def waiting_every_option_fails() -> dict:
@@ -233,6 +245,9 @@ RULES = [
     ("short-two-sentences", lambda s: s["meta"].update(short="Use Stripe. It has no monthly fee."), "has 2 sentences"),
     ("strength", lambda s: s["meta"].update(strength=None), "`strength: clear`"),
     ("depends-without-turns-on", lambda s: s["meta"].update(strength="depends"), "needs `turns_on:`"),
+    # The owner was told it depends on their priority, and then given no help choosing (gate review, finding 4).
+    ("depends-without-choose-if", lambda s: s["meta"].update(strength="depends", turns_on="whether paying ahead matters to your customers"),
+     "O1 (Stripe) needs `choose_if:`"),
     ("confidence", lambda s: s["meta"].update(confidence="sure"), "`confidence: high`"),
     ("confidence-why", lambda s: s["meta"].update(confidence_why=""), "`confidence_why:`"),
     ("give-up", lambda s: s["meta"].update(give_up=""), "`give_up:`"),
