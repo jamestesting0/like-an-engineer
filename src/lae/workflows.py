@@ -805,6 +805,16 @@ def check(store: Store, ref: str) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+def _command_words(command: str) -> list[str]:
+    """The words of a test command. On Windows a recorded path keeps its backslashes, which POSIX quoting rules would
+    read as escapes (`C:\\Users\\…` became `C:Users…`)."""
+    import os
+    import shlex
+    if os.name != "nt":
+        return shlex.split(command)
+    return [w[1:-1] if len(w) > 1 and w[0] == w[-1] and w[0] in "\"'" else w for w in shlex.split(command, posix=False)]
+
+
 def _tests_run_differently(store: Store, wf: Workflow, body: str) -> list[str]:
     """Test commands in the instructions that start the test runner differently from the passing receipts of the
     runs the workflow cites (`python3 -m pytest` where the runs used `uv run pytest`): the way that worked here may be
@@ -821,14 +831,14 @@ def _tests_run_differently(store: Store, wf: Workflow, body: str) -> list[str]:
             r = store.receipt(ev_id)
             if r and r.get("exit") == 0 and r.get("runner"):
                 try:
-                    worked.setdefault(str(r["runner"]), {})[launch(shlex.split(str(r.get("command") or "")))] = None
+                    worked.setdefault(str(r["runner"]), {})[launch(_command_words(str(r.get("command") or "")))] = None
                 except ValueError:
                     continue
     out = []
     for command in run_commands(body) if worked else []:
         for simple in simple_commands(command):
             try:
-                words = shlex.split(simple)
+                words = _command_words(simple)
             except ValueError:
                 continue
             ran = worked.get(detect_runner(words, store.p.root) or "")
@@ -839,7 +849,7 @@ def _tests_run_differently(store: Store, wf: Workflow, body: str) -> list[str]:
                 out.append(f"SKILL.md runs the tests with `{launch(words)}`, but the runs it was learned from ran them "
                            f"with `{_portable(store, first)}`, which worked; write that, so the tests run the same way.")
             else:
-                named = shlex.join(Path(w).name if HOME_PATH.search(w) else w for w in shlex.split(first))
+                named = shlex.join(Path(w).name if HOME_PATH.search(w) else w for w in _command_words(first))
                 out.append(f"SKILL.md runs the tests with `{launch(words)}`, but the runs it was learned from started "
                            f"them with `{named}` from a folder outside the project, which worked; a workflow can't name "
                            "that folder, so make the tests run the same way from inside the project (the brief's How to "
@@ -854,7 +864,7 @@ def _portable(store: Store, command: str) -> str | None:
     import shlex
     root = os.path.realpath(store.p.root)
     words = []
-    for word in shlex.split(command):
+    for word in _command_words(command):
         if os.path.isabs(word) and os.path.realpath(word).startswith(root + os.sep):
             word = Path(os.path.relpath(os.path.realpath(word), root)).as_posix()
         elif HOME_PATH.search(word):

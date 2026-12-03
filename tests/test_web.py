@@ -982,10 +982,8 @@ def sample_app(tmp_path, monkeypatch):
 
 
 @pytest.mark.browser
-def test_every_page_renders_and_the_map_and_workflow_views_work_in_a_real_browser(sample_app, tmp_path):
-    """Every route renders without script errors or leaked placeholders; the map's levels, files and Files tab work
-    by mouse, keyboard and at phone width; and the Workflows section's views work."""
-    import sys
+def test_every_page_renders_in_a_real_browser_at_desktop_and_phone_width(sample_app, tmp_path):
+    """Every route renders without script errors, leaked placeholders or sideways scrolling, at 1440 and 390 px."""
     root, url = sample_app
     study = "how-should-the-bakery-get-new-orders"
     source = next((root / ".lae/sources").rglob("SRC-*.md")).name[:15]
@@ -995,7 +993,7 @@ def test_every_page_renders_and_the_map_and_workflow_views_work_in_a_real_browse
           f + "/plan", f + "/activity", f + "/versions", f + "/req/ORD-1", f + "/client", "#/plans", "#/plans/ORD", "#/notes",
           f"#/notes/{source}", "#/history", "#/history/work", "#/history/decisions", "#/activity", f"#/activity/{log}", "#/decisions",
           "#/decisions/review", "#/decisions/preferences",
-          "#/map/root", "#/map/flows", "#/map/flows/someone-orders-a-cake", "#/map/flows/someone-orders-a-cake/2", "#/map/flows/the-bakery-packs-the-morning-orders", "#/map/flows/the-bakery-cancels-an-order", "#/map/flows/the-bakery-moves-a-pickup-day",
+          "#/map/root", "#/map/ordering-online", "#/map/order-pages", "#/map/files", "#/map/files/order-list", "#/map/flows", "#/map/flows/someone-orders-a-cake", "#/map/flows/someone-orders-a-cake/2", "#/map/flows/the-bakery-packs-the-morning-orders", "#/map/flows/the-bakery-cancels-an-order", "#/map/flows/the-bakery-moves-a-pickup-day",
           "#/workflows", "#/workflows/put-it-live", "#/workflows/add-a-cake", "#/workflows/add-a-cake/activity",
           "#/workflows/add-a-cake/versions", "#/workflows/add-a-cake/versions/1", "#/workflows/weekly-order-summary",
           "#/workflows/the-bakery-packs-the-morning-orders",
@@ -1011,7 +1009,17 @@ def test_every_page_renders_and_the_map_and_workflow_views_work_in_a_real_browse
         if "SKIP" in smoke.stdout:
             pytest.skip("Chrome isn't installed")
         assert smoke.returncode == 0, smoke.stdout + smoke.stderr
+
+
+@pytest.mark.browser
+def test_the_map_and_workflow_views_work_in_a_real_browser(sample_app):
+    """The map's levels, files and Files tab work by mouse, keyboard and at phone width; and the Workflows section's
+    views work."""
+    import sys
+    root, url = sample_app
     map_run = subprocess.run(["node", str(BROWSER_TESTS / "app_map.mjs"), url], capture_output=True, text=True, timeout=300, encoding="utf-8")
+    if "SKIP" in map_run.stdout:
+        pytest.skip("Chrome isn't installed")
     assert map_run.returncode == 0, map_run.stdout + map_run.stderr
     flows = subprocess.run(["node", str(BROWSER_TESTS / "app_workflows.mjs"), url, str(root), sys.executable],
                            capture_output=True, text=True, timeout=300, encoding="utf-8")

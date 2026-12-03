@@ -5,11 +5,12 @@
 // Usage: node tests/map_layout.mjs
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const STATIC = new URL('../src/lae/web/static/', import.meta.url);
 vm.runInThisContext(readFileSync(new URL('vendor/dagre.min.js', STATIC), 'utf8'));
-const { layout } = createRequire(import.meta.url)(new URL('maplayout.js', STATIC).pathname)(globalThis.dagre);
+const { layout } = createRequire(import.meta.url)(fileURLToPath(new URL('maplayout.js', STATIC)))(globalThis.dagre);
 
 // ----- fixtures -----
 const label = text => ({ lw: Math.round(text.length * 6.4) + 16, lh: 20 });
