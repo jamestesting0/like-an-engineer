@@ -7,13 +7,15 @@
 <style>
 :root{
   --bg:#f3f3ee; --surface:#fbfbf8; --side:#ecede6; --raise:#ffffff; --sunk:#eff0ea;
-  --ink:#16201c; --ink2:#46524d; --ink3:#626e68; --line:#dadfd5; --line2:#e8eae3;
+  --ink:#16201c; --ink2:#46524d; --ink3:#5d6963; --line:#dadfd5; --line2:#e8eae3;
   --accent:#1f2924; --accent-hover:#36423c; --on-accent:#ffffff; --accent-soft:#e7e9e3; --accent-ink:#16201c; --focus:#2f6fd6; --brand:#1a6155; --field:#8a948e;
   --ok:#1c6a45; --ok-mid:#5fa781; --ok-low:#a9d2b9; --ok-soft:#ddefe3;
   --warn:#8a5200; --warn-mid:#d59a3a; --warn-soft:#f6ead1;
   --bad:#a2342a; --bad-soft:#f6e0db;
   --info:#2b5885; --info-mid:#6f9acb; --info-soft:#e0e9f3;
   --track:#e2e5dd; --canvas:#f6f6f2; --dot:#d9ddd3; --scrim:rgb(16 20 18 / .32);
+  --code-bg:#e9ebe4; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6963' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+  --ctl:36px; --ctl-sm:30px;
   --radius:12px;
   --font:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
@@ -28,6 +30,7 @@
   --bad:#f19b8d; --bad-soft:#3a1c18;
   --info:#94b9e1; --info-mid:#4f76a3; --info-soft:#172535;
   --track:#262e2a; --canvas:#131815; --dot:#232a26; --scrim:rgb(0 0 0 / .55); color-scheme:dark;
+  --code-bg:#262d29; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e9993' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
 }}
 :root[data-theme=dark]{
   --bg:#101412; --surface:#161b18; --side:#121714; --raise:#1b211e; --sunk:#131815;
@@ -38,6 +41,7 @@
   --bad:#f19b8d; --bad-soft:#3a1c18;
   --info:#94b9e1; --info-mid:#4f76a3; --info-soft:#172535;
   --track:#262e2a; --canvas:#131815; --dot:#232a26; --scrim:rgb(0 0 0 / .55); color-scheme:dark;
+  --code-bg:#262d29; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e9993' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -62,7 +66,11 @@ a:hover{color:var(--accent-hover);text-decoration-color:currentColor}
 a.quiet{color:var(--ink2);text-decoration:none}
 a.quiet:hover{color:var(--ink);text-decoration:underline}
 .panel-h a:hover{text-decoration:underline}
-:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
+/* Focus is for keyboards. After a press of the mouse or a finger nothing shows a ring, even where the browser decides a
+   control focused again after a redraw "came from the keyboard" (Firefox does); the next key brings rings back. */
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+:focus:not(:focus-visible){outline:none}
+html[data-pointer] :focus-visible{outline:none!important}
 button,input,textarea,select{font:inherit;color:inherit}
 h1,h2,h3{margin:0;line-height:1.25;text-wrap:balance}
 h1{font-size:28px;letter-spacing:-.02em;font-weight:650}
@@ -75,9 +83,11 @@ pre{margin:0;font:12.5px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:any
 .skip:focus{left:8px}
 svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .mono{font-family:var(--mono);font-size:12.5px}
-input[type=file]{font:inherit;font-size:13.5px;color:var(--ink2)}
-input[type=file]::file-selector-button{font:inherit;font-weight:550;border:1px solid var(--line);background:var(--raise);color:var(--ink);border-radius:9px;padding:6px 12px;margin-right:10px;cursor:pointer}
-code{font:0.9em var(--mono);background:var(--sunk);border-radius:4px;padding:0 3px}
+/* Inline code: a tinted chip that never breaks inside a word or after a leading "/" (rich() keeps each word of a long
+   command whole, so it wraps only at its spaces). */
+code{font:0.9em/1.3 var(--mono);color:var(--ink);background:var(--code-bg);border-radius:4px;padding:1px 4px;white-space:nowrap;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+code.long{white-space:normal}
+code .w{white-space:nowrap}
 .muted{color:var(--ink3)} .soft{color:var(--ink2)} .small{font-size:13px} .nowrap{white-space:nowrap}
 
 /* shell */
@@ -131,22 +141,28 @@ nav .sep{height:1px;background:var(--line);margin:10px 8px}
 .rowlink{display:block;color:inherit;text-decoration:none}
 .rowlink:hover .t{color:var(--accent-ink)}
 
-/* controls */
-.btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--raise);color:var(--ink);padding:7px 13px;border-radius:9px;font-size:14px;font-weight:550;cursor:pointer;text-decoration:none;line-height:1.35}
+/* controls: one height per row (--ctl), so a search, its selects and its buttons line up */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:var(--ctl);border:1px solid var(--line);background:var(--raise);color:var(--ink);padding:4px 13px;border-radius:9px;font-size:14px;font-weight:550;cursor:pointer;text-decoration:none;line-height:1.35}
 .btn:hover{border-color:var(--ink3)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
 .btn.quiet{border-color:transparent;background:none;color:var(--accent-ink);padding-left:6px;padding-right:6px}
 .btn.quiet:hover{background:var(--accent-soft)}
-.btn.small{padding:5px 10px;font-size:13px}
-.btn.icon{padding:6px}
+.btn.small{min-height:var(--ctl-sm);padding:3px 10px;font-size:13px}
+.btn.icon{min-width:var(--ctl-sm);min-height:var(--ctl-sm);padding:0}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .btn svg.i{width:16px;height:16px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-textarea,input[type=text],input[type=search],select{width:100%;border:1px solid var(--field);background:var(--raise);border-radius:9px;padding:8px 11px;font-size:14.5px}
-select{width:auto;padding-right:28px}
+/* A quiet button that starts a row lines its words up with the text above it. */
+.actions>.btn.quiet:first-child{margin-left:-6px}
+textarea,input[type=text],input[type=search],select{width:100%;border:1px solid var(--field);background:var(--raise);border-radius:9px;padding:8px 11px;font-size:14.5px;line-height:1.35}
+input[type=text],input[type=search],select{height:var(--ctl);padding-block:0}
+::placeholder{color:var(--ink3);opacity:1}
+/* The app's own select: the field's border and height, its own chevron; the list that opens is the system's. */
+select{width:auto;max-width:100%;appearance:none;padding-right:32px;background:var(--raise) var(--chev) no-repeat right 8px center/18px;cursor:pointer;text-overflow:ellipsis}
 textarea{min-height:72px;resize:vertical}
-textarea:focus,input:focus,select:focus{outline:2px solid var(--focus);outline-offset:0;border-color:var(--accent)}
+/* A field shows focus by its border, on click as on Tab: that's where the typing goes. */
+textarea:focus,input[type=text]:focus,input[type=search]:focus,select:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 label.lbl{display:block;font-size:13.5px;font-weight:600;margin-bottom:6px}
 
 /* chips and status */
@@ -184,7 +200,11 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .opt{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;align-items:start;border:1px solid var(--field);border-radius:10px;padding:10px 12px;background:var(--raise);cursor:pointer}
 .opt:hover{border-color:var(--ink3)}
 .opt:has(input:checked){border-color:var(--ink3);background:var(--accent-soft)}
-.opt input{margin:3px 0 0;accent-color:var(--accent)}
+/* The app draws the option's circle, centred on its first line. */
+.opt input{appearance:none;width:18px;height:18px;margin:calc((1lh - 18px) / 2) 0 0;border:1.5px solid var(--field);border-radius:50%;background:var(--raise);cursor:pointer}
+.opt input:checked{border:5.5px solid var(--accent)}
+.opt input:focus-visible{outline:none}
+.opt:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
 .opt b{font-weight:600}
 .opt .rec{display:inline;margin-left:6px;white-space:nowrap}   /* not the study page's .rec panel, a grid */
 .opt .c{display:block;font-size:13px;color:var(--ink2)}
@@ -208,9 +228,14 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .coll select{max-width:12.5rem;text-overflow:ellipsis}
 .coll label.inl{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
 .coll .count{font-size:13px;color:var(--ink3);margin-left:auto}
-.sortgrp{display:inline-flex;align-items:center;gap:0}
+/* The sort and its direction are one control: one border, one height. */
+.sortgrp{display:inline-flex;align-items:stretch}
 .sortgrp select{border-top-right-radius:0;border-bottom-right-radius:0}
-.sortgrp .btn{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:-1px;padding:7px 9px}
+.sortgrp .btn{border-color:var(--field);border-top-left-radius:0;border-bottom-left-radius:0;margin-left:-1px;width:var(--ctl);min-height:var(--ctl);padding:0}
+/* The map's tool row keeps its small controls (a search beside small buttons). */
+.maptool .search{height:var(--ctl-sm)}
+.sortgrp .btn:hover{background:var(--sunk);border-color:var(--field)}
+.sortgrp :focus-visible{position:relative;z-index:1}
 .noresults{padding:22px 20px;color:var(--ink2);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 
 /* requirements */
@@ -232,7 +257,7 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .quote{border-left:2px solid var(--line);padding:2px 0 2px 12px;color:var(--ink2);font-style:italic}
 
 .note-amber{font-size:13px;color:var(--warn);background:var(--warn-soft);border-radius:8px;padding:6px 10px;display:inline-block}
-details.more summary{cursor:pointer;color:var(--accent-ink);font-size:13.5px;margin-top:6px;width:max-content}
+details.more summary{cursor:pointer;color:var(--accent-ink);font-size:13.5px;margin-top:8px;width:max-content}
 details.more[open] summary{margin-bottom:8px}
 
 /* timeline */
@@ -245,7 +270,7 @@ details.more[open] summary{margin-bottom:8px}
 .entry .why{margin-top:4px;font-size:14px;color:var(--ink2);max-width:80ch}
 .entry .shot{display:block;max-width:min(100%,420px);margin-top:10px;border:1px solid var(--line);border-radius:8px}
 .proofline{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13.5px}
-.proofline svg{margin-top:3px}
+.proofline>span:first-child:has(>svg){display:flex;align-items:center;height:1lh;flex:none}
 .proofline>span:first-child svg{width:14px;height:14px}
 .cp{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2)}
 
@@ -258,6 +283,8 @@ details.more[open] summary{margin-bottom:8px}
 .ld .detail .list>li:first-child{padding-top:2px}
 .ld .list a:hover .t{color:var(--accent-ink)}
 .ld .list a[aria-current=true]{background:var(--accent-soft)}
+/* The selected row's tint follows the panel's rounded corners. */
+.ld>.panel:first-child{overflow:hidden}
 /* On the selected row's tint the quietest grey falls below 4.5:1, so its quieter text steps up one shade. */
 .ld .list a[aria-current=true] :is(.muted,.t-muted){color:var(--ink2)}
 .ld .list .t{font-weight:600;display:block}
@@ -537,13 +564,42 @@ table.reqs{width:100%;border-collapse:collapse;font-size:14px}
 table.reqs th{text-align:left;font-size:12.5px;color:var(--ink3);font-weight:600;padding:10px 14px;border-bottom:1px solid var(--line)}
 table.reqs td{padding:11px 14px;border-top:1px solid var(--line2);vertical-align:top}
 table.reqs tr:hover td{background:var(--sunk)}
-fieldset.setting{border:0;margin:0;padding:18px 20px;border-top:1px solid var(--line2)}
-fieldset.setting:first-of-type{border-top:0}
-fieldset.setting legend{font-weight:650;font-size:15px;padding:0;margin-bottom:4px;float:left;width:100%}
-fieldset.setting .opts{clear:both;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--raise)}
-fieldset.setting .opt{border:0;border-radius:0;border-top:1px solid var(--line2);padding:11px 14px}
-fieldset.setting .opt:first-child{border-top:0}
-fieldset.setting .opt:has(input:checked){background:var(--accent-soft)}
+/* A choice of two to four: a segmented control. Its radios are real (arrow keys move the choice, forms read them) and
+   hidden; the chosen segment is a raised tile with a border, visible in both themes. */
+.segc{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:2px;min-height:var(--ctl);border:1px solid var(--field);border-radius:9px;background:var(--sunk);vertical-align:middle}
+.segc label{position:relative;display:flex;align-items:center;justify-content:center;text-align:center;padding:2px 12px;border:1px solid transparent;border-radius:7px;font-size:14px;font-weight:550;line-height:1.25;color:var(--ink2);cursor:pointer;-webkit-user-select:none;user-select:none}
+.segc label:hover{color:var(--ink)}
+.segc label:has(:checked){background:var(--raise);border-color:var(--field);color:var(--ink);font-weight:650}
+.segc label:has(:disabled){color:var(--ink3);cursor:not-allowed}
+.segc input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
+.segc label:has(:focus-visible){outline:2px solid var(--focus);outline-offset:1px}
+html[data-pointer] :is(.segc label, .opt){outline:none}
+/* Settings: what it is and what the current choice means on the left, the control on the right. */
+.setting{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);align-items:center;gap:2px 24px;padding:16px 20px;border-top:1px solid var(--line2)}
+.setting:first-child{border-top:0}
+.setting h2{font-size:15px;font-weight:650;letter-spacing:0}
+.setting .hint{grid-column:1;font-size:13px;color:var(--ink2);margin-top:2px}
+.setting>.segc{grid-column:2;grid-row:1 / span 2;display:grid}
+.setting.info{display:block}
+.setting.info p{margin-top:4px}
+@media (max-width:760px){.setting{grid-template-columns:minmax(0,1fr);gap:8px}.setting>.segc{grid-column:1;grid-row:auto}.setting .hint{margin-top:0}.segc label{padding:2px 6px}}
+/* A message under a field, in words, instead of the browser's bubble. */
+.ferr{display:flex;align-items:flex-start;gap:6px;margin-top:6px;font-size:13.5px;color:var(--bad)}
+.ferr svg.i{width:16px;height:16px;margin-top:calc((1lh - 16px) / 2)}
+[aria-invalid=true]{border-color:var(--bad)!important}
+/* A screenshot goes where the words go: pasted or dropped into the box; "Add a picture" is the quiet way in. */
+.dropzone{position:relative;border-radius:9px}
+.dropzone.over textarea{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:var(--accent-soft)}
+.dropzone .attach{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:8px;font-size:13px;color:var(--ink2)}
+.attach .linkbtn{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.attach .linkbtn svg.i{width:16px;height:16px}
+.shotprev{display:inline-flex;align-items:center;gap:10px}
+.shotprev img{display:block;max-width:160px;max-height:96px;border:1px solid var(--line);border-radius:6px;background:var(--sunk)}
+/* An icon beside text: on the first line's centre however the text wraps. */
+.ico{display:flex;align-items:flex-start;gap:6px}
+.ico>svg.i{width:16px;height:16px;flex:none;margin-top:calc((1lh - 16px) / 2)}
+.ico>span:first-child:has(>svg){display:flex;align-items:center;height:1lh;flex:none}
+.ico>span>svg.i{width:16px;height:16px}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (max-width:1080px){
@@ -573,8 +629,8 @@ fieldset.setting .opt:has(input:checked){background:var(--accent-soft)}
   .top .count{margin-left:auto;flex:none;font-size:12.5px;font-weight:650;background:var(--accent);color:var(--on-accent);border-radius:999px;padding:7px 12px;text-decoration:none}
   /* Tap targets: 44 px for actions, at least 24 px for every link and disclosure (WCAG 2.2 target size). A link in a
      line of text gets the room from padding, which leaves the line where it is; one laid out as a box gets what it lacks. */
-  .btn,textarea,input[type=text],input[type=search],select{min-height:44px}
-  .btn.icon{min-width:44px;justify-content:center}
+  :root{--ctl:44px;--ctl-sm:44px}
+  textarea{min-height:44px}
   .nav{min-height:44px}
   :where(#main a),.ld .detail .list a{padding-block:5px}
   :where(#main :is(.crumb,.panel-h a,.trail>a,.meta>a,.kind>a,.scope>a,a.rowlink:not(.since a),summary)){padding-block:max(0px,(24px - 1lh) / 2)}
@@ -631,6 +687,10 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .pbgroup li{margin:3px 0}
 .blocklist{margin:0;padding-left:18px}
 .blocklist li+li{margin-top:3px}
+.rb+.rb{margin-top:8px}
+h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
+.rb+h4.rb{margin-top:14px}
+.blocklist .blocklist{margin-top:3px}
 @media (max-width:760px){.tabs{mask-image:linear-gradient(to right,#000 85%,transparent);scroll-padding-inline:16px}}
 @media (forced-colors:active){textarea,input,select,.opt{border-color:CanvasText}.seg span{border:1px solid CanvasText}.node rect,.fstep rect{stroke:CanvasText}.chip,.st{border:1px solid CanvasText}}
 @media print{.side,.top,.toast,.btn,.coll{display:none!important}.app{display:block}.panel{break-inside:avoid}}
@@ -639,7 +699,8 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .entry .t a{color:inherit;text-decoration:none}
 .entry .t a:hover{text-decoration:underline}
 .proof{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:3px;font-size:13px;color:var(--ink2)}
-.proof>span{display:inline-flex;align-items:center;gap:5px}
+.proof>span{display:inline-flex;align-items:flex-start;gap:5px}
+.proof>span>span:first-child:has(>svg){display:flex;align-items:center;height:1lh}
 .proof svg{width:13px;height:13px}
 .stepper{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:14px 20px;border-bottom:1px solid var(--line2)}
 .stepper .n{color:var(--ink3);font-size:13.5px;margin-right:auto}
@@ -656,7 +717,7 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .flowpick a{display:block;padding:8px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink)}
 .flowpick a[aria-current=page]{border-color:var(--accent);background:var(--accent-soft)}
 .flowpick a span{display:block;font-size:12.5px;color:var(--ink3);margin-top:2px}
-.since li{padding-top:8px;padding-bottom:8px}
+.since li{padding-top:12px;padding-bottom:12px}
 .report section+section{margin-top:18px}
 .report h3{font-size:13.5px;color:var(--ink3);font-weight:600;margin-bottom:6px}
 .report ul{margin:0;padding-left:18px}
@@ -735,8 +796,8 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .rec-side h3{font-size:13px;color:var(--ink3);font-weight:600;margin-bottom:4px}
 .rec-side p+h3{margin-top:18px}
 .rec-short{font-size:18px;line-height:1.45;font-weight:600;letter-spacing:-.01em;max-width:62ch}
-.rec .how{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13.5px;color:var(--ink2)}
-.rec .how svg.i{width:15px;height:15px}
+.rec .how{display:flex;align-items:flex-start;gap:6px;margin-top:8px;font-size:13.5px;color:var(--ink2)}
+.rec .how svg.i{width:16px;height:16px;flex:none;margin-top:calc((1lh - 16px) / 2)}
 .rec dl{display:grid;grid-template-columns:132px minmax(0,1fr);gap:9px 16px;margin:16px 0 0;font-size:14.5px;max-width:80ch}
 .rec dt{color:var(--ink3);font-size:13px;padding-top:2px}
 .rec dd{margin:0}
@@ -912,16 +973,37 @@ function stepStatus(s){
 
 /* ===== Helpers ===== */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-// Record prose with its `inline code` shown as code. Only backticks are read; everything else is escaped text.
-const rich = s => esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>');
-// A record's section, which may hold "- " list lines: those as a list, the other lines as paragraphs.
-const richBlock = s => { const item = /^\s*(?:[-*]|\d+\.)\s+/, lines = String(s ?? '').split('\n').filter(l => l.trim());
-  let out = '', list = [];
-  const flush = () => { if (list.length) out += `<ul class="blocklist">${list.map(x => `<li>${rich(x)}</li>`).join('')}</ul>`; list = []; };
-  lines.forEach(l => { if (item.test(l)) list.push(l.replace(item, '')); else { flush(); out += `<p>${rich(l.trim())}</p>`; } });
+// Record prose as it was meant: `inline code` as code and **words** in bold; everything else is escaped text. A short
+// code stays on one line; a longer one wraps only at its spaces, never after a leading "/" (each word is kept whole,
+// so a copied command has no hidden characters).
+const codeHtml = c => c.length <= 24 ? `<code>${c}</code>` : `<code class="long">${c.split(' ').map(w => w.length > 30 ? w : `<span class="w">${w}</span>`).join(' ')}</code>`;
+const rich = s => esc(s).split(/(`[^`\n]+`)/).map((part, i) => i % 2 ? codeHtml(part.slice(1, -1)) : part.replace(/\*\*(\S(?:[^*\n]*?\S)?)\*\*/g, '<strong>$1</strong>')).join('');
+// A record's section as written: "- " and "1." lines as lists (an indented one under the item above it), "### " lines
+// as small headings, the other lines as paragraphs.
+const richBlock = s => { let out = '', list = null;
+  const li = x => `<li>${rich(x.text)}${x.sub.length ? `<ul class="blocklist">${x.sub.map(y => `<li>${rich(y)}</li>`).join('')}</ul>` : ''}</li>`;
+  const flush = () => { if (list) out += `<${list.type} class="blocklist rb">${list.items.map(li).join('')}</${list.type}>`; list = null; };
+  for (const l of String(s ?? '').split('\n')) {
+    if (!l.trim()) { flush(); continue; }
+    const m = l.match(/^(\s*)([-*]|\d+[.)])\s+(.*)$/);
+    if (m && m[1].length >= 2 && list) { list.items.at(-1).sub.push(m[3]); continue; }
+    if (m) { const type = /\d/.test(m[2]) ? 'ol' : 'ul'; if (list && list.type !== type) flush(); list = list || {type, items:[]}; list.items.push({text:m[3], sub:[]}); continue; }
+    flush(); const h = l.match(/^#{1,6}\s+(.*)$/);
+    out += h ? `<h4 class="rb">${rich(h[1])}</h4>` : `<p class="rb">${rich(l.trim())}</p>`;
+  }
   flush(); return out; };
+// What a project needs to run names its settings: a name written without backticks (DISCORD_TOKEN) still shows as code.
+const envCode = s => String(s ?? '').split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? p : p.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, '`$&`')).join('');
 // The same words where markup can't go (an attribute, an accessible name, a select's option): without the backticks.
-const bare = s => String(s ?? '').replaceAll('`', '');
+const bare = s => String(s ?? '').replaceAll('`', '').replaceAll('**', '');
+// A choice of two to four, as a segmented control: `opts` are [value, label, hint, disabled].
+const segc = (name, cur, opts, labelledby) => `<div class="segc" role="radiogroup" aria-labelledby="${labelledby}">${opts.map(([v, l, , dis]) => `<label><input type="radio" name="${name}" value="${esc(v)}" ${cur === v ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${l}</span></label>`).join('')}</div>`;
+// A field that takes a screenshot: pasted or dropped into the box, or chosen with "Add a picture". The picture is kept
+// in UI.shots under the form's key until the form is saved, so a redraw keeps it.
+const shotBox = (k, id, placeholder) => { const img = UI.shots[k];
+  return `<div class="dropzone" data-shot="${esc(k)}"><textarea id="${id}" rows="4" placeholder="${placeholder}"></textarea>
+    <div class="attach">${img ? `<span class="shotprev"><img src="${esc(img)}" alt="The picture you added"><button class="linkbtn small" type="button" data-shot-remove="${esc(k)}">Remove picture</button></span>`
+      : `<button class="linkbtn small" type="button" data-shot-add="${esc(k)}">${icon('plus')}Add a picture</button><span class="hint-mouse">or paste a screenshot into the box</span>`}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden data-shot-file="${esc(k)}"></div></div>`; };
 const icon = (n, cls='i') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const GLYPH = {
   confirmed:'<circle cx="7" cy="7" r="6.5" fill="currentColor"/><path d="M4 7.2 6 9.2 10 5" fill="none" stroke="var(--surface)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -1040,7 +1122,7 @@ const UI = {
     reqs:{q:'', sort:'id', dir:'asc', status:'all', feature:'all', agreement:'all'}
   },
   visit:false, since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, flowView:matchMedia('(max-width: 700px)').matches ? 'steps' : 'map', mapView:matchMedia('(max-width: 599px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, studyAll:{}, studyPick:{}, studyAside:null, decNot:null, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
-  openQ:new Set(), openGroups:{}, reqFilter:{}, reqLimit:{}, actLimit:20, histLimit:30, allLimit:50, decLimit:30, historyFilter:null, showReplaced:false, showRetired:false, learnedAll:false
+  openQ:new Set(), openGroups:{}, shots:{}, reqFilter:{}, reqLimit:{}, actLimit:20, histLimit:30, allLimit:50, decLimit:30, historyFilter:null, showReplaced:false, showRetired:false, learnedAll:false
 };
 // A study's chosen step, and Show all steps, are kept in the browser tab: a refresh keeps them, as a workflow's page does.
 const STUDYKEEP = 'lae-studies';
@@ -1055,6 +1137,7 @@ function restoreDrafts(){ document.querySelectorAll('#main form').forEach(f => {
 function editing(){
   const a = document.activeElement;
   if (a && a.closest('#main') && a.matches('input,textarea,select')) return true;
+  if (Object.keys(UI.shots).length) return true;
   // A choice list nobody touched shows the option marked selected, or else its first one, without marking it chosen.
   return [...document.querySelectorAll('#main form')].some(f => [...f.elements].some(el => el.type === 'file' ? el.files.length > 0
     : el.type === 'radio' || el.type === 'checkbox' ? el.checked !== el.defaultChecked
@@ -1097,7 +1180,7 @@ function collBar(kind, shown, total){
   const active = s.q || spec.filters.some(([k]) => s[k] !== 'all');
   return `<div class="coll" role="search" aria-label="Filter ${spec.label}">
     <label class="sr" for="q-${kind}">Search ${spec.label}</label><input class="search" type="search" id="q-${kind}" data-coll="${kind}" data-key="q" value="${esc(s.q)}" placeholder="Search ${spec.label}">
-    ${few ? '' : `<span class="sortgrp"><label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select><button class="btn" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>`}
+    ${few ? '' : `<span class="sortgrp"><label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select><button class="btn icon" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>`}
     ${few ? '' : spec.filters.filter(([k]) => !(kind === 'activity' && ['month','feature'].includes(k) && D.log.length < 30)).map(([k,l,opts]) => `<label class="sr" for="f-${kind}-${k}">${l}</label><select id="f-${kind}-${k}" data-coll="${kind}" data-key="${k}">${opts.map(([v,t]) => `<option value="${v}" ${s[k]===v?'selected':''}>${t}</option>`).join('')}</select>`).join('')}
     <span class="count">${shown === total ? plural(total, ...spec.noun) : `${shown} of ${total}`}</span>
     ${active ? `<button class="btn quiet small" type="button" data-coll-clear="${kind}">Clear filters</button>` : ''}
@@ -1198,7 +1281,7 @@ function needRow(it, grouped){
   if (it.kind === 'workflow') return row('workflow', `#/workflows/${it.wf.id}`, `${it.wf.installed ? 'Your agent suggests a change to a workflow' : 'Your agent suggests a workflow'}: ${rich(it.wf.title)}`, wfNeedWhy(it.wf));
   if (it.kind === 'study') { const rec = it.st.options.find(o => o.rec); return row('study', `#/studies/${it.st.slug}`, `Review: ${rich(it.st.question)}`, it.st.blockers.length ? 'Can’t be adopted yet' : rec ? `Recommends: ${rich(rec.name)}` : 'No recommendation yet'); }
   if (it.kind === 'read') return row('study', `#/studies/${it.st.slug}`, `Read: ${rich(it.st.question)}`, '');
-  if (it.kind === 'decision') return row('decision', `#/decisions/${it.d.id}`, `Your agent recommends: ${rich(it.d.title)}`, esc(it.d.forYou || it.d.summary));
+  if (it.kind === 'decision') return row('decision', `#/decisions/${it.d.id}`, `Your agent recommends: ${rich(it.d.title)}`, rich(it.d.forYou || it.d.summary));
   if (it.kind === 'flows') return row('map', `#/map/flows/${it.list[0].id}`, `Check ${it.list.length} step-by-step diagrams`, it.list.map(fl => rich(fl.title)).join(' · '));
   if (it.kind === 'flow') return row('map', `#/map/flows/${it.fl.id}`, `Approve the steps: ${rich(it.fl.title)}`, `How it works step by step (version ${it.fl.draft.v}), separate from the plan${it.fl.draft.note ? ' · ' + rich(it.fl.draft.note) : ''}`);
   if (it.kind === 'procs') return row('workflow', '#/workflows', `Check ${it.list.length} documented procedures`, it.list.map(fl => rich(fl.title)).join(' · '));
@@ -1308,7 +1391,7 @@ function vFeatures(sub){
       .map(([k, title, test, collapsed, compact]) => { const fs = rest.filter(f => !used.has(f) && test(f)); fs.forEach(f => used.add(f)); return fs.length ? groupBox('feat:' + k, title, fs.length, `<ul class="list">${fs.map(f => featRow(f, compact)).join('')}</ul>`, collapsed) : ''; }).join('')}</div>`; }
   return `<div class="page">
   <div class="head"><h1>Features</h1>${sub === 'new' ? '' : `<a class="btn primary" href="#/features/new">${icon('plus')}Add an idea</a>`}</div>
-  ${sub === 'new' ? `<form class="panel" style="padding:18px 20px;margin-bottom:22px;max-width:760px" id="idea-form"><label class="lbl" for="idea">Your idea</label><textarea id="idea" rows="3" placeholder="e.g. Send people a text message an hour before class" required></textarea>
+  ${sub === 'new' ? `<form class="panel" style="padding:18px 20px;margin-bottom:22px;max-width:760px" id="idea-form" novalidate><label class="lbl" for="idea">Your idea</label><textarea id="idea" rows="3" placeholder="e.g. Send people a text message an hour before class"></textarea>
     <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save idea</button><a class="btn quiet" href="#/features">Cancel</a><span class="small muted">Your agent drafts requirements and questions from it.</span></div></form>` : ''}
   <nav class="tabs" aria-label="Feature views"><a href="#/features" ${view==='list'?'aria-current="page"':''}>By feature</a><a href="#/features/all" ${view==='all'?'aria-current="page"':''}>All requirements<span class="n">${allReqs().length}</span></a></nav>
   ${view === 'all' ? reqTable() : `<div class="stack">${notes}${list}${before.length ? builtBeforeBox(before) : ''}</div>`}
@@ -1367,7 +1450,7 @@ function vFeature(slug, tab, focus, vnum, sub){
   <a class="crumb" href="#/features">${icon('back')}Features</a>
   <div class="head"><div><h1>${rich(f.title)} <span class="id" style="font-size:14px;vertical-align:middle">${f.key}</span></h1><p class="lede">${rich(f.summary)}</p>
     <div class="meta" style="margin-top:12px">${fchip(f)}<span>${f.versions.length ? `Agreed version ${f.versions[0].v} (${f.versions[0].date}, ${esc(f.versions[0].by)})` : f.learned && !f.draftChanges ? `Already built when LAE started${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''} · described by your agent` : 'Not agreed yet'}${f.draftChanges ? ` · <a href="#/features/${f.slug}/versions">draft waiting for agreement</a>` : ''}</span>${tab === 'plan' ? '' : plan ? `<span>${plan.status==='approved' ? `Plan approved ${esc(plan.approved)}` : plan.status === 'drafting' ? (plan.changedSince ? `Plan approved ${esc(plan.approved)} · being changed` : 'Plan being written') : 'Plan waiting for you'}</span>` : ['built','done'].includes(f.status) ? '' : '<span>No plan yet</span>'}</div>
-    <details class="more"><summary>Why and how people will use it</summary><p>${rich(f.why)}</p>${f.usage.length ? `<ul style="margin:6px 0 0;padding-left:18px">${f.usage.map(u => `<li>${rich(u)}</li>`).join('')}</ul>` : ''}</details></div></div>
+    <details class="more"><summary>Why and how people will use it</summary><p>${rich(f.why)}</p>${f.usage.length ? `<ul style="margin:8px 0 0;padding-left:18px">${f.usage.map(u => `<li>${rich(u)}</li>`).join('')}</ul>` : ''}</details></div></div>
   ${Object.values(counts(f)).filter(Boolean).length > 1 ? `<div style="max-width:560px;margin:-4px 0 22px">${seg(f)}<p class="small soft" style="margin-top:6px">${legend(f)}</p></div>` : ''}
   <nav class="tabs" aria-label="${esc(bare(f.title))}">${tabs.map(([k,l,n]) => `<a href="#/features/${slug}/${k}" ${tab===k?'aria-current="page"':''}>${l}${n!=='' ? `<span class="n">${n}</span>` : ''}</a>`).join('')}</nav>
   ${body}</div>`;
@@ -1425,7 +1508,7 @@ function proofWords(r, k){
     return `${base}. Later changes touched the files behind it: ${changes()}. It hasn’t been checked since. Ask your agent to re-check it.`; }
   if (k === 'unsaved') { const U = unsavedCheck(r.id); return `Checked${U ? ` on ${fmtShort(U.date)}` : ''}, but not saved as a checkpoint yet. Your agent asks you in the chat before saving.`; }
   if (k === 'recheck') return `The requirement changed${r.changed ? ` on ${fmtShort(r.changed)}` : ''}, after its last check${L ? ` on ${fmtShort(L.date)}` : ''}. Waiting for agent to check it again.`;
-  if (k === 'built') return `None yet: nobody has run its checks. ${esc(r.blockedBy || '')}`;
+  if (k === 'built') return `None yet: nobody has run its checks. ${rich(r.blockedBy || '')}`;
   if (k === 'problem') return `${c.by === 'you' ? 'You' : who(c.by)} reported on ${fmtShort(c.date)}: “${rich(c.problem)}”${c.image ? `<br><a class="small" href="/api/attachment/${encodeURIComponent(c.image)}" target="_blank" rel="noopener">Screenshot</a>` : ''}<br><span class="small soft">Waiting for agent to fix it.</span>`;
   if (k === 'undone') return 'The change that built this was undone. Its records are kept in History.';
   return 'Nothing to check yet.';
@@ -1447,16 +1530,16 @@ function reqItem(r, open){
     <div class="body" id="rb-${r.id}">
       <dl class="kv">
         ${r.agreement === 'learned' ? '' : `<dt>Agreed?</dt><dd>${r.agreement === 'agreed' ? `Yes, in version ${r.feature.versions[0]?.v ?? 1}` : agreeChip(r)}${r.changed ? ` · changed ${fmtShort(r.changed)} (<a href="#/features/${r.feature.slug}/versions">see versions</a>)` : ''}</dd>`}
-        <dt>How to check</dt><dd><ol>${r.check.map(s => `<li>${esc(s)}</li>`).join('')}</ol></dd>
+        <dt>How to check</dt><dd><ol>${r.check.map(s => `<li>${rich(s)}</li>`).join('')}</ol></dd>
         <dt>Came from</dt><dd>${r.src.quote ? `<p class="quote">“${rich(r.src.quote)}”</p><p class="small soft" style="margin-top:4px">${sourceText(r.src)}</p>` : sourceText(r.src)}</dd>
         <dt>Proof</dt><dd>${proofText(r, k)}${showsConfirmation(r, k) ? `<div class="actions" style="margin-top:8px"><button class="btn small quiet" type="button" data-takeback="${r.id}">${icon('undo')}Take back</button></div>` : ''}</dd>
         ${D.live ? `<dt>Live</dt><dd>${liveText(r)}</dd>` : ''}
         ${trail.length ? `<dt>Linked</dt><dd><div class="trail">${trail.join('')}</div></dd>` : ''}
       </dl>
       ${['evidence','reported','built','recheck','stale','unsaved'].includes(k) ? `<div class="actions" style="margin-top:16px"><button class="btn primary small" type="button" data-works="${r.id}" aria-expanded="false">${icon('check')}It works</button><button class="btn small" type="button" data-wrong="${r.id}">${icon('alert')}Something’s wrong</button></div>
-      <form data-works-form="${r.id}" hidden style="margin-top:12px;max-width:640px"><div class="actions"><label class="lbl" for="ww-${r.id}" style="margin:0">Who tried it?</label><select id="ww-${r.id}" name="who"><option value="you">I did</option>${D.project.client ? `<option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · message">${esc(D.project.client)}, by message</option><option value="client · in-person">${esc(D.project.client)}, in person</option>` : ''}</select>
-        <label class="lbl" for="wo-${r.id}" style="margin:0">Where?</label><select id="wo-${r.id}" name="on">${[['live','On the live site'],['local','On my computer']].map(([v, l]) => `<option value="${v}" ${v === (D.live ? 'live' : 'local') ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn primary small" type="submit">Save</button></div></form>
-      <form data-problem="${r.id}" hidden style="margin-top:12px;max-width:640px"><label class="lbl" for="p-${r.id}">What happened?</label><textarea id="p-${r.id}" rows="3" placeholder="e.g. I pressed Cancel but the booking is still there" required></textarea><label class="lbl" for="pi-${r.id}" style="margin-top:10px">Screenshot (optional)</label><input type="file" id="pi-${r.id}" accept="image/png,image/jpeg"><div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Report problem</button></div></form>` : ''}
+      <form data-works-form="${r.id}" hidden novalidate class="actions" style="margin-top:12px;gap:10px 12px">${D.project.client ? `<label class="lbl" for="ww-${r.id}" style="margin:0">Who tried it?</label><select id="ww-${r.id}" name="who"><option value="you">I did</option><option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · message">${esc(D.project.client)}, by message</option><option value="client · in-person">${esc(D.project.client)}, in person</option></select>` : '<input type="hidden" name="who" value="you">'}
+        <span class="lbl" id="wo-${r.id}" style="margin:0">Where?</span>${segc('on', D.live ? 'live' : 'local', [['live', 'On the live site'], ['local', 'On my computer']], 'wo-' + r.id)}<button class="btn primary" type="submit">Save</button></form>
+      <form data-problem="${r.id}" hidden novalidate style="margin-top:12px;max-width:640px"><label class="lbl" for="p-${r.id}">What happened?</label>${shotBox('p:' + r.id, 'p-' + r.id, 'e.g. I pressed Cancel but the booking is still there')}<div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Report problem</button></div></form>` : ''}
     </div></div>`;
 }
 function planBody(p, top){
@@ -1471,18 +1554,18 @@ function planBody(p, top){
     ? `<div class="verrow"><span>${p.changedSince ? `<strong>Version ${p.version}</strong> <span class="soft">· approved ${esc(p.approved)} · changed since; before you can approve the change, your agent still has to add ${esc(p.missing.join(', '))}</span>` : `<strong>Being written</strong> <span class="soft">· your agent still has to add ${esc(p.missing.join(', '))}</span>`}</span><span class="actions">${withdraw}<span class="chip">Waiting for agent</span></span>${asked}</div>`
     : p.status === 'waiting'
     ? `<div class="verrow"><span><strong>Version ${p.next}</strong> <span class="soft">· ${p.changedSince ? `changed since version ${p.changedSince}, approved ${esc(p.approved)}` : `written ${esc(p.drafted)} by your agent`} · not approved yet${p.costShort ? ` · Cost: ${esc(p.costShort)}` : ''}</span></span><span class="actions">${withdraw}<button class="btn" type="button" data-changes="${p.key}">Ask for changes</button><button class="btn primary" type="button" data-approve="${p.key}">${icon('check')}Approve version ${p.next}</button></span>${asked}
-       <form data-changes-form="${p.key}" hidden style="flex-basis:100%;max-width:640px"><label class="lbl" for="c-${p.key}">What should change?</label><textarea id="c-${p.key}" rows="3" required></textarea><div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Save request</button></div></form></div>`
+       <form data-changes-form="${p.key}" hidden novalidate style="flex-basis:100%;max-width:640px"><label class="lbl" for="c-${p.key}">What should change?</label><textarea id="c-${p.key}" rows="3"></textarea><div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Save request</button></div></form></div>`
     : `<div class="verrow"><span><strong>Version ${p.version}</strong> <span class="soft">· approved ${esc(p.approved)}</span></span>${withdraw ? `<span class="actions">${withdraw}</span>` : ''}${asked}</div>`;
   // On the feature's own page the feature needs no naming; the Plans page links to it. A kind is muted text, not a pill.
   const kind = !top ? '' : p.system ? `<p class="kind">System plan · ${p.comp ? `<a href="${partHref(p.comp)}">${esc(p.scope)}</a>` : esc(p.scope)}</p>` : `<p class="kind">Feature plan · <a href="#/features/${p.feature}">${rich(feat(p.feature).title)}</a></p>`;
   return `<section class="panel">${ver}<div class="detail">
       ${kind}${top ? '' : `<h2 style="margin-top:0">${rich(p.title)}</h2>`}
-      <section style="margin-top:8px"><p style="max-width:70ch">${esc(p.inShort || p.summary)}</p></section>
-      ${p.users.length ? `<section><h3>What will change for people using the site</h3><ul style="margin:0;padding-left:18px">${p.users.map(u => `<li>${esc(u)}</li>`).join('')}</ul></section>` : ''}
+      <section style="margin-top:8px;max-width:70ch">${richBlock(p.inShort || p.summary)}</section>
+      ${p.users.length ? `<section><h3>What will change for people using the site</h3><ul style="margin:0;padding-left:18px">${p.users.map(u => `<li>${rich(u)}</li>`).join('')}</ul></section>` : ''}
       ${p.cost && !(p.status === 'waiting' && p.cost === p.costShort) ? `<section><h3>Cost</h3>${richBlock(p.cost)}</section>` : ''}
       <section><h3>Steps</h3><ol class="steps">${p.steps.map(s => { const [l,t] = stepStatus(s); return `<li><span><strong style="font-weight:600">${rich(s.title)}</strong><br><span class="small soft">${s.covers.length ? 'Covers ' + s.covers.map(reqLink).join(', ') : 'Preparation'}</span></span><span class="chip ${t}">${l}</span></li>`; }).join('')}</ol></section>
       ${decs.length ? `<section><h3>Decisions in this plan</h3><ul class="list flat">${decs.map(d => `<li><a class="rowlink" href="#/decisions/${d.id}"><span class="t" style="font-weight:600">${rich(d.title)}</span>${d.status==='proposed' ? ` <span class="chip warn">${esc(d.decided)}</span>` : ''}<p class="small soft">${rich(d.forYou)}</p></a></li>`).join('')}</ul></section>` : ''}
-      ${p.risks.length ? `<section><h3>Risks and how they’re handled</h3><ul style="margin:0;padding-left:18px">${p.risks.map(r => `<li>${esc(r)}</li>`).join('')}</ul></section>` : ''}
+      ${p.risks.length ? `<section><h3>Risks and how they’re handled</h3><ul style="margin:0;padding-left:18px">${p.risks.map(r => `<li>${rich(r)}</li>`).join('')}</ul></section>` : ''}
     </div></section>`;
 }
 function vPlans(){
@@ -1507,12 +1590,13 @@ function entry(l, solo, dated){
   const f = l.feature ? feat(l.feature) : null, ev = l.evidence[0], bits = [];
   if (l.status === 'in-progress') bits.push('<span class="chip info">In progress</span>');
   if (l.origin) bits.push('<span>Before LAE</span>');
-  if (l.release) bits.push(`<span class="t-ok">${icon('live')}</span><span>${releaseWhere(l)}</span>`);
+  if (l.release) bits.push(`<span><span class="t-ok">${icon('live')}</span>${releaseWhere(l)}</span>`);
   // Work checked in several runs says what every run showed ("3 test runs passed: 22, 4 and 18 automated tests").
   if (ev) bits.push(`<span><span class="t-ok">${glyph('evidence')}</span>${rich(l.evidencePlain || ev.plain)}</span>`);
   if (l.how && l.checked.length) bits.push(`<span><span class="t-ok">${glyph('reported')}</span>Reported working</span>`);
   if (l.recheck) bits.push(`<span><span class="${l.recheck.exit ? 't-bad' : 't-ok'}">${glyph(l.recheck.exit ? 'failing' : 'evidence')}</span>Earlier work re-checked</span>`);
-  if (l.notChecked) { const what = l.notCheckedWhat || ''; bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not checked${what ? ': ' + rich(what.length > 60 ? what.slice(0, 58) + '…' : what) : ''}</span>`); }
+  // An exception, so it may take a second line: said whole, never cut mid-word.
+  if (l.notChecked) { const what = l.notCheckedWhat || ''; bits.push(`<span><span class="t-warn">${icon('alert')}</span><span>Not checked${what ? ': ' + rich(what) : ''}</span></span>`); }
   if (l.stamped && !l.checkpoint) bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not saved yet</span>`);
   if (l.undoRequested) bits.push('<span>Undo requested · waiting for agent</span>');
   return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${dated && l.date.slice(0, 10) !== D.now.slice(0, 10) ? fmtShort(l.date) : fmtTime(l.date)}</time><div>
@@ -1571,7 +1655,7 @@ function vHistory(filter){
   UI.historyFilter = filter;
   if (filter === 'decisions') return vDecisions();
   if (!D.log.length && (filter === 'work' || !D.decisions.length)) return `<div class="page">${historyHead(filter)}<section class="panel empty">Nothing recorded yet. Your agent adds each piece of work here when it finishes it, and each decision with why it was made.</section></div>`;
-  const unrecorded = D.unrecorded.length ? `<p class="small soft" style="margin:-8px 0 16px">${icon('alert','i')} Not written up yet: ${plural(D.unrecorded.length,'earlier session')}${D.outside ? `, ${D.outside.n} changes ${esc(D.outside.who)} made outside LAE` : ''}. Waiting for agent.</p>` : '';
+  const unrecorded = D.unrecorded.length ? `<p class="small soft ico" style="margin:-8px 0 16px"><span class="t-warn">${icon('alert')}</span><span>Not written up yet: ${plural(D.unrecorded.length,'earlier session')}${D.outside ? `, ${D.outside.n} changes ${esc(D.outside.who)} made outside LAE` : ''}. Waiting for agent.</span></p>` : '';
   return `<div class="page">${historyHead(filter)}${unrecorded}${filter === 'work' ? workList() : timeline()}</div>`;
 }
 function workList(){
@@ -2290,17 +2374,20 @@ function vNote(id){
 }
 function vSettings(){
   const st = D.settings, theme = document.documentElement.dataset.theme || 'auto';
-  const group = (name, legend, cur, opts) => `<fieldset class="setting"><legend>${legend}</legend><div class="opts">${opts.map(([v,l,c,dis]) => `<label class="opt"><input type="radio" name="${name}" value="${v}" ${cur===v?'checked':''} ${dis?'disabled':''}><span><b>${l}</b>${c ? `<span class="c">${c}</span>` : ''}</span></label>`).join('')}</div></fieldset>`;
+  // Each setting: its name and what the current choice means, beside the choices.
+  const setting = (name, title, cur, opts) => { const on = opts.find(o => o[0] === cur) || opts[0];
+    return `<div class="setting"><h2 id="set-${name}">${title}</h2>${segc(name, on[0], opts, 'set-' + name)}${on[2] ? `<p class="hint">${on[2]}</p>` : ''}</div>`; };
+  const info = (title, text) => `<div class="setting info"><h2>${title}</h2><p class="small soft">${text}</p></div>`;
   return `<div class="page"><div class="head"><h1>Settings</h1></div>
-  <form class="panel" id="settings" style="max-width:760px">
-    ${group('recording','Recording', st.recording, [['assisted','Assisted','Writes things up at natural pauses.'],['on-request','On request','Only when you ask.'],['paused','Paused','Nothing new is recorded.']])}
-    ${group('checkpoints','Checkpoints', st.checkpoints, [['auto','After each finished piece of work (recommended)',''],['ask','Ask me first',''],['off','Off','Changes can’t be undone from here.']])}
-    ${group('planFor','Ask for a plan before', st.planFor, [['medium','Medium and larger changes (recommended)',''],['large','Only large changes',''],['small','Every change','']])}
-    ${group('backup','Backup', st.backup, [['on','Copy each checkpoint to GitHub', st.remote ? '' : 'Not connected. Ask your agent: “Back up my project to a private GitHub repository.”', !st.remote],['off','Off','Only on this computer.']])}
-    <fieldset class="setting"><legend>You and the people on this project</legend><p class="small soft">On this computer you are <strong>${esc(D.project.owner)} (owner)</strong>. People in the records: ${D.people.map(p => `${esc(p.name)} (${esc(p.role === 'builder' ? 'owner' : p.role)}${p.approves && p.approves.length ? ', approves ' + esc(p.approves.join(' and ')) : ''})`).join(' · ')}.</p></fieldset>
-    <fieldset class="setting"><legend>Places</legend><p class="small soft">${st.places && st.places.length ? st.places.map(p => `${esc(p.name === 'live' ? 'Live site' : p.name)}: ${esc(p.url || 'no address yet')}${p.branch ? ` (released from ${esc(p.branch)})` : ''}`).join(' · ') : 'None yet. Your agent adds the live site when it first goes live.'}</p></fieldset>
-    ${group('originals','Client originals', st.originals || 'local', [['local','Keep on this computer only (recommended)','Copy them somewhere safe; a lost laptop loses them.'],['project','Keep in the project','Anyone who can see the project can read them.']])}
-    ${group('theme','Appearance', theme, [['light','Light',''],['auto','Match system',''],['dark','Dark','']])}
+  <form class="panel" id="settings" novalidate style="max-width:760px">
+    ${setting('recording', 'Recording', st.recording, [['assisted', 'Assisted', 'Your agent writes things up at natural pauses.'], ['on-request', 'On request', 'Only when you ask.'], ['paused', 'Paused', 'Nothing new is recorded.']])}
+    ${setting('checkpoints', 'Checkpoints', st.checkpoints, [['auto', 'Automatic', 'After each finished piece of work. Recommended.'], ['ask', 'Ask me first', 'Your agent asks in the chat before saving one.'], ['off', 'Off', 'Changes can’t be undone from here.']])}
+    ${setting('planFor', 'Ask for a plan before', st.planFor, [['medium', 'Medium and larger', 'Small fixes go ahead without one. Recommended.'], ['large', 'Large only', 'Small and medium changes go ahead without one.'], ['small', 'Every change', 'Even a small fix waits for your go-ahead.']])}
+    ${setting('backup', 'Backup', st.backup, [['on', 'Copy to GitHub', 'Each checkpoint is copied to GitHub.', !st.remote], ['off', 'Off', st.remote ? 'Only on this computer.' : 'Only on this computer. To copy it to GitHub, ask your agent: “Back up my project to a private GitHub repository.”']])}
+    ${setting('originals', 'Client originals', st.originals || 'local', [['local', 'This computer only', 'Recommended. Copy them somewhere safe; a lost laptop loses them.'], ['project', 'In the project', 'Anyone who can see the project can read them.']])}
+    ${setting('theme', 'Appearance', theme, [['light', 'Light'], ['auto', 'Match system'], ['dark', 'Dark']])}
+    ${info('You and the people on this project', `On this computer you are <strong>${esc(D.project.owner)} (owner)</strong>. People in the records: ${D.people.map(p => `${esc(p.name)} (${esc(p.role === 'builder' ? 'owner' : p.role)}${p.approves && p.approves.length ? ', approves ' + esc(p.approves.join(' and ')) : ''})`).join(' · ')}.`)}
+    ${info('Places', st.places && st.places.length ? st.places.map(p => `${esc(p.name === 'live' ? 'Live site' : p.name)}: ${esc(p.url || 'no address yet')}${p.branch ? ` (released from ${esc(p.branch)})` : ''}`).join(' · ') : 'None yet. Your agent adds the live site when it first goes live.')}
   </form></div>`;
 }
 const ORIGIN = {'Read in the code':'muted','Said in a past session':'info','From git history':'muted','Agent assumption':'warn'};
@@ -2314,7 +2401,7 @@ function vGuide(sub){
   const milestones = timeline.length > 15 ? timeline.filter(x => x.lae || x.release || x.origin) : timeline, earlier = milestones.slice(0, Math.max(0, milestones.length - 10)), recent = milestones.slice(-10);
   // The server says "not recorded on this computer" when it has no count of what adoption read; that isn't worth a line.
   const read = A && A.read !== 'not recorded on this computer' ? A.read : '', left = A ? A.steps.filter(s => !s[1]).map(s => s[0].toLowerCase()) : [];
-  const tlItem = x => x.lae ? `<li><span><strong>LAE joined the project</strong><br><span class="small soft">${A.joined}${read ? ` · learned from ${esc(read)}` : ''}</span></span><span class="chip accent">LAE</span></li>` : `<li><span><a href="#/activity/${x.id}">${rich(x.title)}</a><br><span class="small soft">${fmtShort(x.date)}${x.origin ? ' · ' + esc(x.origin) : ''}</span></span>${x.origin ? '<span class="chip">History</span>' : x.release ? '<span class="kind">Live</span>' : ''}</li>`;
+  const tlItem = x => x.lae ? `<li><span><strong>LAE joined the project</strong><br><span class="small soft">${A.joined}${read ? ` · learned from ${esc(read)}` : ''}</span></span></li>` : `<li><span><a href="#/activity/${x.id}">${rich(x.title)}</a><br><span class="small soft">${fmtShort(x.date)}${x.origin ? ' · ' + esc(x.origin) : ''}</span></span>${x.release ? '<span class="kind">Live</span>' : ''}</li>`;
   const openL = A ? A.learned.filter(l => l.state === 'open') : [], learnedShown = A ? (UI.learnedAll ? A.learned : [...openL, ...A.learned.filter(l => l.state !== 'open')].slice(0, 8)) : [];
   // Preferences and house rules the playbook lists under Always or Never aren't listed again under Things to know.
   const inPlaybook = new Set(D.playbook && D.playbook.exists ? [...D.playbook.always, ...D.playbook.never].map(([t]) => t) : []);
@@ -2327,8 +2414,9 @@ function vGuide(sub){
   return `<div class="page"><div class="head"><h1>Project guide</h1><button class="btn" type="button" data-export-guide="1">${icon('copy')}Export guide</button></div>
   <div class="grid2">
     <div class="stack">
-      <section class="panel detail" aria-labelledby="g-what"><h2 id="g-what" style="margin-top:0">${esc(D.project.name)}</h2>${D.project.summary ? `<p class="soft" style="font-size:16px">${rich(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : '<p class="soft">Your agent writes this once you’ve said what you’re building.</p>'}${liveLine()}<p class="small jump" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 18px">${[['g-run','How to run it', true],['g-live','Going live', G.live],['g-breaks','If something breaks', G.breaks],['g-play','How your agent works', true],['g-health','Health', true]].filter(([, , shown]) => shown).map(([id, l]) => `<button class="linkbtn" type="button" data-jump="${id}">${l}</button>`).join('')}</p>
-        <section id="g-run"><h3>How to run it</h3>${G.run ? `<p>${rich(G.run)}</p>${(G.runMore || []).map(x => `<p style="margin-top:8px">${rich(x)}</p>`).join('')}${(G.cmds || []).length || G.cmd ? `<details class="more"><summary>Exact command${(G.cmds || []).length > 1 ? 's' : ''}</summary><pre>${((G.cmds || []).length ? G.cmds : [G.cmd]).map(c => (c.startsWith('#') ? '' : '$ ') + esc(c)).join('\n')}</pre></details>` : ''}` : '<p class="soft">Your agent fills this in once there’s something to run.</p>'}</section>
+      <section class="panel detail" aria-labelledby="g-what"><h2 id="g-what" style="margin-top:0">${esc(D.project.name)}</h2>${D.project.summary ? `<p class="soft" style="font-size:16px">${rich(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : '<p class="soft">Your agent writes this once you’ve said what you’re building.</p>'}${liveLine()}<p class="small jump" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 18px">${[['g-needs','What it needs', G.needs],['g-run','How to run it', true],['g-live','Going live', G.live],['g-breaks','If something breaks', G.breaks],['g-play','How your agent works', true],['g-health','Health', true]].filter(([, , shown]) => shown).map(([id, l]) => `<button class="linkbtn" type="button" data-jump="${id}">${l}</button>`).join('')}</p>
+        ${G.needs ? `<section id="g-needs" class="needs"><h3>What it needs to run</h3>${richBlock(envCode(G.needs))}</section>` : ''}
+        <section id="g-run"><h3>How to run it</h3>${G.run ? `${richBlock([G.run, ...(G.runMore || [])].join('\n\n'))}${(G.cmds || []).length ? `<details class="more"><summary>Exact command${G.cmds.length > 1 ? 's' : ''}</summary><pre>${G.cmds.map(c => (c.startsWith('#') ? '' : '$ ') + esc(c)).join('\n')}</pre></details>` : ''}` : '<p class="soft">Your agent fills this in once there’s something to run.</p>'}</section>
         ${G.live ? `<section id="g-live"><h3>Going live</h3>${richBlock(G.live)}</section>` : ''}${G.breaks ? `<section id="g-breaks"><h3>If something breaks</h3>${richBlock(G.breaks)}</section>` : ''}
         ${G.accounts.length ? `<section id="g-accounts"><h3>Accounts and costs</h3><ul class="list flat">${G.accounts.map(([svc, what, whose, cost, renew]) => `<li><span style="font-weight:600">${esc(svc)}</span>${cost ? ` <span class="small muted">· ${esc(cost)}</span>` : ''}${renew ? ` <span class="small ${Date.parse(renew) - NOW < 30 * 864e5 ? 't-warn' : 'muted'}">· renews ${fmtShort(renew)}</span>` : ''}${what || whose ? `<p class="small soft">${[what && rich(what), whose && esc(whose)].filter(Boolean).join(' · ')}</p>` : ''}</li>`).join('')}</ul></section>` : ''}
         ${topParts.length ? `<section><h3>How it fits together</h3><ul class="list flat">${topParts.map(([id,c]) => `<li><a class="rowlink" href="#/map/root/${id}"><span class="t" style="font-weight:600">${rich(c.title)}</span>${c.planned || c.kind.startsWith('Outside') ? ` <span class="small muted">${esc(c.kind)}</span>` : ''}<p class="small soft">${rich(c.summary)}</p></a></li>`).join('')}</ul></section>` : ''}
@@ -2337,9 +2425,9 @@ function vGuide(sub){
           ${G.branch.hereN ? `<p style="margin-top:8px">${plural(G.branch.hereN, 'change')} here that ${esc(G.branch.base.split('/').pop())} doesn’t have yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.here.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.hereN > G.branch.here.length ? `<li class="soft">and ${G.branch.hereN - G.branch.here.length} more</li>` : ''}</ul>` : ''}
           ${G.branch.thereN ? `<p style="margin-top:8px">${plural(G.branch.thereN, 'change')} on ${esc(G.branch.base.split('/').pop())} that aren’t here yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.there.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.thereN > G.branch.there.length ? `<li class="soft">and ${G.branch.thereN - G.branch.there.length} more</li>` : ''}</ul>` : ''}</section>` : ''}
         ${milestones.length ? `<section><h3>How it got here</h3>${earlier.length ? `<details class="more" data-keep="guide:tl" ${UI.openGroups['guide:tl'] ? 'open' : ''}><summary>Earlier milestones (${earlier.length})</summary><ol class="steps" style="margin-top:8px">${earlier.map(tlItem).join('')}</ol></details>` : ''}<ol class="steps">${recent.map(tlItem).join('')}</ol></section>` : ''}
-        ${D.playbook && (D.playbook.exists || D.playbook.proposals.length) ? `<section id="g-play"><h3>How your agent works here</h3>${D.playbook.exists ? '' : '<p class="small soft">No playbook yet.</p>'}<div class="pbgroup">${[['Where things go', D.playbook.where],['Always', D.playbook.always],['Never', D.playbook.never],['Checks before saving', D.playbook.checks]].filter(([, xs]) => xs.length).map(([h, xs]) => `<h4>${h}</h4><ul>${xs.map(([t, w]) => `<li>${rich(t)} <span class="small muted">· ${esc(w)}</span></li>`).join('')}</ul>`).join('')}</div>${D.playbook.proposals.some(p => p.state === 'open') ? `<p class="small" style="margin-top:8px"><a href="#/guide/playbook">${plural(D.playbook.proposals.filter(p => p.state === 'open').length, 'suggested change')} · Review</a></p>` : ''}</section>` : ''}
+        ${D.playbook && (D.playbook.exists || D.playbook.proposals.length) ? `<section id="g-play"><h3>How your agent works here</h3>${D.playbook.exists ? '' : '<p class="small soft">No playbook yet.</p>'}<div class="pbgroup">${[['Where things go', D.playbook.where],['Always', D.playbook.always],['Never', D.playbook.never],['Checks before saving', D.playbook.checks]].filter(([, xs]) => xs.length).map(([h, xs]) => `<h4>${h}</h4><ul>${xs.map(([t, w]) => `<li>${rich(t)} <span class="small muted">· ${h === 'Where things go' ? w.split(', ').map(x => codeHtml(esc(x))).join(' ') : esc(w)}</span></li>`).join('')}</ul>`).join('')}</div>${D.playbook.proposals.some(p => p.state === 'open') ? `<p class="small" style="margin-top:8px"><a href="#/guide/playbook">${plural(D.playbook.proposals.filter(p => p.state === 'open').length, 'suggested change')} · Review</a></p>` : ''}</section>` : ''}
         ${D.decisions.length || D.prefs.length ? `<section><h3>Things to know</h3><ul style="margin:0;padding-left:18px">${D.decisions.filter(d => d.status === 'accepted').slice(0,3).map(d => `<li><a href="#/decisions/${d.id}">${rich(d.title)}</a></li>`).join('')}${adoptedP.slice(0, 6).map(p => `<li>${rich(p.text)} <span class="small muted">(${p.rule ? 'house rule' : 'preference'})</span></li>`).join('')}</ul>${adoptedP.length > 6 ? `<p class="small" style="margin-top:6px"><a href="#/decisions/preferences">All ${adoptedP.length} preferences and house rules</a></p>` : ''}</section>` : ''}
-        ${G.words.length ? `<section><h3>Words we use</h3><dl class="kv">${G.words.slice(0, 8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${esc(m)}</dd>`).join('')}</dl>${G.words.length > 8 ? `<details class="more" data-keep="guide:words" ${UI.openGroups['guide:words'] ? 'open' : ''}><summary>All ${G.words.length} words</summary><dl class="kv" style="margin-top:8px">${G.words.slice(8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${esc(m)}</dd>`).join('')}</dl></details>` : ''}</section>` : ''}
+        ${G.words.length ? `<section><h3>Words we use</h3><dl class="kv">${G.words.slice(0, 8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl>${G.words.length > 8 ? `<details class="more" data-keep="guide:words" ${UI.openGroups['guide:words'] ? 'open' : ''}><summary>All ${G.words.length} words</summary><dl class="kv" style="margin-top:8px">${G.words.slice(8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl></details>` : ''}</section>` : ''}
       </section>
     </div>
     <div class="stack">
@@ -2391,10 +2479,9 @@ function vPlaybook(){
 }
 function vProblem(){
   return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Report a problem</h1></div></div>
-  <form class="panel" id="problem-form" style="padding:18px 20px;max-width:760px"><label class="lbl" for="pr-text">What happened?</label><textarea id="pr-text" rows="4" required placeholder="e.g. ${D.project.client ? esc(D.project.client) + ' says' : 'Someone says'} the site has been down since this morning"></textarea>
-    <div class="actions" style="margin-top:12px"><label class="lbl" for="pr-where" style="margin:0">Where?</label><select id="pr-where"><option value="unsure" selected>Not sure</option><option value="live">On the live site</option><option value="local">On my computer</option></select></div>
-    <label class="lbl" for="pr-img" style="margin-top:12px">Screenshot (optional)</label><input type="file" id="pr-img" accept="image/png,image/jpeg">
-    <div class="actions" style="margin-top:14px"><button class="btn primary" type="submit">${icon('alert')}Report problem</button><a class="btn quiet" href="#/home">Cancel</a></div></form></div>`;
+  <form class="panel" id="problem-form" novalidate style="padding:18px 20px;max-width:760px"><label class="lbl" for="pr-text">What happened?</label>${shotBox('id:problem-form', 'pr-text', `e.g. ${D.project.client ? esc(D.project.client) + ' says' : 'Someone says'} the site has been down since this morning`)}
+    <div class="actions" style="margin-top:18px;gap:8px 12px"><span class="lbl" id="pr-where" style="margin:0">Where?</span>${segc('where', 'unsure', [['unsure', 'Not sure'], ['live', 'On the live site'], ['local', 'On my computer']], 'pr-where')}</div>
+    <div class="actions" style="margin-top:20px"><button class="btn primary" type="submit">${icon('alert')}Report problem</button><a class="btn quiet" href="#/home">Cancel</a></div></form></div>`;
 }
 function vReport(){
   if (!D.report) return `<div class="page"><div class="head"><h1>Progress report</h1></div><section class="panel empty">No client is set for this project.</section></div>`;
@@ -2402,9 +2489,9 @@ function vReport(){
   return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Update for ${esc(D.project.client)}</h1><p class="lede">${last ? `What changed since your last update, ${fmtShort(last.date)}. ` : ''}Nothing is sent from here.</p></div>
     <span class="actions"><button class="btn primary" type="button" data-copy-report="1">${icon('copy')}Copy as a message</button><button class="btn" type="button" data-save-report="1">Save as a file</button></span></div>
   <section class="panel detail report" style="max-width:760px">${R.live ? `<section><h3>Live now</h3><p>${esc(R.live)}.</p></section>` : ''}
-    ${R.sections.map(s => `<section><h3>${esc(s.title === 'Waiting for you' ? `Waiting for you, ${D.project.client}` : s.title)}</h3><ul>${s.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>`).join('') || '<p class="soft">Nothing new since the last update.</p>'}</section>
+    ${R.sections.map(s => `<section><h3>${esc(s.title === 'Waiting for you' ? `Waiting for you, ${D.project.client}` : s.title)}</h3><ul>${s.items.map(x => `<li>${rich(x)}</li>`).join('')}</ul></section>`).join('') || '<p class="soft">Nothing new since the last update.</p>'}</section>
   ${UI.sent && UI.sent.text !== R.text ? `<p class="small soft" style="margin-top:14px;max-width:760px">The update changed after you ${UI.sent.how} it. Mark as sent keeps the text you ${UI.sent.how}; copy or save it again to send the new one.</p>` : ''}
-  <form class="actions" id="sent-form" style="margin-top:14px"><label class="lbl" for="sent-via" style="margin:0">Sent it?</label><select id="sent-via"><option value="email">By email</option><option value="message">By message</option><option value="in person">In person</option></select><button class="btn small" type="submit">Mark as sent</button></form>
+  <form class="actions" id="sent-form" novalidate style="margin-top:14px;gap:8px 12px"><span class="lbl" id="sent-via" style="margin:0">Sent it?</span>${segc('via', 'email', [['email', 'By email'], ['message', 'By message'], ['in person', 'In person']], 'sent-via')}<button class="btn" type="submit">Mark as sent</button></form>
   ${(D.reports || []).length ? `<section class="panel" style="margin-top:22px;max-width:760px"><div class="panel-h"><h2>Earlier updates</h2></div><ul class="list">${D.reports.map(x => `<li>${fmtShort(x.date)} · to ${esc(x.to)} by ${esc(x.via)}${x.version !== '—' ? ` · version ${esc(x.version)} was live` : ''}</li>`).join('')}</ul></section>` : ''}</div>`;
 }
 function monthName(k){ return new Date(k + '-15T12:00').toLocaleDateString('en-GB', {month:'long', year:'numeric'}); }
@@ -2485,7 +2572,7 @@ function vStudy(slug){
 }
 /* The top of the page, always shown: the recommendation and how sure, what it costs you, how to undo it, what would
    change it; beside it what decided it and the strongest point against; then the one action. */
-const signsList = xs => xs.length > 1 ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : rich(xs[0]);
+const signsList = xs => xs.length > 1 ? `<ul>${xs.map(x => `<li>${rich(x)}</li>`).join('')}</ul>` : rich(xs[0]);
 function recPanel(st){
   const rec = st.options.find(o => o.rec), crit = st.criteria.find(c => c.id === st.decidedBy), chosen = st.options.find(o => o.id === st.adopted);
   // A later decision replaced what was adopted here: the top says so, never the recommendation as if nothing happened.
@@ -2589,7 +2676,7 @@ function walkPanel(st){
     return `<div class="stepbody"><h3><span class="stepn">${n + 1}</span>${rich(s.title)}</h3>${s.image ? `<img class="stepfig" src="${esc(s.image)}" alt="${esc(bare(s.title))}">` : ''}<p>${rich(s.text)}</p>
       ${s.tech ? `<details class="more"><summary>Technical detail</summary><p class="soft">${rich(s.tech)}</p></details>` : ''}
       ${qa.map(x => `<div class="qa"><p class="small"><strong>You asked:</strong> ${rich(x.q)}</p><p class="small soft">${x.a ? rich(x.a) : 'Waiting for agent'}</p></div>`).join('')}
-      <form id="study-ask-${n + 1}" data-study-ask="${slug}" data-step="${n + 1}" class="actions"><label class="sr" for="sq-${n + 1}">Ask about step ${n + 1}</label><input type="text" id="sq-${n + 1}" placeholder="Ask about this step"><button class="btn small" type="submit">Ask</button></form></div>`; };
+      <form id="study-ask-${n + 1}" data-study-ask="${slug}" data-step="${n + 1}" class="actions"><label class="sr" for="sq-${n + 1}">Ask about step ${n + 1}</label><input type="text" id="sq-${n + 1}" placeholder="Ask about this step"><button class="btn" type="submit">Ask</button></form></div>`; };
   return `<section class="panel study-sec" id="study-walkthrough" aria-labelledby="h-walk"><div class="panel-h"><h2 id="h-walk">${title}</h2>
     ${st.steps.length > 1 ? `<button class="linkbtn small" type="button" data-steps-all="${slug}">${all ? 'Show one step at a time' : 'Show all steps'}</button>` : ''}</div>
     ${all ? `${picture(null)}<div>${st.steps.map((_, n) => body(n)).join('')}</div>`
@@ -2831,7 +2918,7 @@ function vWorkflow(id, tab, extra){
   else body = `<section class="panel">${w.versions.map(v => `<div class="verrow"><span><strong>Version ${v.version}</strong> <span class="soft">· approved ${esc(v.approved)}${v.withdrawn ? ' · approval taken back' : ''}${w.installed?.version === v.version ? ' · in use' : ''}</span></span>${w.installed?.version === v.version && !w.waiting ? '' : `<a class="btn small quiet" href="#/workflows/${id}/versions/${v.version}">View</a>`}${v.changes.length ? `<div class="note">${wfChanges(v.changes, v.steps)}</div>` : ''}</div>`).join('')}</section>`;
   const facts = [
     (w.installed || w.waiting) && `<section><h3>${changing ? `What version ${w.installed.version} does that leaves this computer` : 'What your agent will do that leaves this computer'}</h3>${leaves.length ? `<ul class="wfleaves">${leaves.map(s => `<li>${icon('leaves')}<span>Step ${s.n} · ${rich(cap(s.does))}, only after ${rich(s.stop)}</span></li>`).join('')}</ul>` : '<p class="soft">Nothing. Everything stays on this computer.</p>'}</section>`,
-    (w.learnedFrom || w.checkedRuns) && `<section><h3>Learned from</h3>${w.learnedFrom ? `<p>${esc(cap(w.learnedFrom.replace(/\.$/, '')))}.</p>` : ''}${w.checkedRuns ? `<p class="small soft" style="margin-top:4px">${rich(w.checkedRuns)}</p>` : ''}</section>`,
+    (w.learnedFrom || w.checkedRuns) && `<section><h3>Learned from</h3>${w.learnedFrom ? `<p>${rich(cap(w.learnedFrom.replace(/\.$/, '')))}.</p>` : ''}${w.checkedRuns ? `<p class="small soft" style="margin-top:4px">${rich(w.checkedRuns)}</p>` : ''}</section>`,
     changing && `<section class="wide"><h3>What version ${w.waiting.version} would change</h3>${wfChanges(changes, shown, w)}</section>`].filter(Boolean);
   const copies = w.copies.filter(c => c.state !== 'same'), COPY = {changed:'Changed outside LAE', missing:'Missing', unexpected:'Not written by LAE'};
   return `<div class="page">${wfTop(id)}
@@ -3032,7 +3119,7 @@ async function act(payload, okMsg, btn, quiet){
     const out = await res.json().catch(() => ({error:'LAE sent something unexpected. Reload the page.'}));
     if (!res.ok || out.error) { UI.lastError = out.error || 'Couldn’t save. Try again.'; if (res.status === 409) await reload(); if (!quiet) toast(UI.lastError); return false; }
     const form = btn && btn.form, k = form && formKey(form);
-    if (k) { delete UI.drafts[k]; form.dataset.saved = '1'; }
+    if (k) { delete UI.drafts[k]; delete UI.shots[k]; form.dataset.saved = '1'; }
     await reload(); toast(okMsg || out.message || 'Saved'); return true;
   } catch { UI.lastError = 'LAE isn’t running, so nothing was saved. Ask your agent to run “lae open”.'; if (!quiet) toast(UI.lastError); return false; }
   finally { main.removeAttribute('aria-busy'); if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; } }
@@ -3051,7 +3138,6 @@ async function ackAll(ids){
   } catch { toast('LAE isn’t running. Ask your agent to run “lae open”.'); }
   finally { main.removeAttribute('aria-busy'); }
 }
-function fileData(input){ const f = input?.files?.[0]; if (!f) return Promise.resolve(null); return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }); }
 const download = url => { location.href = url; };
 
 async function copy(text, msg){ try { await navigator.clipboard.writeText(text); toast(msg); return true; } catch { toast('Couldn’t copy. Your browser blocked the clipboard.'); return false; } }
@@ -3100,7 +3186,7 @@ document.addEventListener('click', e => {
   if (t.dataset.replaced) { UI.showReplaced = !UI.showReplaced; render(true); return; }
   if (t.dataset.retired) { UI.showRetired = !UI.showRetired; render(true); return; }
   if (t.dataset.toggleReq) { const id = t.dataset.toggleReq, el = document.getElementById('req-' + id), open = !el.classList.contains('open'); el.classList.toggle('open', open); t.setAttribute('aria-expanded', open); if (open) UI.openReqs.add(id); else UI.openReqs.delete(id); return; }
-  if (t.dataset.works) { const f = document.querySelector(`[data-works-form="${t.dataset.works}"]`); f.hidden = !f.hidden; t.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.querySelector('select').focus(); return; }
+  if (t.dataset.works) { const f = document.querySelector(`[data-works-form="${t.dataset.works}"]`); f.hidden = !f.hidden; t.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.querySelector('select, input:checked').focus(); return; }
   if (t.dataset.takeback) { act({action:'takeback', id:t.dataset.takeback}, 'Taken back', t); return; }
   if (t.dataset.defer) { UI.deferred.add(t.dataset.defer); render(true); toast('Put off until the next release'); return; }
   if (t.dataset.undefer) { UI.deferred.clear(); render(true); return; }
@@ -3111,7 +3197,8 @@ document.addEventListener('click', e => {
   if (t.dataset.ackmore) { UI.acksAll = true; render(true); document.querySelector('[data-ackall]')?.focus(); return; }
   if (t.dataset.tomap) { document.querySelector('.mapgrid > section').scrollIntoView({block:'start'}); return; }
   if (t.dataset.pb) { act({action:'playbook', id:t.dataset.pb, to:t.dataset.to, rev:D.playbook.proposals.find(p => p.id === t.dataset.pb)?.rev}, null, t); return; }
-  
+  if (t.dataset.shotAdd) { document.querySelector(`[data-shot-file="${CSS.escape(t.dataset.shotAdd)}"]`).click(); return; }
+  if (t.dataset.shotRemove) { const k = t.dataset.shotRemove; delete UI.shots[k]; render(true); document.querySelector(`[data-shot-add="${CSS.escape(k)}"]`)?.focus(); return; }
   if (t.dataset.wrong) { const f = document.querySelector(`[data-problem="${t.dataset.wrong}"]`); f.hidden = false; f.querySelector('textarea').focus(); return; }
   if (t.dataset.approve) { act({action:'approve-plan', key:t.dataset.approve, rev:D.plans.find(p => p.key === t.dataset.approve)?.rev}, null, t); return; }
   if (t.dataset.withdrawPlan) { act({action:'withdraw-plan', key:t.dataset.withdrawPlan, v:+t.dataset.v}, null, t); return; }
@@ -3142,6 +3229,9 @@ document.addEventListener('click', e => {
     if (open) (document.querySelector('#nav [aria-current="page"]') || document.querySelector('#nav .nav')).focus(); return; }
 });
 document.getElementById('scrim').addEventListener('click', () => setMenu(false));
+// Whether the owner is using a pointer or the keyboard, for the focus rings (CSS, html[data-pointer]).
+addEventListener('pointerdown', () => { document.documentElement.dataset.pointer = ''; }, true);
+addEventListener('keydown', e => { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) delete document.documentElement.dataset.pointer; }, true);
 // A link in the menu to the page already shown changes nothing else, so the menu closes on any link.
 document.getElementById('side').addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
 matchMedia('(max-width: 760px)').addEventListener('change', () => setMenu(false));
@@ -3168,51 +3258,82 @@ document.addEventListener('change', e => {
   if (el.dataset.coll && el.dataset.key !== 'q') { UI.coll[el.dataset.coll][el.dataset.key] = el.value; resetLimits(el.dataset.coll); render(true); document.getElementById(el.id)?.focus(); return; }
   if (el.closest('#settings')) { if (el.name === 'theme') { setTheme(el.value); toast('Saved'); return; } act({action:'settings', name:el.name, value:el.value}); }
 });
+/* A field the owner has to fill says so under itself, in words; the browser's own bubble never shows (forms are
+   `novalidate`). The message goes once the field changes. */
+function invalid(field, text){
+  const at = field.closest('.opts, .segc') || field, id = (field.id || field.name || 'field') + '-err';
+  document.getElementById(id)?.remove();
+  at.insertAdjacentHTML('afterend', `<p class="ferr" id="${id}" role="alert">${icon('alert')}<span>${esc(text)}</span></p>`);
+  field.setAttribute('aria-invalid', 'true'); field.setAttribute('aria-describedby', id); field.focus();
+}
+const clearInvalid = e => { const box = e.target.closest?.('.opts, .segc, .dropzone') || e.target;
+  [box, ...box.querySelectorAll('[aria-invalid]')].filter(el => el.hasAttribute('aria-invalid')).forEach(el => {
+    document.getElementById(el.getAttribute('aria-describedby'))?.remove(); el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }); };
+document.addEventListener('input', clearInvalid);
+document.addEventListener('change', clearInvalid);
 document.addEventListener('submit', async e => {
   const f = e.target; e.preventDefault();
   if (f.id === 'gsearch') { const v = f.querySelector('input').value.trim(); if (v) location.hash = '#/search/' + encodeURIComponent(v); return; }
   const who = how => !how || how === 'you' ? {who:'owner', via:''} : {who:D.project.clientSlug, via:how.split(' · ')[1]};
   const by = e.submitter || f.querySelector('[type=submit]');  // the button that says "Saving…"
+  const said = (sel, msg) => { const el = f.querySelector(sel), v = el.value.trim(); if (!v) invalid(el, msg); return v; };
   if (f.dataset.q) { const q = D.features.flatMap(x => x.questions || []).find(x => x.id === f.dataset.q);
-    const pick = f.querySelector('input[type=radio]:checked')?.value, own = f.querySelector('input[type=text]').value.trim();
-    const answer = pick === '__own' ? own : pick;
-    if (!answer) { toast(pick === '__own' ? 'Write the answer first.' : 'Choose an answer first.'); (pick === '__own' ? f.querySelector('input[type=text]') : f.querySelector('input[type=radio]')).focus(); return; }
+    const pick = f.querySelector('input[type=radio]:checked')?.value;
+    if (!pick) return invalid(f.querySelector('input[type=radio]'), 'Choose an answer.');
+    const answer = pick === '__own' ? said('input[type=text]', 'Write your answer.') : pick; if (!answer) return;
     const via = q.for === 'client' ? f.querySelector('select[name=via]').value : '';
-    if (q.for === 'client' && !via) { toast(`Say how ${D.project.client} answered, or that you’re answering for them.`); f.querySelector('select[name=via]').focus(); return; }
+    if (q.for === 'client' && !via) return invalid(f.querySelector('select[name=via]'), `Say how ${D.project.client} answered, or that you’re answering for them.`);
     act({action:'answer', id:q.id, answer, who: q.for === 'client' ? q.forSlug : 'owner', via, rev:featOfId(q.id)?.rev}, null, by); return; }
-  if (f.dataset.problem) { const text = f.querySelector('textarea').value.trim(); if (!text) return; let image = null;
-    try { image = await fileData(f.querySelector('input[type=file]')); } catch { toast('Couldn’t read that picture.'); return; }
-    act({action:'problem', id:f.dataset.problem, text, image, on:f.querySelector('[name=on]')?.value || 'local'}, null, by); return; }
-  if (f.dataset.changesForm) { const text = f.querySelector('textarea').value.trim(); if (!text) return; const p = D.plans.find(x => x.feature === f.dataset.changesForm || x.key === f.dataset.changesForm);
+  if (f.dataset.problem) { const text = said('textarea', 'Say what happened.'); if (!text) return;
+    act({action:'problem', id:f.dataset.problem, text, image:UI.shots['p:' + f.dataset.problem] || null, on:'local'}, null, by); return; }
+  if (f.dataset.changesForm) { const text = said('textarea', 'Say what should change.'); if (!text) return; const p = D.plans.find(x => x.feature === f.dataset.changesForm || x.key === f.dataset.changesForm);
     act({action:'plan-changes', key:p ? p.key : f.dataset.changesForm, text}, null, by); return; }
   if (f.id === 'review-form') { const reasons = {}; f.querySelectorAll('[data-review]').forEach(ta => { const v = ta.value.trim(); if (v) reasons[ta.dataset.review] = v; });
-    if (!Object.keys(reasons).length) { toast('Nothing to save yet.'); return; }
+    if (!Object.keys(reasons).length) return invalid(f.querySelector('[data-review]'), 'Write a reason, or Discard.');
     if (await act({action:'reasons', reasons}, null, by) && !missingReasons().length) location.hash = '#/decisions'; return; }
-  if (f.dataset.agree) { const how = f.querySelector('select').value; if (!how) { toast('Choose who agreed, and how.'); f.querySelector('select').focus(); return; }
+  if (f.dataset.agree) { const how = f.querySelector('select').value; if (!how) return invalid(f.querySelector('select'), 'Choose who agreed, and how.');
     act({action:'agree', key:feat(f.dataset.agree).key, rev:feat(f.dataset.agree).rev, ...who(how)}, null, by); return; }
-  if (f.dataset.worksForm) { const how = f.querySelector('[name=who]').value, on = f.querySelector('[name=on]').value;
+  if (f.dataset.worksForm) { const how = f.querySelector('[name=who]').value, on = f.querySelector('[name=on]:checked').value;
     act({action:'confirm', id:f.dataset.worksForm, on, ...who(how)}, null, by); return; }
-  if (f.id === 'problem-form') { const text = f.querySelector('textarea').value.trim(); if (!text) return; let image = null;
-    try { image = await fileData(f.querySelector('#pr-img')); } catch { toast('Couldn’t read that picture.'); return; }
-    if (await act({action:'incident', text, image, on:f.querySelector('#pr-where').value}, null, by)) location.hash = '#/activity'; return; }
-  if (f.dataset.wfForm) { const k = f.dataset.wfForm, [kind, id] = k.split(':'), text = f.querySelector('textarea').value.trim();
-    if (!text) { toast(kind === 'retire' ? 'Say why you’re retiring it first.' : 'Write what should change first.'); f.querySelector('textarea').focus(); return; }
+  if (f.id === 'problem-form') { const text = said('textarea', 'Say what happened.'); if (!text) return;
+    if (await act({action:'incident', text, image:UI.shots['id:problem-form'] || null, on:f.querySelector('[name=where]:checked').value}, null, by)) location.hash = '#/activity'; return; }
+  if (f.dataset.wfForm) { const k = f.dataset.wfForm, [kind, id] = k.split(':'), text = said('textarea', kind === 'retire' ? 'Say why you’re retiring it.' : 'Say what should change.'); if (!text) return;
     if (await wfAct(id, kind === 'retire' ? 'inuse' : 'waiting', kind === 'retire' ? {action:'workflow-retire', id, why:text} : {action:'workflow-changes', id, text}, by, kind === 'retire' ? 'Retired' : null)) { delete UI.wf.notes[k]; delete UI.wf.open[k]; wfKeep(); render(true); }
     return; }
-  if (f.id === 'dec-not') { const why = f.querySelector('textarea').value.trim();
-    if (!why) { toast('Say why not first.'); f.querySelector('textarea').focus(); return; }
+  if (f.id === 'dec-not') { const why = said('textarea', 'Say why not.'); if (!why) return;
     if (await act({action:'decision-not-this', id:f.dataset.dec, why}, null, by)) { UI.decNot = null; render(true); document.getElementById('dec-said')?.focus(); } return; }
-  if (f.dataset.studyAsk) { const text = f.querySelector('input').value.trim(); if (!text) return; const st = D.studies.find(x => x.slug === f.dataset.studyAsk);
+  if (f.dataset.studyAsk) { const text = said('input', 'Write your question first.'); if (!text) return; const st = D.studies.find(x => x.slug === f.dataset.studyAsk);
     act({action:'study-ask', id:st.id, step:+f.dataset.step, text}, null, by); return; }
-  if (f.id === 'study-aside') { const st = D.studies.find(x => x.slug === f.dataset.study), why = f.querySelector('#aside-why').value.trim(), decision = f.querySelector('input[name=decision]:checked')?.value;
-    if (!why) { toast('Say why you’re setting it aside.'); f.querySelector('#aside-why').focus(); return; }
-    if (st.status === 'adopted' && !decision) { toast('Choose whether its decision stays.'); f.querySelector('input[name=decision]').focus(); return; }
+  if (f.id === 'study-aside') { const st = D.studies.find(x => x.slug === f.dataset.study), why = said('#aside-why', 'Say why you’re setting it aside.'), decision = f.querySelector('input[name=decision]:checked')?.value;
+    if (!why) return;
+    if (st.status === 'adopted' && !decision) return invalid(f.querySelector('input[name=decision]'), 'Choose whether its decision stays.');
     if (await act({action:'study-aside', id:st.id, why, decision}, null, by)) { UI.studyAside = null; render(true); } return; }
   if (f.id === 'sent-form') { const sent = UI.sent; UI.sent = null;
-    if (!await act({action:'report-sent', via:f.querySelector('select').value, to:D.project.clientSlug, text:(sent || D.report).text}, null, by)) { UI.sent = sent; render(true); } return; }
-  if (f.id === 'idea-form') { const text = f.querySelector('textarea').value.trim(); if (!text) return;
+    if (!await act({action:'report-sent', via:f.querySelector('[name=via]:checked').value, to:D.project.clientSlug, text:(sent || D.report).text}, null, by)) { UI.sent = sent; render(true); } return; }
+  if (f.id === 'idea-form') { const text = said('textarea', 'Write your idea first.'); if (!text) return;
     if (await act({action:'idea', text}, null, by)) location.hash = '#/features'; }
 });
+/* A picture for a problem report: pasted or dropped into the box, or chosen with "Add a picture". The server keeps
+   PNG, JPEG, GIF or WebP up to 5 MB, so anything else is refused here, in words. */
+const SHOT_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+function addShot(k, file){
+  const box = document.querySelector(`.dropzone[data-shot="${CSS.escape(k)}"]`), field = box?.querySelector('textarea');
+  if (!SHOT_TYPES.includes(file.type)) { if (field) invalid(field, 'That isn’t a picture LAE can keep. Use a PNG, JPEG, GIF or WebP.'); return; }
+  if (file.size > 5e6) { if (field) invalid(field, 'That picture is larger than 5 MB.'); return; }
+  const r = new FileReader();
+  r.onload = () => { UI.shots[k] = r.result; render(true); };
+  r.onerror = () => { if (field) invalid(field, 'Couldn’t read that picture.'); };
+  r.readAsDataURL(file);
+}
+const imageIn = dt => [...(dt?.items || [])].find(i => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile() || dt?.files?.[0];
+document.addEventListener('paste', e => { const box = e.target.closest?.('.dropzone'), file = box && imageIn(e.clipboardData);
+  if (file) { e.preventDefault(); addShot(box.dataset.shot, file); } });
+document.addEventListener('dragover', e => { const box = e.target.closest?.('.dropzone'); if (!box || !e.dataTransfer.types.includes('Files')) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; box.classList.add('over'); });
+document.addEventListener('dragleave', e => { const box = e.target.closest?.('.dropzone'); if (box && !box.contains(e.relatedTarget)) box.classList.remove('over'); });
+document.addEventListener('drop', e => { const box = e.target.closest?.('.dropzone'); if (!box) return;
+  e.preventDefault(); box.classList.remove('over'); const file = imageIn(e.dataTransfer); if (file) addShot(box.dataset.shot, file); });
+document.addEventListener('change', e => { const k = e.target.dataset?.shotFile; if (k && e.target.files[0]) addShot(k, e.target.files[0]); });
 function setTheme(v){
   if (v === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v;
   try { localStorage.setItem('lae-theme', v); } catch {}

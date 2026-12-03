@@ -1,0 +1,216 @@
+// The detail standard (DESIGN.md, "Detail standard") on every route the app has, at 1440 × 900 and 390 × 844, in the
+// light and the dark theme. Routes are not listed by hand: the crawl starts from the sidebar and follows the app's
+// own links (a few of each kind of page), and it fails if the router has a page the crawl never reached.
+// Usage: node app_lint.mjs <login-url> [screenshot-dir]
+// Each finding prints as: FAIL <rule> <route> @<width> <theme> :: <element> <numbers>
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { launchChrome } from './chrome.mjs';
+
+const [login, shots] = process.argv.slice(2);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const target = await launchChrome(9600 + Math.floor(Math.random() * 190), ['--window-size=1440,900']);
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise(r => ws.addEventListener('open', r));
+let seq = 0; const pending = new Map(); const errors = [];
+ws.addEventListener('message', ev => {
+  const m = JSON.parse(ev.data);
+  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+});
+const send = (method, params = {}) => new Promise(r => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+const run = async expr => {
+  const res = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+  if (res.result?.exceptionDetails) throw new Error(res.result.exceptionDetails.exception?.description || 'evaluate failed');
+  return res.result?.result?.value;
+};
+const loaded = async () => { for (let i = 0; i < 300; i++) { await sleep(100); if (await run(`typeof D !== 'undefined' && D !== null && !!document.querySelector('#main h1')`)) return; } };
+await send('Runtime.enable'); await send('Page.enable');
+
+/* ----- the checks, run inside the page ----- */
+const LINT = String.raw`(() => {
+  const out = [], main = document.getElementById('main');
+  // What the owner can open is checked open: every disclosure, closed again afterwards.
+  const closed = [...main.querySelectorAll('details:not([open])')]; closed.forEach(d => { d.open = true; });
+  const vis = el => { if (!el || el.closest('[hidden],[inert]')) return false; const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+    return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0; };
+  const shown = el => { for (let x = el; x && x !== document.body; x = x.parentElement) { const s = getComputedStyle(x); if (s.display === 'none' || s.visibility === 'hidden') return false; if (x.matches('details:not([open]) > :not(summary)')) return false; } return true; };
+  const name = el => { const cls = [...el.classList].slice(0, 3).join('.'); const t = (el.innerText || el.textContent || el.placeholder || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ');
+    return el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (cls ? '.' + cls : '') + (t ? ' "' + t.slice(0, 50) + '"' : ''); };
+  const add = (rule, el, msg) => out.push({ rule, el: name(el), msg });
+  // Diagrams are spatial (app_map.mjs checks them); everything else on the page is text and controls.
+  const diagram = el => !!el.closest('.canvas, svg, .flowwrap');
+  const walker = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), xs = []; for (let n; (n = w.nextNode());) if (n.textContent.trim()) xs.push(n); return xs; };
+  const allTexts = walker(document.querySelector('.app')).filter(n => { const p = n.parentElement; return p && !p.closest('textarea, input, select, option, script, style, svg, .sr, [contenteditable]') && shown(p) && vis(p); });
+  const texts = allTexts.filter(n => !n.parentElement.closest('code, pre, .mono'));  // paths and commands are shown as written
+
+  // 1. Rendered text: no raw backticks, ** or "- " list marks.
+  for (const n of texts) { const t = n.textContent;
+    if (t.includes('\x60')) add('raw-markup', n.parentElement, 'a backtick in ' + JSON.stringify(t.trim().slice(0, 80)));
+    else if (t.includes('**')) add('raw-markup', n.parentElement, '** in ' + JSON.stringify(t.trim().slice(0, 80)));
+    else if (/(^|\n)\s*- \S/.test(t) && (n === n.parentElement.firstChild || /\n\s*- /.test(t))) add('raw-markup', n.parentElement, 'a "- " list line in ' + JSON.stringify(t.trim().slice(0, 80))); }
+
+  // Inline code: a short one never breaks; a long one breaks only at its spaces.
+  for (const c of main.querySelectorAll('code')) { if (!vis(c) || !shown(c)) continue; const t = c.textContent;
+    if (t.length <= 24 && c.getClientRects().length > 1) add('code-break', c, 'a short code is split over two lines');
+    else for (const w of c.querySelectorAll('.w')) if (w.getClientRects().length > 1) add('code-break', c, 'broken inside ' + JSON.stringify(w.textContent)); }
+
+  // 2. Contrast against what is actually behind the text.
+  const rgba = c => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v[3] ?? 1]; };
+  const over = (a, b) => [0, 1, 2].map(i => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);
+  const backOf = el => { const layers = []; let opacity = 1;
+    for (let x = el; x; x = x.parentElement) { const s = getComputedStyle(x); opacity *= +s.opacity; const c = rgba(s.backgroundColor); if (c && c[3] > 0) { layers.push(c); if (c[3] >= 0.99) break; } }
+    let bg = rgba(getComputedStyle(document.body).backgroundColor); for (const c of layers.reverse()) bg = over(c, bg); return [bg, opacity]; };
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const need = s => { const px = parseFloat(s.fontSize), bold = +s.fontWeight >= 600; return px >= 18 || (px >= 14 && bold) ? 3 : 4.5; };
+  const contrast = (el, color, s, what) => { const [bg, op] = backOf(el); let fg = rgba(color); if (!fg || !bg) return;
+    fg = over([fg[0], fg[1], fg[2], fg[3] * op], bg); const r = ratio(fg, bg), min = need(s);
+    if (r < min - 0.005) add('contrast', el, what + r.toFixed(2) + ':1, needs ' + min + ':1'); };
+  const seen = new Set();
+  for (const n of allTexts) { const p = n.parentElement; if (seen.has(p) || diagram(p) || p.closest('button:disabled')) continue; seen.add(p); contrast(p, getComputedStyle(p).color, getComputedStyle(p), ''); }
+  for (const f of main.querySelectorAll('input[placeholder], textarea[placeholder]')) if (!f.value && vis(f) && shown(f)) { const s = getComputedStyle(f, '::placeholder'); contrast(f, s.color, s, 'placeholder '); }
+
+  // 3. One height per row, centres in line.
+  const isControl = el => el.matches('input:not([type=radio]):not([type=checkbox]):not([type=file]):not([type=hidden]), select, button:not(.linkbtn), a.btn, .segc, .chipbtn') && !el.closest('.segc > *, .canvas, svg, .flowwrap') && vis(el) && shown(el);
+  const unit = el => isControl(el) ? el : (() => { const cs = [...el.querySelectorAll('*')].filter(isControl); return cs.length && getComputedStyle(el).display.includes('flex') && el.matches('.sortgrp, .segc') ? el : null; })();
+  for (const box of main.querySelectorAll('*')) { const d = getComputedStyle(box).display; if (!/flex|grid/.test(d) || !vis(box) || diagram(box)) continue;
+    const kids = [...box.children].map(unit).filter(Boolean); if (kids.length < 2) continue;
+    const rows = []; for (const k of kids) { const r = k.getBoundingClientRect(), mid = r.top + r.height / 2; const row = rows.find(x => Math.abs(x.mid - mid) < Math.max(r.height, x.h) / 2); if (row) row.items.push([k, r]); else rows.push({ mid, h: r.height, items: [[k, r]] }); }
+    for (const row of rows) { if (row.items.length < 2) continue; const hs = row.items.map(([, r]) => r.height), ms = row.items.map(([, r]) => r.top + r.height / 2);
+      if (Math.max(...hs) - Math.min(...hs) > 1) add('row-height', box, 'controls ' + row.items.map(([k, r]) => name(k).slice(0, 40) + '=' + r.height.toFixed(1)).join(', '));
+      else if (Math.max(...ms) - Math.min(...ms) > 1) add('row-centre', box, 'centres ' + ms.map(m => m.toFixed(1)).join(', ')); } }
+
+  // 4. An icon beside text sits on the text's centre line.
+  for (const svg of main.querySelectorAll('svg')) { if (!vis(svg) || !shown(svg) || svg.closest('.canvas, .flowwrap, .seg') || svg.parentElement.closest('svg')) continue;
+    const ir = svg.getBoundingClientRect(); if (ir.height > 24) continue;
+    let host = svg.parentElement; for (let i = 0; i < 3 && host && !walker(host).some(n => !svg.contains(n)); i++) host = host.parentElement; if (!host) continue;
+    const after = walker(host).find(n => !svg.contains(n) && (svg.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) && !n.parentElement.closest('.sr'));
+    if (!after) continue; const rg = document.createRange(), t = after.textContent, i0 = t.search(/\S/); rg.setStart(after, i0); rg.setEnd(after, Math.min(t.length, i0 + 1));
+    const tr = rg.getClientRects()[0]; if (!tr || tr.left - ir.right > 16 || tr.left < ir.left) continue;
+    const off = (ir.top + ir.height / 2) - (tr.top + tr.height / 2);
+    if (Math.abs(off) > 1.5) add('icon-centre', svg.parentElement, 'icon centre ' + off.toFixed(1) + 'px off the text beside it'); }
+
+  // 5. No browser chrome where the app has its own: a file input never shows; a radio or checkbox is drawn by the app.
+  for (const el of main.querySelectorAll('input[type=file], input[type=radio], input[type=checkbox]')) { const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+    const drawn = el.type !== 'file' && s.appearance === 'none';
+    if (r.width > 2 && r.height > 2 && s.opacity !== '0' && !drawn && shown(el) && !el.closest('[hidden]')) add('native-control', el, 'a browser ' + el.type + ' control is visible'); }
+  for (const el of main.querySelectorAll('select')) if (vis(el) && shown(el) && getComputedStyle(el).appearance !== 'none') add('native-control', el, 'a browser-drawn select');
+  for (const f of main.querySelectorAll('form')) if (!f.noValidate && f.querySelector('[required], [pattern], [type=email], [type=url]')) add('browser-validation', f, 'a form without novalidate that the browser would validate');
+
+  // 6. Breathing room between stacked blocks, measured between their text (a list's rows bring their own padding). A
+  // heading and the line under it are one unit, as is a line of metadata and what it describes; a list, a quote or a
+  // tab bar never is.
+  const BLOCK = 'p, ul, ol, dl, pre, table, blockquote, details, h1, h2, h3, nav.tabs, .tabs, .quote, .callout';
+  const STRONG = 'ul, ol, dl, pre, table, blockquote, nav.tabs, .tabs, .quote, .callout';
+  const textEls = b => [b, ...b.querySelectorAll('*')].filter(e => vis(e) && shown(e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()));
+  // Where an element's text sits: an inline link's padding (a bigger tap target on a phone) is not text.
+  const lineBox = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return s.display !== 'inline' ? r : { top: r.top + parseFloat(s.paddingTop), bottom: r.bottom - parseFloat(s.paddingBottom) }; };
+  const blocks = [...main.querySelectorAll(BLOCK)].filter(b => vis(b) && shown(b) && !diagram(b) && b.textContent.trim() && !b.closest('li > a, button, label, .chips, .proof, .seg-switch, td, th, .segc')
+    && !(b.matches('details') && getComputedStyle(b.querySelector('summary') || b).borderTopStyle !== 'none'));
+  const small = b => parseFloat(getComputedStyle(b).fontSize) < 14 && !b.matches(STRONG);
+  for (let i = 1; i < blocks.length; i++) { const b = blocks[i], br = b.getBoundingClientRect();
+    for (let j = i - 1; j >= 0 && j >= i - 6; j--) { const a = blocks[j]; if (a.contains(b) || b.contains(a)) continue; const ar = a.getBoundingClientRect();
+      if (ar.right <= br.left || br.right <= ar.left || ar.bottom > br.top + 2) continue;
+      // Two rows of one list are spaced by the row rule below, not as blocks.
+      const la = a.closest('li'), lb = b.closest('li'); if (la && lb && la !== lb && la.parentElement === lb.parentElement) break;
+      if (a.matches('h1, h2, h3') || small(a) || small(b)) break;
+      const ta = textEls(a), tb = textEls(b); if (!ta.length || !tb.length) break;
+      const gap = Math.min(...tb.map(e => lineBox(e).top)) - Math.max(...ta.map(e => lineBox(e).bottom));
+      if (gap < 8) add('block-gap', b, gap.toFixed(1) + 'px below ' + name(a).slice(0, 60));
+      break; } }
+  // List rows: at least 12 px above and below their text.
+  for (const row of main.querySelectorAll('.list > li, .entry, .verrow')) { if (!vis(row) || !shown(row) || diagram(row)) continue;
+    const inner = [...row.querySelectorAll('*')].filter(e => vis(e) && shown(e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()));
+    if (!inner.length) continue; const rr = row.getBoundingClientRect(), top = Math.min(...inner.map(e => lineBox(e).top)), bottom = Math.max(...inner.map(e => lineBox(e).bottom));
+    if (top - rr.top < 11.5 || rr.bottom - bottom < 11.5) add('row-padding', row, 'text ' + (top - rr.top).toFixed(1) + 'px from the top and ' + (rr.bottom - bottom).toFixed(1) + 'px from the bottom'); }
+
+  // 7. No silent truncation outside list rows that link to the full record.
+  const rowLink = el => { const row = el.closest('li, .entry, tr'); return !!row && !!row.querySelector('a[href]'); };
+  for (const el of main.querySelectorAll('*')) { if (diagram(el) || !vis(el)) continue; const s = getComputedStyle(el);
+    if (s.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1 && !rowLink(el)) add('truncated', el, 'cut with … in a reading pane'); }
+  for (const n of texts) if (/[A-Za-z]…/.test(n.textContent) && !diagram(n.parentElement) && !/Saving…/.test(n.textContent)) add('truncated', n.parentElement, 'text cut mid-word: ' + JSON.stringify(n.textContent.trim().slice(-40)));
+  closed.forEach(d => { d.open = false; });
+  return out;
+})()`;
+
+/* ----- focus after a mouse press: never a ring unless the browser says the focus came from a keyboard ----- */
+const CONTROLS = `button, a.btn, a.nav, .tabs a, .seg-switch a, .chipbtn, select, summary, .segc label, label.opt, .dropzone`;
+const ring = `el => { const s = getComputedStyle(el); return (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 ? s.outlineColor + ' ' + s.outlineWidth : '') + '|' + s.boxShadow; }`;
+async function focusChecks(tested) {
+  const found = [];
+  const list = await run(`(() => { const sig = el => el.tagName + '.' + [...el.classList].sort().join('.') + (el.type ? ':' + el.type : '');
+    return [...document.querySelectorAll('#main :is(${CONTROLS})')].filter(el => { const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2 && !el.closest('[hidden], .canvas') && !el.disabled; })
+      .map((el, i) => { el.dataset.lintFocus = i; return [i, sig(el)]; }); })()`);
+  for (const [i, sig] of list) {
+    if (tested.has(sig)) continue; tested.add(sig);
+    const at = await run(`(() => { const el = document.querySelector('[data-lint-focus="${i}"]'); if (!el) return null; el.scrollIntoView({block:'center'}); document.activeElement?.blur();
+      const r = el.getBoundingClientRect(), f = ${ring}; window.__before = [f(el), f(el.closest('label, .segc, .opt, .dropzone') || el)]; return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    if (!at) continue;
+    // Pressed, then released away from it, so nothing is clicked (a click would act: approve, save, go somewhere).
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0], y: at[1] });
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at[0], y: at[1], button: 'left', clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1, button: 'left' });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 1, y: 1, button: 'left', clickCount: 1 });
+    // A label focuses its hidden radio on click only, which is safe: choosing the option already chosen changes nothing.
+    if (/^LABEL/.test(sig)) await run(`(() => { const l = document.querySelector('[data-lint-focus="${i}"]'), r = l && l.querySelector('input'); if (r && r.checked) l.click(); })()`);
+    const bad = await run(`(() => { const el = document.querySelector('[data-lint-focus="${i}"]'); if (!el) return null; const a = document.activeElement, f = ${ring};
+      if (!a || a === document.body || a.matches(':focus-visible')) return null;
+      const wrap = el.closest('label, .segc, .opt, .dropzone') || el, now = [f(el), f(wrap)];
+      return now[0] !== window.__before[0] || now[1] !== window.__before[1] ? (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 40) + ' :: ' + now.join(' / ') : null; })()`);
+    if (bad) found.push({ rule: 'focus-after-click', el: sig, msg: 'a ring after a mouse press: ' + bad });
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  }
+  return found;
+}
+
+/* ----- the crawl ----- */
+// A kind of page: its section, its depth and its last word when that is a tab ("plan"), not a record's id.
+const kindOf = h => { const s = h.replace(/^#\/?/, '').split('/'), last = s.at(-1); return [s[0], s.length, s.length > 1 && /^[a-z]{2,11}$/.test(last) ? last : ''].join(':'); };
+const PER_KIND = 2, MAX_ROUTES = 140;
+async function settle() { await sleep(60); for (let i = 0; i < 30; i++) { if (await run(`!document.querySelector('.mstage:not(.placed)')`)) break; await sleep(50); } await sleep(40); }
+async function visit(route) { errors.length = 0; await run(`location.hash = ${JSON.stringify(route)}`); await settle(); }
+const linksHere = () => run(`[...document.querySelectorAll('#main a[href^="#/"], #side a[href^="#/"]')].map(a => a.getAttribute('href').split('?')[0])`);
+
+let findings = 0;
+const report = (route, mode, xs) => { for (const f of xs) { findings++; console.log(`FAIL ${f.rule} ${route} @${mode} :: ${f.el} ${f.msg}`); } };
+const routes = [], kinds = new Map();
+const width = w => send('Emulation.setDeviceMetricsOverride', { width: w, height: w > 700 ? 900 : 844, deviceScaleFactor: 1, mobile: w < 700 });
+const theme = t => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t }] });
+
+for (const w of [1440, 390]) {
+  await width(w); await theme('light');
+  await send('Page.navigate', { url: w === 1440 ? login : login.replace(/\/login\?.*$/, '/') });
+  await loaded(); await sleep(200);
+  if (w === 1440) {
+    // Seeds: the sidebar, and a search for a word the project uses. The rest is followed from the pages themselves.
+    const word = await run(`(D.features[0]?.title || D.project.name || 'the').split(/\\s+/).find(x => x.length > 3) || 'the'`);
+    const queue = [...await linksHere(), '#/search/' + encodeURIComponent(word.toLowerCase())];
+    const take = h => { if (routes.includes(h) || routes.length >= MAX_ROUTES) return; const k = kindOf(h), n = kinds.get(k) || 0; if (n >= PER_KIND) return; kinds.set(k, n + 1); routes.push(h); };
+    queue.forEach(take);
+    for (let i = 0; i < routes.length; i++) { await visit(routes[i]); (await linksHere()).forEach(take); }
+    // Every page the router knows, even one nothing links to in this project (an update for a client, without one).
+    const known = await run(`[...new Set([...render.toString().matchAll(/route === '(\\w+)'/g)].map(m => m[1]))]`);
+    const reached = new Set(routes.map(r => r.replace(/^#\/?/, '').split('/')[0]));
+    for (const k of known) if (!reached.has(k)) { routes.push('#/' + k); reached.add(k); }
+    console.log(`ROUTES ${routes.length}: ${routes.join(' ')}`);
+  }
+  const tested = new Set();
+  for (const t of ['light', 'dark']) {
+    await theme(t);
+    for (const route of routes) {
+      await visit(route);
+      const mode = `${w} ${t}`;
+      report(route, mode, await run(LINT));
+      if (t === 'light') report(route, mode, await focusChecks(tested));
+      if (errors.length) { findings++; console.log(`FAIL script-error ${route} @${mode} :: ${errors.join(' | ')}`); }
+      if (shots) { const h = Math.min(5000, await run(`document.documentElement.scrollHeight`));
+        const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: w, height: h, scale: 1 } });
+        writeFileSync(join(shots, `${route.replace(/^#\//, '').replace(/[^\w-]+/g, '_') || 'home'}-${w}-${t}.png`), Buffer.from(shot.result.data, 'base64')); }
+    }
+  }
+}
+console.log(`DONE ${routes.length} routes × 4 views, ${findings} findings`);
+ws.close();
+process.exit(findings ? 1 : 0);

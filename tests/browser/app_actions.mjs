@@ -83,9 +83,9 @@ await step('a page with a choice list nobody touched still updates itself when t
 await step('…nor do the client update and a requirement’s “It works” form hold it back, until a choice is changed', async () => {}, async () => {
   const held = [];
   for (const page of ['#/report', '#/features/order-a-cake/req/ORD-3']) { await go(page); await waitFor('#main form'); if (await run('editing()')) held.push(page); }
-  await fill('[data-works-form="ORD-3"] [name=on]', 'live');
+  await click('[data-works-form="ORD-3"] input[name=on][value=live]');
   const changed = await run('editing()');
-  await fill('[data-works-form="ORD-3"] [name=on]', 'local');
+  await click('[data-works-form="ORD-3"] input[name=on][value=local]');
   return !held.length && changed || console.log('held back:', held, 'a changed choice counts:', changed);
 });
 
@@ -226,7 +226,7 @@ await step('the Plans list files a plan being changed where its approved version
 await step('“It works” asks where, starting from your computer while nothing is live', async () => {
   await go('#/features/order-a-cake/req/ORD-3');
   await click('[data-works="ORD-3"]');
-}, async s => !s.live && await run(`document.querySelector('[data-works-form="ORD-3"] [name=on]').value`) === 'local');
+}, async s => !s.live && await run(`document.querySelector('[data-works-form="ORD-3"] [name=on]:checked').value`) === 'local');
 
 await step('report a problem on a requirement', async () => {
   await go('#/features/order-a-cake/req/ORD-3');
@@ -249,15 +249,49 @@ await step('Home shows what changed since the last visit, keeps it after you fol
   await agentWrites();
 }, async () => (afterBack || '').includes('Problem reported: ORD-3') && (await text('.since')).includes('Problem reported: ORD-3') || console.log(afterBack));
 
-await step('report a project problem with a screenshot', async () => {
-  await go('#/problem');
+// A 1x1 PNG, as a screenshot pasted, dropped or chosen would arrive.
+const PNG = `(() => { const b = atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+  const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(b, c => c.charCodeAt(0))], 'shot.png', {type:'image/png'})); return dt; })()`;
+const key = async (k, code = k) => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: {ArrowRight:39, ArrowLeft:37}[k] || 0 }); await sleep(50); };
+
+// The browser's "Please fill out this field" bubble once said what was missing; the page says it, under the field.
+let said;
+await step('an empty problem report says what is missing under the box, in the page’s words', async () => {
+  await go('#/problem'); await waitFor('#problem-form');
+  await submit('#problem-form');
+  said = await run(`[document.getElementById('problem-form').noValidate, document.activeElement.id, document.getElementById('pr-text').getAttribute('aria-invalid'), document.getElementById(document.getElementById('pr-text').getAttribute('aria-describedby'))?.textContent]`);
+}, s => !s.log.some(l => l.type === 'Incident') && said[0] && said[1] === 'pr-text' && said[2] === 'true' && said[3] === 'Say what happened.' || console.log(said));
+
+await step('report a project problem with a screenshot pasted into the box, saying where with the keyboard', async () => {
   await fill('#pr-text', 'The order page is blank on my phone');
-  // A real PNG chosen in the file picker (the 1x1 image the page would read from disk).
-  await run(`(() => { const b = atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
-    const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(b, c => c.charCodeAt(0))], 'shot.png', {type:'image/png'}));
-    document.getElementById('pr-img').files = dt.files; })()`);
+  if (await run(`!!document.querySelector('#problem-form .ferr')`)) throw new Error('the message stayed after typing');
+  await run(`document.getElementById('pr-text').dispatchEvent(new ClipboardEvent('paste', {clipboardData: ${PNG}, bubbles: true, cancelable: true}))`);
+  await waitFor('#problem-form .shotprev img');
+  // Where?: a segmented control; the arrow keys move the choice, as in any radio group.
+  await run(`document.querySelector('#problem-form [name=where]:checked').focus()`);
+  await key('ArrowRight'); await key('ArrowRight');
+  if (await run(`document.querySelector('#problem-form [name=where]:checked').value`) !== 'local') throw new Error('the arrow keys did not move the choice');
   await submit('#problem-form');
 }, s => s.log.some(l => l.type === 'Incident' && l.summary === 'The order page is blank on my phone' && l.image));
+
+let shots;
+await step('a picture is dropped onto the problem box, removed, then added with “Add a picture”', async () => {
+  await go('#/problem'); await waitFor('#problem-form');
+  await fill('#pr-text', 'The email had no pickup day');
+  const zone = '#problem-form .dropzone';
+  await run(`(() => { const z = document.querySelector(${q(zone)}), dt = ${PNG}; z.dispatchEvent(new DragEvent('dragover', {dataTransfer: dt, bubbles: true, cancelable: true}));
+    window.over = z.classList.contains('over'); z.dispatchEvent(new DragEvent('drop', {dataTransfer: dt, bubbles: true, cancelable: true})); })()`);
+  await waitFor(zone + ' .shotprev img');
+  shots = [await run('window.over'), await run(`document.getElementById('pr-text').value`)];
+  await click('[data-shot-remove="id:problem-form"]'); await sleep(100);
+  shots.push(await run(`!!document.querySelector(${q(zone + ' .shotprev')})`));
+  // "Add a picture" opens the hidden file input; here the file is set on it as the picker would.
+  await run(`(() => { const i = document.querySelector('[data-shot-file="id:problem-form"]'); i.files = ${PNG}.files; i.dispatchEvent(new Event('change', {bubbles: true})); })()`);
+  await waitFor(zone + ' .shotprev img');
+  shots.push(await run(`[...document.querySelectorAll('#main input[type=file]')].every(i => i.hidden)`));
+  // Left unsent: the picture removed and the box emptied, so nothing holds the page back.
+  await click('[data-shot-remove="id:problem-form"]'); await fill('#pr-text', '');
+}, async () => shots[0] && shots[1] === 'The email had no pickup day' && !shots[2] && shots[3] && !await run('editing()') || console.log(shots));
 
 await step('copy and save the client update, which name every known problem', async () => {
   await go('#/report');
@@ -444,9 +478,11 @@ await step('give a missing reason', async () => {
   await submit('#review-form');
 }, s => !s.decisions.some(d => d.reason === 'unknown'));
 
-await step('change a setting', async () => {
+await step('change a setting with the keyboard on its segmented control', async () => {
   await go('#/settings');
-  await click('#settings input[name=recording][value="on-request"]');
+  await waitFor('#settings [role=radiogroup] input[name=recording]:checked');
+  await run(`document.querySelector('#settings input[name=recording]:checked').focus()`);
+  await key('ArrowRight');
 }, s => s.settings.recording === 'on-request');
 
 await step('retire a house rule, then adopt it again', async () => {

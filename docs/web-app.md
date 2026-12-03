@@ -60,7 +60,7 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 ## 3. Screens
 
 ### Home
-- **Title:** project name, one-sentence summary and who it's built for. **Add an idea** and **Report a problem** sit beside it. Report a problem takes plain words, an optional screenshot (kept with the record and shown on it) and where it happened (Not sure, the live site or my computer; Not sure until the owner says); it starts an incident or a problem report the agent sorts out, so the owner never has to find the right requirement first.
+- **Title:** project name, one-sentence summary and who it's built for. **Add an idea** and **Report a problem** sit beside it. Report a problem takes plain words, an optional screenshot (pasted or dropped into the description box, or chosen with a quiet **Add a picture**; shown as a thumbnail with **Remove picture** before it's sent, then kept with the record and shown on it) and where it happened (a segmented control: Not sure, On the live site or On my computer; Not sure until the owner says); an empty description is answered under the box ("Say what happened."), never by the browser; it starts an incident or a problem report the agent sorts out, so the owner never has to find the right requirement first.
 - **Live line**, when anything has been released: "Live: version 0.3.0 at lotus-bookings.onrender.com · since 1 Dec · 3 newer changes not live yet", linked to the release entry, with **checked** or **reported** saying whether the agent checked the live site after releasing. One line per place when there are several. Otherwise nothing.
 - **Needs you:** the first four cards from the Needs you page, in the same order, with "See all n".
 - **Since you last looked** (only when something changed): up to five lines such as "Dana answered BK-Q1 (email)", "Cancelling up to 12 hours before class was built and checked", "A problem was reported on BK-6", or "New plan waiting for you" from when a plan became ready to approve. A visit lasts from opening the app until it's opened again, or until the owner comes back to it after half an hour with the page hidden. The visit's first look at Home shows what changed since the owner last looked at Home before, and the panel stays for the whole visit: following one of its links and coming back finds it unchanged. Leaving Home records when the owner last looked. **Mark as seen** hides it now; changes after that still show. The last look is kept per person in local state.
@@ -71,8 +71,8 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 ### Project guide
 The page to read first, and the one to hand to anyone new (`adoption.md` §5). It is built from the records, never written separately. Sections:
 - **In one sentence** and **who it's for**; the live line.
-- **What it needs to run** (the state's `guide.needs`): the brief's section as written: what must exist for it to run (runtime, libraries, settings by name, services, model or data files).
-- **How to run it:** plain steps ("Ask your agent: 'Start the site on my computer'"), then the exact commands behind a disclosure.
+- **What it needs to run** (the state's `guide.needs`), first after the summary and in its row of jump links: the brief's section as written, rendered (bold labels, lists, a nested list under its item): what must exist for it to run (runtime, libraries, settings by name, services, model or data files). A setting's name shows as code even where the agent wrote it bare (`DISCORD_TOKEN`); a value never appears, because the brief never holds one.
+- **How to run it:** plain steps ("Ask your agent: 'Start the site on my computer'"), with commands written inline shown as code; the commands the agent wrote as a block sit behind an **Exact commands** disclosure.
 - **Accounts and costs:** each outside service, what it's for, whose account, monthly cost, and when it renews or expires (shown amber 30 days before). Never a key.
 - **Going live** and **If something breaks:** where it runs, how a release is made and undone, where the data is and how it's restored; what to tell the agent when something breaks.
 - **How your agent works here:** the project playbook in plain words (*Where things go*, *Always*, *Never*, *Checks before saving*), each with why; proposals open the review page `#/guide/playbook` (`playbook.md` §5).
@@ -281,15 +281,17 @@ The project's own workflows (`workflows.md` §8).
 "Update for Dana" from Home. A plain report built from the records (`lae report --for-client --since-last`), starting "Hi Dana,": what's live and where ("Live now: version 0.3.0 at lotus-bookings.onrender.com, since 1 Dec"); what works **on the live site** and what is **ready for the next release**, each with how strongly it was checked; what's being built; known problems; and Dana's own questions (the five oldest, then "and n more"). A requirement is listed when its status, or whether it works on the live site, changed since the last report sent (`model.md` §10). Over 15 items, each feature gets one line per section, counting the proof of exactly that line's items ("Gift cards: 3 of 6 working (1 tried by a person, 1 checked by automated tests, 1 reported by the agent)"). Internal detail and dropped requirements are left out. Known problems are always listed, however old: an update never hides one. The page, **Copy as a message**, **Save as a file** and the record **Mark as sent** keeps are one text, built once on the server. **Mark as sent** keeps exactly the text last copied or saved, even if the records changed since (the page then says so, with "copy or save it again to send the new one"); if nothing was copied or saved, it keeps the text on the page (`model.md` §10). Earlier reports are listed below, so "what did I tell Dana?" always has an answer. Nothing is sent by the app.
 
 ### Settings
-Grouped controls, each saving immediately with a short "Saved", each option with one line on what it means:
-- **Recording:** Assisted ("Your agent writes things up at natural pauses"), On request, or Paused ("Nothing new is recorded; earlier records stay") (`harness.md` §3).
-- **Checkpoints:** after each finished piece of work (recommended), ask me first, or off ("Nothing is saved in version history, so changes can't be undone from here").
-- **Plans:** ask for a plan before medium and larger changes (recommended), only large changes, or every change.
-- **Backup:** "Copy each checkpoint to GitHub", and **Copy now**. Disabled with "Not connected. Ask your agent: 'Back up my project to a private GitHub repository'" when there's no remote; a public remote shows a warning that records would be published.
+One row per setting: its name and one line on what the current choice means on the left, a segmented control on the right (stacked on a phone; the arrow keys move the choice). Each saves immediately with a short "Saved":
+- **Recording:** Assisted ("Your agent writes things up at natural pauses"), On request, or Paused ("Nothing new is recorded") (`harness.md` §3).
+- **Checkpoints:** Automatic (after each finished piece of work; recommended), Ask me first, or Off ("Changes can't be undone from here").
+- **Ask for a plan before:** Medium and larger changes (recommended), Large only, or Every change.
+- **Backup:** Copy to GitHub, or Off. Copy to GitHub can't be chosen while there's no remote, and the line says "To copy it to GitHub, ask your agent: 'Back up my project to a private GitHub repository'"; a public remote shows a warning that records would be published. **Copy now** is specified, not built.
 - **You and the people on this project:** who "you" are on this computer, and the people records name (owner, clients, teammates).
 - **Places:** where the software runs, and its addresses.
 - **Client originals:** kept on this computer only (default), or in the project. A health item warns while originals exist only here, with **Copy them somewhere safe** (`lae private export`).
-- **Appearance:** light, match system, dark.
+- **Appearance:** Light, Match system, Dark.
+
+The two read-only rows (people, places) come last.
 
 ### Glossary on hover
 The first use of a glossary word on a page gets a dotted underline; hover, focus or tap shows its plain meaning.
@@ -402,6 +404,7 @@ All interface text lives in one `strings.en.json`.
 - **Shape:** 12 px panels, 9 px controls; pills only for states; hairline borders, with input and option borders at 3:1 contrast; no card shadows.
 - **Motion:** 150–220 ms ease-out on disclosures and the toast; none when reduced motion is preferred.
 - **Forced colours and print:** states stay readable by word and shape; the guide and reports print cleanly.
+- **Details:** `DESIGN.md`'s **Detail standard** (record text rendered, inline code as a chip that doesn't break inside a word, one control height per row, centred icons, breathing room, no silent truncation, contrast in both themes) is checked on every route by `tests/browser/app_lint.mjs`, at 1440 × 900 and 390 × 844, light and dark, on the sample project and a large map. Its routes come from the app's own links and router, not a list.
 
 ## 8. States
 
@@ -437,7 +440,8 @@ All interface text lives in one `strings.en.json`.
   The prototype is checked at 390 px with no page-level horizontal scroll.
 - **Accessibility:**
   - landmarks, skip link, real links and buttons;
-  - focus rings; `aria-expanded`, `aria-current` and `aria-pressed`;
+  - focus rings for the keyboard only (`:focus-visible`; after a mouse or finger press nothing shows a ring, even where a browser counts a re-focus after a redraw as keyboard focus); `aria-expanded`, `aria-current` and `aria-pressed`;
+  - the app's own controls instead of the browser's: segmented controls (real radios, so arrow keys work) for two to four choices, a styled select for longer lists, screenshots pasted or dropped, and every form `novalidate` with its message in words under the field;
   - map boxes are buttons: Space selects, Enter opens, and Open is also a button in the details;
   - progress bars with text equivalents; an `aria-live` toast;
   - the map has a **List** view (parts, what each does, and their connections as text), like the Steps view of a flow;

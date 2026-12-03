@@ -1159,6 +1159,55 @@ def test_every_owner_action_works_in_a_real_browser(sample_app):
     assert actions.returncode == 0, actions.stdout + actions.stderr
 
 
+def needs_to_run(root):
+    """The brief's What it needs to run, as an agent writes it: bold labels, a list with a nested list, settings by
+    name with and without backticks."""
+    from sample_project import edit
+    edit(root / ".lae/project.md", "## How to run it\n", "## What it needs to run\n"
+         "- **Runtime:** Python 3.12, with the libraries in `requirements.txt` (Flask and SQLAlchemy).\n"
+         "- **Settings**, in a `.env` file on this computer and on the server, never in git:\n"
+         "  - RESEND_API_KEY: lets the order server send emails through Resend.\n"
+         "  - `SHOP_SECRET_KEY`: signs the order pages' sessions.\n"
+         "- **Outside services:** Resend for emails.\n"
+         "- **Where it runs:** a small rented server; a release copies the code there and restarts it.\n\n## How to run it\n")
+
+
+def lint(url):
+    out = subprocess.run(["node", str(BROWSER_TESTS / "app_lint.mjs"), url], capture_output=True, text=True, timeout=600, encoding="utf-8")
+    if "SKIP" in out.stdout:
+        pytest.skip("Chrome isn't installed")
+    return out
+
+
+@pytest.mark.browser
+def test_every_route_of_the_sample_meets_the_detail_standard(sample_app):
+    """DESIGN.md's detail standard on every route the app links to, at 1440 and 390 px, light and dark: rendered
+    record text, contrast, one control height per row, centred icons, no browser chrome, focus only for keyboards,
+    breathing room, no silent truncation."""
+    root, url = sample_app
+    pages_extras(root)
+    needs_to_run(root)
+    out = lint(url)
+    assert out.returncode == 0, out.stdout[-20000:] + out.stderr
+
+
+@pytest.mark.browser
+def test_every_route_of_a_large_map_meets_the_detail_standard(tmp_path, monkeypatch):
+    """The same on a large real-shaped map (79 parts), whose long names and many rows a sample can't show."""
+    import sys
+    if not shutil.which("node"):
+        pytest.skip("node isn't installed")
+    from synthetic_map import build
+    monkeypatch.setenv("LAE_HOME", str(tmp_path / "home"))
+    root = build(tmp_path / "large")
+    url = subprocess.run([sys.executable, "-m", "lae", "open", "--no-browser"], cwd=root, capture_output=True, text=True, encoding="utf-8").stdout.split()[-1]
+    try:
+        out = lint(url)
+    finally:
+        subprocess.run([sys.executable, "-m", "lae", "open", "--stop"], cwd=root, capture_output=True)
+    assert out.returncode == 0, out.stdout[-20000:] + out.stderr
+
+
 @pytest.mark.browser
 def test_real_mouse_input_on_the_map_and_a_flow_works_in_a_real_browser(sample_app):
     """Real mouse input on the map and a flow, on its own sample project so it runs beside the owner's actions. On a
