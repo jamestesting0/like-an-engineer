@@ -16,24 +16,41 @@ When the digest says a page may be out of date:
 
 ## Writing the map
 **Shape.**
-- 3–7 areas at the top, each named by what it does for people ("Orders", "Players and rankings"): never a folder name, and never "utils", "core", "common" or "misc". An area is a part with parts inside it. Outside services (`--role service`) sit at the top beside the areas.
-- 2–8 parts inside each area. Give a part its own parts when it has more than about 25 files or several distinct jobs. At most 3 levels.
+- 3–7 areas at the top, each named by what it does for people ("Orders", "Players and rankings"): never a folder name, and never a bare "Utils", "Helpers", "Core", "Common" or "Misc". An area is a part with parts inside it.
+- 2–8 parts inside each area. Give a part its own parts when it has more than about 25 source files (pictures, fonts and data files don't count) or several distinct jobs. At most 3 levels.
 - Names of 1–4 words, different from the parts beside them.
+
+**Roles** (`--role`):
+- `internal` (the default): the project's own code.
+- `service`: an outside service the project uses (an email provider, a payment service); `service:` names it. It owns no files; the parts that use it connect to it. It sits at the top beside the areas.
+- `planned`: something not built yet.
+- `support`: tests, docs, guides, assets, tooling. Drawn quietly, beside the areas; exempt from the size rule; needs no connections.
+
+**Tests:** one support area at the top, "Tests", with one support part inside it for each area the tests check ("Tests of matches"), and no deeper. A test part may have one connection, `checks`, to the area it checks; it needn't.
 
 **Evidence.** Take the boxes from folders and manifests (packages, apps, services). Take the connections from static imports, calls, URLs and queries, and name the evidence briefly under **How it works** ("imports `store.save_match`"). Never guess a connection.
 
-**Order.** Write the leaves first, then each parent, summarised from its children: `lae new part "<name>" --parent <id>`.
+**Connections** are for what a part does: draw one where the part relies on another to do its job (it saves into it, asks it, sends through it). Leave out imports used only for types, and logging, settings and other small helpers. Something most parts rely on (the records, settings, the chat service) is still a connection from each part that does: don't skip it, and don't add more to show it's shared; the app shows it as shared.
+
+**Order.** Create the parts top-down, since a part's parent must exist first: `lae new part "<name>" --parent <id> [--role <role>] [--id <id>]`. Then write the pages leaves first, and each parent summarised from its children.
 
 **Each part page:** frontmatter `id`, `title`, `summary`, `parent`, `role`, `paths:` (globs), `depends_on:`; sections **What it does**, **How it works**, **Key files**, **Watch out for**.
 - `summary`: one plain sentence of at most 100 characters that names no files.
-- `paths:` every tracked source file sits in exactly one leaf part. When two globs match a file, the most specific owns it (an exact path, then the longer fixed start). `lae map coverage` must come back empty, or each file it lists goes into `map.ignore` (generated, vendored, lock files) or is explained to the owner.
+- `paths:` every tracked source file sits in exactly one leaf part. `*` and `**` cross folders (`bot/hosting/*` is everything under it); a file name alone (`main.py`) is the file at the top of the project; a name pattern alone (`*.png`) matches in every folder. When two globs match a file, the most specific owns it (an exact path, then the longer fixed start, then more fixed characters), and of two equally specific, the part further inside. An area needs no `paths:` of its own: it covers its parts' files. `lae map coverage` must come back empty, or each file it lists goes into `map.ignore` (generated, vendored, lock files) or is explained to the owner.
 - `depends_on:` one entry per part this one reaches, `{id: <part>, label: <what this part does with it>}`: a short verb phrase from this side, such as `saves matches in` or `sends emails through`. Never "uses", "calls" or "depends on". One connection each way per pair. Write it at the lowest level where it's true; the app rolls connections up to the areas.
-- **Key files:** 2–5 lines per leaf, `- path — what it is responsible for`; a folder ends with `/`.
-- Keep ids stable: rename the title, never the id.
+- **Key files:** up to 5 lines per leaf (one is fine for a one-file part), `- path — what it is responsible for`; a folder ends with `/`.
+- Keep ids stable: rename the title, never the id by hand (below).
 
-A flow page (how an action moves through the system): frontmatter `id`, `title`, `type: system`, `parts:`; under **Steps**, numbered lines `1. [part-id] what happens`, with a branch as an indented `- if <condition> → [part-id] what happens` (the diagram draws one per flow). 3–12 steps of at most 25 words. Two steps in a row in different parts must match a connection on the map. A recurring job people and agents do is a workflow (`lae-workflows`), not a flow.
+A flow page (how an action moves through the system): frontmatter `id`, `title`, `type: system`, `parts:`; under **Steps**, numbered lines `1. [part-id] what happens`, and indented branches under the step they leave from: `- if <condition> → [part-id] what happens`, `- otherwise → [part-id] what happens`, or a loop, `- if <condition> → back to 2`. 3–12 steps of at most 25 words. Two steps in a row in different parts must match a connection on the map. A recurring job people and agents do is a workflow (`lae-workflows`), not a flow.
 
 Run `lae check` after writing the map, and fix what it says about it, then `lae map stamp --all`.
+
+## Reworking the map
+When the map no longer fits the code (a part grew, two areas merged, a part became an area):
+1. Keep ids. Split by adding parts (`lae new part … --parent <id>`) and moving `paths:` to them; a part that becomes an area keeps its id and gives up its `paths:` to its new parts.
+2. To change an id, `lae map rename <old-id> <new-id> [--title "<name>"]`: it updates the pages, flows, features, plans and decisions that name it, and keeps the old id as an alias for the log. To drop a part, `lae map remove <id>`; it refuses while anything still names it, and says what.
+3. Update the flows and features whose steps or parts changed meaning, then `lae check` and `lae map coverage`.
+4. Record it: a log entry (`--type docs-and-tests`) saying what changed on the map and why, `lae map stamp --all`, then `lae checkpoint <LOG-ID>`. It isn't adoption: no `lae adopt done map`.
 
 ## Check-up ("how is the project doing?", or offered by the digest after a long gap)
 Look at, and report in plain words:

@@ -40,7 +40,7 @@ Every command:
 | `lae new decision "<the choice>" [--why "<the reason as stated>" \| --reason unknown] [--found] [--status proposed\|accepted] [--feature <key>] [--summary …]` | `decisions/DEC-….md`, with the reason in **Why**. `--found` records a choice that was already in the code or docs, not one the agent made (`decided_by: found`, `learned_from: code`; shown as "Found in the code"). `--status proposed` records a choice waiting for the owner's yes: decided by nobody (no `--by` or `--found`) until `lae decision accept` | 1 |
 | `lae new log "<title>" --type … [--feature …] [--session <id>]` | `log/LOG-….md`; without `--session`, the current session as the session-start hook recorded it, or else the coding app's session file for this project being written; when it can tell neither, it says so | 1 |
 | `lae log set <LOG-ID> [--outcome …] [--delivers IDs] [--checked IDs] [--evidence EV-IDs] [--steps IDs] [--decisions IDs] [--parts IDs] [--summary …] [--workflow <id>@v<n>]` | Fill in a log entry's fields, and print what it set; unknown IDs are refused, and so is a workflow version that was never approved | 1 |
-| `lae new part "<name>" [--parent <id>] [--role internal\|service\|planned]` · `lae new flow "<name>" [--procedure]` | Map pages (`map/parts/<slug>.md`, `map/flows/<slug>.md`), saying what to fill in (`model.md` §11). `--parent` must name an existing part: the area or part the new one sits inside | 1 |
+| `lae new part "<name>" [--parent <id>] [--role internal\|service\|planned\|support] [--id <id>]` · `lae new flow "<name>" [--procedure] [--id <id>]` | Map pages (`map/parts/<id>.md`, `map/flows/<id>.md`), saying what to fill in for the part's role (`model.md` §11). `--parent` must name an existing part, so parts are created top-down; any other `--role` is refused; `--id` sets the id instead of one made from the name | 1 |
 | `lae new learned "<fact>" --type … --origin code\|history\|session\|docs --summary …` · `lae new health "<risk>" --level warn\|risk --plan "<fix>"` | A `LEARN-n` or `HEALTH-n` item in `adoption.md` | 2 |
 | `lae next <KEY> [--question\|--step\|--goal]` | Prints the next free ID (`BK-7`, `BK-Q3`, `BK-S4`, `BU-G2`) | 1 |
 
@@ -128,6 +128,8 @@ The agent uses these whenever the owner or client answers, confirms, reports a p
 | `lae map status` | Which pages may be out of date | 2 |
 | `lae map coverage` | Files that belong to no part | 2 |
 | `lae map stamp <id\|--all>` | Mark a page as reviewed against the current code | 2 |
+| `lae map rename <old-id> <new-id> [--title "<name>"]` | Give a part a new id: renames its page and updates every live record that names it (parts' `parent` and `depends_on`, flows' `parts:` and step tags, features and their requirements, plans, decisions); log entries keep the old id, which the part keeps in `aliases:`; approved versions don't change | 2 |
+| `lae map remove <id>` | Delete a part's page; refused while any live record names it, listing them | 2 |
 
 ## Maintenance
 
