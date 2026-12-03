@@ -192,10 +192,12 @@ def cmd_new(args):
         out(args, {"id": doc.meta["id"], "path": str(doc.path)},
             f"Created {doc.meta['id']} at {store.p.rel(doc.path)}.{unknown_session}")
     elif kind in ("part", "flow"):
-        from .mapping import PART_ID, ROLES
+        from .mapping import PART_ID, ROLES, refuse_part_id
         if args.id and not PART_ID.match(args.id):
             raise LaeError(f"`{args.id}` can't be an id: lowercase letters and digits joined by single hyphens.")
         slug = args.id or ids.slugify(args.title)
+        if kind == "part":
+            refuse_part_id(store, slug)
         folder = store.lae / "map" / ("parts" if kind == "part" else "flows")
         path = folder / f"{slug}.md"
         if path.exists():

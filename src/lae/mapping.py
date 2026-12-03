@@ -156,6 +156,22 @@ def stamp(store: Store, part_id: str | None) -> list[str]:
 
 # A part's or flow's id: it names the page's file and every link to it, so it never changes (`lae map rename`).
 PART_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+# Words the web app's map addresses use for its own pages (`#/map/root`, `#/map/files`, `#/map/flows`), which a part's
+# address (`#/map/<id>`) would collide with.
+RESERVED_IDS = ("root", "files", "flows")
+
+
+def refuse_part_id(store: Store, pid: str, renaming: str | None = None) -> None:
+    """Refuse an id a new part, or the part `renaming`, can't take: a word the map's addresses use, or another part's
+    old id, which older records still name and which leads to that part."""
+    from .store import listed
+    if pid in RESERVED_IDS:
+        raise LaeError(f"`{pid}` can't be a part's id: the map's pages use the words {', '.join(RESERVED_IDS)} in their "
+                       "addresses. Choose another id.")
+    for p in store.parts:
+        if p.meta.get("id") != renaming and pid in listed(p.meta.get("aliases")):
+            raise LaeError(f"`{pid}` was the id of `{p.meta.get('id')}` before it was renamed, and older records still "
+                           "name it that way. Choose another id.")
 # A part's `role` (model.md §11). The page draws service and support parts quietly, beside the areas.
 ROLES = {
     "internal": "a piece of this project's own code (the default)",
@@ -191,6 +207,11 @@ def _tag(pid: str) -> re.Pattern:
     return re.compile(rf"\[\s*{re.escape(pid)}\s*\]")
 
 
+def system_flows(store: Store) -> list[Doc]:
+    """The flows whose tags name parts: a documented procedure's name the people and tools doing the job."""
+    return [f for f in store.flows if f.meta.get("type") != "procedure"]
+
+
 def references(store: Store, pid: str) -> list[str]:
     """The live records that name a part: parts inside it or connecting to it, flows, features (and their
     requirements), plans and decisions. Log entries are history and keep the id they had."""
@@ -201,7 +222,7 @@ def references(store: Store, pid: str) -> list[str]:
             out.append(f"{store.p.rel(p.path)} (sits inside it)")
         if any(target == pid for target, _label in connections(p)):
             out.append(f"{store.p.rel(p.path)} (connects to it)")
-    for flow in store.flows:
+    for flow in system_flows(store):
         if pid in listed(flow.meta.get("parts")) or _tag(pid).search(flow.section("Steps")):
             out.append(store.p.rel(flow.path))
     for f in store.features:
@@ -224,6 +245,7 @@ def rename(store: Store, old: str, new: str, title: str | None = None) -> list[s
         raise LaeError(f"`{new}` can't be an id: lowercase letters and digits joined by single hyphens.")
     if new in parts:
         raise LaeError(f"There's already a part `{new}`.")
+    refuse_part_id(store, new, renaming=old)
     changed = []
     for p in store.parts:
         touched = False
@@ -238,7 +260,7 @@ def rename(store: Store, old: str, new: str, title: str | None = None) -> list[s
         if touched:
             p.save()
             changed.append(store.p.rel(p.path))
-    for flow in store.flows:
+    for flow in system_flows(store):
         parts_ = _renamed(flow.meta.get("parts"), old, new)
         steps = flow.section("Steps")
         if parts_ is None and not _tag(old).search(steps):

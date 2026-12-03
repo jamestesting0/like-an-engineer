@@ -318,6 +318,34 @@ def test_renaming_a_part_updates_every_record_that_names_it_and_leaves_history(m
     assert next((mapped.root / ".lae/map/flows/versions").glob("*.md")).read_text(encoding="utf-8") == version
     assert "order-server" in out and map_lines(mapped) == []
     assert "already" in mapped.lae("map", "rename", "orders-api", "order-page", ok=False)
+    # The old id still leads to orders-api (the log entry names it), so no other part may take it: a new part called
+    # `order-server` was accepted, and work logged against it showed on orders-api.
+    assert "orders-api" in mapped.lae("new", "part", "Order server", "--id", "order-server", ok=False)
+    assert "orders-api" in mapped.lae("map", "rename", "order-page", "order-server", ok=False)
+    assert not (mapped.root / ".lae/map/parts/order-server.md").exists()
+    mapped.lae("map", "rename", "orders-api", "order-server")  # the part itself may take its old id back
+
+
+def test_a_procedures_tags_name_people_and_tools_so_renaming_a_part_leaves_them(mapped):
+    """`lae map rename` rewrote a tag inside a documented procedure, whose tags name people and tools, not parts; and
+    `lae map remove` counted such a tag as naming the part."""
+    write_flow(mapped, "1. [baking-list] Sam prints the day's list.\n2. [label-printer] Prints a label per box.\n",
+               fid="the-bakery-packs-the-morning-orders", kind="procedure")
+    procedure = mapped.root / ".lae/map/flows/the-bakery-packs-the-morning-orders.md"
+    before = procedure.read_text(encoding="utf-8")
+    out = mapped.lae("map", "rename", "baking-list", "bake-list")
+    assert procedure.read_text(encoding="utf-8") == before and "the-bakery-packs" not in out
+    write_part(mapped, "label-printer", "Label printer", "kitchen", "planned", [], [], "")
+    mapped.lae("map", "remove", "label-printer")
+
+
+def test_a_part_cannot_take_a_word_the_maps_addresses_use(mapped):
+    """A part with the id `files` had the address of the map's Files tab (`#/map/files`); `flows` and `root` likewise."""
+    for word in ("root", "files", "flows"):
+        assert f"`{word}`" in mapped.lae("new", "part", word.title(), ok=False)  # the id comes from the title
+        assert f"`{word}`" in mapped.lae("new", "part", "Spare", "--id", word, ok=False)
+        assert f"`{word}`" in mapped.lae("map", "rename", "packing", word, ok=False)
+        assert not (mapped.root / f".lae/map/parts/{word}.md").exists()
 
 
 def test_a_part_is_removed_only_once_nothing_names_it(mapped):
