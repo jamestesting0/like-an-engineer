@@ -377,9 +377,12 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
             many = len(missing) > 1
             warnings.append(f"{where[pid]}: {len(missing)} source file{'s' if many else ''} {'aren' if many else 'isn'}'t "
                             f"described under Key files ({', '.join(missing[:3])}{' …' if len(missing) > 3 else ''}); "
-                            f"`lae map files {pid}` lists them. Give every source file a line `- path — what it is "
-                            "responsible for` (a folder line `- fixtures/ — …` covers a folder of similar files), then "
-                            f"write the section with `lae map section {pid} \"Key files\" --file <path>`.")
+                            f"`lae map files {pid}` lists them. Give every code file a line `- path — what it is "
+                            "responsible for` (a folder line `- migrations/ — …` covers a folder of 3 or more files of "
+                            f"one kind), then write the section with `lae map section {pid} \"Key files\" --file <path>`; "
+                            "it replaces the section whole, so keep the lines it has"
+                            + (f" (now: {'; '.join(kept[:3])}{f'; and {len(kept) - 3} more' if len(kept) > 3 else ''})."
+                               if (kept := [ln.strip() for ln in p.section("Key files").splitlines() if ln.strip()]) else "."))
         subtree = {f for x in inside(pid) for f in files_of.get(x, [])}
         for path, role in listed_files:
             folder = path.endswith("/")

@@ -141,17 +141,20 @@ def stale(store: Store) -> list[tuple[Doc, str]]:
     return out
 
 
-def stamp(store: Store, part_id: str | None) -> list[str]:
+def stamp(store: Store, part_ids: list[str] | None) -> list[str]:
+    """Mark these parts' pages (all of them with None) as reviewed against the code as it is now."""
+    known = {p.meta.get("id") for p in store.parts}
+    unknown = [pid for pid in part_ids or [] if pid not in known]
+    if unknown:
+        raise LaeError(f"No part {', '.join(f'`{x}`' for x in unknown)} (`lae list parts`); nothing was stamped.")
     head = gitops.git(store.p.root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()[:12]
     done = []
     for part in store.parts:
-        if part_id and part.meta.get("id") != part_id:
+        if part_ids and part.meta.get("id") not in part_ids:
             continue
         part.meta["reviewed"] = {"commit": head, "at": ids.now_iso(), "fingerprint": fingerprint(store, part)}
         part.save()
         done.append(part.meta["id"])
-    if part_id and not done:
-        raise LaeError(f"No part `{part_id}`.")
     return done
 
 
@@ -203,25 +206,63 @@ def _only_reexports(text: str) -> bool:
                for line in text.splitlines())
 
 
+# Files that need a Key files line: code, by extension, and scripts without one that start with `#!`. Config, data,
+# docs and pictures may be described, but aren't required to be.
+CODE = {"py", "pyi", "ipynb", "js", "mjs", "cjs", "jsx", "ts", "tsx", "vue", "svelte", "astro", "html", "css", "scss",
+        "sass", "less", "go", "rs", "rb", "java", "kt", "kts", "scala", "swift", "m", "mm", "php", "cs", "fs", "c", "h",
+        "cc", "cpp", "cxx", "hpp", "cu", "dart", "lua", "r", "jl", "ex", "exs", "erl", "hs", "clj", "pl", "sql", "sh",
+        "bash", "zsh", "fish", "ps1", "bat", "cmd"}
+
+
+def needs_line(root, path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    if "." in name.lstrip("."):
+        return name.rsplit(".", 1)[-1].lower() in CODE
+    return _read(root / path)[:2] == "#!"
+
+
 def file_roles(store: Store, part: Doc, files: list[str]) -> list[dict]:
     """What a part's Key files say about each of its files (model.md §11): a file's own line, or the line of the
-    deepest folder it sits in (a folder of similar files: fixtures, migrations, generated code). A package file that
-    is empty or only re-exports, and pictures, fonts and data (assets), need no line. Each comes back with its
-    `status`: described, undescribed, package file or asset."""
+    deepest folder it sits in. Each comes back with its `status`: described, undescribed, package file (an
+    `__init__.py` that is empty or only re-exports) or not code (config, data, docs, pictures: a line is welcome, not
+    required). A support part (tests, docs, assets) may describe by folder; in other parts a folder line covers a
+    folder of at least 3 code files of one kind that isn't the whole part, so one line can't stand for all of it."""
     roles = {path: role for path, role in key_files(part) if role}
+    code = [f for f in files if needs_line(store.p.root, f)]
+    folders = {}
+    for folder in (p for p in roles if p.endswith("/")):
+        inside = [f for f in code if f.startswith(folder)]
+        kinds = {f.rsplit(".", 1)[-1] if "." in f.rsplit("/", 1)[-1] else "" for f in inside}
+        if part.meta.get("role") == "support" or (len(inside) >= 3 and len(kinds) == 1 and len(inside) < len(code)):
+            folders[folder] = roles[folder]
     out = []
     for f in files:
-        folder = max((p for p in roles if p.endswith("/") and f.startswith(p)), key=len, default=None)
-        role = roles.get(f) or (roles[folder] if folder else None)
+        folder = max((p for p in folders if f.startswith(p)), key=len, default=None)
+        role = roles.get(f) or (folders[folder] if folder else None)
         if role:
             status = "described"
-        elif not is_source(f):
-            status = "asset"
+        elif f not in code:
+            status = "not code"
         elif f.rsplit("/", 1)[-1] == "__init__.py" and _only_reexports(_read(store.p.root / f)):
             status = "package file"
         else:
             status = "undescribed"
         out.append({"path": f, "status": status, "role": role or "", **({"by": folder} if folder and not roles.get(f) else {})})
+    return out
+
+
+def undescribed(store: Store) -> list[dict]:
+    """Every part with code files its Key files don't describe, and those files: the whole job in one list."""
+    owned: dict[str, list[str]] = {}
+    for f, claim in owners(store).items():
+        owned.setdefault(claim[0], []).append(f)
+    out = []
+    for part in store.parts:
+        rows = file_roles(store, part, sorted(owned.get(part.meta.get("id"), [])))
+        todo = [r["path"] for r in rows if r["status"] == "undescribed"]
+        if todo:
+            out.append({"part": part.meta.get("id"), "undescribed": todo,
+                        "code": sum(r["status"] in ("described", "undescribed") for r in rows)})
     return out
 
 
@@ -337,9 +378,10 @@ def rename(store: Store, old: str, new: str, title: str | None = None) -> list[s
     return [store.p.rel(target)] + changed
 
 
-def put_section(store: Store, pid: str | None, title: str, text: str) -> str:
+def put_section(store: Store, pid: str | None, title: str, text: str) -> tuple[str, str, int | None]:
     """Create or replace one section of a part's page (or, with no part, of the project brief) in its place in the
-    template, through the record reader and writer; returns the page written."""
+    template, through the record reader and writer; returns the page written, the section's heading, and how many
+    lines it had before (None: it didn't exist)."""
     from .store import PART_SECTIONS, PROJECT_SECTIONS
     order = PROJECT_SECTIONS if pid is None else PART_SECTIONS
     heading = next((s for s in order if s.lower() == title.strip().lower()), None)
@@ -352,9 +394,10 @@ def put_section(store: Store, pid: str | None, title: str, text: str) -> str:
         doc = next((p for p in store.parts if p.meta.get("id") == pid), None)
         if not doc:
             raise LaeError(f"No part `{pid}` (`lae list parts`).")
+    before = doc.section(heading) if any(line.startswith(f"## {heading}") for line in doc.lines) else None
     doc.set_section(heading, text, order=order)
     doc.save()
-    return store.p.rel(doc.path)
+    return store.p.rel(doc.path), heading, None if before is None else len([x for x in before.splitlines() if x.strip()])
 
 
 def remove(store: Store, pid: str) -> str:

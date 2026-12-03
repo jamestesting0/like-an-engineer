@@ -150,8 +150,39 @@ def matches(path: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatch(path, pat) or ("/" not in pat and fnmatch.fnmatch(name, pat)) for pat in patterns)
 
 
+_TRACKED: dict[tuple, list[str]] = {}
+
+
+def _index(root: Path) -> Path | None:
+    """The repository's index file, found without asking git: `.git/index`, or in a worktree the index of the git
+    folder its `.git` file points to."""
+    dot = root / ".git"
+    if dot.is_dir():
+        return dot / "index"
+    if dot.is_file():
+        m = re.match(r"gitdir:\s*(.+)", dot.read_text(encoding="utf-8").strip())
+        if m:
+            folder = Path(m.group(1))
+            return (folder if folder.is_absolute() else root / folder) / "index"
+    return None
+
+
 def tracked_files(root: Path) -> list[str]:
-    return [f for f in git(root, "ls-files").splitlines() if f]
+    """The files git tracks. Listed once per state of the index: matching a map's globs asks for it hundreds of times,
+    and each `git ls-files` took about 10 ms (an 86-part map spent 4 s here)."""
+    index = _index(root)
+    try:
+        st = index.stat() if index else None
+    except OSError:
+        st = None
+    key = (str(root), st.st_mtime_ns, st.st_size, st.st_ino) if st else None
+    if key and key in _TRACKED:
+        return list(_TRACKED[key])
+    files = [f for f in git(root, "ls-files").splitlines() if f]
+    if key:
+        _TRACKED.clear()  # only the latest state of each run's repository is worth keeping
+        _TRACKED[key] = files
+    return list(files)
 
 
 def expand(root: Path, patterns: list[str]) -> list[str]:

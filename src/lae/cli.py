@@ -218,8 +218,8 @@ def cmd_new(args):
                         "files, so `paths:` stays empty; each part that uses it connects to it, with a label.")
             else:
                 fill = (f"Fill in {summary}, `paths:` (globs), `depends_on:` as `{{id: <part>, label: <what this part does "
-                        "with it>}`, under Key files a line `- path — what it is responsible for` for every source file (a "
-                        "folder line may cover a folder of similar files; `lae map files <id>` lists the undescribed), under What it "
+                        "with it>}`, under Key files a line `- path — what it is responsible for` for every code file (a "
+                        "folder line may cover 3 or more of one kind; `lae map files <id>` lists the undescribed), under What it "
                         "does 2–4 plain sentences on what it does for people, and under What people can do here every "
                         "command, page, job or other entry point in its code, one per line: `- `/orders list` — shows "
                         "today's orders (staff only)` (`lae map entrypoints` finds them)."
@@ -778,13 +778,25 @@ def cmd_map(args):
         titles = {p.meta.get("id"): p.meta.get("title") for p in store.parts}
         out(args, {"entrypoints": found, "note": NOTE}, entry_points_text(found, titles) + "\n\n" + NOTE)
     elif args.action == "stamp":
-        print("Stamped: " + ", ".join(mapping.stamp(store, None if args.target == "--all" or args.all else args.target)))
+        chosen = [x for x in [args.target, args.new, *args.more] if x]
+        if not chosen and not args.all:
+            raise LaeError("Name the parts you reviewed (`lae map stamp <part-id> …`), or `--all` after reviewing every page.")
+        print("Stamped: " + ", ".join(mapping.stamp(store, None if args.all else chosen)))
     elif args.action == "rename":
         if not args.target or not args.new:
             raise LaeError("Name the part and its new id: `lae map rename <old-id> <new-id> [--title \"<name>\"]`.")
         changed = mapping.rename(store, args.target, args.new, args.title)
         print(f"Renamed `{args.target}` to `{args.new}`; changed {', '.join(changed)}. Log entries keep `{args.target}`, "
               "which the part keeps as an alias. Run `lae check`.")
+    elif args.action == "files" and args.undescribed:
+        found = mapping.undescribed(store)
+        total = sum(len(p["undescribed"]) for p in found)
+        lines = [f"{total} code file(s) not described under Key files, in {len(found)} part(s)." if found else
+                 "Every code file is described under Key files."]
+        for p in found:
+            lines.append(f"{p['part']}: {len(p['undescribed'])} of {p['code']} code files")
+            lines += [f"  {f}" for f in p["undescribed"]]
+        out(args, {"parts": found}, "\n".join(lines))
     elif args.action == "files":
         part = next((p for p in store.parts if p.meta.get("id") == args.target), None)
         if not part:
@@ -805,7 +817,10 @@ def cmd_map(args):
                            '--text "…"` (or --file <path>); `lae map section --brief "<Section>" …` for the project brief.')
         from pathlib import Path
         text = args.text if args.text is not None else Path(args.file).read_text(encoding="utf-8")
-        print(f"Wrote {mapping.put_section(store, None if args.brief else args.target, title, text)}.")
+        page, heading, before = mapping.put_section(store, None if args.brief else args.target, title, text)
+        lines = len([x for x in text.splitlines() if x.strip()])
+        print(f"Wrote {page}: " + (f"added {heading} ({lines} lines)." if before is None else
+                                   f"replaced {heading}: {lines} lines, was {before}."))
     elif args.action == "remove":
         if not args.target:
             raise LaeError("Name the part: `lae map remove <id>`.")
@@ -1463,6 +1478,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("action", choices=["status", "coverage", "stamp", "rename", "remove", "entrypoints", "section", "files"])
     s.add_argument("target", nargs="?", help="a part's id (stamp also takes --all; section with --brief: the section)")
     s.add_argument("new", nargs="?", help="rename: the part's new id; section: the section's title")
+    s.add_argument("more", nargs="*", help="stamp: more part ids")
+    s.add_argument("--undescribed", action="store_true", help="files: every part with code files Key files don't describe")
     s.add_argument("--title", help="rename: the part's new name")
     s.add_argument("--all", action="store_true")
     s.add_argument("--brief", action="store_true", help="section: a section of the project brief, not of a part")

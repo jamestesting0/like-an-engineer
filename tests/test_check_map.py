@@ -195,29 +195,85 @@ def test_a_plan_naming_a_part_not_on_the_map_is_flagged(mapped):
 
 def test_every_source_file_says_what_it_is_responsible_for(mapped):
     """The map reference asked for up to 5 Key files per part, so the owner's Files tab said "Not described yet" for
-    half of a part's files. Every source file gets a line; a folder line covers a folder of similar files, and a
-    package file that is empty or only re-exports, and pictures, need none."""
+    half of a part's files. Every code file gets a line; a folder line covers a folder of similar files, and a package
+    file that is empty or only re-exports needs none. Config, data, docs and pictures may be described but needn't be:
+    the check had asked for lines for a JSON manifest, a requirements file and AGENTS.md."""
     import json
-    add_files(mapped, "kitchen/oven.py", "kitchen/timer.py", "kitchen/fixtures/a.json", "kitchen/fixtures/b.json",
-              "kitchen/logo.png")
+    add_files(mapped, "kitchen/oven.py", "kitchen/timer.py", "kitchen/migrations/0001_start.py",
+              "kitchen/migrations/0002_boxes.py", "kitchen/migrations/0003_labels.py", "kitchen/logo.png",
+              "kitchen/manifest.json", "kitchen/requirements-dev.txt", "kitchen/AGENTS.md")
     mapped.write("kitchen/__init__.py", '"""The kitchen."""\nfrom .pack import pack\n\n__all__ = ["pack"]\n')
-    mapped.git("add", "kitchen/__init__.py")
-    part(mapped, "packing", paths=["kitchen/pack.py", "kitchen/oven.py", "kitchen/timer.py", "kitchen/fixtures/**",
-                                   "kitchen/logo.png", "kitchen/__init__.py"])
+    mapped.write("kitchen/bake", "#!/bin/sh\necho baking\n")
+    mapped.git("add", "kitchen/__init__.py", "kitchen/bake")
+    part(mapped, "packing", paths=["kitchen/pack.py", "kitchen/oven.py", "kitchen/timer.py", "kitchen/migrations/**",
+                                   "kitchen/logo.png", "kitchen/__init__.py", "kitchen/manifest.json",
+                                   "kitchen/requirements-dev.txt", "kitchen/AGENTS.md", "kitchen/bake"])
     line = [x for x in map_lines(mapped) if "packing.md" in x and "Key files" in x]
-    assert len(line) == 1 and "4 source files aren't described under Key files" in line[0] and "lae map files packing" in line[0]
+    assert len(line) == 1 and "6 source files aren't described under Key files" in line[0] and "lae map files packing" in line[0]
+    assert "- kitchen/pack.py — packs each order" in line[0], "the section is replaced whole, so the hint shows what's there"
     files = {f["path"]: f for f in json.loads(mapped.lae("map", "files", "packing", "--json"))["files"]}
     assert {p for p, f in files.items() if f["status"] == "undescribed"} == {
-        "kitchen/oven.py", "kitchen/timer.py", "kitchen/fixtures/a.json", "kitchen/fixtures/b.json"}
+        "kitchen/oven.py", "kitchen/timer.py", "kitchen/bake", "kitchen/migrations/0001_start.py",
+        "kitchen/migrations/0002_boxes.py", "kitchen/migrations/0003_labels.py"}
     assert files["kitchen/pack.py"]["role"] == "packs each order"
-    assert files["kitchen/__init__.py"]["status"] == "package file" and files["kitchen/logo.png"]["status"] == "asset"
-    mapped.lae("map", "section", "packing", "Key files", "--text",
-               "- kitchen/pack.py — packs each order\n- kitchen/oven.py — keeps the oven's schedule\n"
-               "- kitchen/timer.py — rings when a batch is done\n- kitchen/fixtures/ — sample orders the tests read")
+    assert files["kitchen/__init__.py"]["status"] == "package file"
+    assert {files[f]["status"] for f in ("kitchen/logo.png", "kitchen/manifest.json", "kitchen/requirements-dev.txt",
+                                         "kitchen/AGENTS.md")} == {"not code"}
+    out = mapped.lae("map", "section", "packing", "Key files", "--text",
+                     "- kitchen/pack.py — packs each order\n- kitchen/oven.py — keeps the oven's schedule\n"
+                     "- kitchen/timer.py — rings when a batch is done\n- kitchen/bake — bakes from the command line\n"
+                     "- kitchen/migrations/ — changes to the saved orders, one per release")
+    assert "replaced Key files: 5 lines, was 1" in out
     assert not [x for x in map_lines(mapped) if "packing.md" in x and "Key files" in x]
     mapped.write("kitchen/__init__.py", "def start():\n    return 'open'\n")
     assert "1 source file isn't described under Key files (kitchen/__init__.py)" in mapped.lae("check"), \
         "a package file that does something is described like any other"
+
+
+def test_a_folder_line_describes_similar_files_not_a_whole_part(mapped):
+    """One folder line covering all of a part's code counted as describing every file. Outside support parts a folder
+    line covers a folder of at least 3 files of one kind that isn't the whole part."""
+    import json
+    add_files(mapped, "kitchen/oven.py", "kitchen/timer.py")
+    part(mapped, "packing", paths=["kitchen/pack.py", "kitchen/oven.py", "kitchen/timer.py"],
+         key_files="- kitchen/ — everything the kitchen does\n")
+    files = json.loads(mapped.lae("map", "files", "packing", "--json"))["files"]
+    assert {f["status"] for f in files} == {"undescribed"}
+    add_files(mapped, "tests_kitchen/test_a.py", "tests_kitchen/test_b.py")
+    write_part(mapped, "kitchen-tests", "Kitchen tests", None, "support", ["tests_kitchen/**"], [],
+               "- tests_kitchen/ — checks the kitchen\n")
+    tests = json.loads(mapped.lae("map", "files", "kitchen-tests", "--json"))["files"]
+    assert {f["status"] for f in tests} == {"described"}, "a support part may describe by folder"
+
+
+def test_the_whole_job_of_describing_files_is_one_call_and_asks_git_once(mapped, monkeypatch):
+    """`lae map files <id>` took about 6 seconds a part on an 86-part map: each part's globs listed git's files again.
+    `--undescribed` shows every part with files to describe, and git is asked for its file list once."""
+    import json
+    import lae.paths
+    add_files(mapped, "kitchen/oven.py")
+    part(mapped, "packing", paths=["kitchen/pack.py", "kitchen/oven.py"])
+    calls = []
+    real = lae.paths.git
+    monkeypatch.setattr(lae.paths, "git", lambda root, *args, **kw: calls.append(args) or real(root, *args, **kw))
+    import lae.gitops
+    monkeypatch.setattr(lae.gitops, "git", lae.paths.git)
+    found = json.loads(mapped.lae("map", "files", "--undescribed", "--json"))["parts"]
+    assert [(p["part"], p["undescribed"]) for p in found] == [("packing", ["kitchen/oven.py"])]
+    assert sum(1 for args in calls if args[:1] == ("ls-files",)) == 1, calls
+    assert "packing: 1 of 2 code files" in mapped.lae("map", "files", "--undescribed")
+
+
+def test_stamping_names_the_parts_that_were_reviewed(mapped):
+    """`lae map stamp` took one id or --all, and reworking the map said --all, which marks parts nobody reviewed."""
+    mapped.write("kitchen/pack.py", "# packs differently\n")
+    mapped.write("kitchen/list.py", "# lists differently\n")
+    mapped.git("commit", "-qam", "kitchen changes")
+    assert "Stamped: baking-list, packing" in mapped.lae("map", "stamp", "packing", "baking-list")
+    status = mapped.lae("map", "status")
+    assert "packing:" not in status and "baking-list:" not in status
+    assert "kitchen: may be out of date" in status, "a part nobody named stays unreviewed"
+    assert "No part `nowhere`" in mapped.lae("map", "stamp", "packing", "nowhere", ok=False)
 
 
 def test_the_most_specific_glob_owns_a_file_two_parts_claim(mapped):
