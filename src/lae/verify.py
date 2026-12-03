@@ -170,16 +170,13 @@ def run_check(store: Store, covers: list[str], cmd: list[str], steps: list[int] 
     return receipt
 
 
-def _affected(store: Store, receipt: dict, rid: str, doc, block) -> bool:
-    """Whether a requirement's code changed since its receipt ran, counting what status counts. A project-wide file
-    (`staleness.global_paths`) that changed affects every requirement. Its own `paths:` are compared file by file. One
-    with none follows the parts it's linked to: any path their globs claim that changed since the receipt's commit,
-    in a commit or not yet, deleted and moved files included (today's file list no longer names those)."""
+def _affected(store: Store, receipt: dict, rid: str, doc, block, changed: list[str]) -> bool:
+    """Whether a requirement's code changed since its receipt ran, counting what status counts. `changed`: the files
+    changed since the receipt's commit, in a commit or not yet, deleted and moved files included (today's file list
+    no longer names those). A project-wide file (`staleness.global_paths`) that changed affects every requirement. Its
+    own `paths:` are compared file by file. One with none follows the parts it's linked to: any path their globs claim
+    that changed."""
     root = store.p.root
-    changed = []
-    if receipt.get("head"):
-        changed = [f for f in gitops.git(root, "diff", "--name-only", "--no-renames", receipt["head"], check=False).split("\n")
-                   + gitops.unstaged_changes(root, check=False) if f]
     wide = sorted({f for f in changed if project_wide(f, store.settings["staleness"]["global_paths"])})
     if wide and changed_since(root, receipt, rid, wide):
         return True
@@ -204,13 +201,21 @@ def recheck(store: Store, affected_only: bool, allow_any: bool) -> list[dict]:
             if rid not in latest or receipt_order(r) > receipt_order(latest[rid]):
                 latest[rid] = r
     todo: dict[str, tuple[dict, list[str]]] = {}
+    # Asked once per receipt commit, not once per requirement: a project has hundreds of requirements.
+    uncommitted: list[str] = gitops.unstaged_changes(root, check=False) if affected_only else []
+    since: dict[str, list[str]] = {}
     for rid, r in latest.items():
         try:
             _doc, block = store.find_block(rid)
         except LaeError:
             continue
-        if affected_only and not _affected(store, r, rid, _doc, block):
-            continue
+        if affected_only:
+            head = r.get("head")
+            if head and head not in since:
+                since[head] = [f for f in gitops.git(root, "diff", "--name-only", "--no-renames", head, check=False).split("\n")
+                               + uncommitted if f]
+            if not _affected(store, r, rid, _doc, block, since.get(head, [])):
+                continue
         todo.setdefault(r["id"], (r, []))[1].append(rid)
     results = []
     for ev_id, (r, rids) in todo.items():
