@@ -420,7 +420,7 @@ release:                   # only for type: release
 - `lae checkpoint` also updates the `paths` of each delivered requirement from the files in the commit.
 - `lae undo <LOG-ID>` reverts code, keeps records, and commits with an `LAE-Reverts` trailer (status rule 1).
 
-**Record commits.** Records changed outside a piece of work are committed by LAE as small `.lae/`-only commits with the trailer `LAE-Record: <action>`. Examples: answers, confirmations and approvals from the web app or from chat (`lae answer`, `lae confirm`). Each statement gets its own commit, so every one stays traceable; they're built in a temporary index and never include code. With `checkpoints: off` they're left for the owner to commit. A confirmation counts as soon as it's written (it's a person's statement), but it's only safe once committed.
+**Record commits.** Records changed outside a piece of work are committed by LAE as small `.lae/`-only commits with the trailer `LAE-Record: <action>`. Examples: answers, confirmations and approvals from the web app or from chat (`lae answer`, `lae confirm`). Each statement gets its own commit, so every one stays traceable; they're built in a temporary index and never include code. A record commit holds only the files that command or click wrote: someone's unsaved or staged edit to another record stays theirs, for the next checkpoint. With `checkpoints: off` they're left for the owner to commit. A confirmation counts as soon as it's written (it's a person's statement), but it's only safe once committed.
 
 **Evidence receipts.** `lae verify --covers BK-4 -- <command>`:
 - runs the command;

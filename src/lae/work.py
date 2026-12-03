@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from . import gitops, ids
-from .paths import READ_ONLY_GIT, LaeError, git, read_json, write_json
+from .paths import READ_ONLY_GIT, LaeError, Project, git, read_json, write_json
 from .records import Doc, load
 from .status import text_hash
 from .store import LOG_SECTIONS, Store, create_dated, listed
@@ -50,6 +50,20 @@ def record_commit(store: Store, paths: list[Path], action: str) -> str | None:
     if pending_file.exists():
         pending_file.unlink()
     return sha
+
+
+def record_files(p: Project) -> dict[str, tuple[int, int] | None]:
+    """Each record file git would see, with its modification time and size. Compared before and after a command,
+    they give the files it wrote, so its commit leaves someone's unsaved edit to another record theirs to save."""
+    out = git(p.root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", p.rel(p.lae))
+    found = {}
+    for rel in filter(None, out.split("\0")):
+        try:
+            stat = (p.root / rel).stat()
+            found[rel] = (stat.st_mtime_ns, stat.st_size)
+        except FileNotFoundError:  # deleted but still in git's index
+            found[rel] = None
+    return found
 
 
 # ----- checkpoint -----

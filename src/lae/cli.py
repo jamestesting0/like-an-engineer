@@ -58,8 +58,19 @@ def current_session(store) -> str:
     return f"{live[0]['host']}:{live[0]['session_id']}" if live else ""
 
 
+# The record files as they were when this command started (`run_command`), so `committed` knows which it wrote.
+_records_before: dict = {}
+
+
 def committed(store, paths, action: str) -> None:
-    from .work import record_commit
+    """Commit what this command wrote. `.lae` stands for the records it changed, never the whole folder: someone's
+    unsaved or staged edit to another record stays theirs to save."""
+    from .work import record_commit, record_files
+    if store.lae in paths:
+        after = record_files(store.p)
+        wrote = [store.p.root / rel for rel in _records_before.keys() | after.keys()
+                 if _records_before.get(rel) != after.get(rel)]
+        paths = [p for p in paths if p != store.lae] + wrote
     record_commit(store, paths, action)
 
 
@@ -1484,13 +1495,17 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def run_command(args) -> int:
+    global _records_before
     from .paths import LaeError, project, write_lock
     try:
         if args.cmd in READ_ONLY or (args.cmd == "init" and args.dry_run) \
                 or getattr(args, "action", "") in READ_ONLY_ACTIONS.get(args.cmd, ()):
             result = args.handler(args)
         else:
-            with write_lock(project().local):
+            proj = project()
+            with write_lock(proj.local):
+                from .work import record_files
+                _records_before = record_files(proj)
                 result = args.handler(args)
     except LaeError as e:
         print(f"lae: {e}", file=sys.stderr)
