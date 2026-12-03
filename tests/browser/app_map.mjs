@@ -236,6 +236,10 @@ try {
   check('a folder of more than 15 files folds away, its description still shown', await run(`(() => { const g = [...document.querySelectorAll('#mfiles .fgroup')].find(g => g.innerText.includes('shop/static/cakes/'));
     return !!g && g.innerText.includes('a picture of each cake') && !!g.querySelector('details.fmore:not([open])') && g.querySelector('details summary').textContent === '16 files'; })()`));
   check('files nobody described yet say so', (await run(`document.getElementById('mfiles').innerText`)).includes('Not described yet'));
+  // A folder line covers its files: they don't each say "Not described yet"; the stylesheets no line covers still do.
+  const undescribed = await run(`[...document.querySelectorAll('#mfiles li')].filter(li => li.textContent.includes('Not described yet')).map(li => li.title)`);
+  check('…only those: files a folder line covers don\'t say it', JSON.stringify(undescribed) === JSON.stringify(['shop/static/print.css', 'shop/static/site.css']), JSON.stringify(undescribed));
+  check('…and the count includes them', /20 files · 18 described/.test(await run(`document.querySelector('#mfiles .fsum').textContent`)), await run(`document.querySelector('#mfiles .fsum').textContent`));
   await run(`document.querySelector('.maptool a[aria-label="Up one level"]').focus()`);
   await key('Enter', 'Enter', 13);
   check('Up returns one level, to the part just left', await hash() === '#/map/part/ordering-online/order-pages' && await selected() === 'order-pages', `${await hash()} ${await selected()}`);
@@ -258,6 +262,15 @@ try {
   const rows = () => run(`[...document.querySelectorAll('.fsecs li[data-find]')].filter(li => !li.hidden && li.offsetParent).map(li => li.innerText.split('\\n')[0])`);
   check('Files: each area\'s heading stays in view while its parts scroll by', await run(`getComputedStyle(document.querySelector('.fsec .panel-h')).position`) === 'sticky');
   check('…each part says how many files it has and how many are described', await run(`[...document.querySelectorAll('.fsecs .fpart[id]')].every(p => /\\d+ files?( · \\d+ described)?/.test(p.querySelector('.fcount')?.textContent || ''))`));
+  check('…counting the files a folder line describes', (await run(`document.querySelector('#files-order-pages .fcount').textContent`)) === '20 files · 18 described', await run(`document.querySelector('#files-order-pages .fcount').textContent`));
+  check('…whose folder heading says what they are, once', await run(`(() => { const g = [...document.querySelectorAll('#files-order-pages .fgroup')].find(g => g.querySelector('.fdir').textContent.includes('cakes'));
+    return g.querySelector('.fdir').textContent.includes('a picture of each cake') && !g.querySelector('li .fr'); })()`));
+  // A folder inside the described one (given here in the page's data): its heading doesn't say the words again.
+  check('…and not again on a folder inside it', await run(`(() => { const c = D.comps['order-pages'], f = 'shop/static/cakes/seasonal/stollen.svg';
+    c.files.push(f); c.covered[f] = 'shop/static/cakes/'; render(true);
+    const heads = [...document.querySelectorAll('#files-order-pages .fdir')].filter(h => h.textContent.includes('cakes')).map(h => h.textContent);
+    c.files.pop(); delete c.covered[f]; render(true);
+    return heads.length === 2 && heads.filter(h => h.includes('a picture of each cake')).length === 1; })()`));
   check('…rows breathe (12 px or more) and what each file does starts on one line down the page', await run(`(() => { const rows = [...document.querySelectorAll('.fsecs .frow')].filter(r => r.offsetParent);
     const lefts = new Set(rows.map(r => r.querySelector('.fr')).filter(Boolean).map(f => Math.round(f.getBoundingClientRect().left)));
     return rows.every(r => parseFloat(getComputedStyle(r).paddingTop) >= 12) && lefts.size === 1; })()`));

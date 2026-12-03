@@ -1329,3 +1329,31 @@ def test_each_file_is_listed_once_under_its_most_specific_part_with_the_maps_lab
     assert comps["pages"]["more"] == []
     assert comps["pages"]["kind"] == "Inside Shop" and "scopes" not in state
     assert "tests_shop/test_orders.py" in state["mapFiles"]["unmapped"]
+
+
+def test_files_a_folder_line_covers_and_files_that_need_no_line_are_told_apart_from_undescribed_ones(repo):
+    """The Files tab and a part's files say "Not described yet" only for source files no Key files line covers: a
+    folder line covers every file under it (in folders below it too), and a package file that only re-exports and a
+    picture need no line (the rule `lae map files` uses)."""
+    import yaml
+    from lae.web.state import build
+    repo.write("shop/__init__.py", "from shop.orders import summary\n\n__all__ = ['summary']\n")
+    repo.write("shop/orders.py", "def summary(cake):\n    return cake\n")
+    repo.write("shop/pricing.py", "PRICE = 3\n")
+    repo.write("shop/logo.png", "not really a picture\n")
+    repo.write("shop/templates/order.html", "<form></form>\n")
+    repo.write("shop/templates/mail/confirm.txt", "Thanks for your order.\n")
+    repo.git("add", "shop")
+    repo.git("commit", "-qm", "Shop code")
+    repo.lae("new", "part", "Shop")
+    path = repo.root / ".lae/map/parts/shop.md"
+    _, front, body = path.read_text(encoding="utf-8").split("---\n", 2)
+    body = body.replace("## Key files\n", "## Key files\n- `shop/orders.py` — builds the order summary\n"
+                        "- `shop/templates/` — the pages and emails customers see\n")
+    path.write_text("---\n" + yaml.safe_dump({**yaml.safe_load(front), "paths": ["shop/**"]}, sort_keys=False) + "---\n" + body,
+                    encoding="utf-8")
+    shop = build(repo.store())["comps"]["shop"]
+    assert shop["covered"] == {"shop/templates/mail/confirm.txt": "shop/templates/", "shop/templates/order.html": "shop/templates/"}
+    assert shop["noLine"] == {"shop/__init__.py": "package file", "shop/logo.png": "asset"}
+    # Described: its own line, or its folder's; shop/pricing.py is the one file still waiting for a line.
+    assert shop["described"] == 3 and shop["fileCount"] == 6

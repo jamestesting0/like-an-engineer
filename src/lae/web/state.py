@@ -508,7 +508,7 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
     """The map's parts, for the page to lay out itself (web-app.md, How it works): connections with their labels, key
     files with what each is responsible for, and the files each part holds: each file under its one owner
     (mapping.owners), so every file is listed once. `unmapped`: the files on no part (coverage.report)."""
-    from ..mapping import connections, effective_paths, files_of, fingerprint, key_files, owners
+    from ..mapping import connections, effective_paths, file_roles, files_of, fingerprint, key_files, owners
     comps = {}
     parts = {p.meta["id"]: p for p in store.parts}
     # A part renamed with `lae map rename` keeps its old ids as aliases; older records still name it by them. An old
@@ -563,6 +563,8 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
         fresh = bool(reviewed.get("fingerprint")) and reviewed["fingerprint"] == fingerprint(store, part)
         keys = keys_of[pid]
         files = shown[pid]
+        # What Key files say about each file, by the rule `lae map files` uses: its own line or its folder's, or none needed.
+        roles = {r["path"]: r for r in file_roles(store, part, owned[pid])}
         parent = m.get("parent")
         comps[pid] = {"title": m.get("title"), "parent": parent, "role": m.get("role") or "internal", "support": pid in support,
                       "kind": {"service": f"Outside service · {m.get('service') or ''}".strip(" ·"), "planned": "Planned"}
@@ -571,6 +573,9 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
                       "features": by_feature.get(pid, []), "paths": m.get("paths") or [],
                       "deps": [[to, label] for to, label in connections(part) if to in parts and to != pid],
                       "keyFiles": [[path, role] for path, role in keys], "files": files, "fileCount": len(owned[pid]),
+                      "described": sum(r["status"] == "described" for r in roles.values()),
+                      "covered": {f: roles[f]["by"] for f in files if roles[f].get("by")},
+                      "noLine": {f: roles[f]["status"] for f in files if roles[f]["status"] in ("package file", "asset")},
                       "fresh": fresh,
                       "staleWhy": None if fresh else ("Never compared with the code." if not reviewed.get("fingerprint")
                                                       else "The code changed since this page was last reviewed."),
