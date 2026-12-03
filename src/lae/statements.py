@@ -411,6 +411,7 @@ def accept_decision(store: Store, dec_id: str, said: Said) -> Doc:
     if said.by == "agent":
         raise LaeError("Only a person accepts a decision: record who said yes with --by <person>.")
     said.check(store)
+    said.may_decide(store, "decisions", "accepts a decision")
     doc = store.find_doc(dec_id)
     if doc.meta.get("kind") != "decision":
         raise LaeError(f"{dec_id} isn't a decision.")
@@ -557,8 +558,14 @@ def plan_gaps(plan: Doc) -> list[str]:
     return gaps
 
 
+# Who agrees or approves each kind of version, besides the owner: someone project.md lists as approving its area.
+AREAS = {"spec": "requirements", "plan": "plans", "flow": "flows"}
+
+
 def freeze(store: Store, key: str, kind: str, said: Said) -> Doc:
     said.check(store)
+    if kind in AREAS:
+        said.may_decide(store, AREAS[kind], "agrees what a feature should do" if kind == "spec" else f"approves a {kind}")
     if kind == "flow":
         source = load(store.lae / "map" / "flows" / f"{key}.md")
         snapshot = "\n".join(source.lines)
@@ -615,6 +622,7 @@ def acted_on(store: Store, key: str, kind: str, version: Doc) -> list[Doc]:
 
 def unfreeze(store: Store, key: str, kind: str, n: int, said: Said) -> Doc:
     said.check(store)
+    said.may_decide(store, AREAS[kind], "withdraws an agreement" if kind == "spec" else "withdraws an approval")
     doc = _version(store, key, kind, n)
     if doc.meta.get("withdrawn"):
         raise LaeError(f"Version {n} is already withdrawn.")

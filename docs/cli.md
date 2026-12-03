@@ -56,7 +56,7 @@ The agent uses these whenever the owner or client answers, confirms, reports a p
 | `lae ack <ST-ID> --by owner --via chat --session <id> --quote "<their words>"` | The owner confirms, in a later chat, a statement the agent recorded for them (`lae list statements` shows the waiting ones). Never valid from the session that recorded the statement, and never covered by the allow rule; the web app's **Right** button does the same. | 1 |
 | `lae stage <KEY> <stage>` · `lae drop <ID> "<why>"` | Move a feature to another stage (idea, paused…) · drop a requirement or a feature | 1 |
 | `lae plan-changes <KEY> "<text>" --by <person>` · `lae reason <DEC> "<text>" --by <person>` | Ask for changes to a plan · give a decision's reason (as the web app does) | 1 |
-| `lae decision accept <DEC-ID> --by <person> --via <channel> [--session <id> --quote "<words>"]` | A person's yes to a decision the agent proposed: it becomes accepted, decided by them. Never `--by agent`: the agent proposes, the owner accepts. Disputing it makes it proposed again | 2 |
+| `lae decision accept <DEC-ID> --by <person> --via <channel> [--session <id> --quote "<words>"]` | A person's yes to a decision the agent proposed: it becomes accepted, decided by them. Only the owner, or someone `project.md` lists with `approves: [decisions]`; never `--by agent`: the agent proposes, the owner accepts. Disputing it makes it proposed again | 2 |
 | `lae pref add "<text>" --by <person> --via <channel>` · `lae pref adopt\|retire <PREF-ID> --by <person>` | A standing preference in `project.md`, or adopting a proposed one, or retiring one | 1 |
 | `lae pref propose "<text>" --source "<where>"` · `lae rule propose "<rule>" --source "code <file>" [--seen-in <files>]` | A preference or house rule the agent noticed; it stays `proposed` until a person adopts it | 1 |
 | `lae rule adopt\|retire <RULE-ID> --by <person>` · `lae rule must <REQ\|DEC> --by <person>` | Adopting or retiring a proposed house rule · marking a requirement or decision as must never break (`playbook.md`) | 1 |
@@ -66,8 +66,8 @@ The agent uses these whenever the owner or client answers, confirms, reports a p
 
 | Command | Purpose | Phase |
 |---|---|---|
-| `lae freeze <KEY> spec\|plan --by <person> --via <channel>` · `lae freeze <flow> flow --by <person> --via <channel>` | Freeze the agreed spec, approved plan or approved flow as a numbered version | 1 |
-| `lae unfreeze <KEY\|flow> spec\|plan\|flow v<N> --by <person>` | Withdraw an agreement or approval the agent hasn't acted on yet. The file stays, marked withdrawn (`model.md` §7.1). | 1 |
+| `lae freeze <KEY> spec\|plan --by <person> --via <channel>` · `lae freeze <flow> flow --by <person> --via <channel>` | Freeze the agreed spec, approved plan or approved flow as a numbered version. Only the owner, or someone `project.md` lists with `approves: [requirements]`, `[plans]` or `[flows]`, agrees or approves; anyone else is refused, with nothing changed | 1 |
+| `lae unfreeze <KEY\|flow> spec\|plan\|flow v<N> --by <person>` | Withdraw an agreement or approval the agent hasn't acted on yet, with the same rule for who may. The file stays, marked withdrawn (`model.md` §7.1). | 1 |
 | `lae diff <KEY> spec\|plan [vA] [vB]` · `lae diff <flow> flow …` | What changed between versions or since the last one, in plain terms | 1 |
 | `lae show <KEY> --version <N>` | Any agreed version, as it was frozen | 1 |
 | `lae export <KEY> --for-client [--version <N>] [--out file.html]` | A standalone page of the feature's requirements, check steps and open questions, for a client to review | 1 |

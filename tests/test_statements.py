@@ -293,3 +293,48 @@ def test_two_confirmations_in_the_same_second_stay_two(repo, monkeypatch):
     repo.lae("confirm", "ORD-1", "problem", "It shows the wrong cake", "--by", "owner", "--on", "local", *SESSION)
     owner_confirms(repo, "ORD-1")
     assert repo.status("ORD-1") == "confirmed"
+
+
+def plan_ready(repo) -> list[str]:
+    repo.lae("new", "plan", "--feature", "ORD")
+    plan = repo.root / ".lae/features/order-a-cake/plan.md"
+    plan.write_text(plan.read_text(encoding="utf-8").replace("## In short\n", "## In short\nEmail each order.\n")
+                    .replace("## Cost\n", "## Cost\nNone.\n")
+                    .replace("## Steps\n", "## Steps\n### ORD-S1 · Email\n- covers: ORD-2\n- size: small\n"), encoding="utf-8")
+    return []
+
+
+def flow_written(repo) -> list[str]:
+    repo.lae("new", "flow", "Someone orders a cake")
+    return []
+
+
+def decision_proposed(repo) -> list[str]:
+    from test_studies import proposed
+    return [proposed(repo)]
+
+
+@pytest.mark.parametrize("area, setup, command, words", [
+    ("requirements", lambda repo: [], ["freeze", "ORD", "spec"], "agrees what a feature should do"),
+    ("requirements", lambda repo: [], ["unfreeze", "ORD", "spec", "v1"], "withdraws an agreement"),
+    ("plans", plan_ready, ["freeze", "ORD", "plan"], "approves a plan"),
+    ("flows", flow_written, ["freeze", "someone-orders-a-cake", "flow"], "approves a flow"),
+    ("decisions", decision_proposed, ["decision", "accept", "{0}"], "accepts a decision"),
+])
+def test_only_the_owner_or_a_named_approver_agrees_approves_or_accepts(repo, area, setup, command, words):
+    """`lae freeze`, `lae unfreeze` and `lae decision accept` took anyone listed in project.md, so a client who only
+    agrees requirements could approve a plan or accept a decision in the owner's name. Like workflows and studies,
+    only the owner or someone project.md lists as approving that area decides; anyone else changes nothing."""
+    from lae.records import load
+    from test_workflows import add_person
+    names = setup(repo)
+    args = [part.format(*names) for part in command]
+    dana = add_person(repo, [a for a in ("requirements", "plans", "flows", "decisions") if a != area])
+    records = {p: p.read_bytes() for p in (repo.root / ".lae").rglob("*") if p.is_file()}
+    out = repo.lae(*args, *dana, ok=False)
+    assert f"Only the owner {words} (or someone project.md says approves {area})" in out
+    assert {p: p.read_bytes() for p in (repo.root / ".lae").rglob("*") if p.is_file()} == records, "nothing changed"
+    project = load(repo.root / ".lae/project.md")
+    next(p for p in project.meta["people"] if p["id"] == "dana")["approves"].append(area)
+    project.save()
+    repo.lae(*args, *dana)

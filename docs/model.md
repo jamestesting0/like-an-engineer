@@ -293,6 +293,7 @@ parts: [website, booking-server]
 - **What a frozen file records:** `version`, `frozen_at`, `frozen_by`, `via`, `sha256`, and a snapshot of open, assumed and kept-open questions. Freezing a spec stamps included `draft` requirements as `agreed`.
 - **Frozen files are never edited;** `lae check` fails on a hash mismatch. `lae diff` compares versions in plain terms, and `lae show <KEY> --version N` shows any agreed version (the web app can export it for the client).
 - **Withdrawing (W1):** until the agent has acted on an approval or agreement, `lae unfreeze <KEY> <kind> vN --by <person>` withdraws it. The frozen file stays, marked `withdrawn`, and the history line explains. After the agent has started, a change of mind is a change request (a new version).
+- **Who agrees and approves:** the owner, or someone `project.md` lists with `approves: [requirements]` (a spec), `[plans]` or `[flows]`; the same goes for withdrawing. Anyone else's word is refused with nothing changed, for the agent to pass on to the owner. Accepting a proposed decision (`lae decision accept`) takes `approves: [decisions]`.
 - **Agreement and approval are documentary,** never a permission system.
 
 ## 8. Client note (`sources/SRC-….md`)
