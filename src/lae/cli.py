@@ -1047,9 +1047,12 @@ def cmd_workflows(args):
         out(args, result, f"Installed version {result['version']} of `{args.id}` ({result['commit'][:7]}): "
                           + ", ".join(result["installed"]) + ".")
     elif action == "decline":
-        wfs.decline(store, args.id, said(args))
+        wf = wfs.decline(store, args.id, said(args))
         committed(store, [store.lae], f"workflow {args.id} declined")
         print(f"Declined `{args.id}`; it won't be suggested again without clearly new evidence.")
+        for rel in wfs.changed_copies(store, wf):
+            print(f"Note: {rel} differs from the version in use (edited outside LAE); it was left as it is. "
+                  f"Tell the owner, then undo the edit or take it in (`lae workflows take-edit {args.id}`).")
     elif action == "not-now":
         wfs.not_now(store, args.id)
         committed(store, [store.lae], f"workflow {args.id} set aside")

@@ -270,8 +270,12 @@ def workflow_action(store: Store, a: str, data: dict) -> str:
         st.inbox_add(store, "workflow-changes", text, "owner", wf.id)
         return "Saved · waiting for agent"
     if a == "workflow-decline":
-        workflows.decline(store, wf.id, owner())
+        seen = workflows.Seen(**data["binding"]) if data.get("binding") else None
+        declined = workflows.decline(store, wf.id, owner(), seen)
         st.inbox_add(store, "workflow-declined", f"You declined the workflow “{wf.title}”", "owner", wf.id)
+        if workflows.changed_copies(store, declined):
+            return ("Declined · its instructions in your coding apps were changed outside LAE and still differ from "
+                    "the version in use (see What your agent reads)")
         return "Declined"
     if a == "workflow-not-now":
         workflows.not_now(store, wf.id)

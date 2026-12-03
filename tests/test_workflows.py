@@ -705,6 +705,43 @@ def test_declining_a_change_keeps_the_version_in_use(repo):
     assert wf.status == "in-use" and "Clear the build cache" in wf.skill_text() and not wf.meta.get("proposed")
 
 
+def test_declining_a_revision_keeps_draft_edits_made_after_it_and_says_a_copy_differs(repo):
+    """Decline put the draft back to the version in use byte for byte, losing a sentence written after the proposal,
+    while the hand-edited copy the revision came from still held the declined wording, and nobody was told."""
+    approved(repo)
+    copy = repo.root / f".claude/skills/{WF}/SKILL.md"
+    copy.write_text(GOOD.replace("Clear the build cache first", "Clear both caches first"), encoding="utf-8")
+    repo.lae("workflows", "take-edit", WF)
+    repo.lae("workflows", "propose", WF)
+    from lae.workflows import Seen, decline, find, fingerprints, page
+    shown = Seen(**page(repo.store(), WF)["binding"])
+    draft = lae_dir(repo) / "SKILL.md"
+    later = draft.read_text(encoding="utf-8").replace("## Check\n", "## Check\nRun the smoke test too.\n")
+    draft.write_text(later, encoding="utf-8")
+    from lae.paths import LaeError
+    from lae.statements import Said
+    with pytest.raises(LaeError, match="changed since you opened it"):
+        decline(repo.store(), WF, Said(by="owner", via="app"), shown)
+    assert find(repo.store(), WF).meta.get("proposed"), "a refused decline leaves the proposal waiting"
+    out = repo.lae("workflows", "decline", WF, "--by", "owner", *SESSION)
+    wf = find(repo.store(), WF)
+    assert draft.read_text(encoding="utf-8") == later and not wf.meta.get("proposed") and wf.status == "in-use"
+    assert wf.installed()["version"] == 1 and fingerprints(wf)["skill"] != wf.installed()["sha256"]
+    assert f".claude/skills/{WF}/SKILL.md" in out and "differs from the version in use" in out
+    assert page(repo.store(), WF)["changed_outside"]
+
+
+def test_declining_an_untouched_revision_still_goes_back_to_the_version_in_use(repo):
+    """The draft of a revision declined as proposed returns to the installed version, as before."""
+    approved(repo)
+    write_workflow(repo, skill=GOOD.replace("Clear the build cache", "Wipe the build cache"))
+    repo.lae("workflows", "propose", WF)
+    from lae.workflows import Seen, decline, find, page
+    from lae.statements import Said
+    decline(repo.store(), WF, Said(by="owner", via="app"), Seen(**page(repo.store(), WF)["binding"]))
+    assert find(repo.store(), WF).skill_text() == GOOD
+
+
 def test_disputing_the_only_approval_removes_the_installed_copies(repo):
     """An approval the owner says they never gave must not keep steering agents."""
     approved(repo)

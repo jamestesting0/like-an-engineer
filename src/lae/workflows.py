@@ -1008,8 +1008,10 @@ def not_now(store: Store, ref: str) -> Workflow:
     return wf
 
 
-def decline(store: Store, ref: str, said: Said) -> Workflow:
-    """The owner says no. A new workflow is closed; a waiting change goes back to the version in use. The jobs it came
+def decline(store: Store, ref: str, said: Said, seen: Seen | None = None) -> Workflow:
+    """The owner says no. A new workflow is closed; a waiting change goes back to the version in use, unless the draft
+    was changed after it was proposed: then only the proposal closes and the later edits stay. With `seen` (what the
+    owner's page showed), LAE refuses if the workflow changed since. The jobs it came
     from are remembered with the evidence for each as it stands now: the `job-…` keys it was started from, and, as an
     offer has no key, the job it is about among those seen in the sessions of the runs it cites (the request its title
     names, or the job whose steps it runs), never the other jobs in those sessions. Neither the agent
@@ -1019,17 +1021,23 @@ def decline(store: Store, ref: str, said: Said) -> Workflow:
     wf = find(store, ref)
     if not wf.meta.get("proposed") and wf.status not in ("draft", "proposed"):
         raise LaeError("Only a workflow waiting for the owner (or still being written) can be declined.")
+    fp = fingerprints(wf)
+    if seen and (seen.workflow, seen.skill) != (fp["workflow"], fp["skill"]):
+        raise LaeError("This workflow changed since you opened it, so nothing was declined. The page now shows the "
+                       "latest version: look at it again, then decide.")
+    proposed = wf.meta.get("proposed") or {}
+    untouched = (proposed.get("workflow"), proposed.get("skill")) == (fp["workflow"], fp["skill"])
     inst = wf.installed()
     jobs = {}
     if not inst:
         from .candidates import job_evidence
         jobs = job_evidence(store, wf)
-    entry = {"at": ids.now_iso(), "by": said.by, "via": said.via, "jobs": jobs,
-             "version": (wf.meta.get("proposed") or {}).get("version")}
+    entry = {"at": ids.now_iso(), "by": said.by, "via": said.via, "jobs": jobs, "version": proposed.get("version")}
     wf.meta["declined"] = list(wf.meta.get("declined") or []) + [entry]
     wf.meta.pop("proposed", None)
     if inst:
-        _restore_draft(wf, int(inst["version"]))
+        if untouched:
+            _restore_draft(wf, int(inst["version"]))
     else:
         wf.meta["status"] = "retired" if wf.meta.get("retired") else "declined"
     wf.doc.save()
@@ -1686,6 +1694,11 @@ def installed_state(store: Store, wf: Workflow) -> list[dict]:
     for rel in sorted(folder_files - {c["path"] for c in out}):
         out.append({"path": rel, "state": "unexpected"})
     return out
+
+
+def changed_copies(store: Store, wf: Workflow) -> list[str]:
+    """Installed copies someone edited, which differ from the version in use."""
+    return [c["path"] for c in installed_state(store, wf) if c["state"] == "changed"]
 
 
 def _depends_changed(store: Store, wf: Workflow, approval: dict) -> list[str]:
