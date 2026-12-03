@@ -188,6 +188,16 @@ try {
       check(`large map, ${what}: the panel ends inside the window, its toolbar one row`, await run(fits));
       check(`large map, ${what}: nothing is cut or overlapping`, !(await run(cut)).length && !(await run(overlaps)).length, JSON.stringify([await run(cut), await run(overlaps)]));
     }
+    // Find a part: part of a name goes to that part; a name nothing has says so and stays said until the text changes.
+    await go('#/map/root');
+    await run(`document.getElementById('findpart').focus()`);
+    await send('Input.insertText', { text: 'testing' }); await key('Enter', 'Enter', 13);
+    check('large map: Find a part goes to a part from part of its name', (await hash()).endsWith('/testing-and-docs'), await hash());
+    await go('#/map/root');
+    await run(`document.getElementById('findpart').focus()`);
+    await send('Input.insertText', { text: 'no such thing' }); await key('Enter', 'Enter', 13);
+    check('…and a name no part has is said beside the box', (await run(`document.getElementById('findpart').validationMessage`)).startsWith('No part called'),
+      await run(`document.getElementById('findpart').validationMessage`));
     await go('#/map/root');
     const band = key => run(`[...document.querySelectorAll('#canvas .mbox.${key}')].map(b => b.dataset.part)`);
     const shared = await band('shared');

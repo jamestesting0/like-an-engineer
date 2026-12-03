@@ -1648,7 +1648,8 @@ function connWords(e, id, link){
   const each = `<ul>${e.under.map(u => `<li>${u.a === id ? '' : rich(D.comps[u.a].title) + ' '}${esc(said(u.label))} ${u.b === id ? 'it' : rich(D.comps[u.b].title)}</li>`).join('')}</ul>`;
   if (!one) return `<details class="whole"><summary>${arrow} ${name(other)} <span class="n">· ${e.under.length} links</span></summary>${each}</details>`;
   const head = own ? `${arrow} ${esc(one)} ${name(other)}` : `${arrow} ${name(other)} ${esc(one)} it`;
-  return e.under.some(u => u.a !== e.from || u.b !== e.to) ? `${head}<details class="under"><summary>1 connection inside</summary>${each}</details>` : head;
+  // A connection that comes from parts inside the box opens the same way as several do: "· 1 link ▸".
+  return e.under.some(u => u.a !== e.from || u.b !== e.to) ? `<details class="whole"><summary>${head} <span class="n">· 1 link</span></summary>${each}</details>` : head;
 }
 // Text a part's page holds under a heading ("How it works"), as paragraphs and lists.
 function prose(text){
@@ -2228,10 +2229,11 @@ function findPartGo(el){
   if (!v || el.dataset.went === v) return;
   el.dataset.went = v;
   const hit = all.find(x => name(x) === v) || all.find(x => name(x).startsWith(v)) || all.find(x => name(x).includes(v));
-  if (hit) location.hash = partHref(hit[0]); else toast(`No part called “${el.value.trim()}”`);
+  // No match stays said beside the box until what's typed changes; the toast alone was gone before anyone read it.
+  if (hit) location.hash = partHref(hit[0]); else { el.setCustomValidity(`No part called “${el.value.trim()}”`); el.reportValidity(); }
 }
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'findpart') { e.preventDefault(); findPartGo(e.target); } });
-document.addEventListener('input', e => { if (e.target.id === 'findpart') delete e.target.dataset.went; });
+document.addEventListener('input', e => { if (e.target.id === 'findpart') { delete e.target.dataset.went; e.target.setCustomValidity(''); } });
 function findPart(){ return `<label class="sr" for="findpart">Find a part</label><input class="search" id="findpart" list="partlist" placeholder="Find a part" autocomplete="off"><datalist id="partlist">${Object.entries(D.comps).map(([, c]) => `<option value="${esc(plain(c.title))}">${c.parent ? esc(plain(D.comps[c.parent].title)) : 'Whole system'}</option>`).join('')}</datalist>`; }
 function flowSelect(fl, flows){ return `<div class="flowsel"><label class="lbl" for="flowsel" style="margin:0">Flow</label><select id="flowsel">${flows.map(x => `<option value="${x.id}" ${x.id === fl.id ? 'selected' : ''}>${esc(bare(x.title))}${x.draft ? ' · waiting for approval' : ''}</option>`).join('')}</select><span class="small muted">${flows.length} flows · ${flows.filter(x => x.draft).length} waiting for approval</span></div>`; }
 const slugify = x => x.toLowerCase().replace(/[^a-z0-9]+/g, '-');
