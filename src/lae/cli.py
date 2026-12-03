@@ -194,13 +194,21 @@ def cmd_new(args):
             raise LaeError(f"{store.p.rel(path)} already exists.")
         meta = {"kind": kind, "id": slug, "title": args.title, "summary": args.summary or ""}
         if kind == "part":
+            if args.parent and not (folder / f"{args.parent}.md").is_file():
+                raise LaeError(f"No part `{args.parent}` to put this one inside (`lae list parts`).")
             meta.update({"parent": args.parent or None, "role": args.role or "internal", "service": "", "paths": [],
                          "depends_on": [], "reviewed": {}})
+            fill = ("Fill in `summary` (one plain sentence of at most 100 characters, naming no files), `paths:` (globs), "
+                    "`depends_on:` as `{id: <part>, label: <what this part does with it>}`, and under Key files 2–5 lines "
+                    "`- path — what it is responsible for`.")
         else:
             meta.update({"type": "procedure" if args.procedure else "system", "parts": []})
+            tag = "person or tool" if args.procedure else "part-id"
+            fill = (f"Write 3–12 steps of at most 25 words, `1. [{tag}] what happens`, with a branch as "
+                    f"`- if <condition> → [{tag}] what happens`.")
         doc = new_doc(path, meta, PART_SECTIONS if kind == "part" else FLOW_SECTIONS)
         doc.save()
-        out(args, {"id": slug, "path": str(path)}, f"Created {store.p.rel(path)}")
+        out(args, {"id": slug, "path": str(path)}, f"Created {store.p.rel(path)}. {fill}")
     elif kind == "study":
         from .studies import create
         doc = create(store, args.title, args.size, args.shape or "choice", args.feature)

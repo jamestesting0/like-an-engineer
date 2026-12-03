@@ -1,0 +1,195 @@
+"""`lae check`'s map rules (model.md §11): a hierarchy a person reads one level at a time, every connection labelled,
+every file in exactly one leaf part, and flows that follow the map. Each case breaks one rule in a map that keeps
+them all, and expects that rule's message, as an error or a warning."""
+
+from __future__ import annotations
+
+import pytest
+import yaml
+
+FILES = ["shop/templates/order.html", "shop/orders.py", "shop/app.py", "kitchen/list.py", "kitchen/pack.py"]
+# id: (title, parent, role, paths, connections, key files)
+MAP = {
+    "ordering": ("Ordering", None, "internal", [], [], ""),
+    "order-page": ("Order page", "ordering", "internal", ["shop/templates/**"],
+                   [{"id": "order-server", "label": "sends orders to"}], "- shop/templates/order.html — the order form\n"),
+    "order-server": ("Order server", "ordering", "internal", ["shop/orders.py", "shop/app.py"],
+                     [{"id": "baking-list", "label": "adds orders to"},
+                      {"id": "email-sender", "label": "emails the bakery through"}],
+                     "- shop/orders.py — checks and saves an order\n- shop/app.py — starts the server\n"),
+    "kitchen": ("Kitchen", None, "internal", [], [], ""),
+    "baking-list": ("Baking list", "kitchen", "internal", ["kitchen/list.py"], [],
+                    "- kitchen/list.py — keeps the day's cakes to bake\n"),
+    "packing": ("Packing", "kitchen", "internal", ["kitchen/pack.py"],
+                [{"id": "baking-list", "label": "reads the day's orders from"}], "- kitchen/pack.py — packs each order\n"),
+    "email-sender": ("Email sender", None, "service", [], [], ""),
+}
+FLOW = """1. [order-page] Picks a cake and presses Order.
+2. [order-server] Checks the pickup day is open.
+   - if the day is closed → [order-page] Says so and offers the next open day.
+3. [baking-list] Adds the cake to that day's list.
+4. [order-server] Asks for the confirmation email.
+5. [email-sender] Emails the bakery the order.
+"""
+
+
+def write_part(repo, pid, title, parent, role, paths, depends_on, key_files, summary="Does one job for the shop."):
+    meta = {"kind": "part", "id": pid, "title": title, "parent": parent, "role": role, "service": "",
+            "summary": summary, "paths": paths, "depends_on": depends_on, "reviewed": {}}
+    repo.write(f".lae/map/parts/{pid}.md", "---\n" + yaml.safe_dump(meta, sort_keys=False, allow_unicode=True) + "---\n"
+               "## What it does\n\n## How it works\n\n## Key files\n" + key_files + "\n## Watch out for\n")
+
+
+def write_flow(repo, steps, fid="someone-orders-a-cake", kind="system"):
+    meta = {"kind": "flow", "id": fid, "title": "Someone orders a cake", "type": kind, "parts": []}
+    repo.write(f".lae/map/flows/{fid}.md", "---\n" + yaml.safe_dump(meta, sort_keys=False) + "---\n## Steps\n" + steps
+               + "\n## Notes\n")
+
+
+def add_files(repo, *paths):
+    for path in paths:
+        repo.write(path, "# code\n")
+    repo.git("add", *paths)
+
+
+@pytest.fixture
+def mapped(repo):
+    """The fixture project with a map that keeps every rule: two areas of two parts each and an outside service."""
+    add_files(repo, *FILES)
+    for pid, spec in MAP.items():
+        write_part(repo, pid, *spec)
+    write_flow(repo, FLOW)
+    return repo
+
+
+def map_lines(repo, ok=True) -> list[str]:
+    """`lae check`'s lines about the map: those naming map pages, and the map-wide ones."""
+    out = repo.lae("check", ok=ok)
+    return [line for line in out.splitlines() if ".lae/map/" in line or "at the top" in line
+            or "belong to no part" in line or "claimed equally" in line]
+
+
+def test_a_map_that_keeps_every_rule_gets_no_map_warnings(mapped):
+    assert map_lines(mapped) == []
+
+
+def part(repo, pid, **changes):
+    title, parent, role, paths, deps, keys = MAP[pid]
+    spec = {"title": title, "parent": parent, "role": role, "paths": paths, "depends_on": deps, "key_files": keys,
+            **changes}
+    write_part(repo, pid, **spec)
+
+
+def many_parts(repo, n, parent="kitchen", prefix="station"):
+    for i in range(n):
+        add_files(repo, f"kitchen/{prefix}{i}.py")
+        write_part(repo, f"{prefix}-{i}", f"Station {chr(65 + i)}", parent, "internal", [f"kitchen/{prefix}{i}.py"], [],
+                   f"- kitchen/{prefix}{i}.py — runs station {i}\n")
+
+
+def nested(repo, depth):
+    parent = "packing"
+    for i in range(depth):
+        add_files(repo, f"kitchen/box{i}.py")
+        write_part(repo, f"box-{i}", f"Box {i}", parent, "internal", [f"kitchen/box{i}.py"], [],
+                   f"- kitchen/box{i}.py — box {i}\n")
+        parent = f"box-{i}"
+    part(repo, "packing", paths=[])
+
+
+def two_children(repo, under):
+    """A second part inside `under`, so a test of one rule doesn't also break the one-child rule."""
+    add_files(repo, f"kitchen/{under}-extra.py")
+    write_part(repo, f"{under}-extra", "Extra", under, "internal", [f"kitchen/{under}-extra.py"], [],
+               f"- kitchen/{under}-extra.py — the rest\n")
+
+
+CASES = [
+    # Connections
+    ("connection to a part that isn't there", "ERROR",
+     lambda r: part(r, "packing", depends_on=[{"id": "nowhere", "label": "reads from"}]), "connects to `nowhere`, which isn't a part"),
+    ("connection without a label", "warn",
+     lambda r: part(r, "packing", depends_on=["baking-list"]), "its connection to baking-list has no label"),
+    ("connection with a vague label", "warn",
+     lambda r: part(r, "packing", depends_on=[{"id": "baking-list", "label": "uses"}]), "says only “uses”"),
+    ("two connections the same way", "warn",
+     lambda r: part(r, "packing", depends_on=[{"id": "baking-list", "label": "reads orders from"},
+                                              {"id": "baking-list", "label": "marks orders packed in"}]),
+     "connects to baking-list 2 times"),
+    # The hierarchy
+    ("a parent that isn't a part", "ERROR", lambda r: part(r, "packing", parent="nowhere"), "`parent: nowhere` isn't a part"),
+    ("a part inside itself", "ERROR", lambda r: part(r, "kitchen", parent="packing"), "sits inside itself"),
+    ("more than 12 parts in one place", "ERROR", lambda r: many_parts(r, 11), "13 parts sit directly inside it"),
+    ("more than 9 parts in one place", "warn", lambda r: many_parts(r, 8), "10 parts sit directly inside it"),
+    ("only one part in a place", "warn",
+     lambda r: (part(r, "packing", parent="ordering"), part(r, "baking-list", depends_on=[])), "only one part (baking-list)"),
+    ("more than 3 levels", "warn", lambda r: (nested(r, 2), two_children(r, "packing"), two_children(r, "box-0")),
+     "box-1.md: it is 4 levels deep"),
+    ("more than 7 areas at the top", "warn", lambda r: many_parts(r, 6, parent=None), "8 parts at the top"),
+    ("a big part with no parts inside", "warn",
+     lambda r: (add_files(r, *[f"kitchen/pack/step{i}.py" for i in range(26)]),
+                part(r, "packing", paths=["kitchen/pack.py", "kitchen/pack/**"])), "27 files and no parts inside it"),
+    # Names and summaries
+    ("a name of more than 4 words", "warn", lambda r: part(r, "packing", title="Packing the orders for pickup"), "has 5 words"),
+    ("two parts side by side with one name", "warn", lambda r: part(r, "packing", title="Baking list"), "with the same name"),
+    ("a bare generic name at the top", "warn", lambda r: part(r, "kitchen", title="Core"), "“Core” says nothing"),
+    ("a summary over 100 characters", "warn",
+     lambda r: write_part(r, "packing", *MAP["packing"], summary="Packs " + "each order " * 10 + "for pickup."), "characters"),
+    ("a summary that names a file", "warn",
+     lambda r: write_part(r, "packing", *MAP["packing"], summary="Runs kitchen/pack.py each morning."), "its summary names a file"),
+    # Files
+    ("a leaf with files but no key files", "warn", lambda r: part(r, "packing", key_files=""), "no Key files saying what"),
+    ("a key file without its role", "warn", lambda r: part(r, "order-server", key_files="- shop/orders.py — checks and saves an order\n- shop/app.py\n"),
+     "lists `shop/app.py` without what it's responsible for"),
+    ("a key file outside the part", "warn", lambda r: part(r, "packing", key_files="- kitchen/list.py — the list\n"),
+     "`kitchen/list.py`, which isn't among this part's files"),
+    ("a key file that doesn't exist", "warn", lambda r: part(r, "packing", key_files="- kitchen/gone.py — old code\n"),
+     "`kitchen/gone.py`, which isn't in the project"),
+    ("files in no part", "warn", lambda r: add_files(r, "kitchen/oven.py", "kitchen/timer.py"),
+     "2 tracked file(s) belong to no part (`lae map coverage`"),
+    ("files a parent claims that none of its parts do", "warn", lambda r: part(r, "kitchen", paths=["kitchen/**"])
+     or add_files(r, "kitchen/oven.py"), "kitchen.md: 1 of its files belong to none of the parts inside it"),
+    ("a file two parts claim equally", "warn", lambda r: part(r, "baking-list", paths=["kitchen/list.py", "kitchen/pack.py"]),
+     "claimed equally by two parts' `paths:` (such as kitchen/pack.py"),
+    # Flows
+    ("a flow of two steps", "warn", lambda r: write_flow(r, "1. [order-page] Picks a cake.\n2. [order-server] Saves it.\n"),
+     "it has 2 steps; a flow reads best in 3–12"),
+    ("a flow of thirteen steps", "warn",
+     lambda r: write_flow(r, "".join(f"{i}. [order-server] Step {i}.\n" for i in range(1, 14))), "it has 13 steps"),
+    ("a step of more than 25 words", "warn",
+     lambda r: write_flow(r, FLOW.replace("Picks a cake and presses Order.", "Picks " + "a cake " * 13 + "and presses Order.")),
+     "step 1 has 30 words"),
+    ("a branch with no condition", "warn",
+     lambda r: write_flow(r, FLOW.replace("- if the day is closed →", "- if →")), "the branch after step 2 has no condition"),
+    ("consecutive steps in parts the map doesn't connect", "warn",
+     lambda r: write_flow(r, FLOW.replace("4. [order-server] Asks for the confirmation email.\n", "")),
+     "steps 3 and 4 pass from baking-list to email-sender, but the map has no connection"),
+]
+
+
+@pytest.mark.parametrize("severity, breaks, expected", [c[1:] for c in CASES], ids=[c[0] for c in CASES])
+def test_each_map_rule_says_what_is_wrong_and_how_to_fix_it(mapped, severity, breaks, expected):
+    breaks(mapped)
+    lines = map_lines(mapped, ok=severity != "ERROR")
+    hits = [line for line in lines if expected in line]
+    assert hits and all(line.startswith(severity) for line in hits), lines
+
+
+def test_the_most_specific_glob_owns_a_file_two_parts_claim(mapped):
+    """An area claiming its whole folder doesn't take files from the parts inside it."""
+    from lae.mapping import owners
+    part(mapped, "kitchen", paths=["kitchen/**"])
+    part(mapped, "packing", paths=["kitchen/*.py"])
+    claimed = owners(mapped.store())
+    assert claimed["kitchen/list.py"] == ["baking-list"], "an exact path beats any pattern"
+    assert claimed["kitchen/pack.py"] == ["packing"], "a pattern with more fixed characters beats a wider one"
+    add_files(mapped, "kitchen/oven/fire.txt")
+    assert owners(mapped.store())["kitchen/oven/fire.txt"] == ["kitchen"]
+
+
+def test_a_part_is_created_only_inside_a_part_that_exists(repo):
+    """A misspelt `--parent` made a part that hung from nothing, so the map showed it nowhere."""
+    assert "No part `ordring`" in repo.lae("new", "part", "Order page", "--parent", "ordring", ok=False)
+    assert not (repo.root / ".lae/map/parts/order-page.md").exists()
+    repo.lae("new", "part", "Ordering")
+    assert "Key files" in repo.lae("new", "part", "Order page", "--parent", "ordering")

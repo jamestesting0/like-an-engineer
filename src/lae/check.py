@@ -206,10 +206,208 @@ def run(store: Store) -> tuple[list[str], list[str]]:
     study_errors, study_warnings = lint_studies(store)
     errors += study_errors
     warnings += study_warnings
+    map_errors, map_warnings = check_map(store)
+    errors += map_errors
+    warnings += map_warnings
     workflow_errors, workflow_warnings = check_workflows(store)
     errors += workflow_errors
     warnings += workflow_warnings
     warnings += quotes_not_in_transcripts(store)
+    return errors, warnings
+
+
+# Names that say nothing about what a part does for people: fine deep inside the code, not as an area or its parts.
+GENERIC_NAMES = {"utils", "util", "utilities", "helpers", "helper", "core", "common", "misc", "miscellaneous", "other",
+                 "others", "manager", "managers", "shared", "lib", "stuff"}
+# Connection labels that say only that two parts are connected, not what one does with the other.
+VAGUE_LABELS = {"uses", "use", "calls", "call", "depends on", "depend on", "talks to", "connects to", "interacts with",
+                "communicates with", "relies on", "related to", "linked to", "accesses"}
+OUTSIDE = ("service", "external")
+
+
+def _names_a_file(text: str, files: list[str]) -> bool:
+    """Whether text names one of the project's files or folders: `shop/orders.py`, `orders.py`, `shop/templates/`.
+    Only real ones count, so "Node.js" in a sentence isn't taken for a file."""
+    names = {f.rsplit("/", 1)[-1] for f in files}
+    folders = {"/".join(f.split("/")[:i]) for f in files for i in range(1, f.count("/") + 1)}
+    for token in text.split():
+        token = token.strip("`'\"()[],;:!?").rstrip(".")
+        if token in names or token in files or ("/" in token and token.rstrip("/") in folders):
+            return True
+    return False
+
+
+def check_map(store: Store) -> tuple[list[str], list[str]]:
+    """The map's shape (model.md §11): a hierarchy of parts a person can read one level at a time, each connection
+    labelled with what one part does with the other, each file in exactly one leaf part, and flows that follow the
+    map's connections. Only a connection to a part that doesn't exist, a parent that doesn't, a part inside itself, or
+    more than 12 parts in one place is an error; the rest are warnings, each with what to do."""
+    from .mapping import coverage, connections, flow_steps, key_files, owners
+    errors: list[str] = []
+    warnings: list[str] = []
+    parts = {p.meta.get("id"): p for p in store.parts}
+    where = {pid: store.p.rel(p.path) for pid, p in parts.items()}
+    children: dict[str | None, list[str]] = {}
+    for pid, p in parts.items():
+        parent = p.meta.get("parent") or None
+        if parent and parent not in parts:
+            errors.append(f"{where[pid]}: `parent: {parent}` isn't a part on the map (`lae list parts`); name an existing "
+                          "part, or leave `parent` empty for a part at the top.")
+            parent = None
+        children.setdefault(parent, []).append(pid)
+
+    def chain(pid: str) -> list[str]:
+        """The part and the parts it sits inside, innermost first; it stops at a loop."""
+        out = [pid]
+        while (up := parts[out[-1]].meta.get("parent")) in parts and up not in out:
+            out.append(up)
+        return out
+
+    for pid in parts:
+        if parts[chain(pid)[-1]].meta.get("parent") == pid:
+            errors.append(f"{where[pid]}: it sits inside itself (through `parent`); give one of those parts another parent.")
+    level = {pid: len(chain(pid)) for pid in parts}
+    links = {pid: [target for target, _label in connections(p)] for pid, p in parts.items()}
+    files_of: dict[str, list[str]] = {}
+    claimed = owners(store)
+    tracked = gitops.tracked_files(store.p.root)
+    for f, claim in claimed.items():
+        for pid in claim:
+            files_of.setdefault(pid, []).append(f)
+
+    def inside(pid: str) -> set[str]:
+        """The part and every part inside it."""
+        out, todo = set(), [pid]
+        while todo:
+            x = todo.pop()
+            if x not in out:
+                out.add(x)
+                todo += children.get(x, [])
+        return out
+
+    areas = [pid for pid in children.get(None, []) if parts[pid].meta.get("role") not in OUTSIDE]
+    if len(areas) > 7:
+        warnings.append(f"The map has {len(areas)} parts at the top; group them into 3–7 areas named by what they do for "
+                        "people (an area is a part with its parts inside it: `lae new part … --parent <area>`).")
+    for parent, kids in children.items():
+        if parent is None:
+            continue
+        name = f"{where[parent]}: {len(kids)} parts sit directly inside it"
+        if len(kids) > 12:
+            errors.append(f"{name}; more than 12 can't be read at once. Group them into 2–8 parts with their own level.")
+        elif len(kids) > 9:
+            warnings.append(f"{name}; aim for at most 9 by grouping some into a part of their own.")
+        elif len(kids) == 1:
+            warnings.append(f"{where[parent]}: only one part ({kids[0]}) sits inside it, so that level adds nothing; "
+                            "split it into 2 or more parts by job, or fold that part back into this one.")
+    for pid, p in parts.items():
+        m = p.meta
+        title = str(m.get("title") or "")
+        words = title.split()
+        if level[pid] > 3:
+            warnings.append(f"{where[pid]}: it is {level[pid]} levels deep; keep the map to 3 levels by folding it into "
+                            "the part it sits in.")
+        if len(words) > 4:
+            warnings.append(f"{where[pid]}: its name “{title}” has {len(words)} words; name it in 1–4, and say the rest "
+                            "in its summary.")
+        if level[pid] <= 2 and title.strip().lower() in GENERIC_NAMES:
+            warnings.append(f"{where[pid]}: “{title}” says nothing about what it does for people; name it by its job "
+                            "(“Order emails”, not “Utils”).")
+        summary = str(m.get("summary") or "")
+        if len(summary) > 100:
+            warnings.append(f"{where[pid]}: its summary is {len(summary)} characters; say what it does in one plain "
+                            "sentence of at most 100, and put the detail under How it works.")
+        if _names_a_file(summary, tracked):
+            warnings.append(f"{where[pid]}: its summary names a file; say what the part does for people, and list its "
+                            "files under Key files.")
+        seen: dict[str, int] = {}
+        for target, label in connections(p):
+            seen[target] = seen.get(target, 0) + 1
+            if target not in parts:
+                errors.append(f"{where[pid]}: it connects to `{target}`, which isn't a part on the map (`lae list parts`); "
+                              "fix the id, or add the part.")
+            elif not label:
+                warnings.append(f"{where[pid]}: its connection to {target} has no label; write what {pid} does with "
+                                f"{target}, as a few words from {pid}'s side: `{{id: {target}, label: <saves orders in>}}`.")
+            elif label.lower().strip(" .") in VAGUE_LABELS:
+                warnings.append(f"{where[pid]}: its connection to {target} says only “{label}”; say what {pid} does with "
+                                f"it, such as “saves orders in” or “sends emails through”.")
+        for target, n in seen.items():
+            if n > 1:
+                warnings.append(f"{where[pid]}: it connects to {target} {n} times; keep one connection each way, with one "
+                                "label for all of it (“saves and reads orders in”).")
+        leaf = not children.get(pid)
+        mine = sorted(files_of.get(pid, []))
+        n_files = f"{len(mine)} file{'' if len(mine) == 1 else 's'}"
+        if leaf and len(mine) > 25:
+            warnings.append(f"{where[pid]}: it has {n_files} and no parts inside it; give it 2–8 parts by job "
+                            f"(`lae new part \"<name>\" --parent {pid}`).")
+        if not leaf and mine:
+            warnings.append(f"{where[pid]}: {len(mine)} of its files belong to none of the parts inside it (such as "
+                            f"{mine[0]}); give each file a part inside {pid}, so every file sits in exactly one.")
+        listed_files = key_files(p)
+        described = any(role for _path, role in listed_files)
+        if leaf and mine and not described:
+            warnings.append(f"{where[pid]}: it has {n_files} but no Key files saying what each is responsible for; "
+                            "list its main ones (up to 5) as `- path — what it is responsible for` (a folder ends with /).")
+        subtree = {f for x in inside(pid) for f in files_of.get(x, [])}
+        for path, role in listed_files:
+            folder = path.endswith("/")
+            exists = (store.p.root / path).is_dir() if folder else (store.p.root / path).is_file()
+            if not exists:
+                warnings.append(f"{where[pid]}: Key files names `{path}`, which isn't in the project; correct the path.")
+            elif not (any(f.startswith(path) for f in subtree) if folder else path in subtree):
+                warnings.append(f"{where[pid]}: Key files names `{path}`, which isn't among this part's files; move it to "
+                                "the part that owns it, or widen `paths:`.")
+            elif not role and described:  # with none described, the warning above says it once
+                warnings.append(f"{where[pid]}: Key files lists `{path}` without what it's responsible for; write "
+                                f"`- {path} — what it is responsible for`.")
+    for kids in children.values():
+        names: dict[str, list[str]] = {}
+        for pid in kids:
+            names.setdefault(str(parts[pid].meta.get("title") or "").strip().lower(), []).append(pid)
+        for same in [ids_ for name, ids_ in names.items() if name and len(ids_) > 1]:
+            warnings.append(f"{', '.join(where[x] for x in same)}: these parts sit side by side with the same name; "
+                            "name each by its own job.")
+    ties = sorted(f for f, claim in claimed.items() if len(claim) > 1)
+    if ties:
+        warnings.append(f"{len(ties)} file(s) are claimed equally by two parts' `paths:` (such as {ties[0]}, by "
+                        f"{' and '.join(claimed[ties[0]])}); the most specific glob owns a file, so make one more specific.")
+    uncovered = coverage(store)
+    if uncovered:
+        warnings.append(f"{len(uncovered)} tracked file(s) belong to no part (`lae map coverage` lists them); give each a "
+                        "part, or add generated, vendored and lock files to `map.ignore` in lae.yaml.")
+
+    def connected(a: str, b: str) -> bool:
+        """Whether the map connects a and b either way, at their level or between parts inside or around them."""
+        near_a = inside(a) | set(chain(a))
+        near_b = inside(b) | set(chain(b))
+        if b in near_a:
+            return True  # one sits inside the other
+        return any(t in near_b for x in near_a for t in links[x]) or any(t in near_a for x in near_b for t in links[x])
+
+    for flow in store.flows:
+        fwhere = store.p.rel(flow.path)
+        steps, branches, _unread = flow_steps(flow.section("Steps"))
+        if steps and not 3 <= len(steps) <= 12:
+            warnings.append(f"{fwhere}: it has {len(steps)} step{'s' if len(steps) > 1 else ''}; a flow reads best in "
+                            "3–12 (split a long one into flows of their own, or add the steps a short one skips).")
+        for i, s in enumerate(steps):
+            n = len(s["t"].split())
+            if n > 25:
+                warnings.append(f"{fwhere}: step {i + 1} has {n} words; keep a step to 25, and put the detail on the "
+                                "part's page.")
+        for b in branches:
+            if not b["label"]:
+                warnings.append(f"{fwhere}: the branch after step {b['after'] + 1} has no condition; write "
+                                "`- if <condition> → [part] what happens`.")
+        if flow.meta.get("type") == "procedure":
+            continue
+        for i in range(len(steps) - 1):
+            a, b = steps[i]["c"], steps[i + 1]["c"]
+            if a in parts and b in parts and a != b and not connected(a, b):
+                warnings.append(f"{fwhere}: steps {i + 1} and {i + 2} pass from {a} to {b}, but the map has no connection "
+                                "between them; add one to the part that starts it (`depends_on`), or check the steps.")
     return errors, warnings
 
 

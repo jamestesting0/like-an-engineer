@@ -103,12 +103,38 @@ PROJECT_FILES = ["README*", "AGENTS.md", "**/AGENTS.md", "CLAUDE.md", "**/CLAUDE
                  ".gitignore", "**/.gitignore", ".gitattributes", "**/.gitkeep"]
 
 
+def specificity(glob: str, path: str) -> tuple[int, int, int]:
+    """How specifically `glob` names `path`, so that of two parts claiming a file the more specific one owns it: the
+    exact path first, then the longer fixed start (`server/bookings/**` before `server/**`), then more fixed
+    characters (`server/*.py` before `server/**`)."""
+    wild = re.search(r"[*?\[]", glob)
+    fixed = glob[:wild.start()] if wild else glob
+    return (int(glob == path), len(fixed), len(re.sub(r"\[[^\]]*\]|[*?]", "", glob)))
+
+
+def owners(store: Store) -> dict[str, list[str]]:
+    """Each tracked file a part's `paths:` claim, with the part whose most specific glob matches it (model.md §11);
+    two parts only when their globs are equally specific."""
+    files = gitops.tracked_files(store.p.root)
+    best: dict[str, tuple[tuple[int, int, int], list[str]]] = {}
+    for part in store.parts:
+        for glob in part.meta.get("paths") or []:
+            for f in files:
+                if not gitops.matches(f, [glob]):
+                    continue
+                score = specificity(glob, f)
+                held = best.get(f)
+                if held is None or score > held[0]:
+                    best[f] = (score, [part.meta["id"]])
+                elif score == held[0] and part.meta["id"] not in held[1]:
+                    held[1].append(part.meta["id"])
+    return {f: claim for f, (_score, claim) in best.items()}
+
+
 def coverage(store: Store) -> list[str]:
     from .workflows import own_paths, skill_folders_ignored
     ignore = store.settings["map"]["ignore"] + PROJECT_FILES
-    covered = set()
-    for part in store.parts:
-        covered |= set(gitops.expand(store.p.root, part.meta.get("paths") or []))
+    covered = set(owners(store))
     # LAE's own installed workflow copies (their exact paths) are LAE's work, like its records; a skill folder git
     # ignores belongs to a package manager. Other committed skills are the project's work and stay on the map.
     lae_owned = own_paths(store)
