@@ -402,7 +402,7 @@ def test_the_brief_says_once_where_needs_commands_and_going_live_go():
 
 def test_services_are_named_once_and_by_the_settings_that_set_them(repo):
     """The environment listed "MongoDB, a database" for one database, and missed the chat library's service and a
-    service known only by its settings (`HELPER_API_BASE_URL`, `HELPER_API_KEY`)."""
+    service known only by its settings (`PRINTER_API_BASE_URL`, `PRINTER_API_KEY`)."""
     add(repo, {"requirements.txt": "discord-py-interactions\npymongo\n",
                "shop/settings.py": 'import os\nDB = os.getenv("SHOP_DB_URL")\nA = os.getenv("LABELS_API_BASE_URL")\n'
                                    'B = os.getenv("LABELS_API_KEY")\n',
