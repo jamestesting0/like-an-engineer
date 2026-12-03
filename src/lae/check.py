@@ -16,7 +16,7 @@ from .studies import lint as lint_studies
 CONFLICT = re.compile(r"^(<<<<<<<|=======|>>>>>>>)( |$)", re.M)
 
 
-def run(store: Store) -> tuple[list[str], list[str]]:
+def run(store: Store, full: bool = False) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
     root = store.p.root
@@ -209,7 +209,7 @@ def run(store: Store) -> tuple[list[str], list[str]]:
     errors += map_errors
     warnings += map_warnings
     warnings += check_coverage_of_what_it_does(store)
-    warnings += check_owner_text(store)
+    warnings += check_owner_text(store, full)
     workflow_errors, workflow_warnings = check_workflows(store)
     errors += workflow_errors
     warnings += workflow_warnings
@@ -543,34 +543,37 @@ def code_names(text: str) -> list[str]:
     return found + BARE_NAME.findall(bare)
 
 
-def check_owner_text(store: Store) -> list[str]:
-    """Sentences the owner reads that name code (model.md §11, skills.md): a part's `summary`, What it does and What
-    people can do here; a flow's steps and branches, less a step's bracketed file aside (its technical detail); a log
-    entry's `title`, `summary`, What changed and Try it yourself; a health item's risk and plan. Code names and LAE
-    commands go under How it works, Technical details or that aside. Commands people type (`/orders list`), file
-    paths and setting names are fine; the brief isn't read here. Also: each line under What people can do here ends
-    with who can use it, in a few words."""
+# Who can use an entry point: at most this many words, so the page shows it as one chip (map.md says the same).
+WHO_WORDS = 3
+
+
+def owner_text_findings(store: Store) -> tuple[list[dict], list[dict]]:
+    """Every sentence the owner reads that names code, and every line under What people can do here that doesn't end
+    with who can use it in at most 3 words (capitalised or not).
+
+    The sentences: a part's `summary`, What it does and What people can do here; a flow's steps and branches, less a
+    step's bracketed aside with a file path (`(shop/orders.py: save_order)`, its technical detail); a log entry's
+    `title`, `summary`, What changed and Try it yourself; a health item's risk and plan (not its `detail`). Commands
+    people type (`/orders list`), file paths and setting names are fine; the brief isn't read here."""
     from .mapping import flow_steps
-    hits: list[tuple[str, list[str]]] = []
-    warnings: list[str] = []
+    hits: list[dict] = []
+    unsaid: list[dict] = []
 
     def look(where: str, text) -> None:
         for line in str(text or "").splitlines():
             if names := code_names(line):
-                hits.append((where, names))
+                hits.append({"where": where, "names": names, "text": line.strip()})
     for p in store.parts:
         where = store.p.rel(p.path)
         look(f"{where} summary", p.meta.get("summary"))
         look(f"{where} What it does", p.section("What it does"))
         can_do = p.section("What people can do here")
         look(f"{where} What people can do here", can_do)
-        lines = [ln for ln in can_do.splitlines() if ln.lstrip().startswith(("- ", "* "))]
-        unsaid = [ln for ln in lines if not (WHO.search(ln) and len(WHO.search(ln).group(0).split()) <= 3)]
-        if unsaid:
-            warnings.append(f"{where}: {len(unsaid)} line{'s' if len(unsaid) > 1 else ''} under “What people can do "
-                            f"here” {'don' if len(unsaid) > 1 else 'doesn'}'t end with who can use it in a few words "
-                            f"(such as “{unsaid[0].strip()[:60]}”); end each with (Anyone), (Members), (Staff), "
-                            "(Senior staff) or a short role of the project's own, such as (Customers).")
+        for line in can_do.splitlines():
+            if line.lstrip().startswith(("- ", "* ")):
+                who = WHO.search(line)
+                if not (who and len(who.group(0).strip("() \t").split()) <= WHO_WORDS):
+                    unsaid.append({"page": where, "line": line.strip()})
     tech = re.compile(r"\s*\(([^()]*/[^()]*)\)")
     for flow in store.flows:
         steps, branches, _unread = flow_steps(flow.section("Steps"))
@@ -587,11 +590,31 @@ def check_owner_text(store: Store) -> list[str]:
     adoption = store.adoption()
     for b in adoption.blocks("Health") if adoption else []:
         look(f"{store.p.rel(adoption.path)} {b.id}", f"{b.title}\n{b.get('plan') or ''}")
+    return hits, unsaid
+
+
+def check_owner_text(store: Store, full: bool = False) -> list[str]:
+    """`owner_text_findings` as warnings: one with a count and the first few hits (all of them with `full`), and one
+    per page with lines missing who can use them."""
+    hits, unsaid = owner_text_findings(store)
+    warnings: list[str] = []
+    pages: dict[str, list[str]] = {}
+    for u in unsaid:
+        pages.setdefault(u["page"], []).append(u["line"])
+    for where, lines in pages.items():
+        many = len(lines) > 1
+        warnings.append(f"{where}: {len(lines)} line{'s' if many else ''} under “What people can do here” "
+                        f"{'don' if many else 'doesn'}'t end with who can use it in at most {WHO_WORDS} words (such as "
+                        f"“{lines[0][:60]}”); end each with (Anyone), (Members), (Staff), (Senior staff) or a short role "
+                        "of the project's own, such as (Customers).")
     if hits:
-        shown = "; ".join(f"{where}: {', '.join(names)}" for where, names in hits[:6])
+        cut = len(hits) if full else 6
+        shown = "; ".join(f"{h['where']}: {', '.join(h['names'])}" for h in hits[:cut])
+        more = f"; and {len(hits) - cut} more (`lae check --all` lists every one)" if len(hits) > cut else ""
         warnings.insert(0, f"{len(hits)} sentence{'s' if len(hits) > 1 else ''} the owner reads name code or LAE commands "
-                           f"({shown}{'; …' if len(hits) > 6 else ''}). Say it in plain words, and put the names under "
-                           "the technical part: How it works, Technical details, or a flow step's bracketed file aside "
+                           f"({shown}{more}). Say it in plain words, and put the names under the technical part: How it "
+                           "works, Technical details, a health item's detail (`lae health edit <id> --detail …`), or a "
+                           "flow step's bracketed aside, which counts as technical only with a file path in it: "
                            "`(shop/orders.py: save_order)`.")
     return warnings
 

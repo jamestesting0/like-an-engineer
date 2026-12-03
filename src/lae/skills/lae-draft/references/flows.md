@@ -11,7 +11,7 @@ A **system flow** is how one action moves through the system ("someone books a c
 3. [database] Saves the booking.
 ```
 
-   Each step says what happens in plain words the owner follows, never a function or module name; a step's technical detail goes in a bracketed aside at its end, naming the file: `2. [booking-server] Checks a spot is still free (server/bookings.py: check_spot).` The page shows the aside apart, as technical detail, and `lae check` counts steps that name code outside it.
+   Each step says what happens in plain words the owner follows, never a function or module name; a step's technical detail goes in a bracketed aside at its end that starts with the file's path (a path is required: an aside without a `/` is read as part of the step): `2. [booking-server] Checks a spot is still free (server/bookings.py: check_spot).` The page shows the aside apart, as technical detail, and `lae check` counts steps that name code outside it.
 
    Each step is tagged with its part (the part's id from `lae list parts`). Set `parts:` in the frontmatter. Keep it to 3–12 steps of at most 25 words; a branch always says its condition, `- otherwise → [part-id] …` covers the rest, and `- if <condition> → back to 2` loops back to an earlier step. Two steps in a row in different parts must match a connection on the map: if the map has none, add it to the part that starts it (`depends_on`, with a label), or fix the steps. Say what's declared versus observed in the code, and run `lae check`.
 2. **Ask** the open questions in one batch, as in requirements.

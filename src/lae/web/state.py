@@ -997,7 +997,7 @@ def health(store: Store, engine: Engine, results: dict, decisions: list[dict]) -
     doc = store.adoption()
     for b in (doc.blocks("Health") if doc else []):
         if b.get("state") in ("open", None, ""):
-            items.append(["warn" if b.get("level") != "risk" else "bad", b.title, b.get("plan") or ""])
+            items.append(["warn" if b.get("level") != "risk" else "bad", b.title, b.get("plan") or "", b.get("detail") or ""])
     return items
 
 

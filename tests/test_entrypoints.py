@@ -484,3 +484,65 @@ def test_a_scheduled_job_is_named_under_how_it_works_and_each_line_says_who(repo
     assert found["bake_reminder"]["named"]
     out = repo.lae("check")
     assert "orders.md: 2 lines under “What people can do here” don't end with who can use it" in out
+
+
+def test_check_json_and_all_list_every_owner_text_finding(repo):
+    """`lae check --json` printed plain text, and the owner-text warning showed 6 hits then "…", so an agent fixing
+    them couldn't see the rest."""
+    names = [f"save_part_{i}" for i in range(8)]
+    meta = {"kind": "part", "id": "orders", "title": "Orders", "parent": None, "role": "internal", "summary": "Orders.",
+            "paths": [], "depends_on": [], "reviewed": {}}
+    repo.write(".lae/map/parts/orders.md", "---\n" + yaml.safe_dump(meta, sort_keys=False) + "---\n## What it does\n"
+               + "".join(f"Keeps orders with `{n}`.\n" for n in names) + "\n## What people can do here\n"
+               "- `/orders list` — shows today's orders (Staff on duty today)\n- `/orders mine` — shows yours (senior staff)\n")
+    data = json.loads(repo.lae("check", "--json"))
+    assert {"errors", "warnings", "ownerText", "whoMissing"} <= set(data)
+    assert sorted(n for hit in data["ownerText"] for n in hit["names"]) == sorted(f"`{n}`" for n in names)
+    assert data["ownerText"][0]["where"] == ".lae/map/parts/orders.md What it does"
+    assert [m["line"] for m in data["whoMissing"]] == ["- `/orders list` — shows today's orders (Staff on duty today)"], \
+        "at most 3 words, capitalised or not"
+    shown = repo.lae("check", "--all")
+    assert all(f"`{n}`" in shown for n in names)
+    assert "`save_part_7`" not in repo.lae("check"), "without --all the warning shows the first few"
+
+
+def test_a_flow_steps_aside_is_technical_only_with_a_file_path(repo):
+    repo.write(".lae/map/flows/someone-orders.md", "---\nkind: flow\nid: someone-orders\ntitle: Someone orders\n"
+               "type: system\nparts: []\n---\n## Steps\n1. [orders] Saves the order (`save_order`).\n"
+               "2. [orders] Sends the email (shop/mail.py: `send_mail`).\n## Notes\n")
+    out = repo.lae("check")
+    assert "`save_order`" in out and "`send_mail`" not in out
+    assert "a file path" in out
+
+
+def test_a_health_items_code_names_go_in_its_detail(repo):
+    """Health advice had nowhere to put module names: the skills pointed to "the system plan", which may not exist."""
+    from lae.web.state import build
+    repo.lae("new", "health", "Emails can fail silently", "--plan", "Wrap `send_mail` in a retry.")
+    assert "`send_mail`" in repo.lae("check")
+    repo.lae("health", "edit", "HEALTH-1", "--plan", "Try sending again before giving up.",
+             "--detail", "Wrap `send_mail` in `shop.mail.retry`.")
+    repo.lae("health", "edit", "HEALTH-1", "--risk", "An order's email can be lost without anyone knowing")
+    assert "`send_mail`" not in repo.lae("check")
+    block = repo.store().adoption().block("HEALTH-1")
+    assert block.title == "An order's email can be lost without anyone knowing"
+    assert block.get("detail") == "Wrap `send_mail` in `shop.mail.retry`."
+    item = next(i for i in build(repo.store())["guide"]["health"] if i[1].startswith("An order's email"))
+    assert item[2] == "Try sending again before giving up." and item[3] == "Wrap `send_mail` in `shop.mail.retry`."
+    assert "Unknown health item" in repo.lae("health", "edit", "HEALTH-9", "--plan", "x", ok=False)
+
+
+def test_a_log_entrys_title_is_set_by_command(repo):
+    from conftest import new_log
+    log = new_log(repo, "Ran lae map entrypoints")
+    repo.lae("log", "set", log, "--title", "The map lists every command people can run")
+    assert repo.store().find_doc(log).meta["title"] == "The map lists every command people can run"
+
+
+def test_a_section_s_lines_are_counted_as_lines(repo):
+    """Replacing a section said "2 lines, was 1" for text of several lines in two paragraphs."""
+    repo.write(".lae/map/parts/orders.md", "---\nkind: part\nid: orders\ntitle: Orders\n---\n## What it does\n"
+               "Takes orders.\n\n## How it works\nA queue.\n")
+    out = repo.lae("map", "section", "orders", "What it does", "--text",
+                   "Takes the day's orders\nand keeps them until pickup.\n\nStaff can clear\nthem.")
+    assert "replaced What it does: 4 lines, was 1" in out

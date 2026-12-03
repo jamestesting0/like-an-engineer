@@ -521,6 +521,27 @@ def health_set(store: Store, hid: str, state: str) -> Doc:
     return doc
 
 
+def health_edit(store: Store, hid: str, risk: str | None, plan: str | None, detail: str | None) -> Doc:
+    """Change what a health finding says: its risk and plan are for the owner, its detail holds the code names."""
+    if not hid.startswith("HEALTH-"):
+        raise LaeError(f"Unknown health item `{hid}` (`lae list health`).")
+    try:
+        doc, block = store.find_block(hid)
+    except LaeError:
+        raise LaeError(f"Unknown health item `{hid}` (`lae list health`).") from None
+    if not any(x is not None for x in (risk, plan, detail)):
+        raise LaeError("Say what to change: --risk, --plan or --detail.")
+    if risk is not None:
+        block.title = risk
+    if plan is not None:
+        block.fields["plan"] = plan
+    if detail is not None:
+        block.fields["detail"] = detail
+    doc.put_block(block)
+    doc.save()
+    return doc
+
+
 # ----- agreed versions -----
 
 def _versions_dir(store: Store, key: str, kind: str):

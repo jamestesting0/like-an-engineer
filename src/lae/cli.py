@@ -250,7 +250,8 @@ def cmd_new(args):
             fields = {"kind": args.type or "other", "origin": args.origin or "agent", "detail": args.summary or "",
                       "state": "open", "reviewed": "", "record": ""}
         else:
-            fields = {"level": args.level or "warn", "plan": args.plan or "", "state": "open"}
+            fields = {"level": args.level or "warn", "plan": args.plan or "", "state": "open",
+                      **({"detail": args.detail} if args.detail else {})}
         doc.put_block(Block(bid, args.title, fields), section="Learned" if kind == "learned" else "Health")
         doc.save()
         out(args, {"id": bid}, f"Added {bid}")
@@ -285,6 +286,8 @@ def cmd_log(args):
         doc.meta["outcome"] = args.outcome
     if args.summary:
         doc.meta["summary"] = args.summary
+    if args.title:
+        doc.meta["title"] = args.title
     doc.save()
     from . import gitops
     from .work import FINISHED, refresh_saved
@@ -369,7 +372,11 @@ def cmd_statement(args):
             doc = st.pref_set(store, args.target, "adopted" if args.action == "adopt" else "retired", said(args))
     elif c == "learned":
         doc = st.learned(store, args.id, args.state, args.note or "", said(args))
+    elif c == "health" and args.set == "edit":
+        doc = st.health_edit(store, args.id, args.risk, args.plan, args.detail)
     elif c == "health":
+        if not args.state:
+            raise LaeError("Give the state: `lae health set <HEALTH-ID> open|planned|fixed|accepted-risk`.")
         doc = st.health_set(store, args.id, args.state)
     else:
         raise LaeError(c)
@@ -834,7 +841,12 @@ def cmd_check(args):
     if args.fix:
         for line in fix(store):
             print(f"Fixed: {line}")
-    errors, warnings = run(store)
+    errors, warnings = run(store, full=args.all or args.json)
+    if args.json:
+        from .check import owner_text_findings
+        hits, unsaid = owner_text_findings(store)
+        out(args, {"errors": errors, "warnings": warnings, "ownerText": hits, "whoMissing": unsaid})
+        return 1 if errors else 0
     for e in errors:
         print(f"ERROR {e}")
     for w in warnings:
@@ -1240,7 +1252,8 @@ NEW_KINDS = {
         "--type": "requirement, decision, rule, map or history", "--origin": "code, history, session or docs",
         "--summary": "where it came from"}),
     "health": ("Record a risk found in the project.", "<the risk, in plain words>", {
-        "--level": "warn (the default) or risk", "--plan": "the proposed fix"}),
+        "--level": "warn (the default) or risk", "--plan": "the proposed fix, in plain words",
+        "--detail": "the technical detail: modules, functions, tools"}),
 }
 
 
@@ -1281,7 +1294,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("kind", choices=["feature", "source", "plan", "decision", "log", "part", "flow", "study", "learned", "health"])
     s.add_argument("title", nargs="?", default="")
     for flag in ("--key", "--summary", "--type", "--feature", "--scope", "--parent", "--role", "--id", "--by", "--reason",
-                 "--why", "--session", "--stage", "--origin", "--level", "--plan"):
+                 "--why", "--session", "--stage", "--origin", "--level", "--plan", "--detail"):
         s.add_argument(flag)
     s.add_argument("--size", choices=["light", "standard", "deep"], help="a study: how much research it needs (required)")
     s.add_argument("--shape", choices=["choice", "explain", "method", "rewrite"], help="a study: the kind of question (default: choice)")
@@ -1296,7 +1309,7 @@ def build_parser() -> argparse.ArgumentParser:
                        ("--delivers", "requirement IDs this work built, comma-separated"),
                        ("--checked", "requirement IDs whose check steps you checked (tests listed in --evidence count by themselves)"),
                        ("--evidence", "receipt IDs from lae verify"), ("--steps", "plan step IDs"), ("--decisions", "decision IDs"),
-                       ("--parts", "part IDs"), ("--summary", "one plain sentence"),
+                       ("--parts", "part IDs"), ("--summary", "one plain sentence"), ("--title", "what the work did, for the owner"),
                        ("--workflow", "the workflow this work used, as <id>@v<n>")):
         s.add_argument(flag, help=what)
 
@@ -1356,10 +1369,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("id")
     s.add_argument("note", nargs="?")
     add_said(s)
-    s = p("health", cmd_statement, help="set a health finding's state")
-    s.add_argument("set", choices=["set"])
+    s = p("health", cmd_statement, help="set a health finding's state, or edit what it says")
+    s.add_argument("set", choices=["set", "edit"], metavar="set|edit")
     s.add_argument("id")
-    s.add_argument("state")
+    s.add_argument("state", nargs="?", help="set: open, planned, fixed or accepted-risk")
+    s.add_argument("--risk", help="edit: the risk, in plain words for the owner")
+    s.add_argument("--plan", help="edit: the proposed fix, in plain words for the owner")
+    s.add_argument("--detail", help="edit: the technical detail (modules, functions, tools)")
 
     for name in ("freeze", "unfreeze"):
         s = p(name, cmd_versions, help="agree a version" if name == "freeze" else "withdraw an agreement")
@@ -1487,6 +1503,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--file", help="section: a file holding its new text")
     s = p("check", cmd_check, help="validate the records")
     s.add_argument("--fix", action="store_true")
+    s.add_argument("--all", action="store_true", help="every finding in full, not the first few of a kind")
     p("index", cmd_index, help="rebuild the local index")
     s = p("migrate", cmd_migrate, help="move records to a newer format")
     s.add_argument("--dry-run", action="store_true")
