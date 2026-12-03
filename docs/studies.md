@@ -47,13 +47,13 @@ The agent tells the owner in one line what it's researching and roughly when the
 
 ## 4. What a study contains
 
-The record keeps six things, and the page shows them in this order:
+The record keeps six things, and the page shows them in this order: the recommendation, the options, what matters here (the criteria), the walkthrough, then the evidence with what wasn't researched.
 
 | Part | On the page | Rules LAE checks (`lae study ready`) |
 |---|---|---|
-| **Goal and criteria** | "What matters here": 3–5 criteria, each from a requirement, the brief, a house rule or a decision, or marked as the agent's assumption; musts marked | At least one requirement or brief goal, and every reference resolves; 3–5 criteria, each with a source |
 | **The recommendation** | Always visible at the top: the question, the recommendation as one sentence naming the option, *Clear choice* or *Depends on what matters more to you*, how sure the agent is and why, what you give up, how easy it is to undo (*Easy to change later*, *Takes work*, *Hard to undo*) and what undoing takes, *Would change if…*, and beside it the criterion that decided it and the strongest evidence against it | One sentence that doesn't open with "it depends"; confidence with a reason; what you give up; undo; at least one *Would change if*; the deciding criterion; the strongest point against |
 | **Options** | Each named in a few words (the name labels the table and the Adopt button). Compared side by side on the first view (on a phone, each row lists every option), in fixed rows: what you get, money, time until it works, your effort, what could go wrong, changing your mind later. Options ruled out early get one line each. | At least two options (or a reason there's only one); one is keeping things as they are (or "the simplest thing that works" for a new project); exactly one recommended; every row filled; money with its period and volume |
+| **Goal and criteria** | "What matters here": 3–5 criteria, each from a requirement, the brief, a house rule or a decision, or marked as the agent's assumption; musts marked | At least one requirement or brief goal, and every reference resolves; 3–5 criteria, each with a source |
 | **Walkthrough** | Every step title listed, each with a picture and one to three plain sentences; technical detail behind one disclosure | 3–7 steps, each with its sentences; each picture one LAE can show (a picture file must be a PNG, JPEG, GIF or WebP in the study's `figures/` folder) |
 | **Evidence** | Beside each claim, and in full below: what kind it is, where from, when | At least one item; every item has a kind; docs have a deep link (or a file in the project) and the date opened; a measurement names its log entry (or its test receipt) |
 | **What wasn't researched** | Plainly, next to the evidence, with how the agent researched: *live web*, *search index only*, or *no web* | Present |

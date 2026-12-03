@@ -9,7 +9,7 @@ LAE helps people who don't code build software with an AI coding agent, such as 
 
 A local web app shows all of it in plain language, and the owner can answer questions and approve plans there.
 
-**Status: design.** Nothing is installable yet. These documents are the specification the first version will be built from (`roadmap.md`).
+**Status: pre-release (0.1).** LAE can be installed and used (`INSTALL.md`), and is being tried on real projects before its first public release (`roadmap.md`). These documents are its specification.
 
 ## The documents
 
@@ -22,7 +22,7 @@ A local web app shows all of it in plain language, and the owner can answer ques
 | [workflows.md](workflows.md) | Workflows: jobs the project keeps needing, written down from the runs that worked here, approved by the owner and installed as a skill in every coding app |
 | [playbook.md](playbook.md) | The project playbook: a custom set of instructions and guides for each project, so any agent works like staff who know the codebase and its conventions |
 | [harness.md](harness.md) | How LAE gets the agent to work like an engineer: the working agreement, hooks, recording modes, checkpoints, setup, session reading, evidence |
-| [skills.md](skills.md) | The three agent skills (`lae-init`, `lae-draft`, `lae-record`) and their exact descriptions |
+| [skills.md](skills.md) | The six agent skills (`lae-init`, `lae-draft`, `lae-record`, `lae-engineer`, `lae-study`, `lae-workflows`) and their exact descriptions |
 | [cli.md](cli.md) | The `lae` command reference (used by the agent; rarely by people) |
 | [web-app.md](web-app.md) | The web app's design: screens, words, states, interaction and data contract |
 | [design/web-app-prototype.html](design/web-app-prototype.html) | A clickable prototype with sample data. Open it in a browser. |
