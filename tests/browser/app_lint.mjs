@@ -113,7 +113,9 @@ const LINT = String.raw`(() => {
     if (!after) continue; const rg = document.createRange(), t = after.textContent, i0 = t.search(/\S/); rg.setStart(after, i0); rg.setEnd(after, Math.min(t.length, i0 + 1));
     const tr = rg.getClientRects()[0]; if (!tr || tr.left - ir.right > 16 || tr.left < ir.left) continue;
     const off = (ir.top + ir.height / 2) - (tr.top + tr.height / 2);
-    if (Math.abs(off) > 1.5) add('icon-centre', svg.parentElement, 'icon centre ' + off.toFixed(1) + 'px off the text beside it'); }
+    // 2.5px: the text's box is its font's ascent and descent, which sit up to 2px differently on Linux and Windows fonts
+    // than on macOS for the same centred line; a real misalignment (a baseline-aligned icon, a stray margin) is larger.
+    if (Math.abs(off) > 2.5) add('icon-centre', svg.parentElement, 'icon centre ' + off.toFixed(1) + 'px off the text beside it'); }
 
   // 5. No browser chrome where the app has its own: a file input never shows; a radio or checkbox is drawn by the app.
   for (const el of main.querySelectorAll('input[type=file], input[type=radio], input[type=checkbox]')) { const r = el.getBoundingClientRect(), s = getComputedStyle(el);

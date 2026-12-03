@@ -39,6 +39,8 @@ try {
   const go = async hash => { await run(`location.hash = ${q(hash)}`); await sleep(350); };
   const reload = async () => { await send('Page.reload'); await loaded(); await sleep(300); };
   const text = sel => run(`document.querySelector(${q(sel)})?.textContent ?? null`);
+  // A toast replaces the one before it a moment after the click lands; a slow machine shows the old one for a while.
+  const toastSays = async want => { for (let i = 0; i < 50 && await text('#toast') !== want; i++) await sleep(100); return text('#toast'); };
   const rect = sel => run(`(() => { const r = document.querySelector(${q(sel)})?.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height] : null; })()`);
   const mouse = (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
   async function press(sel) {
@@ -181,7 +183,7 @@ try {
     check('a study\'s chosen step is still chosen after a reload', await run(`document.querySelector('[data-study-step="${orders}:1"]')?.getAttribute('aria-current')`) === 'step');
     await go('#/studies/where-should-lena-see-new-orders');
     await press('.rec-act [data-study-adopt]'); await settle();
-    check('adopting says Adopted', await text('#toast') === 'Adopted', await text('#toast'));
+    check('adopting says Adopted', await toastSays('Adopted') === 'Adopted', await text('#toast'));
   });
   // --- Needs you ---
   await section('Needs you', async () => {
@@ -213,7 +215,7 @@ try {
     await press('[data-wf-retire="weekly-order-summary"]');
     await run(`(() => { const t = document.getElementById('wf-retire'); t.value = 'Lena reads the orders on the tablet now'; t.dispatchEvent(new Event('input', {bubbles: true})); })()`);
     await press('[data-wf-form="retire:weekly-order-summary"] button[type=submit]'); await settle();
-    check('retiring says Retired, and the page says the agent no longer uses it', await text('#toast') === 'Retired'
+    check('retiring says Retired, and the page says the agent no longer uses it', await toastSays('Retired') === 'Retired'
       && await text('#main .head .lede') === 'Your agent no longer uses this, even when you ask for it by name.', `${await text('#toast')} | ${await text('#main .head .lede')}`);
   });
   // --- what an acceptance trial found on Home, a plan and the Project guide ---

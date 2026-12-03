@@ -818,7 +818,7 @@ def cmd_map(args):
             lines.append(f"  {r['path']} — {said}")
         out(args, {"part": args.target, "files": rows}, "\n".join(lines))
     elif args.action == "section":
-        title = args.target if args.brief else args.new
+        title = args.brief if isinstance(args.brief, str) else args.target if args.brief else args.new
         if not title or (not args.brief and not args.target) or (args.text is None) == (args.file is None):
             raise LaeError('Name the page, the section and its text once: `lae map section <part-id> "<Section>" '
                            '--text "…"` (or --file <path>); `lae map section --brief "<Section>" …` for the project brief.')
@@ -1498,7 +1498,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--undescribed", action="store_true", help="files: every part with code files Key files don't describe")
     s.add_argument("--title", help="rename: the part's new name")
     s.add_argument("--all", action="store_true")
-    s.add_argument("--brief", action="store_true", help="section: a section of the project brief, not of a part")
+    # `--brief "<Section>"` takes the title itself: Python 3.11 won't read a title given after the flag as a positional.
+    s.add_argument("--brief", nargs="?", const=True, default=False, metavar="SECTION",
+                   help="section: a section of the project brief, not of a part (its title, or give the title first)")
     s.add_argument("--text", help="section: its new text")
     s.add_argument("--file", help="section: a file holding its new text")
     s = p("check", cmd_check, help="validate the records")
