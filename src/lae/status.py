@@ -134,20 +134,22 @@ class Engine:
             self._log_commit[log_id] = c if c and c.sha in self.on_branch else None
         return self._log_commit[log_id]
 
-    def _paths(self, feature: Feature, req: Block) -> list[str]:
+    def _paths(self, feature: Feature, req: Block) -> tuple[list[str], list[str]]:
+        """R's own paths, or with none, the files its parts' globs name today; and those globs."""
         paths = req.items("paths")
         if paths:
-            return paths
+            return paths, []
         from .mapping import effective_paths, files_of
         part_globs = []
         for part in self.store.parts:
             if part.meta.get("id") in (feature.doc.meta.get("parts") or []) or part.meta.get("id") in req.items("parts"):
                 part_globs += effective_paths(self.store, part)
-        return files_of(self.store, part_globs) if part_globs else []
+        return (files_of(self.store, part_globs) if part_globs else []), part_globs
 
-    def later_changes(self, paths: list[str], since: datetime, include_global: bool,
+    def later_changes(self, owned, since: datetime, include_global: bool,
                       after: gitops.Commit | None = None) -> list[gitops.Commit]:
-        """Commits after the commit that recorded a check or confirmation (`after`), in history order.
+        """Commits after the commit that recorded a check or confirmation (`after`), in history order, that changed a
+        file `owned(path)` says is R's.
 
         Without that commit (a confirmation not committed yet) they're found by time. Commit times have
         one-second precision, so a commit in the same second then counts as later: the requirement shows amber
@@ -158,7 +160,7 @@ class Engine:
                 break
             if c.trailers("LAE-Record") and all(f.startswith(".lae/") for f in c.files):
                 continue
-            if any(f in paths for f in c.files) or (include_global and any(gitops.matches(f, self.global_patterns) for f in c.files)):
+            if any(owned(f) for f in c.files) or (include_global and any(gitops.matches(f, self.global_patterns) for f in c.files)):
                 out.append(c)
         return out
 
@@ -210,7 +212,7 @@ class Engine:
     # ----- the table -----
     def status(self, feature: Feature, req: Block) -> Result:
         rid, current_hash = req.id, text_hash(req)
-        paths = self._paths(feature, req)
+        paths, part_globs = self._paths(feature, req)
         confirmations = [c for c in (parse_confirmation(x) for x in req.items("confirmations")) if c and not c.retracted]
         confirmations.sort(key=lambda c: c.time)
         last_conf = confirmations[-1] if confirmations else None
@@ -235,6 +237,11 @@ class Engine:
             # No paths recorded yet: the files the delivering checkpoints changed stand in, so later changes to
             # them are still noticed.
             paths = sorted({f for c, _d in delivering for f in c.files if not f.startswith(".lae/")})
+        from .mapping import claims
+
+        def owned(f: str) -> bool:
+            # The parts' globs, not today's files: a file a later commit deleted or moved away is no longer tracked.
+            return f in paths or any(claims(g, f) for g in part_globs)
         receipts = sorted((r for r in self.store.receipts if rid in (r.get("covers") or {})), key=receipt_order)
         detail = {"paths": paths, "hash": current_hash}
         if delivering:
@@ -274,7 +281,7 @@ class Engine:
         def recheck_for(later: list[gitops.Commit]):
             """The newest passing receipt that tested exactly what the latest change committed. The working
             agreement re-checks before checkpointing, so the receipt usually predates the commit it proves."""
-            touched = set(paths) | {f for c in later for f in c.files if gitops.matches(f, self.global_patterns)}
+            touched = set(paths) | {f for c in later for f in c.files if owned(f) or gitops.matches(f, self.global_patterns)}
             for r in reversed(passing):
                 seen = sorted(touched | set(r["covers"][rid].get("files") or {}))
                 if files_at_receipt(self.root, r, rid, seen) == self._blobs_at(seen, later[0].sha):
@@ -288,7 +295,7 @@ class Engine:
         # 6–7 confirmed by a person (when that is the newest proof)
         if works and (not last_check or works.time >= last_check[0]):
             old = datetime.now(works.time.tzinfo) - works.time > self.max_age
-            later = self.later_changes(paths, works.time, include_global=old, after=self.recorded_in(feature, works))
+            later = self.later_changes(owned, works.time, include_global=old, after=self.recorded_in(feature, works))
             info = {**detail, "confirmation": works, "later": later}
             if not later:
                 return Result("confirmed", info)
@@ -308,7 +315,7 @@ class Engine:
                     seen = sorted(set(paths) | set(r["covers"][rid].get("files") or {}))
                     if files_at_receipt(self.root, r, rid, seen) == self._blobs_at(seen, commit.sha):
                         receipt = r
-            later = self.later_changes(paths, t, include_global=receipt is not None, after=commit)
+            later = self.later_changes(owned, t, include_global=receipt is not None, after=commit)
             info = {**detail, "log": doc, "commit": commit, "receipt": receipt, "later": later}
             if not later:
                 return Result("evidence" if receipt else "reported", info)

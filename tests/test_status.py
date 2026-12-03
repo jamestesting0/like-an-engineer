@@ -443,8 +443,11 @@ def test_status_says_an_unfinished_plan_is_being_written_not_waiting_for_the_own
     assert "1 plan waiting for your go-ahead" in out and "Being written" not in out
 
 
-def test_a_feature_on_an_area_follows_the_code_of_the_parts_inside_it(repo):
-    """A feature linked to an area (`parts: [ordering]`) whose own `paths:` are empty didn't notice its code changing."""
+@pytest.mark.parametrize("change", ["edit", "delete", "rename"])
+def test_a_feature_on_an_area_follows_the_code_of_the_parts_inside_it(repo, change):
+    """A feature linked to an area (`parts: [ordering]`) whose own `paths:` are empty didn't notice its code changing.
+    Nor its code being deleted or moved away: the area's files were listed from today's tracked files, which no longer
+    include the file a later commit removed, so neither the later commit nor a re-check run before it saw the removal."""
     from conftest import built, owner_confirms
     write_code(repo)
     for pid, parent, paths in (("ordering", None, []), ("order-server", "ordering", ["shop/orders.py"]),
@@ -459,9 +462,15 @@ def test_a_feature_on_an_area_follows_the_code_of_the_parts_inside_it(repo):
     repo.git("add", ".lae")
     repo.git("commit", "-qm", "the record of the work")  # so the work's own commit names no code
     owner_confirms(repo, "ORD-2")
+    repo.lae("verify", "--covers", "ORD-2", *check_cmd())  # passes, but tests the code as it was before the change
     assert repo.status("ORD-2") == "confirmed"
-    repo.write("shop/orders.py", "def summary(cake):\n    return 'changed'\n")
+    if change == "edit":
+        repo.write("shop/orders.py", "def summary(cake):\n    return 'changed'\n")
+        repo.git("add", "shop/orders.py")
+    elif change == "delete":
+        repo.git("rm", "-q", "shop/orders.py")
+    else:
+        repo.git("mv", "shop/orders.py", "shop/order_lines.py")
     log = new_log(repo, "Change the wording", outcome="done", type=["refactor"])
-    repo.git("add", "shop/orders.py")
     repo.lae("checkpoint", log)
     assert repo.status("ORD-2") == "stale"
