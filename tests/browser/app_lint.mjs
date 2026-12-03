@@ -50,6 +50,23 @@ const LINT = String.raw`(() => {
     else if (t.includes('**')) add('raw-markup', n.parentElement, '** in ' + JSON.stringify(t.trim().slice(0, 80)));
     else if (/(^|\n)\s*- \S/.test(t) && (n === n.parentElement.firstChild || /\n\s*- /.test(t))) add('raw-markup', n.parentElement, 'a "- " list line in ' + JSON.stringify(t.trim().slice(0, 80))); }
 
+  // A chip inside brackets sits against them: "(x)", never "( x )".
+  const glyphAt = (node, i) => { const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + 1); return r.getClientRects()[0]; };
+  for (const c of main.querySelectorAll('code')) { if (!vis(c) || !shown(c) || diagram(c)) continue; const inner = walker(c)[0]; if (!inner) continue;
+    const prev = c.previousSibling, next = c.nextSibling, first = glyphAt(inner, 0), last = glyphAt(inner, inner.textContent.length - 1);
+    if (prev && prev.nodeType === 3 && prev.textContent.endsWith('(')) { const p = glyphAt(prev, prev.textContent.length - 1); if (p && first && Math.abs(first.top - p.top) < 8 && first.left - p.right > 3.5) add('paren-gap', c, (first.left - p.right).toFixed(1) + 'px between "(" and the code'); }
+    if (next && next.nodeType === 3 && next.textContent.startsWith(')')) { const p = glyphAt(next, 0); if (p && last && Math.abs(last.top - p.top) < 8 && p.left - last.right > 3.5) add('paren-gap', c, (p.left - last.right).toFixed(1) + 'px between the code and ")"'); } }
+
+  // A number says once per view: a tab's count isn't repeated by the list's count under it, nor a heading's by its panel.
+  const nums = el => (el?.textContent.match(/\d+/g) || []).map(Number);
+  const tabN = nums(main.querySelector('.tabs [aria-current=page] .n'))[0];
+  for (const c of main.querySelectorAll('.coll .count')) if (tabN != null && vis(c) && new RegExp('^' + tabN + '\\b').test(c.textContent.trim())) add('count-twice', c, tabN + ' is in the tab and again in the count');
+  for (const h of main.querySelectorAll('.panel-h')) { const t = h.querySelector('h2'), n = [...h.querySelectorAll(':scope > .small')].flatMap(nums); if (t && vis(h) && nums(t).some(x => n.includes(x))) add('count-twice', h, 'the heading and its count say the same number'); }
+
+  // Form cards on one page share one width.
+  const forms = [...main.querySelectorAll('form.panel')].filter(f => vis(f) && shown(f)), widths = [...new Set(forms.map(f => Math.round(f.getBoundingClientRect().width)))];
+  if (widths.length > 1) add('form-width', forms[0], 'form cards of ' + widths.join(', ') + 'px on one page');
+
   // Inline code: a short one never breaks; a long one breaks only at its spaces.
   for (const c of main.querySelectorAll('code')) { if (!vis(c) || !shown(c)) continue; const t = c.textContent;
     if (t.length <= 24 && c.getClientRects().length > 1) add('code-break', c, 'a short code is split over two lines');
@@ -202,6 +219,16 @@ for (const w of [1440, 390]) {
     const reached = new Set(routes.map(r => r.replace(/^#\/?/, '').split('/')[0]));
     for (const k of known) if (!reached.has(k)) { routes.push('#/' + k); reached.add(k); }
     console.log(`ROUTES ${routes.length}: ${routes.join(' ')}`);
+  }
+  // Skip to content focuses the page, leaves the address as it was, and clears the logo when it shows.
+  {
+    await visit('#/home');
+    const bad = await run(`(() => { const s = document.querySelector('.skip'); s.focus(); const r = s.getBoundingClientRect(), logo = document.querySelector(window.innerWidth < 761 ? '.top strong' : '.brand').getBoundingClientRect();
+      return r.right > logo.left && r.left < logo.right && r.bottom > logo.top && r.top < logo.bottom ? 'it covers the logo' : ''; })()`);
+    for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+    await settle();
+    const after = await run(`[location.hash, document.activeElement.id, document.getElementById('main').innerText.includes('Page not found')]`);
+    if (bad || after[0] !== '#/home' || after[1] !== 'main' || after[2]) { findings++; console.log(`FAIL skip-link #/home @${w} :: ${bad} ${JSON.stringify(after)}`); }
   }
   const tested = new Set();
   for (const t of ['light', 'dark']) {

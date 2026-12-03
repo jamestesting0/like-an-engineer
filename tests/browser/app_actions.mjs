@@ -247,7 +247,7 @@ await step('Home shows what changed since the last visit, keeps it after you fol
   await run('history.back()'); await sleep(400);
   afterBack = await text('.since');
   await agentWrites();
-}, async () => (afterBack || '').includes('Problem reported: ORD-3') && (await text('.since')).includes('Problem reported: ORD-3') || console.log(afterBack));
+}, async () => { const said = t => /ORD-3 [^·]*· problem reported/.test(t || ''); return said(afterBack) && said(await text('.since')) || console.log(afterBack); });
 
 // A 1x1 PNG, as a screenshot pasted, dropped or chosen would arrive.
 const PNG = `(() => { const b = atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');

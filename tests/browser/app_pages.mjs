@@ -236,7 +236,7 @@ try {
     check('a plan\'s cost written as a list shows as a list', JSON.stringify(cost?.items) === JSON.stringify(['Money: about €1 a month.', 'Time: an hour of agent work.'])
       && !cost.text.includes('- Money'), JSON.stringify(cost));
     await go('#/guide');
-    const guide = await run(`(() => { const sec = t => [...document.querySelectorAll('#main h3')].find(h => h.textContent === t)?.parentElement;
+    const guide = await run(`(() => { const sec = t => [...document.querySelectorAll('#main h2, #main h3')].find(h => h.textContent === t)?.closest('section');
       return { main: document.getElementById('main').innerText, play: sec('How your agent works here')?.innerHTML || '', got: [...(sec('How it got here')?.querySelectorAll('li') || [])].map(li => li.innerText.split('\\n')[0]) }; })()`);
     check('the guide lists a house rule once', guide.main.split('Prices are stored in cents').length - 1 === 1, guide.main.split('\n').filter(l => l.includes('cents')).join(' | '));
     check('…shows the playbook\'s inline code as code', !guide.play.includes('\`') && guide.play.includes('<code>'), guide.play.slice(0, 400));
@@ -293,6 +293,51 @@ try {
       && rows[1][1].startsWith('In a .env file') && rows[1][2], JSON.stringify(rows));
     const [dt, dd] = await run(`[...[...document.querySelectorAll('#g-needs .lrow')][1].children].map(x => Math.round(x.getBoundingClientRect().left))`);
     check('the label sits in a column of its own', dd - dt >= 100, `${dt} ${dd}`);
+  });
+  // A designer's review of the owner's project (round 3): the guide a wall of detail, code names in owner sentences, a
+  // search box that kept old words, table rows only clickable on their title, "Owner (owner)".
+  await section('the guide leads each labelled row with one plain sentence; the rest is behind Details', async () => {
+    await go('#/guide');
+    const rows = await run(`[...document.querySelectorAll('#g-needs .lrow dd')].map(dd => [dd.querySelector(':scope > p')?.textContent, dd.querySelectorAll(':scope > p').length, dd.querySelector(':scope > details > summary')?.textContent || '', dd.querySelector(':scope > details')?.textContent || ''])`);
+    check('Runtime says its sentence without the brackets, and keeps them under Details', rows[0]?.[0] === 'Python 3.12, with the libraries in requirements.txt.' && rows[0][1] === 1 && rows[0][2] === 'Details' && rows[0][3].includes('(Flask and SQLAlchemy)'), JSON.stringify(rows));
+    check('Settings names its settings in its one line', rows[1]?.[0] === 'In a .env file on this computer and on the server, never in git: RESEND_API_KEY, SHOP_SECRET_KEY.', JSON.stringify(rows[1]));
+    const side = await run(`(() => { const s = document.querySelector('.gside').getBoundingClientRect(), last = [...document.querySelectorAll('.gpage > .gsec')].at(-1).getBoundingClientRect(), main = document.querySelector('.gpage').getBoundingClientRect(); return [Math.round(s.bottom), Math.round(last.top), Math.round(last.width), Math.round(main.width)]; })()`);
+    check('below the status cards the guide takes the full width', side[1] < side[0] || side[2] === side[3], JSON.stringify(side));
+  });
+
+  await section('a flow step says its sentence without the code’s names; they are in Technical detail', async () => {
+    const fhash = '#/map/flows/' + await run(`D.flows.find(f => /price/i.test(f.title)).id`);
+    await go(fhash);
+    const step = await run(`(() => { const s = document.querySelector('[data-fstep="2"]'); return [s.querySelector('.fl-say').innerHTML, s.querySelector('details')?.textContent || '']; })()`);
+    check('“Checks the price with parse_price” reads “Checks the price.”, parse_price under Technical detail', step[0] === 'Checks the price.' && step[1].includes('parse_price') && step[1].includes('shop/orders.py'), JSON.stringify(step));
+  });
+
+  await section('the sidebar search box shows the words only on the results', async () => {
+    await go('#/home');
+    await run(`(() => { const q = document.getElementById('gq'); q.value = 'order'; document.getElementById('gsearch').requestSubmit(); })()`);
+    await sleep(300);
+    const onResults = await run(`[location.hash, document.getElementById('gq').value]`);
+    await go('#/plans');
+    check('searched, then left: the box is empty again', onResults[0] === '#/search/order' && onResults[1] === 'order' && await run(`document.getElementById('gq').value`) === '', JSON.stringify(onResults));
+  });
+
+  await section('a requirement’s row in the table opens it wherever it is clicked', async () => {
+    await go('#/features/all');
+    const want = await run(`document.querySelector('table.reqs tbody tr').dataset.href`);
+    await run(`document.querySelector('table.reqs tbody tr td:nth-child(4)').click()`); await sleep(300);
+    check('a click on the status cell opens the requirement', !!want && await run('location.hash') === want, want);
+  });
+
+  await section('Settings and History say things once and plainly', async () => {
+    await go('#/settings');
+    const people = await text('#settings');
+    check('Settings never says “(owner)” after a name', !people.includes('(owner)') && people.includes('Ask for a plan'), people.slice(0, 200));
+    const id = await run(`D.log.find(l => (l.notChecked || '').includes('the order page was not opened')).id`);
+    await go(`#/activity/${id}`);
+    check('a piece of work’s page says “Not checked:” in bold, as “Reported:” is', await run(`[...document.querySelectorAll('#main .proofline strong')].some(s => s.textContent === 'Not checked:')`));
+    await go('#/history/work');
+    const icons = await run(`[...document.querySelectorAll('#main .entry .kind')].map(k => [k.textContent.trim(), k.querySelector('use')?.getAttribute('href') || ''])`);
+    check('a kind of work has an icon only where it means something (none for “Research”)', icons.some(([k, i]) => k.startsWith('Research') && !i) && icons.filter(([k]) => k.startsWith('New feature')).every(([, i]) => i === '#i-feature'), JSON.stringify(icons.slice(0, 6)));
   });
   check('no script errors', !errors.length, errors.join(' | '));
   ws.close();

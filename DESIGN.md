@@ -321,7 +321,9 @@ The owner judged an earlier build "not up to standard" on details no review had 
 
 ### Text
 - **Everything the agent writes is rendered, never shown raw.** `` `code` `` is code, `**bold**` is bold, `- ` lines are a list, wherever record text appears (summaries, steps, Try it, guides, quotes, plans, notes). No literal backticks, `**`, or leading `- ` in visible text.
-- **Inline code** is mono at 0.9em on a tinted chip (`--code-bg`) with text at 4.5:1 in both themes; a chip never breaks inside a word or after a leading `/`: one of up to 24 characters stays on one line, a longer one (`/match base set store now`) wraps only at its spaces.
+- **Inline code** is mono at 0.9em on a tinted chip (`--code-bg`) with text at 4.5:1 in both themes; a chip never breaks inside a word or after a leading `/`: one of up to 24 characters stays on one line, a longer one (`/match base set store now`) wraps only at its spaces; against a bracket it takes no extra room, so `(x)` never reads as "( x )".
+- **The owner's words, not the code's:** a function's or module's name (`save_order`, `shop.core`) never stands in an owner's sentence; it goes to the step's Technical detail or a quiet "In the code" aside. Commands, file names and settings the owner uses stay.
+- **A number once per view:** a tab's count isn't repeated by the count under it; a heading's number isn't repeated beside it.
 - **Breathing room:** prose is line-height 1.5; between stacked blocks (a paragraph and a list, a quote and its items, text and the tab bar below it) at least 8px, before a heading or a tab bar at least 22px. Nothing touches. Measured between the text, so a list's rows bring their own padding; a heading and the line under it, or two small lines of metadata, are one unit.
 - **No silent truncation.** Text is cut only in a list row, with "…" and the full text one click away on the record's page; never inside a sentence the owner is reading.
 - **Contrast:** every visible text node is at least 4.5:1 against what is actually behind it (3:1 at 18px and up, or 14px bold), in both themes, including placeholders, disabled labels and text on tinted chips.
@@ -335,6 +337,7 @@ The owner judged an earlier build "not up to standard" on details no review had 
   - files are **pasted or dropped onto the field they belong to** (the description box takes a screenshot), with a quiet "Add a picture" text button as the fallback; never a browser "Browse…" button;
   - validation is the app's own message under the field, in words ("Say what happened"), never the browser's "Please fill out this field" bubble (`novalidate`).
 - **Focus is for keyboards:** a 2px ring with a 2px offset on `:focus-visible` only; a click never leaves a ring or a box around a control, even where the browser treats a control focused again after a redraw as keyboard focus (Firefox does). A text field is the exception that proves it: it shows where the typing goes by its border, on click as on Tab.
+- **Form cards on one page share one width.**
 - **Attached controls look attached:** a select and its direction button share one border and one height; otherwise they get the 8px row gap.
 
 ### Containers and layout

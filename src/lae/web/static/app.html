@@ -79,14 +79,19 @@ h3{font-size:15px;font-weight:600}
 p{margin:0;text-wrap:pretty}
 pre{margin:0;font:12.5px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--sunk);border:1px solid var(--line2);border-radius:8px;padding:10px 12px;color:var(--ink2)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.skip{position:absolute;left:-999px;top:8px;background:var(--raise);padding:8px 12px;border-radius:8px;z-index:9}
-.skip:focus{left:8px}
+/* Skip to content shows at the top centre, clear of the logo and the phone's top bar. */
+.skip{position:absolute;left:-999px;top:10px;background:var(--raise);color:var(--ink);border:1px solid var(--field);padding:8px 14px;border-radius:9px;z-index:60;font-weight:600}
+.skip:focus{left:50%;transform:translateX(-50%)}
 svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .mono{font-family:var(--mono);font-size:12.5px}
 /* Inline code: a tinted chip that never breaks inside a word or after a leading "/" (rich() keeps each word of a long
    command whole, so it wraps only at its spaces). */
-code{font:0.9em/1.3 var(--mono);color:var(--ink);background:var(--code-bg);border-radius:4px;padding:1px 4px;white-space:nowrap;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+code{font:0.9em/1.3 var(--mono);color:var(--ink);background:var(--code-bg);border-radius:4px;padding:1px 3px;white-space:nowrap;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 code.long{white-space:normal}
+code.po{padding-left:1px}
+code.pc{padding-right:1px}
+/* The code's own names, said quietly after an owner's sentence. */
+.incode{font-size:12.5px;color:var(--ink3)}
 code .w{white-space:nowrap}
 .muted{color:var(--ink3)} .soft{color:var(--ink2)} .small{font-size:13px} .nowrap{white-space:nowrap}
 
@@ -228,6 +233,9 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .coll select{max-width:12.5rem;text-overflow:ellipsis}
 .coll label.inl{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
 .coll .count{font-size:13px;color:var(--ink3);margin-left:auto}
+/* While filtered, "3 of 19" and Clear filters stay together at the row's end. */
+.coll .collend{margin-left:auto;display:inline-flex;align-items:center;gap:8px}
+.coll .collend .count{margin:0}
 /* The sort and its direction are one control: one border, one height. */
 .sortgrp{display:inline-flex;align-items:stretch}
 .sortgrp select{border-top-right-radius:0;border-bottom-right-radius:0}
@@ -266,7 +274,10 @@ details.more[open] summary{margin-bottom:8px}
 .entry time{font-size:13px;color:var(--ink3);padding-top:1px}
 .entry .t{font-weight:600}
 .entry .sum{color:var(--ink2);margin-top:3px;max-width:75ch}
-.entry .why{margin-top:4px;font-size:14px;color:var(--ink2);max-width:80ch}
+.entry .why{margin-top:4px;font-size:14px;color:var(--ink2)}
+/* A piece of work's own page: its date and time on one line. */
+.entry.solo{grid-template-columns:max-content minmax(0,1fr)}
+.entry time{white-space:nowrap}
 .entry .shot{display:block;max-width:min(100%,420px);margin-top:10px;border:1px solid var(--line);border-radius:8px}
 .proofline{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13.5px}
 .proofline>span:first-child:has(>svg){display:flex;align-items:center;height:1lh;flex:none}
@@ -576,14 +587,17 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
 /* A segment's label stays on one line on wider screens, so every control in a row keeps one height; a phone may wrap it. */
 @media (min-width:600px){.segc label{white-space:nowrap}}
 /* Settings: what it is and what the current choice means on the left, the control on the right. */
-.setting{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 24px;padding:16px 20px;border-top:1px solid var(--line2)}
+/* Every setting's control is the same width, so the controls line up down the page. */
+.setting{display:grid;grid-template-columns:minmax(0,1fr) min(440px,58%);align-items:center;gap:2px 24px;padding:16px 20px;border-top:1px solid var(--line2)}
 .setting:first-child{border-top:0}
 .setting h2{font-size:15px;font-weight:650;letter-spacing:0}
 .setting .hint{grid-column:1;font-size:13px;color:var(--ink2);margin-top:2px}
 .setting>.segc{grid-column:2;grid-row:1 / span 2;display:grid}
 .setting.info{display:block}
 .setting.info p{margin-top:4px}
-@media (max-width:760px){.setting{grid-template-columns:minmax(0,1fr);gap:8px}.setting>.segc{grid-column:1;grid-row:auto}.setting .hint{margin-top:0}.segc label{padding:2px 6px}}
+@media (max-width:760px){.setting{grid-template-columns:minmax(0,1fr);gap:8px}.setting .hint{margin-top:0}
+  /* On a phone a setting's choices stack, one full-width row each, so no label wraps and every row is one height. */
+  .setting>.segc{grid-column:1;grid-row:auto;grid-auto-flow:row}.setting>.segc label{min-height:40px}}
 /* A message under a field, in words, instead of the browser's bubble. */
 .ferr{display:flex;align-items:flex-start;gap:6px;margin-top:6px;font-size:13.5px;color:var(--bad)}
 .ferr svg.i{width:16px;height:16px;margin-top:calc((1lh - 16px) / 2)}
@@ -649,7 +663,10 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
   .detail{padding:20px 18px}
   #compdetail,.mapgrid>section{scroll-margin-top:76px}
   .canvas{height:380px}
-  .coll .count{margin-left:0;width:100%}
+  .coll .count,.coll .collend{margin-left:0;width:100%}
+  /* Stacked on a phone, every control is the full width. */
+  .coll :is(.search, .sortgrp, select){flex:1 1 100%;max-width:none}
+  .coll .sortgrp select{flex:1}
 }
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
 .chipbtn{font:inherit;font-size:13.5px;border:1px solid var(--line);background:var(--surface);color:var(--ink2);border-radius:999px;padding:4px 12px;cursor:pointer}
@@ -690,6 +707,24 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .pbgroup li{margin:3px 0}
 .blocklist{margin:0;padding-left:18px}
 .blocklist li+li{margin-top:3px}
+/* One disclosure marker everywhere: a small chevron before the words that turns when open. */
+details:not(.group):not(.whole)>summary{list-style:none}
+details:not(.group):not(.whole)>summary::-webkit-details-marker{display:none}
+details:not(.group):not(.whole)>summary::before{content:"";display:inline-block;width:6px;height:6px;margin:0 9px 2px 1px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+details[open]:not(.group):not(.whole)>summary::before{transform:rotate(45deg);margin-bottom:4px}
+/* The requirement table: a whole row opens its requirement; the status's word is quiet, its glyph keeps the tone. */
+table.reqs tr[data-href]{cursor:pointer}
+table.reqs td .st{color:var(--ink2);font-weight:550}
+table.reqs td .st.t-ok svg{color:var(--ok)} table.reqs td .st.t-warn svg{color:var(--warn)} table.reqs td .st.t-bad svg{color:var(--bad)} table.reqs td .st.t-info svg{color:var(--info)}
+.kindline{display:block;margin-top:2px}
+@media (min-width:1081px){table.reqs .srccol{white-space:nowrap}}
+/* A picture added to a report: shown small, larger on a click; a drag over the box says where it goes. */
+.shotzoom{all:unset;cursor:zoom-in;border-radius:6px}
+.shotzoom:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.shotprev.big{flex-wrap:wrap}
+.shotprev.big .shotzoom{cursor:zoom-out}
+.shotprev.big img{max-width:100%;max-height:70vh}
+.dropzone.over::after{content:"Drop the picture to add it";position:absolute;inset:-4px;display:grid;place-items:center;border:2px dashed var(--accent);border-radius:12px;background:color-mix(in srgb,var(--surface) 88%,transparent);color:var(--ink);font-weight:650;pointer-events:none}
 .rb+.rb{margin-top:8px}
 /* A guide section in labelled rows: the label in a narrow column, stacked above on a phone. */
 .lrows{margin:0}
@@ -698,10 +733,15 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .lrow dt{font-weight:600;font-size:14px;line-height:1.6}
 .lrow dd{margin:0;max-width:75ch}
 @media (max-width:760px){.lrow{grid-template-columns:minmax(0,1fr)}}
-/* The Project guide reads as a document: sections apart, each with a heading in ink, lines no longer than 75ch. */
-.guide>section{margin-top:26px;padding-top:22px;border-top:1px solid var(--line2)}
-.guide>section>h3{font-size:15px;color:var(--ink);margin-bottom:10px}
-.guide :is(p,li){max-width:75ch}
+/* The Project guide: a document of cards. The status cards float beside its start, so the document takes the full
+   width once they end; in one column they follow it. Lines stay under 75ch. */
+.gpage::after{content:"";display:block;clear:both}
+.gpage>.gsec{margin-bottom:22px}
+.gbody{padding:0 20px 18px}
+.gpage :is(.gbody, .gtop) :is(p, li){max-width:75ch}
+.kv.words dt{color:var(--ink);font-weight:600;font-size:14px}
+@media (min-width:1081px){.gside{float:right;width:calc(40% - 11px);margin:0 0 22px 22px}.gpage>.gsec{display:flow-root}}
+@media (max-width:1080px){.gpage{display:flex;flex-direction:column;gap:22px}.gpage>.gsec{margin:0}.gside{order:1}}
 h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
 .rb+h4.rb{margin-top:14px}
 .blocklist .blocklist{margin-top:3px}
@@ -994,7 +1034,26 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 // code stays on one line; a longer one wraps only at its spaces, never after a leading "/" (each word is kept whole,
 // so a copied command has no hidden characters).
 const codeHtml = c => c.length <= 24 ? `<code>${c}</code>` : `<code class="long">${c.split(' ').map(w => w.length > 30 ? w : `<span class="w">${w}</span>`).join(' ')}</code>`;
-const rich = s => esc(s).split(/(`[^`\n]+`)/).map((part, i) => i % 2 ? codeHtml(part.slice(1, -1)) : part.replace(/\*\*(\S(?:[^*\n]*?\S)?)\*\*/g, '<strong>$1</strong>')).join('');
+// A chip right inside brackets gets no extra room on that side, so "(`x`)" reads as one thing, not "( x )".
+const rich = s => esc(s).split(/(`[^`\n]+`)/).map((part, i) => i % 2 ? codeHtml(part.slice(1, -1)) : part.replace(/\*\*(\S(?:[^*\n]*?\S)?)\*\*/g, '<strong>$1</strong>')).join('')
+  .replace(/(\(?)<code( class="long")?>(.*?)<\/code>(\)?)/g, (m, open, long, inner, close) => { const cls = [long && 'long', open && 'po', close && 'pc'].filter(Boolean).join(' ');
+    return `${open}<code${cls ? ` class="${cls}"` : ''}>${inner}</code>${close}`; });
+// An owner's sentence without the code's own names. Agents sometimes name a function or module in a step ("`save_order`
+// saves…", "(`nightly_digest`)"); the sentence says it without them, and the names are returned for a Technical detail or
+// an "In the code" aside. Commands (`/data edit`), file names, paths and settings (`MONGO_DB_URL`) are what the owner
+// uses, so they stay.
+const devName = c => /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\(\))?$/.test(c) && /_|\.\w|\(\)$/.test(c) && !/^[A-Z0-9_]+$/.test(c)
+  && !/\.(?:py|js|mjs|ts|tsx|jsx|md|json|ya?ml|toml|txt|sh|html|css|cfg|ini|lock|env|sql|csv|png|jpe?g|svg)$/i.test(c);
+function ownerWords(s){
+  const ids = [];
+  let t = String(s ?? '').replace(/\s*\((?:\s*(?:and|or|via|in|from|see|,|;)?\s*`[^`]+`)+\s*\)/g, m => { const names = [...m.matchAll(/`([^`]+)`/g)].map(x => x[1]);
+    if (!names.every(devName)) return m; ids.push(...names); return ''; });
+  t = t.replace(/\s+(?:with|via|using|through|by|calls?|runs?)\s+`([^`]+)`/g, (m, c) => { if (!devName(c)) return m; ids.push(c); return ''; });
+  t = t.replace(/`([^`]+)`/g, (m, c, off, all) => { if (!devName(c)) return m; ids.push(c); return off === 0 || /[.!?]\s*$/.test(all.slice(0, off)) ? 'The code' : 'the code'; });
+  return [t.replace(/\s+([.,;:])/g, '$1').trim(), [...new Set(ids)]];
+}
+// The same, rendered, with the names as a quiet aside at the end.
+const ownerRich = s => { const [t, ids] = ownerWords(s); return rich(t) + (ids.length ? ` <span class="incode">In the code: ${ids.map(x => codeHtml(esc(x))).join(', ')}</span>` : ''); };
 // A record's section as written: "- " and "1." lines as lists (an indented one under the item above it), "### " lines
 // as small headings, a ``` block as its commands behind a disclosure where it stands, the other lines as paragraphs.
 const richBlock = s => { let out = '', list = null, fence = null;
@@ -1012,9 +1071,40 @@ const richBlock = s => { let out = '', list = null, fence = null;
   }
   flush(); return out; };
 // A guide section written as labelled paragraphs or items ("**Runtime.** Python 3.12", "- **Settings:** …"): a row per
-// label, the label in a narrow column and what follows it (its lists, its further paragraphs) beside it, so the
-// section scans by its labels. Text without two such labels stays as written.
+// label, the label in a narrow column and one plain sentence beside it; everything else the agent wrote for that label
+// (versions, paths, lists) behind Details, so the section reads in seconds. Text without two labels stays as written.
 const LABEL = /^(?:[-*]\s+)?\*\*([^*\n]{1,40}?)[.:]?\*\*\s*[.:,;]?\s*(.*)$/;
+const LIST_ITEM = /^\s*(?:[-*]|\d+[.)])\s+(.*)$/;
+// A paragraph's first sentence: up to a full stop outside code and brackets ("3.12.10", "e.g." don't end it).
+function firstSentence(p){
+  let depth = 0, code = false;
+  for (let i = 0; i < p.length; i++) {
+    const c = p[i];
+    if (c === '`') code = !code;
+    else if (code) continue;
+    else if (c === '(') depth++;
+    else if (c === ')') depth = Math.max(0, depth - 1);
+    else if (!depth && '.!?'.includes(c) && (i === p.length - 1 || /\s/.test(p[i + 1])) && !/\b(?:e\.g|i\.e|etc|vs)$/i.test(p.slice(0, i))) return p.slice(0, i + 1);
+  }
+  return p;
+}
+const withoutAsides = s => s.replace(/\s*\((?:[^()`]|`[^`]*`)*\)/g, '').replace(/\s+([.,;:])/g, '$1');
+// What a list item is about: the words before its explanation ("`MONGO_DB_URL` — the MongoDB address" → `MONGO_DB_URL`).
+const itemName = t => t.split(/\s+[—–-]\s+|:\s|\s\(/)[0].trim();
+const topItems = lines => lines.filter(l => !/^\s{2}/.test(l)).map(l => l.match(LIST_ITEM)).filter(Boolean).map(m => itemName(m[1]));
+// [lead, rest]: the plain sentence a row leads with, and the rest of what was written for it (nothing is dropped).
+function leadOf(md){
+  const lines = md.split('\n'), first = lines.findIndex(l => l.trim());
+  if (first < 0) return ['', ''];
+  if (LIST_ITEM.test(lines[first])) return [topItems(lines).join(', ') + '.', md];
+  let end = first; while (end + 1 < lines.length && lines[end + 1].trim() && !LIST_ITEM.test(lines[end + 1])) end++;
+  const para = lines.slice(first, end + 1).join(' ').trim(), sentence = firstSentence(para), after = lines.slice(end + 1);
+  let lead = withoutAsides(sentence);
+  const restPara = lead !== sentence ? para : para.slice(sentence.length).trim();
+  // "Names only:" followed by a list leads with the names.
+  if (/:$/.test(lead) && !restPara) { const names = topItems(after); if (names.length) lead += ' ' + names.join(', ') + '.'; }
+  return [lead, [restPara, ...after].join('\n').trim()];
+}
 function guideBlock(s){
   const lead = [], rows = [];
   for (const line of String(s ?? '').split('\n')) {
@@ -1024,8 +1114,12 @@ function guideBlock(s){
     else lead.push(line);
   }
   if (rows.length < 2) return richBlock(s);
-  return `${richBlock(lead.join('\n'))}<dl class="lrows rb">${rows.map(r => `<div class="lrow"><dt>${rich(r.label)}</dt><dd>${richBlock(r.lines.join('\n'))}</dd></div>`).join('')}</dl>`;
+  const row = r => { const [first, rest] = leadOf(r.lines.join('\n'));
+    return `<div class="lrow"><dt>${rich(r.label)}</dt><dd><p class="rb">${rich(first)}</p>${rest ? `<details class="more"><summary>Details</summary>${richBlock(rest)}</details>` : ''}</dd></div>`; };
+  return `${richBlock(lead.join('\n'))}<dl class="lrows rb">${rows.map(row).join('')}</dl>`;
 }
+// A file named in an agent's sentence (docs/architecture.md, AGENTS.md) shows as code, as the owner sees paths elsewhere.
+const fileCode = s => String(s ?? '').split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? p : p.replace(/(^|[\s(])((?:[\w.-]+\/)*[\w-]+\.(?:md|py|js|mjs|ts|json|ya?ml|toml|txt|sh|html|css|cfg|ini))(?=$|[\s),;:]|\.(?:\s|$))/g, '$1`$2`')).join('');
 // What a project needs to run names its settings: a name written without backticks (DISCORD_TOKEN) still shows as code.
 const envCode = s => String(s ?? '').split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? p : p.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, '`$&`')).join('');
 // The same words where markup can't go (an attribute, an accessible name, a select's option): without the backticks.
@@ -1036,7 +1130,7 @@ const segc = (name, cur, opts, labelledby) => `<div class="segc" role="radiogrou
 // in UI.shots under the form's key until the form is saved, so a redraw keeps it.
 const shotBox = (k, id, placeholder) => { const img = UI.shots[k];
   return `<div class="dropzone" data-shot="${esc(k)}"><textarea id="${id}" rows="4" placeholder="${placeholder}"></textarea>
-    <div class="attach">${img ? `<span class="shotprev"><img src="${esc(img)}" alt="The picture you added"><button class="linkbtn small" type="button" data-shot-remove="${esc(k)}">Remove picture</button></span>`
+    <div class="attach">${img ? `<span class="shotprev"><button type="button" class="shotzoom" data-shot-zoom="1" aria-expanded="false" aria-label="Show the picture larger"><img src="${esc(img)}" alt="The picture you added"></button><button class="linkbtn small" type="button" data-shot-remove="${esc(k)}">Remove picture</button></span>`
       : `<button class="linkbtn small" type="button" data-shot-add="${esc(k)}">${icon('plus')}Add a picture</button><span class="hint-mouse">or paste a screenshot into the box</span>`}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden data-shot-file="${esc(k)}"></div></div>`; };
 const icon = (n, cls='i') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const GLYPH = {
@@ -1085,9 +1179,6 @@ function seg(f){
   const label = f.reqs.length ? `${working(c)} of ${f.reqs.length} working` : 'No requirements yet';
   return `<div class="seg" role="img" aria-label="${esc(bare(f.title))}: ${label}">${ORDER.map(k => c[k] ? `<span class="s-${k}" style="width:${c[k]/n*100}%"></span>` : '').join('')}</div>`;
 }
-// These are joined with " · ", so none may contain one.
-const SHORT = {failing:'check now fails', confirmed:'confirmed', stillpassing:'confirmed, still passing', evidence:'checked with evidence', reported:'reported working', stale:'worked before later changes', unsaved:'checked, not saved yet', built:'built, not checked', recheck:'need re-check', problem:'problem reported', building:'being built', undone:'undone', planned:'planned', notstarted:'not started'};
-const legend = f => { const c = counts(f); return ORDER.filter(k => c[k]).map(k => `${c[k]} ${SHORT[k]}`).join(' · '); };
 const FSTATUS = {done:['Done','ok'], built:['Built','warn'], building:['Being built','info'], defining:['Agreeing what to build','warn'], agreed:['Agreed','ok'], planned:['Planned','muted'], idea:['Idea','muted'], paused:['Paused','muted'], dropped:['Dropped','muted']};
 function fchip(f){
   if (badFeature(f)) return `<span class="chip bad">Couldn’t read</span>`;
@@ -1096,12 +1187,14 @@ function fchip(f){
     if (c.failing) return `<span class="chip bad">Check now fails</span>`;
     if (strong === f.reqs.length) return c.confirmed + c.stillpassing ? `<span class="chip ok">Done</span>` : `<span class="chip warn">Built and auto-checked · nobody has tried it</span>`;
     if (f.status === 'building' || c.building + c.planned + c.notstarted) return `<span class="chip info">Being built</span>`;
-    const weak = f.reqs.length - strong; return `<span class="chip warn">${!strong && !c.reported ? 'Built, not checked' : 'Built · ' + `${weak} ${c.reported === weak ? 'only reported' : 'not fully checked'}`}</span>`; }
+    const weak = f.reqs.length - strong; // The same words as the list's line under it ("1 of 3 working"): the chip says the state, the line the numbers.
+    return `<span class="chip warn">${!strong && !c.reported ? 'Built, not checked' : !strong && c.reported === weak ? 'Built, reported working' : 'Built, not fully checked'}</span>`; }
   return `<span class="chip ${FSTATUS[f.status][1]}">${FSTATUS[f.status][0]}</span>`;
 }
 const badFeature = f => D.errors.unreadable && D.errors.unreadable.feature === f.slug;
 const errRow = f => { const u = D.errors.unreadable; return `<div class="errrow"><p><strong>${rich(f.title)}</strong> <span class="chip bad">Couldn’t read</span></p><p class="small soft" style="margin-top:4px">The file <span class="mono">${esc(u.file)}</span> has a problem on line ${u.line}. Ask your agent to run <span class="mono">lae check</span>. Everything else keeps working.</p></div>`; };
 const openQs = () => D.features.flatMap(f => (f.questions||[]).filter(q => q.status === 'open').map(q => ({q, f})));
+// A kind of work has an icon only where the icon means something of its own.
 const TYPEICON = {'New feature':'feature', 'Bug fix':'bug', 'Setup & operations':'tool', 'Release':'live', 'Incident':'alert'};
 const REASON = {given:['Reason given at the time','muted'], 'added-later':['Your reason · added later','muted'], 'agent-draft':['Agent draft · added later','warn'], unknown:['Original reason unknown','warn'], study:['From the study','muted']};
 // A decision adopted from a study says who adopted it (studies.md §5).
@@ -1216,8 +1309,8 @@ function collBar(kind, shown, total){
     <label class="sr" for="q-${kind}">Search ${spec.label}</label><input class="search" type="search" id="q-${kind}" data-coll="${kind}" data-key="q" value="${esc(s.q)}" placeholder="Search ${spec.label}">
     ${few ? '' : `<span class="sortgrp"><label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select><button class="btn icon" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>`}
     ${few ? '' : spec.filters.filter(([k]) => !(kind === 'activity' && ['month','feature'].includes(k) && D.log.length < 30)).map(([k,l,opts]) => `<label class="sr" for="f-${kind}-${k}">${l}</label><select id="f-${kind}-${k}" data-coll="${kind}" data-key="${k}">${opts.map(([v,t]) => `<option value="${v}" ${s[k]===v?'selected':''}>${t}</option>`).join('')}</select>`).join('')}
-    <span class="count">${shown === total ? plural(total, ...spec.noun) : `${shown} of ${total}`}</span>
-    ${active ? `<button class="btn quiet small" type="button" data-coll-clear="${kind}">Clear filters</button>` : ''}
+    ${(kind === 'reqs' && shown === total) || active ? '' : `<span class="count">${plural(total, ...spec.noun)}</span>`}
+    ${active ? `<span class="collend"><span class="count">${shown} of ${total}</span><button class="btn quiet" type="button" data-coll-clear="${kind}">Clear filters</button></span>` : ''}
   </div><style>[data-coll-dir="${kind}"] svg{transform:rotate(${s.dir==='asc'?0:180}deg)}</style>`;
 }
 const noResults = () => '<div class="noresults">Nothing matches these filters.</div>';
@@ -1242,11 +1335,13 @@ function vHome(){
     <div class="stack">
       <section class="panel" aria-labelledby="h-needs"><div class="panel-h"><h2 id="h-needs">Needs you</h2>${n.length > 4 ? '<a href="#/needs">See all</a>' : ''}</div>
         <ul class="list">${n.slice(0,4).map(it => needRow(it)).join('') || '<li class="empty">Nothing needs you right now.</li>'}</ul></section>
-      ${since.length ? `<section class="panel" aria-labelledby="h-since"><div class="panel-h"><h2 id="h-since">Since you last looked</h2><button class="btn quiet small" type="button" data-seen="1">Mark as seen</button></div>
-        <ul class="list since">${since.slice(0, 5).map(x => `<li><a class="rowlink" style="display:inline" href="${x.href}">${rich(x.text)}</a> <span class="small muted">· ${esc(x.when)}</span></li>`).join('')}${since.length > 5 ? `<li><a class="small" href="#/history">and ${since.length - 5} more changes in History</a></li>` : ''}</ul></section>` : ''}
     </div>
+    <div class="stack">
     <section class="panel" aria-labelledby="h-stand"><div class="panel-h"><h2 id="h-stand">Where things stand</h2><span style="display:flex;gap:16px;flex-wrap:wrap">${D.project.client ? `<a href="#/report">Update for ${esc(D.project.client)}</a>` : ''}<a href="#/features">Features</a></span></div>
       <ul class="list">${shown.map(f => `<li>${badFeature(f) ? errRow(f) : `<a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${rich(f.title)}</span>${fchip(f)}${seg(f)}<span class="small soft full">${standLine(f)}</span></div></a>`}</li>`).join('')}${before.length ? `<li><a class="rowlink" href="#/features"><div class="feat-row"><span class="t" style="font-weight:600">${plural(before.length, 'feature')} built before LAE</span><span class="small muted">not checked yet</span></div></a></li>` : ''}${rest ? `<li><a class="small quiet" href="#/features">${rest}</a></li>` : ''}</ul></section>
+      ${since.length ? `<section class="panel" aria-labelledby="h-since"><div class="panel-h"><h2 id="h-since">Since you last looked</h2><button class="btn quiet small" type="button" data-seen="1">Mark as seen</button></div>
+        <ul class="list since">${since.slice(0, 5).map(x => `<li><a class="rowlink" style="display:inline" href="${x.href}">${rich(x.title)}</a> <span class="small muted nowrap">· ${x.state} · ${esc(x.when)}</span></li>`).join('')}${since.length > 5 ? `<li><a class="small" href="#/history">and ${since.length - 5} more changes in History</a></li>` : ''}</ul></section>` : ''}
+    </div>
   </div>
   <section class="panel" style="margin-top:22px" aria-labelledby="h-latest"><div class="panel-h"><h2 id="h-latest">Latest work</h2><a href="#/history">History</a></div>
     <div>${D.log.slice(0,3).map(l => entry(l, false, true)).join('')}</div></section>
@@ -1282,10 +1377,10 @@ function sinceItems(){
   D.log.filter(l => after(l.at)).forEach(l => {
     const verb = l.status === 'in-progress' ? 'Started' : l.type === 'Bug fix' ? 'Fixed' : 'Built';
     const proof = l.status === 'in-progress' ? '' : l.evidence.length ? ' and checked' : l.how ? ' (reported working)' : ' (not checked)';
-    out.push({at:l.date, text:`${verb}${proof}${l.status === 'done' && !l.checkpoint ? ', not saved yet' : ''}: ${l.title}`, href:`#/activity/${l.id}`, when:fmtShort(l.date)});
+    out.push({at:l.date, title:l.title, state:`${lc(verb)}${proof}${l.status === 'done' && !l.checkpoint ? ', not saved yet' : ''}`, href:`#/activity/${l.id}`, when:fmtShort(l.date)});
   });
-  D.plans.filter(p => p.status === 'waiting' && after(p.readyAt)).forEach(p => out.push({at:p.draftedAt, text:`New plan waiting for you: ${p.title}`, href:`#/plans/${p.key}`, when:p.drafted}));
-  allReqs().filter(r => r.confirmed && after(r.confirmed.raw)).forEach(r => out.push({at:r.confirmed.date, text:`${r.confirmed.problem ? 'Problem reported' : 'Confirmed'}: ${r.id} ${r.text}`, href:`#/features/${r.feature.slug}/req/${r.id}`, when:fmtShort(r.confirmed.date)}));
+  D.plans.filter(p => p.status === 'waiting' && after(p.readyAt)).forEach(p => out.push({at:p.draftedAt, title:p.title, state:'new plan, waiting for you', href:`#/plans/${p.key}`, when:p.drafted}));
+  allReqs().filter(r => r.confirmed && after(r.confirmed.raw)).forEach(r => out.push({at:r.confirmed.date, title:`${r.id} ${r.text}`, state:r.confirmed.problem ? 'problem reported' : 'confirmed', href:`#/features/${r.feature.slug}/req/${r.id}`, when:fmtShort(r.confirmed.date)}));
   return out.sort((a,b) => a.at < b.at ? 1 : -1);
 }
 function standLine(f){
@@ -1393,8 +1488,8 @@ function vNeeds(){
 }
 function featRow(f, compact){
   if (badFeature(f)) return `<li>${errRow(f)}</li>`;
-  if (compact) return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span><span class="t" style="font-weight:600">${rich(f.title)}</span> <span class="id">${f.key}</span></span>${fchip(f)}<span class="small soft full clamp1">${rich(f.summary)}</span></div></a></li>`;
-  return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row" style="gap:8px 16px"><span><span class="t" style="font-weight:650;font-size:16px">${rich(f.title)}</span> <span class="id">${f.key}</span></span>${fchip(f)}<p class="soft full">${rich(f.summary)}</p>${seg(f)}<span class="small soft full">${standLine(f)}</span></div></a></li>`;
+  if (compact) return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span><span class="t" style="font-weight:600">${rich(f.title)}</span></span>${fchip(f)}<span class="small soft full clamp1">${rich(f.summary)}</span></div></a></li>`;
+  return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row" style="gap:8px 16px"><span><span class="t" style="font-weight:650;font-size:16px">${rich(f.title)}</span></span>${fchip(f)}<p class="soft full">${rich(f.summary)}</p>${seg(f)}<span class="small soft full">${standLine(f)}</span></div></a></li>`;
 }
 const groupBox = (key, title, count, body, collapsed) => collapsed
   ? `<details class="panel group" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary class="panel-h"><h2>${title}</h2><span class="small muted" style="display:flex;align-items:center;gap:8px">${count}${icon('chev','i chev')}</span></summary>${body}</details>`
@@ -1402,7 +1497,7 @@ const groupBox = (key, title, count, body, collapsed) => collapsed
 const builtBefore = () => { const fs = D.features.filter(f => f.status === 'built' && f.learned && !f.draftChanges && !working(counts(f)) && !badFeature(f)); return fs.length > 1 ? fs : []; };
 function builtBeforeBox(fs){
   const when = fs[0].learnedSince ? ` when LAE started (${fmtShort(fs[0].learnedSince)})` : '';
-  return `<section class="panel" aria-labelledby="h-before"><div class="panel-h"><h2 id="h-before">Built before LAE · not checked yet</h2><span class="small muted">${fs.length}</span></div>
+  return `<section class="panel" aria-labelledby="h-before"><div class="panel-h"><h2 id="h-before">Built before LAE · not checked yet</h2><span class="small muted">${plural(fs.length, 'feature')}</span></div>
     <p class="small soft" style="padding:0 20px 12px">These were already working${when}. Your agent described them from the code; nothing has been checked yet.</p>
     <ul class="list">${fs.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span><span class="t" style="font-weight:600">${rich(f.title)}</span></span><span class="small muted">${plural(f.reqs.length, 'requirement')}</span><span class="small soft full">${rich(f.summary)}</span></div></a></li>`).join('')}</ul></section>`;
 }
@@ -1425,7 +1520,7 @@ function vFeatures(sub){
       .map(([k, title, test, collapsed, compact]) => { const fs = rest.filter(f => !used.has(f) && test(f)); fs.forEach(f => used.add(f)); return fs.length ? groupBox('feat:' + k, title, fs.length, `<ul class="list">${fs.map(f => featRow(f, compact)).join('')}</ul>`, collapsed) : ''; }).join('')}</div>`; }
   return `<div class="page">
   <div class="head"><h1>Features</h1>${sub === 'new' ? '' : `<a class="btn primary" href="#/features/new">${icon('plus')}Add an idea</a>`}</div>
-  ${sub === 'new' ? `<form class="panel" style="padding:18px 20px;margin-bottom:22px;max-width:760px" id="idea-form" novalidate><label class="lbl" for="idea">Your idea</label><textarea id="idea" rows="3" placeholder="e.g. Send people a text message an hour before class"></textarea>
+  ${sub === 'new' ? `<form class="panel" style="padding:18px 20px;margin-bottom:22px" id="idea-form" novalidate><label class="lbl" for="idea">Your idea</label><textarea id="idea" rows="3" placeholder="e.g. Send people a text message an hour before class"></textarea>
     <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save idea</button><a class="btn quiet" href="#/features">Cancel</a><span class="small muted">Your agent drafts requirements and questions from it.</span></div></form>` : ''}
   <nav class="tabs" aria-label="Feature views"><a href="#/features" ${view==='list'?'aria-current="page"':''}>By feature</a><a href="#/features/all" ${view==='all'?'aria-current="page"':''}>All requirements<span class="n">${allReqs().length}</span></a></nav>
   ${view === 'all' ? reqTable() : `<div class="stack">${notes}${list}${before.length ? builtBeforeBox(before) : ''}</div>`}
@@ -1436,7 +1531,7 @@ function reqTable(){
     sortKey:{id:r => r.feature.key + String(r.id.split('-')[1]).padStart(3,'0'), status:r => ORDER.indexOf(delivery(r)), feature:r => r.feature.title + r.id}});
   const shown = items.slice(0, UI.allLimit);
   return `${collBar('reqs', items.length, allReqs().length)}<section class="panel" style="overflow:hidden">${items.length ? `<table class="reqs"><thead><tr><th>ID</th><th>What it should do</th><th>Feature</th><th>Status</th><th>Came from</th></tr></thead><tbody>
-  ${shown.map(r => `<tr><td><span class="id">${r.id}</span></td><td><a href="#/features/${r.feature.slug}/req/${r.id}">${rich(r.text)}</a>${proposal(r) ? ' ' + agreeChip(r) : ''}</td><td>${rich(r.feature.title)}</td><td>${status(delivery(r))}</td><td class="small soft nowrap" data-label="Came from">${r.src.agent ? 'Agent assumption' : r.src.chat ? esc(r.src.chat) : esc(r.src.who)}</td></tr>`).join('')}</tbody></table>` : noResults()}</section>${moreRow('all', shown.length, items.length, 50)}`;
+  ${shown.map(r => `<tr data-href="#/features/${r.feature.slug}/req/${r.id}"><td><span class="id">${r.id}</span></td><td><a href="#/features/${r.feature.slug}/req/${r.id}">${rich(r.text)}</a>${proposal(r) ? ' ' + agreeChip(r) : ''}</td><td>${rich(r.feature.title)}</td><td>${status(delivery(r))}</td><td class="small soft nowrap" data-label="Came from">${r.src.agent ? 'Agent assumption' : r.src.chat ? esc(r.src.chat) : esc(r.src.who)}</td></tr>`).join('')}</tbody></table>` : noResults()}</section>${moreRow('all', shown.length, items.length, 50)}`;
 }
 function moreRow(what, shown, total, step){ return total > shown ? `<div class="morerow"><button class="btn small" type="button" data-more="${what}">Show ${Math.min(step, total - shown)} more</button><span class="small muted">${shown} of ${total}</span></div>` : ''; }
 // The chips split the requirements without overlap: "Ready to try" holds what works but nobody has tried yet.
@@ -1489,7 +1584,7 @@ function vFeature(slug, tab, focus, vnum, sub){
   <div class="head"><div><h1>${rich(f.title)} <span class="id" style="font-size:14px;vertical-align:middle">${f.key}</span></h1><p class="lede">${rich(f.summary)}</p>
     <div class="meta" style="margin-top:12px">${fchip(f)}<span>${f.versions.length ? `Agreed version ${f.versions[0].v} (${f.versions[0].date}, ${esc(f.versions[0].by)})` : f.learned && !f.draftChanges ? `Already built when LAE started${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''} · described by your agent` : 'Not agreed yet'}${f.draftChanges ? ` · <a href="#/features/${f.slug}/versions">draft waiting for agreement</a>` : ''}</span>${tab === 'plan' ? '' : plan ? `<span>${plan.status==='approved' ? `Plan approved ${esc(plan.approved)}` : plan.status === 'drafting' ? (plan.changedSince ? `Plan approved ${esc(plan.approved)} · being changed` : 'Plan being written') : 'Plan waiting for you'}</span>` : ['built','done'].includes(f.status) ? '' : '<span>No plan yet</span>'}</div>
     <details class="more"><summary>Why and how people will use it</summary><p>${rich(f.why)}</p>${f.usage.length ? `<ul style="margin:8px 0 0;padding-left:18px">${f.usage.map(u => `<li>${rich(u)}</li>`).join('')}</ul>` : ''}</details></div></div>
-  ${Object.values(counts(f)).filter(Boolean).length > 1 ? `<div style="max-width:560px;margin:-4px 0 22px">${seg(f)}<p class="small soft" style="margin-top:6px">${legend(f)}</p></div>` : ''}
+  ${Object.values(counts(f)).filter(Boolean).length > 1 ? `<div style="margin:-4px 0 22px">${seg(f)}<p class="small soft" style="margin-top:6px">${standLine(f)}</p></div>` : ''}
   ${tabs.length > 1 ? `<nav class="tabs" aria-label="${esc(bare(f.title))}">${tabs.map(([k,l,n]) => `<a href="#/features/${slug}/${k}" ${tab===k?'aria-current="page"':''}>${l}${n ? `<span class="n">${n}</span>` : ''}</a>`).join('')}</nav>` : ''}
   ${body}</div>`;
 }
@@ -1627,7 +1722,8 @@ const releaseWhere = l => `${D.live && D.live.log === l.id ? 'Live at' : 'Releas
 // Backticks are kept paired, so a cut never leaves half a code chip.
 function wordCut(s, max){
   if (s.length <= max) return s;
-  let cut = s.slice(0, max); cut = cut.slice(0, cut.lastIndexOf(' ')).replace(/[,;:\s]+$/, '').replace(/\s+(?:and|or|but|so|the|a|an|to|of|with|for|in|on|at|by)$/i, '');
+  let cut = s.slice(0, max); cut = cut.slice(0, cut.lastIndexOf(' '));
+  for (let was = ''; was !== cut;) { was = cut; cut = cut.replace(/[,;:\s]+$/, '').replace(/\s+(?:and|or|but|so|the|a|an|to|of|with|for|in|on|at|by)$/i, ''); }
   if ((cut.match(/`/g) || []).length % 2) cut = cut.slice(0, cut.lastIndexOf('`')).trim();
   return cut + '…';
 }
@@ -1651,7 +1747,7 @@ function entry(l, solo, dated){
   if (l.undoRequested) bits.push('<span>Undo requested · waiting for agent</span>');
   return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${dated && l.date.slice(0, 10) !== D.now.slice(0, 10) ? fmtShort(l.date) : fmtTime(l.date)}</time><div>
     <p class="t"><a href="#/activity/${l.id}">${rich(l.title)}</a></p>
-    <div class="proof"><span class="kind">${icon(TYPEICON[l.type] || 'activity')}${esc(l.type)}${f ? ` · ${rich(f.title)}` : ''}</span>${bits.join('')}</div>
+    <div class="proof"><span class="kind">${(TYPEICON[l.type] ? icon(TYPEICON[l.type]) : '')}${esc(l.type)}${f ? ` · ${rich(f.title)}` : ''}</span>${bits.join('')}</div>
   </div></article>`;
 }
 function entryFull(l){
@@ -1671,9 +1767,9 @@ function entryFull(l){
       <div class="actions" style="margin-top:10px"><button class="btn primary small" type="button" data-undo-ask="${l.id}">Ask your agent to undo this</button><button class="btn quiet small" type="button" data-undo-cancel="1">Cancel</button></div></div>`;
   }
   // The page's h1 is the entry's title, so the entry starts with what kind of work it was.
-  return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${fmtShort(l.date)}, ${fmtTime(l.date)}</time><div>
-    <div class="meta" style="margin-bottom:4px"><span class="kind">${icon(TYPEICON[l.type] || 'activity')}${esc(l.type)}</span>${hist ? '<span class="chip accent">From project history</span>' : ''}${l.status==='in-progress' ? '<span class="chip info">In progress</span>' : ''}${l.undoRequested ? '<span class="chip">Undo requested · waiting for agent</span>' : ''}${f ? `<a href="#/features/${f.slug}">${rich(f.title)}</a>` : ''}</div>
-    ${l.release && /^Version \S+ is live \(.*\)\.$/.test(l.summary) ? '' /* `lae release` writes this summary; it repeats the title */ : `<p class="sum">${rich(l.summary)}</p>`}
+  return `<article class="entry solo" id="${l.id}"><time datetime="${l.date}">${fmtShort(l.date)}, ${fmtTime(l.date)}</time><div>
+    <div class="meta" style="margin-bottom:4px"><span class="kind">${(TYPEICON[l.type] ? icon(TYPEICON[l.type]) : '')}${esc(l.type)}</span>${hist ? '<span class="chip accent">From project history</span>' : ''}${l.status==='in-progress' ? '<span class="chip info">In progress</span>' : ''}${l.undoRequested ? '<span class="chip">Undo requested · waiting for agent</span>' : ''}${f ? `<a href="#/features/${f.slug}">${rich(f.title)}</a>` : ''}</div>
+    ${l.release && /^Version \S+ is live \(.*\)\.$/.test(l.summary) ? '' /* `lae release` writes this summary; it repeats the title */ : `<p class="sum">${ownerRich(l.summary)}</p>`}
     ${l.workflow ? `<p class="proofline"><span class="t-muted">${icon('workflow')}</span><span>Followed the workflow <a href="#/workflows/${l.workflow.id}/versions/${l.workflow.version}">${wf ? rich(wf.title) : esc(l.workflow.id)}, version ${l.workflow.version}</a></span></p>` : ''}
     ${l.image ? `<a href="/api/attachment/${encodeURIComponent(l.image)}" target="_blank" rel="noopener"><img class="shot" src="/api/attachment/${encodeURIComponent(l.image)}" alt="Screenshot you attached"></a>` : ''}
     ${l.release ? `<p class="proofline"><span class="t-ok">${icon('live')}</span><span>${releaseWhere(l)} ${D.live && D.live.log === l.id ? 'since' : 'on'} ${fmtShort(l.date)}</span></p>` : ''}
@@ -1681,7 +1777,7 @@ function entryFull(l){
     ${l.how ? `<p class="proofline"><span class="t-ok">${glyph('reported')}</span><span><strong>Reported:</strong> ${rich(l.how)}</span></p>` : ''}
     ${rc ? evLine(rc, `Earlier work re-checked (${rc.covers.join(', ')}):`) : ''}
     ${hist ? `<p class="small soft" style="margin-top:6px">${esc(l.origin)}. Nothing was checked at the time.</p>` : ''}
-    ${l.notChecked ? `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span>${rich(l.notChecked)}</span></p>` : ''}
+    ${l.notChecked ? `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span>${l.notCheckedWhat ? `<strong>Not checked:</strong> ${rich(l.notCheckedWhat)}.` : rich(l.notChecked)}</span></p>` : ''}
     ${l.stamped && !l.checkpoint ? `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span>Not saved as a checkpoint yet. Your agent asks you in the chat before saving (Settings: Ask me first).</span></p>` : ''}
     ${l.checkpoint && !hist ? `<div class="actions" style="margin-top:10px"><span class="cp">${icon('flag')}Checkpoint saved</span>${l.undoRequested ? '' : `<button class="btn quiet small" type="button" data-undo="${l.id}" aria-expanded="${UI.undoOpen === l.id}">${icon('undo')}Undo this change</button>`}${undo}</div>` : ''}
   </div></article>`;
@@ -1735,7 +1831,7 @@ function decisionEntry(d){
   return `<article class="entry" data-kind="decision" id="${d.id}"><time datetime="${d.at}">${fmtTime(d.at)}</time><div>
     <p class="t"><a href="#/decisions/${d.id}">${rich(d.title)}</a></p>
     <div class="proof"><span class="kind">${icon('decision')}Decision${d.feature ? ` · ${rich(feat(d.feature).title)}` : ''}</span>${decStateChip(d)}</div>
-    <p class="why"><span class="t-${tone}">${reasonLabel(d)}</span>${d.why ? ` · ${studyRefs(rich(wordCut(d.why, 90)))}` : ''}</p>
+    <p class="why"><span class="t-${tone}">${reasonLabel(d)}</span>${d.why ? ` · ${studyRefs(rich(fileCode(wordCut(d.why, 130))))}` : ''}</p>
   </div></article>`;
 }
 function vEntry(id){
@@ -1744,11 +1840,12 @@ function vEntry(id){
 }
 const PSTAT = {adopted:['Adopted','muted'], proposed:['Proposed','warn'], conflicting:['Proposed · conflicting','bad'], retired:['Retired','muted']};
 function vPrefs(){
-  const many = D.prefs.length > 12, retired = D.prefs.filter(p => p.status === 'retired').length, ORDP = {conflicting:0, proposed:1, adopted:2, retired:3};
+  // "House rule" is a kind, not a state: said in words, and only when the list holds both kinds.
+  const mixed = D.prefs.some(p => p.rule) && D.prefs.some(p => !p.rule), many = D.prefs.length > 12, retired = D.prefs.filter(p => p.status === 'retired').length, ORDP = {conflicting:0, proposed:1, adopted:2, retired:3};
   const ps = many ? D.prefs.filter(p => UI.showRetired || p.status !== 'retired').slice().sort((a, b) => ORDP[a.status] - ORDP[b.status]) : D.prefs;
   return `<div class="page">${historyCrumb('decisions')}<div class="head"><h1>Preferences and house rules</h1></div>
-  <section class="panel"><table class="reqs"><thead><tr><th>ID</th><th>Preference or house rule</th><th>Source</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
-  ${ps.map(p => { const [l,tn] = PSTAT[p.status]; return `<tr><td><span class="id">${esc(p.id)}</span></td><td>${rich(p.text)}${p.rule ? ' <span class="chip">House rule</span>' : ''}${p.conflict ? `<br><span class="small t-bad">Conflicts with ${p.conflict}</span>` : ''}</td><td class="small soft">${esc(p.source)}</td><td>${tn==='muted' ? `<span class="small soft">${l}</span>` : `<span class="chip ${tn}">${l}</span>`}</td><td>${p.status === 'adopted' ? `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="retired">Retire</button>` : p.status !== 'retired' ? `<button class="btn small" type="button" data-pref="${p.id}" data-to="adopted">Adopt</button>` : `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="adopted">Adopt again</button>`}</td></tr>`; }).join('')}
+  <section class="panel"><table class="reqs"><thead><tr><th>ID</th><th>${mixed ? 'Preference or house rule' : D.prefs.every(p => p.rule) ? 'House rule' : 'Preference'}</th><th>Source</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
+  ${ps.map(p => { const [l,tn] = PSTAT[p.status]; return `<tr><td><span class="id">${esc(p.id)}</span></td><td>${rich(fileCode(p.text))}${mixed && p.rule ? '<span class="small muted kindline">House rule</span>' : ''}${p.conflict ? `<br><span class="small t-bad">Conflicts with ${p.conflict}</span>` : ''}</td><td class="small soft srccol">${rich(fileCode(p.source))}</td><td>${tn==='muted' ? `<span class="small soft">${l}</span>` : `<span class="chip ${tn}">${l}</span>`}</td><td>${p.status === 'adopted' ? `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="retired">Retire</button>` : p.status !== 'retired' ? `<button class="btn small" type="button" data-pref="${p.id}" data-to="adopted">Adopt</button>` : `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="adopted">Adopt again</button>`}</td></tr>`; }).join('')}
   </tbody></table>${many && retired ? `<p class="small" style="padding:12px 18px"><button class="linkbtn" type="button" data-retired="1">${UI.showRetired ? 'Hide' : 'Show'} retired (${retired})</button></p>` : ''}</section></div>`;
 }
 /* History's Decisions: the ledger, an index beside the decision selected. `#/decisions/<id>` opens it selected. */
@@ -1782,7 +1879,7 @@ function decisionDetail(d, alone){
     ${d.status === 'proposed' ? decideRow(d) : ''}
     ${w ? `<p class="small soft" style="margin-top:6px">Withdrawn ${esc(w.date)} by ${w.by === 'you' ? 'you' : w.by === 'client' ? esc(D.project.client || 'your client') : esc(w.by)}${w.why ? `: ${rich(w.why)}` : ''}</p>` : ''}
     ${d.forYou ? `<section><h3>What this means for you</h3><p class="callout">${rich(d.forYou)}</p></section>` : ''}
-    <section><h3>Why</h3>${d.why ? `<p>${studyRefs(rich(d.why))}</p>` : `<p class="soft">The reason wasn’t recorded when this was decided.</p><div class="actions" style="margin-top:10px"><a class="btn small" href="#/decisions/review">Add reasons</a></div>`}</section>
+    <section><h3>Why</h3>${d.why ? `<p>${studyRefs(rich(fileCode(d.why)))}</p>` : `<p class="soft">The reason wasn’t recorded when this was decided.</p><div class="actions" style="margin-top:10px"><a class="btn small" href="#/decisions/review">Add reasons</a></div>`}</section>
     ${d.options.length ? `<section><h3>Other options considered</h3><ul style="margin:0;padding-left:18px">${d.options.map(o => `<li>${rich(o)}</li>`).join('')}</ul></section>` : ''}
     ${d.revisit.length ? `<section><h3>Revisit if</h3>${d.revisit.length > 1 ? `<ul style="margin:0;padding-left:18px">${d.revisit.map(x => `<li>${rich(x)}</li>`).join('')}</ul>` : `<p>${rich(d.revisit[0])}</p>`}</section>` : ''}
     ${related.length ? `<section><h3>Related</h3><div class="trail">${related.join('')}</div></section>` : ''}
@@ -1801,7 +1898,7 @@ function decideRow(d){
 function vReview(){
   const all = D.decisions.filter(d => d.reason === 'unknown' || d.reviewDraft), items = all.slice(0, 10);
   return `<div class="page">${historyCrumb('decisions')}<div class="head"><div><h1>Add reasons</h1>${all.length > 10 ? `<p class="lede">Showing 10 of ${all.length}. Save these and the next ones appear. Leave a field empty if you don’t remember.</p>` : ''}</div></div>
-  ${items.length ? `<form class="panel" id="review-form" style="max-width:820px">
+  ${items.length ? `<form class="panel" id="review-form" style="max-width:760px">
     ${items.map(d => `<div style="padding:18px 22px;border-bottom:1px solid var(--line2)"><p class="meta"><span>${esc(d.decided)} · ${esc(d.date)}</span><span class="chip warn">${d.reviewDraft ? 'Agent draft · added later' : 'Original reason unknown'}</span></p>
       <h2 style="margin:8px 0 4px">${rich(d.title)}</h2><p class="small soft" style="margin-bottom:10px">${rich(d.summary)}</p>
       <label class="lbl" for="rv-${d.id}">Reason</label><textarea id="rv-${d.id}" data-review="${d.id}" rows="2" placeholder="${esc(bare(d.hint || ''))}">${esc(d.reviewDraft || '')}</textarea></div>`).join('')}
@@ -1876,7 +1973,7 @@ function entryPoints(text){
 function entryTable(text){
   const rows = entryPoints(text);
   if (!rows) return `<div class="prose">${prose(text)}</div>`;
-  return `<table class="ctable"><tbody>${rows.map(r => `<tr><td class="cwhat">${rich(r.what)}</td>${r.who ? `<td>${rich(r.does)}</td><td class="cwho"><span class="whotag">${esc(r.who)}</span></td>` : `<td colspan="2">${rich(r.does)}</td>`}</tr>`).join('')}</tbody></table>`;
+  return `<table class="ctable"><tbody>${rows.map(r => `<tr><td class="cwhat">${rich(r.what)}</td>${r.who ? `<td>${ownerRich(r.does)}</td><td class="cwho"><span class="whotag">${esc(r.who)}</span></td>` : `<td colspan="2">${ownerRich(r.does)}</td>`}</tr>`).join('')}</tbody></table>`;
 }
 // The short version, for the details beside a diagram: how many, the first five as chips, and a link to the rest.
 function entryChips(text, id){
@@ -1975,14 +2072,16 @@ function flowList(fl, steps, branches, {base = null, sel = null, hi = null} = {}
     // After the last step, a branch hangs from it on a dashed line.
     const out = next != null ? (ifs.length ? v(a, 'var(--dot-y)', '0') : onward(a, next, 'var(--dot-y)')) : ifs.length ? v(a, 'var(--dot-y)', '0', ' dash') : '';
     const stepGut = g(`${i ? v(a, '0', 'calc(100% - var(--dot-y))') : ''}${out}${dot(s.c)}`);
+    // The code's own names in a step go to its Technical detail.
+    const [said, names] = ownerWords(s.text), tech = [...s.tech, ...names];
     const step = `<div class="fl-row fl-step${cls}" data-fstep="${n}"${base ? ' tabindex="0"' : ''}${on ? ' aria-current="step"' : ''}>${stepGut}<span class="stepn">${n}</span>
-      <div class="fl-body"><p class="fl-text">${chip(s.c)} <span class="fl-say">${rich(s.text)}</span>${s.added ? ' <span class="chip accent">New or reworded in this version</span>' : ''}</p>
-        ${s.tech.length ? `<details class="more"><summary>Technical detail</summary><p class="mono">${s.tech.map(esc).join('<br>')}</p></details>` : ''}${show}</div></div>`;
+      <div class="fl-body"><p class="fl-text">${chip(s.c)} <span class="fl-say">${rich(said)}</span>${s.added ? ' <span class="chip accent">New or reworded in this version</span>' : ''}</p>
+        ${tech.length ? `<details class="more"><summary>Technical detail</summary><p class="mono">${tech.map(esc).join('<br>')}</p></details>` : ''}${show}</div></div>`;
     const branchRows = ifs.map((b, k) => {
       const end = k === ifs.length - 1, through = next != null ? (end ? onward(a, next, '0') : v(a, '0', '0')) : v(a, '0', end ? 'calc(100% - var(--dot-y))' : '0', ' dash');
       const mark = b.back != null ? `<span class="fl-ret" style="left:${a - 8}px">${icon('undo')}</span>` : `${x(b.c) !== a ? h(a, x(b.c)) : ''}${dot(b.c, ' open')}`;
       return `<div class="fl-row fl-branch${b.back != null ? ' loop' : ''}">${g(through + mark)}<span></span>
-      <div class="fl-if"><p class="fl-cond">${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? `<a href="${stepHref(b.back)}">Back to step ${b.back}</a>` : `Back to step ${b.back}`) : `${chip(b.c)} ${rich(b.t)}`}</p></div></div>`; }).join('');
+      <div class="fl-if"><p class="fl-cond">${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? `<a href="${stepHref(b.back)}">Back to step ${b.back}</a>` : `Back to step ${b.back}`) : `${chip(b.c)} ${ownerRich(b.t)}`}</p></div></div>`; }).join('');
     return `<li>${step}${branchRows}</li>`; }).join('');
   return `<div class="flowlist${gut ? '' : ' nogut'}" style="--gut:${gut ? used.length * LANE + 14 : 0}px"${base ? ` data-base="${base}"` : ''}><ol aria-label="${esc(bare(fl.title))}: ${plural(steps.length, 'step')}">${rows}</ol></div>`;
 }
@@ -2441,11 +2540,12 @@ function vSettings(){
   <form class="panel" id="settings" novalidate style="max-width:760px">
     ${setting('recording', 'Recording', st.recording, [['assisted', 'Assisted', 'Your agent writes things up at natural pauses.'], ['on-request', 'On request', 'Only when you ask.'], ['paused', 'Paused', 'Nothing new is recorded.']])}
     ${setting('checkpoints', 'Checkpoints', st.checkpoints, [['auto', 'Automatic', 'After each finished piece of work. Recommended.'], ['ask', 'Ask me first', 'Your agent asks in the chat before saving one.'], ['off', 'Off', 'Changes can’t be undone from here.']])}
-    ${setting('planFor', 'Ask for a plan before', st.planFor, [['medium', 'Medium and larger', 'Small fixes go ahead without one. Recommended.'], ['large', 'Large only', 'Small and medium changes go ahead without one.'], ['small', 'Every change', 'Even a small fix waits for your go-ahead.']])}
+    ${setting('planFor', 'Ask for a plan', st.planFor, [['medium', 'Medium and up', 'Before medium and larger changes; small fixes go ahead without one. Recommended.'], ['large', 'Large only', 'Before large changes; small and medium ones go ahead without one.'], ['small', 'Every change', 'Before every change, even a small fix.']])}
     ${setting('backup', 'Backup', st.backup, [['on', 'Copy to GitHub', 'Each checkpoint is copied to GitHub.', !st.remote], ['off', 'Off', st.remote ? 'Only on this computer.' : 'Only on this computer. To copy it to GitHub, ask your agent: “Back up my project to a private GitHub repository.”']])}
     ${setting('originals', 'Client originals', st.originals || 'local', [['local', 'This computer only', 'Recommended. Copy them somewhere safe; a lost laptop loses them.'], ['project', 'In the project', 'Anyone who can see the project can read them.']])}
     ${setting('theme', 'Appearance', theme, [['light', 'Light'], ['auto', 'Match system'], ['dark', 'Dark']])}
-    ${info('You and the people on this project', `On this computer you are <strong>${esc(D.project.owner)} (owner)</strong>. People in the records: ${D.people.map(p => `${esc(p.name)} (${esc(p.role === 'builder' ? 'owner' : p.role)}${p.approves && p.approves.length ? ', approves ' + esc(p.approves.join(' and ')) : ''})`).join(' · ')}.`)}
+    ${info('You and the people on this project', D.people.map(p => { const you = p.name === D.project.owner, role = p.role === 'builder' ? 'the owner' : esc(p.role);
+      return `${you ? `You (<strong>${esc(p.name)}</strong>)` : `<strong>${esc(p.name)}</strong>`}: ${role}${p.approves && p.approves.length ? `, approve${you ? '' : 's'} ${esc(p.approves.join(' and '))}` : ''}`; }).join('<br>') || `On this computer you are <strong>${esc(D.project.owner)}</strong>.`)}
     ${info('Places', st.places && st.places.length ? st.places.map(p => `${esc(p.name === 'live' ? 'Live site' : p.name)}: ${esc(p.url || 'no address yet')}${p.branch ? ` (released from ${esc(p.branch)})` : ''}`).join(' · ') : 'None yet. Your agent adds the live site when it first goes live.')}
   </form></div>`;
 }
@@ -2467,34 +2567,41 @@ function vGuide(sub){
   const adoptedP = D.prefs.filter(p => p.status === 'adopted' && !inPlaybook.has(p.text));
   const done = A ? A.steps.filter(s => s[1]).length : 0;
   const learned = A ? `<section class="panel" id="learned" aria-labelledby="g-learned"><div class="panel-h"><h2 id="g-learned">What LAE learned</h2><span class="small muted">${A.joined}</span></div>
-        ${read || left.length ? `<div style="padding:0 20px 6px">${left.length ? `<p class="small soft">Still learning: ${done} of ${A.steps.length} steps done</p>` : ''}<details class="more"><summary>How LAE learned this project</summary><p class="small soft">${[read && `It read ${esc(read)}.`, left.length && `Still to do: ${left.join(', ')}.`].filter(Boolean).join(' ')}</p></details></div>` : ''}
+        ${read || left.length ? `<div style="padding:0 20px 6px">${left.length ? `<p class="small soft">Still learning: ${done} of ${A.steps.length} steps done</p>` : ''}<details class="more"><summary>How LAE learned this project</summary><p class="small soft">${[read && `When it joined, it read ${esc(read)}.`, left.length && `Still to do: ${left.join(', ')}.`].filter(Boolean).join(' ')}</p></details></div>` : ''}
         <ul class="list">${learnedShown.map(l => `<li id="${l.id}"><p class="meta">${l.kind === 'Other' ? '' : `<span class="kind">${esc(l.kind)}</span>`}<span class="t-${ORIGIN[l.origin] || 'muted'}">${esc(l.origin)}</span></p><p style="font-weight:600;margin-top:6px">${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>
           ${l.state === 'open' ? `<div class="actions" style="margin-top:10px">${l.rule ? `<button class="btn small" type="button" data-learn="${l.id}" data-to="adopted">Adopt rule</button><button class="btn small" type="button" data-learn="${l.id}" data-to="rejected">Not a rule</button>` : `<button class="btn small" type="button" data-learn="${l.id}" data-to="right">Right</button><button class="btn small" type="button" data-learn="${l.id}" data-to="wrong">Not quite</button>`}</div>` : `<p class="done-note small">${icon('check')}<span>${l.state === 'wrong' ? 'Marked not quite · waiting for agent' : l.state === 'rejected' ? 'Not a rule · waiting for agent' : 'You confirmed'}</span></p>`}</li>`).join('')}</ul>${A.learned.length > learnedShown.length ? `<div class="morerow" style="padding:0 20px 16px"><button class="btn small" type="button" data-more="learned">Show all ${A.learned.length}</button><span class="small muted">${openL.length} still to check</span></div>` : ''}</section>` : '';
+  // The guide reads as a document of cards; the status cards sit beside its start and the document takes the full
+  // width once they end, so neither column runs on beside an empty one.
+  const card = (id, title, body, extra = '') => `<section class="panel gsec"${id ? ` id="${id}"` : ''} aria-label="${title}"><div class="panel-h"><h2>${title}</h2>${extra}</div><div class="gbody">${body}</div></section>`;
+  const noCost = G.accounts.every(a => !a[3]);
+  // "No backup" said by LAE and again by the agent's own health note is one finding.
+  const health = G.health.filter(([, text], i, all) => !(/^No backup off this computer/.test(text) && all.some(([, t], j) => j !== i && /backup/i.test(t))));
+  const sections = [
+    G.needs && card('g-needs', 'What it needs to run', guideBlock(envCode(G.needs))),
+    card('g-run', 'How to run it', G.run ? guideBlock(G.run) : '<p class="soft">Your agent fills this in once there’s something to run.</p>'),
+    G.live && card('g-live', 'Going live', guideBlock(G.live)),
+    G.breaks && card('g-breaks', 'If something breaks', guideBlock(G.breaks)),
+    G.accounts.length && card('g-accounts', noCost ? 'Accounts' : 'Accounts and costs', `<ul class="list flat">${G.accounts.map(([svc, what, whose, cost, renew]) => `<li><span style="font-weight:600">${rich(svc)}</span>${cost ? ` <span class="small muted">· ${rich(cost)}</span>` : ''}${renew ? ` <span class="small ${Date.parse(renew) - NOW < 30 * 864e5 ? 't-warn' : 'muted'}">· renews ${fmtShort(renew)}</span>` : ''}${what || whose ? `<p class="small soft" style="margin-top:2px">${[what && rich(what), whose && rich(whose)].filter(Boolean).join(' · ')}</p>` : ''}</li>`).join('')}</ul>`),
+    topParts.length && card('', 'How it fits together', `<ul class="list flat gparts">${topParts.map(([id,c]) => `<li><a class="rowlink" href="#/map/root/${id}"><span class="t" style="font-weight:600">${rich(c.title)}</span>${c.planned || c.kind.startsWith('Outside') ? ` <span class="small muted">${esc(c.kind)}</span>` : ''}<p class="small soft">${rich(c.summary)}</p></a></li>`).join('')}</ul>`),
+    D.features.length && card('', 'Features', `<ul class="list flat">${D.features.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${rich(f.title)}</span>${fchip(f)}</div></a></li>`).join('')}</ul>`),
+    G.branch && card('', `This branch compared with ${esc(G.branch.base.split('/').pop())}`, `<p class="small soft">You’re working on <span class="mono">${esc(G.branch.name)}</span>.</p>
+      ${G.branch.hereN ? `<p style="margin-top:8px">${plural(G.branch.hereN, 'change')} here that ${esc(G.branch.base.split('/').pop())} doesn’t have yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.here.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.hereN > G.branch.here.length ? `<li class="soft">and ${G.branch.hereN - G.branch.here.length} more</li>` : ''}</ul>` : ''}
+      ${G.branch.thereN ? `<p style="margin-top:8px">${plural(G.branch.thereN, 'change')} on ${esc(G.branch.base.split('/').pop())} that aren’t here yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.there.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.thereN > G.branch.there.length ? `<li class="soft">and ${G.branch.thereN - G.branch.there.length} more</li>` : ''}</ul>` : ''}`),
+    milestones.length && card('', 'How it got here', `${earlier.length ? `<details class="more" data-keep="guide:tl" ${UI.openGroups['guide:tl'] ? 'open' : ''}><summary>Earlier milestones (${earlier.length})</summary><ol class="steps" style="margin-top:8px">${earlier.map(tlItem).join('')}</ol></details>` : ''}<ol class="steps">${recent.map(tlItem).join('')}</ol>`),
+    D.playbook && (D.playbook.exists || D.playbook.proposals.length) && card('g-play', 'How your agent works here', `${D.playbook.exists ? '' : '<p class="small soft">No playbook yet.</p>'}<div class="pbgroup">${[['Where things go', D.playbook.where],['Always', D.playbook.always],['Never', D.playbook.never],['Checks before saving', D.playbook.checks]].filter(([, xs]) => xs.length).map(([h, xs]) => `<h4>${h}</h4><ul>${xs.map(([t, w]) => `<li>${rich(t)} <span class="small muted">· ${h === 'Where things go' ? w.split(', ').map(x => codeHtml(esc(x))).join(' ') : esc(w)}</span></li>`).join('')}</ul>`).join('')}</div>${D.playbook.proposals.some(p => p.state === 'open') ? `<p class="small" style="margin-top:8px"><a href="#/guide/playbook">${plural(D.playbook.proposals.filter(p => p.state === 'open').length, 'suggested change')} · Review</a></p>` : ''}`),
+    (D.decisions.length || D.prefs.length) && card('', 'Things to know', `<ul style="margin:0;padding-left:18px">${D.decisions.filter(d => d.status === 'accepted').slice(0,3).map(d => `<li><a href="#/decisions/${d.id}">${rich(d.title)}</a></li>`).join('')}${adoptedP.slice(0, 6).map(p => `<li>${rich(p.text)} <span class="small muted">(${p.rule ? 'house rule' : 'preference'})</span></li>`).join('')}</ul>${adoptedP.length > 6 ? `<p class="small" style="margin-top:6px"><a href="#/decisions/preferences">All ${adoptedP.length} preferences and house rules</a></p>` : ''}`),
+    G.words.length && card('', 'Words we use', `<dl class="kv words">${G.words.slice(0, 8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl>${G.words.length > 8 ? `<details class="more" data-keep="guide:words" ${UI.openGroups['guide:words'] ? 'open' : ''}><summary>All ${G.words.length} words</summary><dl class="kv words" style="margin-top:8px">${G.words.slice(8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl></details>` : ''}`)].filter(Boolean);
+  const jumps = [['g-needs','What it needs', G.needs],['g-run','How to run it', true],['g-live','Going live', G.live],['g-breaks','If something breaks', G.breaks],['g-play','How your agent works', D.playbook && (D.playbook.exists || D.playbook.proposals.length)],['g-health','Risks', true]].filter(([, , shown]) => shown);
   return `<div class="page"><div class="head"><h1>Project guide</h1><button class="btn" type="button" data-export-guide="1">${icon('copy')}Export guide</button></div>
-  <div class="grid2">
-    <div class="stack">
-      <section class="panel detail guide" aria-labelledby="g-what"><h2 id="g-what" style="margin-top:0">${esc(D.project.name)}</h2>${D.project.summary ? `<p class="soft" style="font-size:16px">${rich(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : '<p class="soft">Your agent writes this once you’ve said what you’re building.</p>'}${liveLine()}<p class="small jump" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 18px">${[['g-needs','What it needs', G.needs],['g-run','How to run it', true],['g-live','Going live', G.live],['g-breaks','If something breaks', G.breaks],['g-play','How your agent works', true],['g-health','Health', true]].filter(([, , shown]) => shown).map(([id, l]) => `<button class="linkbtn" type="button" data-jump="${id}">${l}</button>`).join('')}</p>
-        ${G.needs ? `<section id="g-needs" class="needs"><h3>What it needs to run</h3>${guideBlock(envCode(G.needs))}</section>` : ''}
-        <section id="g-run"><h3>How to run it</h3>${G.run ? guideBlock(G.run) : '<p class="soft">Your agent fills this in once there’s something to run.</p>'}</section>
-        ${G.live ? `<section id="g-live"><h3>Going live</h3>${guideBlock(G.live)}</section>` : ''}${G.breaks ? `<section id="g-breaks"><h3>If something breaks</h3>${guideBlock(G.breaks)}</section>` : ''}
-        ${G.accounts.length ? `<section id="g-accounts"><h3>Accounts and costs</h3><ul class="list flat">${G.accounts.map(([svc, what, whose, cost, renew]) => `<li><span style="font-weight:600">${rich(svc)}</span>${cost ? ` <span class="small muted">· ${rich(cost)}</span>` : ''}${renew ? ` <span class="small ${Date.parse(renew) - NOW < 30 * 864e5 ? 't-warn' : 'muted'}">· renews ${fmtShort(renew)}</span>` : ''}${what || whose ? `<p class="small soft" style="margin-top:2px">${[what && rich(what), whose && rich(whose)].filter(Boolean).join(' · ')}</p>` : ''}</li>`).join('')}</ul></section>` : ''}
-        ${topParts.length ? `<section><h3>How it fits together</h3><ul class="list flat">${topParts.map(([id,c]) => `<li><a class="rowlink" href="#/map/root/${id}"><span class="t" style="font-weight:600">${rich(c.title)}</span>${c.planned || c.kind.startsWith('Outside') ? ` <span class="small muted">${esc(c.kind)}</span>` : ''}<p class="small soft">${rich(c.summary)}</p></a></li>`).join('')}</ul></section>` : ''}
-        ${D.features.length ? `<section><h3>Features</h3><ul class="list flat">${D.features.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${rich(f.title)}</span>${fchip(f)}</div></a></li>`).join('')}</ul></section>` : ''}
-        ${G.branch ? `<section><h3>This branch compared with ${esc(G.branch.base.split('/').pop())}</h3><p class="small soft">You’re working on <span class="mono">${esc(G.branch.name)}</span>.</p>
-          ${G.branch.hereN ? `<p style="margin-top:8px">${plural(G.branch.hereN, 'change')} here that ${esc(G.branch.base.split('/').pop())} doesn’t have yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.here.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.hereN > G.branch.here.length ? `<li class="soft">and ${G.branch.hereN - G.branch.here.length} more</li>` : ''}</ul>` : ''}
-          ${G.branch.thereN ? `<p style="margin-top:8px">${plural(G.branch.thereN, 'change')} on ${esc(G.branch.base.split('/').pop())} that aren’t here yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.there.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.thereN > G.branch.there.length ? `<li class="soft">and ${G.branch.thereN - G.branch.there.length} more</li>` : ''}</ul>` : ''}</section>` : ''}
-        ${milestones.length ? `<section><h3>How it got here</h3>${earlier.length ? `<details class="more" data-keep="guide:tl" ${UI.openGroups['guide:tl'] ? 'open' : ''}><summary>Earlier milestones (${earlier.length})</summary><ol class="steps" style="margin-top:8px">${earlier.map(tlItem).join('')}</ol></details>` : ''}<ol class="steps">${recent.map(tlItem).join('')}</ol></section>` : ''}
-        ${D.playbook && (D.playbook.exists || D.playbook.proposals.length) ? `<section id="g-play"><h3>How your agent works here</h3>${D.playbook.exists ? '' : '<p class="small soft">No playbook yet.</p>'}<div class="pbgroup">${[['Where things go', D.playbook.where],['Always', D.playbook.always],['Never', D.playbook.never],['Checks before saving', D.playbook.checks]].filter(([, xs]) => xs.length).map(([h, xs]) => `<h4>${h}</h4><ul>${xs.map(([t, w]) => `<li>${rich(t)} <span class="small muted">· ${h === 'Where things go' ? w.split(', ').map(x => codeHtml(esc(x))).join(' ') : esc(w)}</span></li>`).join('')}</ul>`).join('')}</div>${D.playbook.proposals.some(p => p.state === 'open') ? `<p class="small" style="margin-top:8px"><a href="#/guide/playbook">${plural(D.playbook.proposals.filter(p => p.state === 'open').length, 'suggested change')} · Review</a></p>` : ''}</section>` : ''}
-        ${D.decisions.length || D.prefs.length ? `<section><h3>Things to know</h3><ul style="margin:0;padding-left:18px">${D.decisions.filter(d => d.status === 'accepted').slice(0,3).map(d => `<li><a href="#/decisions/${d.id}">${rich(d.title)}</a></li>`).join('')}${adoptedP.slice(0, 6).map(p => `<li>${rich(p.text)} <span class="small muted">(${p.rule ? 'house rule' : 'preference'})</span></li>`).join('')}</ul>${adoptedP.length > 6 ? `<p class="small" style="margin-top:6px"><a href="#/decisions/preferences">All ${adoptedP.length} preferences and house rules</a></p>` : ''}</section>` : ''}
-        ${G.words.length ? `<section><h3>Words we use</h3><dl class="kv">${G.words.slice(0, 8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl>${G.words.length > 8 ? `<details class="more" data-keep="guide:words" ${UI.openGroups['guide:words'] ? 'open' : ''}><summary>All ${G.words.length} words</summary><dl class="kv" style="margin-top:8px">${G.words.slice(8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl></details>` : ''}</section>` : ''}
-      </section>
-    </div>
-    <div class="stack">
+  <div class="gpage">
+    <div class="gside stack">
       ${learned}
       ${coveragePanel()}
       ${qualityPanel()}
-      <section class="panel" id="g-health" aria-labelledby="g-health-h"><div class="panel-h"><h2 id="g-health-h">Health</h2></div>${G.health.length ? `<ul class="list">${G.health.map(([tone,text,next]) => `<li><p class="proofline" style="margin:0"><span class="t-${tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : 'info'}">${icon(tone === 'ok' ? 'check' : 'alert')}</span><span>${rich(text)}${healthNext(next)}</span></p></li>`).join('')}</ul>` : '<p class="empty">Nothing to report yet.</p>'}</section>
+      <section class="panel" id="g-health" aria-labelledby="g-health-h"><div class="panel-h"><h2 id="g-health-h">Risks and safeguards</h2></div>${health.length ? `<ul class="list">${health.map(([tone,text,next]) => `<li><p class="proofline" style="margin:0"><span class="t-${tone === 'ok' ? 'ok' : 'warn'}">${icon(tone === 'ok' ? 'check' : 'alert')}</span><span>${rich(text)}${healthNext(next)}</span></p></li>`).join('')}</ul>` : '<p class="empty">Nothing to report yet.</p>'}</section>
     </div>
+    <section class="panel detail gsec gtop" aria-labelledby="g-what"><h2 id="g-what" style="margin-top:0">${esc(D.project.name)}</h2>${D.project.summary ? `<p class="soft" style="font-size:16px">${rich(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : '<p class="soft">Your agent writes this once you’ve said what you’re building.</p>'}${liveLine()}<p class="small jump" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 18px">${jumps.map(([id, l]) => `<button class="linkbtn" type="button" data-jump="${id}">${l}</button>`).join('')}</p></section>
+    ${sections.join('\n    ')}
   </div></div>`;
 }
 /* What LAE has accounted for: every conversation, change, file and piece of work since it joined, counted from git
@@ -2510,7 +2617,7 @@ function coveragePanel(){
       ${row(!S.open, 'Conversations', all ? `${plural(all, 'conversation')} with your agents: ${conv}` : 'none yet')}
       ${row(!C.outsideOpen, 'Changes', C.outsideOpen ? `${plural(C.outsideOpen, 'change')} made without LAE ${C.outsideOpen > 1 ? 'aren’t' : 'isn’t'} written up yet` : `${C.commits === 1 ? 'the only saved change is' : `all ${C.commits} saved changes are`} written up`)}
       ${row(!C.unsaved, 'Unsaved work', C.unsaved ? `${plural(C.unsaved, 'file')} changed and not saved yet` : 'none')}
-      ${row(!C.unmappedN, 'Code', C.unmappedN ? `${plural(C.unmappedN, 'file')} ${C.unmappedN > 1 ? 'aren’t' : 'isn’t'} on the map yet` : `all ${plural(C.files, 'file')} are on the map`,
+      ${row(!C.unmappedN, 'Code', C.unmappedN ? `${plural(C.unmappedN, 'file')} ${C.unmappedN > 1 ? 'aren’t' : 'isn’t'} on the map yet` : `all ${plural(C.files, 'file')} are on the map today`,
         C.unmappedN && `<p class="mono" style="margin-top:4px">${C.unmapped.map(esc).join(', ')}${C.unmappedN > C.unmapped.length ? `, and ${C.unmappedN - C.unmapped.length} more` : ''}</p>`)}
       ${row(!nr, 'Work', nr ? `${plural(nr, 'piece')} of work changed the code without a requirement behind ${nr > 1 ? 'them' : 'it'}` : 'every code change has a requirement behind it',
         nr && `<ul class="small" style="margin:4px 0 0;padding-left:18px">${C.noRequirement.map(x => `<li><a href="#/activity/${esc(x.id)}">${rich(x.title)}</a></li>`).join('')}</ul>`)}
@@ -2540,10 +2647,10 @@ function vProblem(){
   return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Report a problem</h1></div></div>
   <form class="panel" id="problem-form" novalidate style="padding:18px 20px;max-width:760px"><label class="lbl" for="pr-text">What happened?</label>${shotBox('id:problem-form', 'pr-text', `e.g. ${D.project.client ? esc(D.project.client) + ' says' : 'Someone says'} the site has been down since this morning`)}
     <div class="actions" style="margin-top:18px;gap:8px 12px"><span class="lbl" id="pr-where" style="margin:0">Where?</span>${segc('where', 'unsure', [['unsure', 'Not sure'], ['live', 'On the live site'], ['local', 'On my computer']], 'pr-where')}</div>
-    <div class="actions" style="margin-top:20px"><button class="btn primary" type="submit">${icon('alert')}Report problem</button><a class="btn quiet" href="#/home">Cancel</a></div></form></div>`;
+    <div class="actions" style="margin-top:20px"><button class="btn primary" type="submit">Report problem</button><a class="btn quiet" href="#/home">Cancel</a></div></form></div>`;
 }
 function vReport(){
-  if (!D.report) return `<div class="page"><div class="head"><h1>Progress report</h1></div><section class="panel empty">No client is set for this project.</section></div>`;
+  if (!D.report) return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><h1>Progress report</h1></div><section class="panel empty">No client is set for this project.</section></div>`;
   const R = D.report, last = (D.reports || [])[0];
   return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Update for ${esc(D.project.client)}</h1><p class="lede">${last ? `What changed since your last update, ${fmtShort(last.date)}. ` : ''}Nothing is sent from here.</p></div>
     <span class="actions"><button class="btn primary" type="button" data-copy-report="1">${icon('copy')}Copy as a message</button><button class="btn" type="button" data-save-report="1">Save as a file</button></span></div>
@@ -2713,7 +2820,7 @@ function optionsPanel(st){
 function criteriaPanel(st){
   if (!st.criteria.length) return '';
   const from = s => { if (s.kind === 'agent') return '<span class="t-warn">Agent assumption</span>';
-    if (s.kind === 'brief') return `Project brief: ${rich(s.text)}`;
+    if (s.kind === 'brief') return `Project guide: ${rich(s.text)}`;
     if (s.kind === 'rule') return `House rule: <a href="#/decisions/preferences">${rich(s.text)}</a>`;
     if (s.kind === 'decision') return `Decision: <a href="#/decisions/${s.ref}">${rich(s.text)}</a>`;
     const f = s.kind === 'req' && featOfId(s.ref);
@@ -3117,6 +3224,8 @@ function render(keep){
   const y = window.scrollY, focus = keep ? focusOf() : null;
   if (keep) saveDrafts();
   shell(route);
+  // The sidebar's search box shows what was searched only on the results.
+  const gq = document.getElementById('gq'); if (gq && document.activeElement !== gq) gq.value = route === 'search' ? decodeURIComponent(a || '') : '';
   const main = document.getElementById('main');
   main.innerHTML = html;
   if (keep) restoreDrafts();
@@ -3261,6 +3370,7 @@ document.addEventListener('click', e => {
   if (t.dataset.ackmore) { UI.acksAll = true; render(true); document.querySelector('[data-ackall]')?.focus(); return; }
   if (t.dataset.tomap) { document.querySelector('.mapgrid > section').scrollIntoView({block:'start'}); return; }
   if (t.dataset.pb) { act({action:'playbook', id:t.dataset.pb, to:t.dataset.to, rev:D.playbook.proposals.find(p => p.id === t.dataset.pb)?.rev}, null, t); return; }
+  if (t.dataset.shotZoom) { const big = t.parentElement.classList.toggle('big'); t.setAttribute('aria-expanded', big); t.setAttribute('aria-label', big ? 'Show the picture smaller' : 'Show the picture larger'); return; }
   if (t.dataset.shotAdd) { document.querySelector(`[data-shot-file="${CSS.escape(t.dataset.shotAdd)}"]`).click(); return; }
   if (t.dataset.shotRemove) { const k = t.dataset.shotRemove; delete UI.shots[k]; render(true); document.querySelector(`[data-shot-add="${CSS.escape(k)}"]`)?.focus(); return; }
   if (t.dataset.wrong) { const f = document.querySelector(`[data-problem="${t.dataset.wrong}"]`); f.hidden = false; f.querySelector('textarea').focus(); return; }
@@ -3293,6 +3403,10 @@ document.addEventListener('click', e => {
     if (open) (document.querySelector('#nav [aria-current="page"]') || document.querySelector('#nav .nav')).focus(); return; }
 });
 document.getElementById('scrim').addEventListener('click', () => setMenu(false));
+// Skip to content moves the focus to the page without touching the address (#main is no page of the app).
+document.querySelector('.skip').addEventListener('click', e => { e.preventDefault(); document.getElementById('main').focus(); });
+// A requirement's row in the table opens it, wherever it's clicked; its link stays for the keyboard.
+document.addEventListener('click', e => { const tr = e.target.closest?.('table.reqs tr[data-href]'); if (tr && !e.target.closest('a, button') && !getSelection().toString()) location.hash = tr.dataset.href; });
 // Whether the owner is using a pointer or the keyboard, for the focus rings (CSS, html[data-pointer]).
 addEventListener('pointerdown', () => { document.documentElement.dataset.pointer = ''; }, true);
 addEventListener('keydown', e => { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) delete document.documentElement.dataset.pointer; }, true);
