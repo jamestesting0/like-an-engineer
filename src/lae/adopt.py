@@ -15,7 +15,10 @@ from .records import Doc, load
 STEPS = ["survey", "map", "history", "features", "decisions", "works", "health", "review", "playbook", "baseline"]
 STEP_HELP = {
     "survey": "Run `lae survey`, show the owner the summary and the Quick, Standard and Deep options, then `lae adopt plan <option>`.",
-    "map": "Read the code and write 4–12 parts (`lae new part`) with paths and connections, plus flows for the 3–5 main actions; `lae map stamp --all`.",
+    "map": "Read the code and map it as a hierarchy (lae-init, references/adopt.md step 2): 3–7 areas at the top named by "
+           "what they do for people, 2–8 parts inside each, at most 3 levels, created top-down (`lae new part \"<name>\" "
+           "--parent <area-id>`), every file in exactly one part, labelled connections; plus flows for the 3–5 main "
+           "actions; `lae map stamp --all`.",
     "history": "`lae history git --episodes`: one history log entry per meaningful episode (origin: history). Then past sessions, newest first, in batches (`lae session list`, `lae session show <id> --condensed`), skipping this conversation and every session `lae coverage --json` lists: those went on after LAE joined.",
     "features": "Write features and requirements from what the code does and what the owner asked for; inferred ones have `source: agent`, agreement draft.",
     "decisions": "Record visible choices as decisions (reason only from a stated source, otherwise unknown) and repeated conventions as proposed house rules.",

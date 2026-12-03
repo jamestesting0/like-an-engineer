@@ -589,6 +589,19 @@ def test_the_history_step_reads_only_sessions_from_before_lae_joined(tmp_path, m
         assert "lae coverage" in step, step
 
 
+def test_the_adoption_plans_map_step_gives_the_skills_shape(repo):
+    """`lae adopt plan` told the agent to write "4–12 parts in total", against the skill's levels: 3–7 areas at the
+    top, 2–8 parts inside each, at most 3 levels."""
+    from importlib import resources
+    repo.lae("survey")
+    out = repo.lae("adopt", "plan", "quick")
+    skill = Path(str(resources.files("lae") / "skills" / "lae-init" / "references" / "adopt.md")).read_text(encoding="utf-8")
+    shape = skill.split("2. **Map.**", 1)[1].split("\n3. ", 1)[0]
+    for step in (shape, out):
+        assert "3–7 areas" in step and "2–8 parts inside each" in step and "at most 3 levels" in step, step
+    assert "4–12" not in out
+
+
 def test_the_spec_says_what_happens_to_the_hook_errors_log(repo):
     """model.md said hook-errors.log is "rotated", but nothing rotates it: hooks only add to it, and `lae doctor`
     warns while it holds errors and says how to clear it."""
