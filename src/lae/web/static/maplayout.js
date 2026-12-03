@@ -439,45 +439,50 @@
   const CLEAR = 16;       // focus mode: the least room between a line and a box it passes
   const LANE = 10;        // focus mode: between two lines running side by side in a gap
   const GUTTER = 56;      // focus mode: the least height of a gap that lines run along
-  const NEIGHBOUR = 40;   // focus mode: the least gap for a line straight across to the part beside
+  const NEIGHBOUR = 40;   // focus mode: the gap between columns when parts side by side connect (a short arrow)
+  const FOCUS_PAD = 10;   // focus mode: the margin round the drawing (its lines stay inside the grid's gaps)
   const ROWS_APART = 20;  // focus mode: between the graph's grid and each row under it
   function readable(spec, opts) {
     opts = opts || {};
     const view = opts.view || [1000, 620], pad = opts.pad || 0;
     const zoom = L => Math.min(1, view[0] / (L.bounds.w + 2 * pad), view[1] / (L.bounds.h + 2 * pad));
     const drawn = compose(spec, opts);
-    if (zoom(drawn) >= READABLE) return {...drawn, focus: false, zoom: zoom(drawn)};
+    if (zoom(drawn) >= READABLE) return {...drawn, focus: false, zoom: zoom(drawn), pad};
     if (spec.core.nodes.length && zoom(layout(spec.core, {...opts, view})) >= READABLE) {
       // `tall`: Fit shows the graph whole, at the top; `zoom` is what it shows it at.
       const tall = compose(spec, {...opts, coreView: view});
-      return {...tall, focus: false, tall: true, zoom: Math.min(1, view[0] / (tall.bounds.w + 2 * pad), view[1] / (tall.head + 2 * pad))};
+      return {...tall, focus: false, tall: true, pad, zoom: Math.min(1, view[0] / (tall.bounds.w + 2 * pad), view[1] / (tall.head + 2 * pad))};
     }
     const later = new Set(opts.services || []), nodes = [...spec.core.nodes.filter(n => !later.has(n.id)), ...spec.core.nodes.filter(n => later.has(n.id))];
-    // The gaps a grid of `columns` needs: under each line of parts, room for as many lines as any one part runs along it
-    // (none: a plain gap); between columns, MIN_GAP, a line down its middle.
+    // The gaps a grid of `columns` needs: between columns, NEIGHBOUR when two parts side by side connect (their line is
+    // a short straight arrow across), else MIN_GAP; under each line of parts, room for as many lines as any one part
+    // runs along it (none: a plain gap).
+    const fpad = Math.min(pad, FOCUS_PAD), fit = L => Math.min(1, view[0] / (L.bounds.w + 2 * fpad), view[1] / (L.bounds.h + 2 * fpad));
     const gaps = columns => {
       const cell = {}, lines = Math.ceil(nodes.length / columns), downs = new Array(lines).fill(0);
       nodes.forEach((n, i) => { cell[n.id] = [Math.floor(i / columns), i % columns]; });
+      const beside = e => cell[e.from] && cell[e.to] && cell[e.from][0] === cell[e.to][0] && Math.abs(cell[e.from][1] - cell[e.to][1]) === 1;
+      const across = spec.core.edges.some(beside) ? NEIGHBOUR : MIN_GAP;
       nodes.forEach(n => {
         const runs = new Map(), bump = k => runs.set(k, (runs.get(k) || 0) + 1);
-        plan(cell, columns, MIN_GAP, n.id, spec.core.edges.filter(e => e.from === n.id || e.to === n.id)).filter(p => !p.across).forEach(p => {
+        plan(cell, columns, lines, across, n.id, spec.core.edges.filter(e => e.from === n.id || e.to === n.id)).filter(p => !p.across).forEach(p => {
           bump(p.first);
           if (p.k !== undefined) bump(p.last);
         });
         runs.forEach((v, r) => { downs[r] = Math.max(downs[r], v); });
       });
-      return downs.map((v, i) => v ? Math.max(GUTTER, 2 * CLEAR + (v - 1) * LANE) : i < lines - 1 ? LINE_GAP : 0);
+      return {across, downs: downs.map((v, i) => v ? Math.max(GUTTER, 2 * CLEAR + (v - 1) * LANE) : i < lines - 1 ? LINE_GAP : 0)};
     };
     const grid = small => {
       const core = small ? nodes.map(n => ({...n, ...n.small})) : nodes;
       const widest = Math.max(...[core, ...spec.rows.map(r => r.nodes)].flat().map(n => n.w));
       let best = null;
       for (let columns = 1; columns <= Math.min(6, Math.max(1, core.length)); columns++) {
-        const downs = gaps(columns), across = MIN_GAP;
+        const {across, downs} = gaps(columns);
         const all = {core: {nodes: [], edges: []}, rows: [{key: 'core', title: '', nodes: core, edges: [], across, downs},
           ...spec.rows.map(r => ({...r, edges: [], across}))]};
         const L = compose(all, {...opts, wrap: columns * widest + (columns - 1) * across, grid: {across, rowGap: ROWS_APART}});
-        if (!best || zoom(L) > zoom(best) + 1e-9) best = {...L, downs, across};
+        if (!best || fit(L) > fit(best) + 1e-9) best = {...L, downs, across};
       }
       // Where each of the graph's parts sits in the grid, for fan().
       const at = core.map(n => best.boxes[n.id]), xs = [...new Set(at.map(b => b.x))].sort((a, b) => a - b);
@@ -486,30 +491,39 @@
       const grid = {cell, colX: xs, colW: Math.max(...at.map(b => b.w)), across: best.across, rowTop: ys,
         rowBottom: ys.map(y => Math.max(...at.filter(b => b.y === y).map(b => b.y + b.h))), under: best.downs.at(-1)};
       const {downs, across, ...shown} = best;
-      return {...shown, focus: true, compact: small, zoom: zoom(best), grid};
+      return {...shown, focus: true, compact: small, zoom: fit(best), pad: fpad, grid};
     };
     // Still too big: the parts' boxes lose their summaries (`small`: each node's size without it), as in the rows.
     const full = grid(false);
     return full.zoom >= READABLE || !nodes.every(n => n.small) ? full : grid(true);
   }
 
-  // How each of the selected part's lines runs in focus mode's grid (`cell`: id -> [line, column], `across`: the gap
-  // between columns): straight across to a part beside it in its line when that gap is wide enough to read; else out
-  // of its bottom into the gap under its line (`first`; the gap under line r is gap r), or out of its top into the gap
-  // above, for a part in a line above, or one along its own line unless that's the first; when it must pass a line,
-  // down the gap beside a column (`k`: the gap left of column k; past a part in its own column, the gap outside the
-  // grid when the column is at its edge) to the gap next to the other part's line (`last`), which it enters from
-  // above or below.
-  function plan(cell, columns, across, sel, lines) {
+  // How each of the selected part's lines runs in focus mode's grid (`cell`: id -> [line, column], `rows`: how many
+  // lines of parts, `across`: the gap between columns): straight across to a part beside it in its line when that gap
+  // is wide enough to read; else out of its bottom into the gap under its line (`first`; the gap under line r is gap
+  // r), or out of its top into the gap above, for a part in a line above; when it must pass a line, down the gap beside
+  // a column (`k`: the gap left of column k; past a part in its own column, the gap outside the grid when the column
+  // is at its edge) to the gap next to the other part's line (`last`), which it enters from above or below. A part
+  // further along its own line is reached through the gap above or under that line, whichever its other lines use
+  // less (above when even; under the first line, above the last).
+  function plan(cell, columns, rows, across, sel, lines) {
     const [rs, cs] = cell[sel];
-    return lines.filter(e => (e.from === sel ? e.to : e.from) in cell).map(e => {
+    const plans = lines.filter(e => (e.from === sel ? e.to : e.from) in cell).map(e => {
       const other = e.from === sel ? e.to : e.from, [rt, ct] = cell[other];
       if (rt === rs && Math.abs(ct - cs) === 1 && across >= NEIGHBOUR) return {e, other, across: true};
-      const up = rt < rs || (rt === rs && rs > 0), first = up ? rs - 1 : rs;
-      const p = {e, other, up, first, last: rt === rs ? first : up ? rt : rt - 1};
+      if (rt === rs) return {e, other, along: true};
+      const up = rt < rs, first = up ? rs - 1 : rs;
+      const p = {e, other, up, first, last: up ? rt : rt - 1};
       if (Math.abs(rt - rs) > 1) p.k = ct > cs ? ct : ct < cs ? ct + 1 : cs === columns - 1 ? columns : cs;
       return p;
     });
+    const load = r => plans.filter(p => p.first === r || p.last === r).length;
+    plans.filter(p => p.along).forEach(p => {
+      const up = rs > 0 && (rs === rows - 1 || load(rs - 1) <= load(rs));
+      Object.assign(p, {up, first: up ? rs - 1 : rs, last: up ? rs - 1 : rs});
+      delete p.along;
+    });
+    return plans;
   }
 
   // Focus mode draws the selected part's lines only, to the graph's other parts in readable()'s grid, along plan()'s
@@ -530,7 +544,7 @@
     const side = k => k === 0 ? g.colX[0] : g.colX[k - 1] + g.colW;
     const track = (k, t) => k === 0 ? side(0) - CLEAR - t * LANE : k === C ? side(C) + CLEAR + t * LANE
       : side(k) + g.across / 2 + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * (LANE / 2);
-    const plans = plan(g.cell, C, g.across, sel, lines);
+    const plans = plan(g.cell, C, rows, g.across, sel, lines);
     plans.forEach(p => { const rt = g.cell[p.other][0]; p.top = !p.across && rt > p.last; p.tx = mid(B[p.other]); p.u = !p.across && rt === rs; });
     const turn = p => p.k !== undefined ? track(p.k, 0) : p.tx, right = p => turn(p) > mid(S);
     [false, true].forEach(up => {

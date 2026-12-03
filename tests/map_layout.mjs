@@ -5,7 +5,8 @@
 // (tests/synthetic_map.py) as the page builds them (mapscope.js, then readable()): each must show its graph on the
 // canvas a 1440 × 900 window gives, at 85 % or more, drawn as cleanly; in focus mode, all its boxes on one grid of
 // columns, left-aligned, and each of its parts selected has its lines drawn (fan()) as cleanly, every line running at
-// least 16 px from the boxes it passes (14 down the middle of a 28 px gap between columns), with no crossings.
+// least 16 px from the boxes it passes (14 down the middle of a 28 px gap between columns), with no crossings, a part
+// beside it in its line joined by one straight segment, and no two line ends nearer than 12 px on one edge of a box.
 // Prints a JSON report; exits 1 on a failure.
 // Usage: node tests/map_layout.mjs [large-map.json [level,level,…]]
 import { readFileSync } from 'node:fs';
@@ -230,7 +231,7 @@ if (LARGE) {
     if (JSON.stringify(readable(spec, opts)) !== JSON.stringify(out)) fail.push('a second run drew a different picture');
     // Focus mode: every box on the graph's columns, each line of boxes starting at the left; and every part of the
     // graph, selected, has all its lines to the others drawn, clear of every box, none crossing another.
-    const fans = { lines: 0, crossings: 0, maxBends: 0, nearest: Infinity, nearestDown: Infinity };
+    const fans = { lines: 0, crossings: 0, maxBends: 0, nearest: Infinity, nearestDown: Infinity, across: 0, closestEnds: Infinity };
     if (out.focus) {
       const cols = new Set(out.grid.colX), xs = Object.values(out.boxes).map(b => b.x);
       if (!xs.every(x => cols.has(x)) || Math.min(...xs) !== out.grid.colX[0]) fail.push(`boxes off the grid's columns: ${[...new Set(xs)].join(', ')} vs ${out.grid.colX.join(', ')}`);
@@ -249,6 +250,27 @@ if (LARGE) {
             if (horizontal([a, b])) fans.nearest = Math.min(fans.nearest, d); else fans.nearestDown = Math.min(fans.nearestDown, d);
           }
         });
+        // A part beside it in its line: one straight segment across the gap between them.
+        for (const l of lines) {
+          const [ra, ca] = out.grid.cell[l.from], [rb, cb] = out.grid.cell[l.to];
+          if (ra === rb && Math.abs(ca - cb) === 1) { fans.across++; if (!(l.points.length === 2 && horizontal(l.points))) fail.push(`selecting ${id}: ${l.id} isn't straight across to the part beside`); }
+        }
+        // The line ends on one edge of a box, at least 12 px apart.
+        const ends = new Map();
+        for (const l of lines) [[l.points[0], l.from], [l.points.at(-1), l.to]].forEach(([pt, bid]) => {
+          const r = out.boxes[bid], near = (v, t) => Math.abs(v - t) < 0.6;
+          const edge = near(pt[1], r.y) ? 'top' : near(pt[1], r.y + r.h) ? 'bottom' : near(pt[0], r.x) ? 'left' : 'right';
+          const key = `${bid} ${edge}`;
+          if (!ends.has(key)) ends.set(key, []);
+          ends.get(key).push(edge === 'top' || edge === 'bottom' ? pt[0] : pt[1]);
+        });
+        ends.forEach((at, key) => {
+          at.sort((a, b) => a - b);
+          for (let i = 1; i < at.length; i++) {
+            fans.closestEnds = Math.min(fans.closestEnds, at[i] - at[i - 1]);
+            if (at[i] - at[i - 1] < 12) fail.push(`selecting ${id}: two line ends ${Math.round(at[i] - at[i - 1])} px apart on ${key}`);
+          }
+        });
         fans.lines += lines.length; fans.crossings = Math.max(fans.crossings, f.crossings); fans.maxBends = Math.max(fans.maxBends, f.maxBends);
       }
       if (fans.nearest < 16) fail.push(`a line runs ${fans.nearest} px from a box`);
@@ -259,7 +281,7 @@ if (LARGE) {
     report.large[scope] = { parts: L.members.length, graph: L.core.length, shared: L.shared.length, support: L.support.length,
       compact: !!out.compact, lines: drawn.edges.length, connections: L.edges.filter(e => !e.out).reduce((n, e) => n + e.under.length, 0), focus: out.focus,
       zoom: Math.round(out.zoom * 100) / 100, crossings: m.crossings, maxBends: m.maxBends, problems: m.problems.length,
-      ...(out.focus ? { focusLines: fans.lines, focusMaxCrossings: fans.crossings, focusMaxBends: fans.maxBends, focusNearest: fans.nearest, focusNearestDown: fans.nearestDown } : {}) };
+      ...(out.focus ? { focusLines: fans.lines, focusMaxCrossings: fans.crossings, focusMaxBends: fans.maxBends, focusNearest: fans.nearest, focusNearestDown: fans.nearestDown, focusAcross: fans.across, focusClosestEnds: fans.closestEnds } : {}) };
   }
 }
 console.log(JSON.stringify(report, null, 1));
