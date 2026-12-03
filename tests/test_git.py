@@ -664,6 +664,23 @@ def test_every_command_the_adoption_steps_suggest_is_one_the_cli_accepts(capsys)
                 pytest.fail(f"the {step} step suggests `lae {cmd}`: {capsys.readouterr().err.strip()}")
 
 
+def test_an_adoption_step_is_not_done_while_its_own_records_have_errors(repo):
+    """`lae adopt done decisions` accepted the step while `lae check` reported errors in the decisions it wrote. An error
+    in another step's records doesn't hold it back."""
+    repo.lae("survey")
+    repo.lae("adopt", "plan", "quick")
+    repo.lae("new", "decision", "Orders are kept in one file", "--found", "--reason", "unknown")
+    decision = next((repo.root / ".lae/decisions").glob("DEC-*.md"))
+    text = decision.read_text(encoding="utf-8")
+    decision.write_text(text.replace("decided_by: found", "decided_by: the-old-team"), encoding="utf-8")
+    out = repo.lae("adopt", "done", "decisions", ok=False)
+    assert decision.name in out and "the-old-team" in out
+    assert "decisions" not in repo.lae("adopt", "status").split("Done:", 1)[1].split("\n", 1)[0]
+    decision.write_text(text, encoding="utf-8")
+    repo.write(".lae/map/parts/kitchen.md", "---\nkind: part\nid: kitchen\ntitle: Kitchen\nparent: nowhere\n---\n")
+    assert "Next: map" in repo.lae("adopt", "done", "decisions")
+
+
 def test_the_spec_says_what_happens_to_the_hook_errors_log(repo):
     """model.md said hook-errors.log is "rotated", but nothing rotates it: hooks only add to it, and `lae doctor`
     warns while it holds errors and says how to clear it."""

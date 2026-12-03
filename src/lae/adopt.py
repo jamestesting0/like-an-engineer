@@ -315,9 +315,26 @@ def set_plan(proj: Project, option: str) -> dict:
     return data
 
 
+def step_errors(proj: Project, step: str) -> list[str]:
+    """`lae check`'s errors in the records this adoption step writes, found by the record's path or ID in the error."""
+    from .check import run
+    from .store import Store
+    store = Store(proj)
+    names = {"map": [".lae/map/"], "features": [".lae/features/"],
+             "decisions": [".lae/decisions/"] + [str(d.meta.get("id")) for d in store.decisions],
+             "history": [store.p.rel(d.path) for d in store.log if d.meta.get("origin") == "history"],
+             "works": [r["id"] for r in store.receipts], "health": [".lae/adoption.md"], "review": [".lae/adoption.md"],
+             "playbook": [".lae/playbook/"]}.get(step, [])
+    return [e for e in run(store)[0] if any(n in e for n in names)] if names else []
+
+
 def mark_done(proj: Project, step: str) -> dict:
     if step not in STEPS:
         raise LaeError(f"Unknown step `{step}`. Steps: {', '.join(STEPS)}.")
+    errors = step_errors(proj, step)
+    if errors:
+        raise LaeError(f"The {step} step isn't done: `lae check` finds {len(errors)} error(s) in its records. Fix them, "
+                       "then mark it done again:\n" + "\n".join(f"- {e}" for e in errors))
     data = progress(proj)
     if step not in data["done"]:
         data["done"].append(step)

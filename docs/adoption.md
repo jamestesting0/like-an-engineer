@@ -33,7 +33,7 @@ Each learned fact is also listed as a `LEARN-n` item, and each risk as a `HEALTH
 
 ## 3. The steps
 
-`lae adopt status` shows progress. Each step records what it finished in local state (`adoption.json`), so a stopped adoption continues where it left off, and re-running skips finished work.
+`lae adopt status` shows progress. `lae adopt done <step>` marks a step finished, and refuses while `lae check` finds errors in that step's own records (it lists them; another step's errors don't hold it back). Each step records what it finished in local state (`adoption.json`), so a stopped adoption continues where it left off, and re-running skips finished work.
 
 1. **Survey** (CLI only, no model, usually under a minute). `lae survey` collects:
    - languages and frameworks (from manifests), entry points, size, and how many files aren't committed yet;
