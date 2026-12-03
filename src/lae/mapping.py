@@ -196,6 +196,42 @@ def is_source(path: str) -> bool:
     return "." not in name or name.rsplit(".", 1)[-1].lower() not in ASSETS
 
 
+def _only_reexports(text: str) -> bool:
+    """A package file (`__init__.py`) that is empty or only imports and re-exports: it does nothing to describe."""
+    text = re.sub(r'^\s*(?:"""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\')', "", text)
+    return all(not line.strip() or line.lstrip().startswith(("#", "from ", "import ", "__all__", ")", "]")) or line[:1] in " \t"
+               for line in text.splitlines())
+
+
+def file_roles(store: Store, part: Doc, files: list[str]) -> list[dict]:
+    """What a part's Key files say about each of its files (model.md §11): a file's own line, or the line of the
+    deepest folder it sits in (a folder of similar files: fixtures, migrations, generated code). A package file that
+    is empty or only re-exports, and pictures, fonts and data (assets), need no line. Each comes back with its
+    `status`: described, undescribed, package file or asset."""
+    roles = {path: role for path, role in key_files(part) if role}
+    out = []
+    for f in files:
+        folder = max((p for p in roles if p.endswith("/") and f.startswith(p)), key=len, default=None)
+        role = roles.get(f) or (roles[folder] if folder else None)
+        if role:
+            status = "described"
+        elif not is_source(f):
+            status = "asset"
+        elif f.rsplit("/", 1)[-1] == "__init__.py" and _only_reexports(_read(store.p.root / f)):
+            status = "package file"
+        else:
+            status = "undescribed"
+        out.append({"path": f, "status": status, "role": role or "", **({"by": folder} if folder and not roles.get(f) else {})})
+    return out
+
+
+def _read(path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
 def _renamed(value, old: str, new: str):
     """A list of part ids (or a comma-separated one) with `old` replaced; None when it doesn't name `old`."""
     from .store import listed

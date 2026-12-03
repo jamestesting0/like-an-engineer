@@ -141,7 +141,8 @@ CASES = [
     ("a summary that names a file", "warn",
      lambda r: write_part(r, "packing", *MAP["packing"], summary="Runs kitchen/pack.py each morning."), "its summary names a file"),
     # Files
-    ("a leaf with files but no key files", "warn", lambda r: part(r, "packing", key_files=""), "no Key files saying what"),
+    ("a leaf with files but no key files", "warn", lambda r: part(r, "packing", key_files=""),
+     "1 source file isn't described under Key files (kitchen/pack.py)"),
     ("a key file without its role", "warn", lambda r: part(r, "order-server", key_files="- shop/orders.py — checks and saves an order\n- shop/app.py\n"),
      "lists `shop/app.py` without what it's responsible for"),
     ("a key file outside the part", "warn", lambda r: part(r, "packing", key_files="- kitchen/list.py — the list\n"),
@@ -190,6 +191,33 @@ def test_a_plan_naming_a_part_not_on_the_map_is_flagged(mapped):
     plan.write_text(plan.read_text(encoding="utf-8").replace("parts: []", "parts: [order-server, gift-wrapping]"), encoding="utf-8")
     lines = [line for line in mapped.lae("check").splitlines() if "plan.md" in line]
     assert len(lines) == 1 and lines[0].startswith("warn") and "`gift-wrapping`" in lines[0] and "order-server" not in lines[0]
+
+
+def test_every_source_file_says_what_it_is_responsible_for(mapped):
+    """The map reference asked for up to 5 Key files per part, so the owner's Files tab said "Not described yet" for
+    half of a part's files. Every source file gets a line; a folder line covers a folder of similar files, and a
+    package file that is empty or only re-exports, and pictures, need none."""
+    import json
+    add_files(mapped, "kitchen/oven.py", "kitchen/timer.py", "kitchen/fixtures/a.json", "kitchen/fixtures/b.json",
+              "kitchen/logo.png")
+    mapped.write("kitchen/__init__.py", '"""The kitchen."""\nfrom .pack import pack\n\n__all__ = ["pack"]\n')
+    mapped.git("add", "kitchen/__init__.py")
+    part(mapped, "packing", paths=["kitchen/pack.py", "kitchen/oven.py", "kitchen/timer.py", "kitchen/fixtures/**",
+                                   "kitchen/logo.png", "kitchen/__init__.py"])
+    line = [x for x in map_lines(mapped) if "packing.md" in x and "Key files" in x]
+    assert len(line) == 1 and "4 source files aren't described under Key files" in line[0] and "lae map files packing" in line[0]
+    files = {f["path"]: f for f in json.loads(mapped.lae("map", "files", "packing", "--json"))["files"]}
+    assert {p for p, f in files.items() if f["status"] == "undescribed"} == {
+        "kitchen/oven.py", "kitchen/timer.py", "kitchen/fixtures/a.json", "kitchen/fixtures/b.json"}
+    assert files["kitchen/pack.py"]["role"] == "packs each order"
+    assert files["kitchen/__init__.py"]["status"] == "package file" and files["kitchen/logo.png"]["status"] == "asset"
+    mapped.lae("map", "section", "packing", "Key files", "--text",
+               "- kitchen/pack.py — packs each order\n- kitchen/oven.py — keeps the oven's schedule\n"
+               "- kitchen/timer.py — rings when a batch is done\n- kitchen/fixtures/ — sample orders the tests read")
+    assert not [x for x in map_lines(mapped) if "packing.md" in x and "Key files" in x]
+    mapped.write("kitchen/__init__.py", "def start():\n    return 'open'\n")
+    assert "1 source file isn't described under Key files (kitchen/__init__.py)" in mapped.lae("check"), \
+        "a package file that does something is described like any other"
 
 
 def test_the_most_specific_glob_owns_a_file_two_parts_claim(mapped):

@@ -218,7 +218,8 @@ def cmd_new(args):
                         "files, so `paths:` stays empty; each part that uses it connects to it, with a label.")
             else:
                 fill = (f"Fill in {summary}, `paths:` (globs), `depends_on:` as `{{id: <part>, label: <what this part does "
-                        "with it>}`, under Key files up to 5 lines `- path — what it is responsible for`, under What it "
+                        "with it>}`, under Key files a line `- path — what it is responsible for` for every source file (a "
+                        "folder line may cover a folder of similar files; `lae map files <id>` lists the undescribed), under What it "
                         "does 2–4 plain sentences on what it does for people, and under What people can do here every "
                         "command, page, job or other entry point in its code, one per line: `- `/orders list` — shows "
                         "today's orders (staff only)` (`lae map entrypoints` finds them)."
@@ -784,6 +785,19 @@ def cmd_map(args):
         changed = mapping.rename(store, args.target, args.new, args.title)
         print(f"Renamed `{args.target}` to `{args.new}`; changed {', '.join(changed)}. Log entries keep `{args.target}`, "
               "which the part keeps as an alias. Run `lae check`.")
+    elif args.action == "files":
+        part = next((p for p in store.parts if p.meta.get("id") == args.target), None)
+        if not part:
+            raise LaeError(f"Name a part: `lae map files <part-id>` (`lae list parts`){f'; no part `{args.target}`' if args.target else ''}.")
+        mine = sorted(f for f, claim in mapping.owners(store).items() if claim[0] == args.target)
+        rows = mapping.file_roles(store, part, mine)
+        todo = [r for r in rows if r["status"] == "undescribed"]
+        lines = [f"{len(rows)} file(s) in {args.target}; {len(todo)} source file(s) not described under Key files."]
+        for r in rows:
+            said = r["role"] + (f" (by {r['by']})" if r.get("by") else "") if r["status"] == "described" else r["status"].upper() \
+                if r["status"] == "undescribed" else f"no line needed: {r['status']}"
+            lines.append(f"  {r['path']} — {said}")
+        out(args, {"part": args.target, "files": rows}, "\n".join(lines))
     elif args.action == "section":
         title = args.target if args.brief else args.new
         if not title or (not args.brief and not args.target) or (args.text is None) == (args.file is None):
@@ -1446,7 +1460,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("kind", choices=["session-start", "prompt", "session-end"])
     s.add_argument("--host", required=True)
     s = p("map", cmd_map, help="map freshness and coverage, the entry points pages name; rename or remove a part")
-    s.add_argument("action", choices=["status", "coverage", "stamp", "rename", "remove", "entrypoints", "section"])
+    s.add_argument("action", choices=["status", "coverage", "stamp", "rename", "remove", "entrypoints", "section", "files"])
     s.add_argument("target", nargs="?", help="a part's id (stamp also takes --all; section with --brief: the section)")
     s.add_argument("new", nargs="?", help="rename: the part's new id; section: the section's title")
     s.add_argument("--title", help="rename: the part's new name")

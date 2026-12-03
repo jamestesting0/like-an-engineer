@@ -245,7 +245,7 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
     labelled with what one part does with the other, each file in exactly one leaf part, and flows that follow the
     map's connections. Only a connection to a part that doesn't exist, a parent that doesn't, a part inside itself, or
     more than 12 parts in one place is an error; the rest are warnings, each with what to do."""
-    from .mapping import ROLES, connections, coverage, flow_steps, is_source, key_files, owners
+    from .mapping import ROLES, connections, coverage, file_roles, flow_steps, is_source, key_files, owners
     errors: list[str] = []
     warnings: list[str] = []
     parts = {p.meta.get("id"): p for p in store.parts}
@@ -363,7 +363,6 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
                                 "label for all of it (“saves and reads orders in”).")
         leaf = not children.get(pid)
         mine = sorted(files_of.get(pid, []))
-        n_files = f"{len(mine)} file{'' if len(mine) == 1 else 's'}"
         source = [f for f in mine if is_source(f)]
         if leaf and len(source) > 25 and role != "support":
             warnings.append(f"{where[pid]}: it has {len(source)} source files and no parts inside it; give it 2–8 parts by job "
@@ -373,9 +372,14 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
                             f"{mine[0]}); give each file a part inside {pid}, so every file sits in exactly one.")
         listed_files = key_files(p)
         described = any(role for _path, role in listed_files)
-        if leaf and mine and not described:
-            warnings.append(f"{where[pid]}: it has {n_files} but no Key files saying what each is responsible for; "
-                            "list its main ones (up to 5) as `- path — what it is responsible for` (a folder ends with /).")
+        missing = [f["path"] for f in file_roles(store, p, mine) if f["status"] == "undescribed"]
+        if missing:
+            many = len(missing) > 1
+            warnings.append(f"{where[pid]}: {len(missing)} source file{'s' if many else ''} {'aren' if many else 'isn'}'t "
+                            f"described under Key files ({', '.join(missing[:3])}{' …' if len(missing) > 3 else ''}); "
+                            f"`lae map files {pid}` lists them. Give every source file a line `- path — what it is "
+                            "responsible for` (a folder line `- fixtures/ — …` covers a folder of similar files), then "
+                            f"write the section with `lae map section {pid} \"Key files\" --file <path>`.")
         subtree = {f for x in inside(pid) for f in files_of.get(x, [])}
         for path, role in listed_files:
             folder = path.endswith("/")
