@@ -314,8 +314,9 @@ try {
     await go('#/map/root');
     await run(`document.getElementById('findpart').focus()`);
     await send('Input.insertText', { text: 'no such thing' }); await key('Enter', 'Enter', 13);
-    check('…and a name no part has is said beside the box', (await run(`document.getElementById('findpart').validationMessage`)).startsWith('No part called'),
-      await run(`document.getElementById('findpart').validationMessage`));
+    const findMsg = () => run(`(() => { const m = document.getElementById('findpart-msg'); return m && !m.hidden ? m.textContent : ''; })()`);
+    check('…and a name no part has is said under the box in the app\'s words, not the browser\'s bubble', (await findMsg()).startsWith('No part called')
+      && await run(`document.getElementById('findpart').validationMessage`) === '', await findMsg());
     await go('#/map/root');
     const band = key => run(`[...document.querySelectorAll('#canvas .mbox.${key}')].map(b => b.dataset.part)`);
     const shared = await band('shared');

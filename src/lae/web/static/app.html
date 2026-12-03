@@ -233,7 +233,6 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .sortgrp select{border-top-right-radius:0;border-bottom-right-radius:0}
 .sortgrp .btn{border-color:var(--field);border-top-left-radius:0;border-bottom-left-radius:0;margin-left:-1px;width:var(--ctl);min-height:var(--ctl);padding:0}
 /* The map's tool row keeps its small controls (a search beside small buttons). */
-.maptool .search{height:var(--ctl-sm)}
 .sortgrp .btn:hover{background:var(--sunk);border-color:var(--field)}
 .sortgrp :focus-visible{position:relative;z-index:1}
 .noresults{padding:22px 20px;color:var(--ink2);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
@@ -586,6 +585,8 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
 /* A message under a field, in words, instead of the browser's bubble. */
 .ferr{display:flex;align-items:flex-start;gap:6px;margin-top:6px;font-size:13.5px;color:var(--bad)}
 .ferr svg.i{width:16px;height:16px;margin-top:calc((1lh - 16px) / 2)}
+.findwrap{position:relative;display:inline-flex}
+.findmsg{position:absolute;top:calc(100% + 4px);left:0;z-index:5;margin:0;padding:4px 8px;white-space:nowrap;background:var(--surface);border:1px solid var(--line);border-radius:8px}
 [aria-invalid=true]{border-color:var(--bad)!important}
 /* A screenshot goes where the words go: pasted or dropped into the box; "Add a picture" is the quiet way in. */
 .dropzone{position:relative;border-radius:9px}
@@ -2506,11 +2507,14 @@ function findPartGo(el){
   el.dataset.went = v;
   const hit = all.find(x => name(x) === v) || all.find(x => name(x).startsWith(v)) || all.find(x => name(x).includes(v));
   // No match stays said beside the box until what's typed changes; the toast alone was gone before anyone read it.
-  if (hit) location.hash = partHref(hit[0]); else { el.setCustomValidity(`No part called “${el.value.trim()}”`); el.reportValidity(); }
+  const msg = document.getElementById('findpart-msg');
+  if (hit) { location.hash = partHref(hit[0]); return; }
+  // Said under the box in the app's own words (DESIGN.md, Detail standard: never the browser's bubble), until the text changes.
+  if (msg) { msg.textContent = `No part called “${el.value.trim()}”`; msg.hidden = false; }
 }
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'findpart') { e.preventDefault(); findPartGo(e.target); } });
-document.addEventListener('input', e => { if (e.target.id === 'findpart') { delete e.target.dataset.went; e.target.setCustomValidity(''); } });
-function findPart(){ return `<label class="sr" for="findpart">Find a part</label><input class="search" id="findpart" list="partlist" placeholder="Find a part" autocomplete="off"><datalist id="partlist">${Object.entries(D.comps).map(([, c]) => `<option value="${esc(plain(c.title))}">${c.parent ? esc(plain(D.comps[c.parent].title)) : 'Whole system'}</option>`).join('')}</datalist>`; }
+document.addEventListener('input', e => { if (e.target.id === 'findpart') { delete e.target.dataset.went; const m = document.getElementById('findpart-msg'); if (m) m.hidden = true; } });
+function findPart(){ return `<label class="sr" for="findpart">Find a part</label><span class="findwrap"><input class="search" id="findpart" list="partlist" placeholder="Find a part" autocomplete="off" aria-describedby="findpart-msg"><span class="ferr findmsg" id="findpart-msg" role="status" hidden></span></span><datalist id="partlist">${Object.entries(D.comps).map(([, c]) => `<option value="${esc(plain(c.title))}">${c.parent ? esc(plain(D.comps[c.parent].title)) : 'Whole system'}</option>`).join('')}</datalist>`; }
 function flowSelect(fl, flows){ return `<div class="flowsel"><label class="lbl" for="flowsel" style="margin:0">Flow</label><select id="flowsel">${flows.map(x => `<option value="${x.id}" ${x.id === fl.id ? 'selected' : ''}>${esc(bare(x.title))}${x.draft ? ' · waiting for approval' : ''}</option>`).join('')}</select><span class="small muted">${flows.length} flows · ${flows.filter(x => x.draft).length} waiting for approval</span></div>`; }
 const slugify = x => x.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 function searchAll(q){
