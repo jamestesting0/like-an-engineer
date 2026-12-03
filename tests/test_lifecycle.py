@@ -34,6 +34,18 @@ def lae(capsys, *args, ok=True):
     return out.out + out.err
 
 
+def test_C_runs_lae_in_another_folder_like_git(repo, tmp_path, monkeypatch):
+    """Coding apps' shells don't keep a `cd` between calls, and the skills forbid `cd … &&`, so an agent working on a
+    project outside its own folder had no way to point `lae` at it."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    assert "Order a cake" in repo.lae("-C", str(repo.root), "status")
+    repo.lae("-C", str(repo.root), "new", "part", "Order page")
+    assert (repo.root / ".lae/map/parts/order-page.md").is_file()
+    assert "no folder" in repo.lae("-C", str(tmp_path / "missing"), "status", ok=False)
+
+
 def test_the_short_help_shows_what_a_person_runs(capsys):
     out = lae(capsys)
     for command in ("setup", "doctor", "open", "status", "update", "uninstall", "skills", "version"):

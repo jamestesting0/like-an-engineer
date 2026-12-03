@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -1146,6 +1147,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="lae", description="Like an Engineer: engineering records your AI agent keeps for you.",
                                  allow_abbrev=False)
     ap.add_argument("--version", action="version", version=f"lae {__import__('lae').__version__}")
+    ap.add_argument("-C", metavar="<folder>", help="run as if lae was started in <folder>, like git -C (before the command)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def p(name, handler, **kw):
@@ -1514,6 +1516,14 @@ def utf8_output() -> None:
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     utf8_output()
+    # `lae -C <folder> …`, like git: a coding app's shell doesn't keep a `cd` from one call to the next.
+    while argv[:1] == ["-C"] and len(argv) > 1:
+        try:
+            os.chdir(argv[1])
+        except OSError:
+            print(f"lae: -C: no folder {argv[1]}", file=sys.stderr)
+            return 1
+        argv = argv[2:]
     if argv in ([], ["-h"], ["--help"]):
         # A person sees the few commands they run; the agent's commands are one `lae help all` away.
         print_short_help()
