@@ -33,7 +33,23 @@ def proposals(store: Store) -> list[Doc]:
     return [load(p) for p in sorted(folder.glob("PB-*.md"))] if folder.is_dir() else []
 
 
+def commands_in(text: str) -> list[str]:
+    """The commands a brief's section gives, in order: each line of its fenced code blocks (comments aside), and its
+    inline `code` outside them."""
+    out, fenced = [], False
+    for line in text.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+        elif fenced:
+            if line.strip() and not line.lstrip().startswith("#"):
+                out.append(line.strip())
+        else:
+            out += re.findall(r"`([^`]+)`", line)
+    return out
+
+
 def draft_text(store: Store) -> str:
+    from .mapping import effective_paths
     p = store.project_doc
     from .adopt import survey
     data = survey(store.p)
@@ -46,8 +62,9 @@ def draft_text(store: Store) -> str:
     if parts:
         lines += ["", "## Where to look", "| Task | Location | Notes |", "|---|---|---|"]
         for d in parts:
-            paths = ", ".join(d.meta.get("paths") or []) or "(no paths yet)"
-            nested = any((store.p.root / g.split("*")[0].rstrip("/") / "AGENTS.md").is_file() for g in d.meta.get("paths") or [] if g)
+            globs = effective_paths(store, d)  # an area owns no files itself; its parts do
+            paths = ", ".join(globs) or "(no paths yet)"
+            nested = any((store.p.root / g.split("*")[0].rstrip("/") / "AGENTS.md").is_file() for g in globs if g)
             lines.append(f"| {d.meta.get('title')} | {paths} | {'Read its AGENTS.md before touching' if nested else d.meta.get('summary', '')} |")
     adopted = [b for b in store.prefs() if b.get("status") == "adopted"]
     never = [b for b in adopted if re.match(r"(?i)(never|don't|do not|no )", b.title)]
@@ -62,7 +79,7 @@ def draft_text(store: Store) -> str:
     commands = sorted({r["command"] for r in store.receipts if r.get("runner")}, key=len)[:3]
     if commands:
         lines += ["", "## Checking a change"] + [f"- `{c}`" for c in commands]
-    run = re.findall(r"`([^`]+)`", p.section("How to run it"))
+    run = commands_in(p.section("How to run it"))
     if run or commands:
         lines += ["", "## Commands", "```bash"] + run[:6] + commands[:2] + ["```"]
     return "\n".join(lines)
@@ -123,8 +140,9 @@ def apply(store: Store, pb_id: str) -> str:
     doc.save()
     write_json(store.lae / "playbook.json", {"applied": pb_id, "at": doc.meta["applied"],
                                              "rules": [b.id for b in store.prefs() if b.get("status") == "adopted"]})
-    # Only AGENTS.md and the records go in, through a temporary index: never work the agent has staged.
-    gitops.commit_paths(store.p.root, ["AGENTS.md", ".lae"], f"Playbook: {doc.meta.get('summary')}\n\nLAE-Playbook: {pb_id}")
+    # Only what this wrote goes in, through a temporary index: never work the agent has staged, nor other records.
+    gitops.commit_paths(store.p.root, ["AGENTS.md", store.p.rel(doc.path), store.p.rel(store.lae / "playbook.json")],
+                        f"Playbook: {doc.meta.get('summary')}\n\nLAE-Playbook: {pb_id}")
     return pb_id
 
 

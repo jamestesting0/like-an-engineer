@@ -186,6 +186,8 @@ def plan_init(proj: Project) -> list[str]:
     attrs = proj.root / ".gitattributes"
     if "merge=lae" not in (attrs.read_text(encoding="utf-8") if attrs.exists() else ""):
         actions.append("register LAE's record merger in .gitattributes, so two lines of work merge records cleanly")
+    if actions:
+        actions.append("commit what it writes, on its own (`LAE: set up LAE`); your own unsaved changes stay unsaved")
     return actions
 
 

@@ -85,7 +85,7 @@ Sources are kept in `.lae/playbook.json`, not in `AGENTS.md`, so the instruction
    - the source of the change;
    - the exact diff behind a disclosure.
 
-   The owner approves in chat or in the web app. `lae playbook apply` then writes the files and commits them as a checkpoint with an `LAE-Playbook: <id>` trailer. **Factual updates** may be applied directly by the agent with a log entry once the owner allows it (`playbook.auto_update: facts`; the default is `none`). A *fact* is only a path or command that was renamed or moved, confirmed against the working tree; anything else is a rule. Rules and conventions always wait for approval.
+   The owner approves in chat or in the web app. `lae playbook apply` then writes the files and commits them, with the proposal and `playbook.json` and no other record, as a checkpoint with an `LAE-Playbook: <id>` trailer. **Factual updates** may be applied directly by the agent with a log entry once the owner allows it (`playbook.auto_update: facts`; the default is `none`). A *fact* is only a path or command that was renamed or moved, confirmed against the working tree; anything else is a rule. Rules and conventions always wait for approval.
 3. **Use in every change** (working agreement):
    - *Understand:* `lae context` returns the *Where to look* rows, nested files and guides that apply to the files being changed.
    - *Check:* the playbook's checks run through `lae verify`.
@@ -123,7 +123,7 @@ The capability check (`harness.md` §5) confirms, per host and version, that the
 |---|---|
 | `lae playbook status` | Stale rows, missing rules, lessons waiting, size against the budget |
 | `lae playbook draft` | Write a proposed first version, or proposed changes, from the records into `.lae/playbook/proposals/` |
-| `lae playbook apply <id>` · `reject <id>` | Apply an approved proposal (writes the files and commits) · decline it, with the reason recorded |
+| `lae playbook apply <id>` · `reject <id>` | Apply an approved proposal (writes the files and commits them with the proposal, and no other record) · decline it, with the reason recorded |
 | `lae playbook check` | Run the playbook's enforced checks through `lae verify` |
 
 `apply` writes files that steer every agent, so it always keeps the host's normal approval and is never covered by the allow rule.

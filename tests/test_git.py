@@ -202,10 +202,43 @@ def test_applying_the_playbook_commits_only_the_playbook(repo):
     repo.git("add", "shop/wip.py")
     doc = playbook.draft(repo.store())
     playbook.set_status(repo.store(), doc.meta["id"], "approved")
+    # Records the agent is still writing: applying committed the whole .lae folder, these included.
+    feature = repo.root / ".lae/features/order-a-cake/feature.md"
+    feature.write_text(feature.read_text(encoding="utf-8") + "\nA note not saved yet.\n", encoding="utf-8")
+    repo.write(".lae/map/parts/kitchen.md", "---\nkind: part\nid: kitchen\ntitle: Kitchen\n---\n")
     playbook.apply(repo.store(), doc.meta["id"])
     committed = repo.git("show", "--name-only", "--format=", "HEAD").split()
     assert "AGENTS.md" in committed and "shop/wip.py" not in committed
+    assert not {".lae/features/order-a-cake/feature.md", ".lae/map/parts/kitchen.md"} & set(committed)
     assert "shop/wip.py" in repo.git("diff", "--cached", "--name-only"), "the agent's staged work stays staged"
+
+
+def test_the_playbook_draft_names_an_areas_code_and_the_briefs_commands(repo):
+    """`lae playbook draft` said "(no paths yet)" for every area, which owns no files itself (its parts do), and read
+    the brief's fenced command blocks with the pattern for inline code, so the Commands block held `bash` and prose."""
+    from lae import playbook
+    for pid, parent, paths in (("ordering", None, []), ("order-server", "ordering", ["shop/orders.py"]),
+                               ("order-page", "ordering", ["shop/templates/**"])):
+        repo.write(f".lae/map/parts/{pid}.md", f"---\nkind: part\nid: {pid}\ntitle: {pid.title()}\nparent: {parent or ''}\n"
+                   f"role: internal\nsummary: Takes orders.\npaths: {paths}\ndepends_on: []\n---\n## What it does\n")
+    brief = repo.root / ".lae/project.md"
+    brief.write_text(brief.read_text(encoding="utf-8").replace(
+        "## How to run it\n", "## How to run it\nStart the shop on this computer:\n\n```bash\n# from the project folder\n"
+        "python3 -m http.server 8000\n```\n\nRun the tests with `python3 -m unittest`.\n"), encoding="utf-8")
+    text = playbook.draft_text(repo.store())
+    row = next(line for line in text.splitlines() if line.startswith("| Ordering |"))
+    assert "shop/orders.py" in row and "shop/templates/**" in row
+    assert text.split("## Commands\n", 1)[1] == "```bash\npython3 -m http.server 8000\npython3 -m unittest\n```"
+
+
+def test_init_says_beforehand_that_it_commits(tmp_path, monkeypatch, capsys):
+    """`lae init --dry-run` listed the files it would write but not that it commits them."""
+    r = fresh_repo(tmp_path, monkeypatch, capsys)
+    r.write("app.py", "print('hi')\n")
+    commit_all(r, "start")
+    assert "commit" in r.lae("init", "--dry-run")
+    lae_init(r)
+    assert r.git("log", "-1", "--format=%s").startswith("LAE: set up LAE")
 
 
 def test_the_working_agreement_names_no_path_from_this_computer(repo):
