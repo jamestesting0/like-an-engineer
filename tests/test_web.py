@@ -5,6 +5,7 @@ import json
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -88,6 +89,29 @@ def test_a_copied_project_opens_its_own_app_not_the_originals(repo, tmp_path):
     finally:
         if copy.exists():
             repo.lae("-C", str(copy), "open", "--stop")
+        repo.lae("-C", str(repo.root), "open", "--stop")
+
+
+def test_an_app_started_before_an_update_is_stopped_not_left_running(repo, monkeypatch):
+    """An app started by the LAE before an update can't say which folder it serves, so `lae open --stop` said "isn't
+    running" and left it running, and `lae open` started a second app beside it."""
+    from urllib.parse import parse_qs, urlparse
+    from lae.paths import read_json, write_json
+    from lae.web import server as web_server
+    url = urlparse(repo.lae("-C", str(repo.root), "open", "--no-browser").split()[-1])
+    port, token = url.port, parse_qs(url.query)["t"][0]
+    saved = repo.store().p.local / "web.json"
+    write_json(saved, {k: v for k, v in read_json(saved, {}).items() if k != "root"})
+    monkeypatch.setattr(web_server, "_ping", lambda *a: False)  # the older app has no /api/served
+    try:
+        assert "Stopped the web app." in repo.lae("-C", str(repo.root), "open", "--stop")
+        for _ in range(30):
+            if not web_server._answers(port, token):
+                break
+            time.sleep(0.1)
+        assert not web_server._answers(port, token)
+    finally:
+        monkeypatch.undo()
         repo.lae("-C", str(repo.root), "open", "--stop")
 
 

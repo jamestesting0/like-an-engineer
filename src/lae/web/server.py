@@ -264,9 +264,27 @@ def _ping(port: int, token: str, root: Path) -> bool:
         return False
 
 
+def _answers(port: int, token: str) -> bool:
+    """Whether an LAE app is running at `port` and takes this sign-in, whichever folder it serves."""
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/version", headers={"Cookie": f"lae{port}={token}",
+                                                                                   "Host": f"127.0.0.1:{port}"})
+    try:
+        with urllib.request.urlopen(req, timeout=1.5) as r:
+            return r.status == 200
+    except OSError:
+        return False
+
+
+def _stop(port: int, token: str) -> None:
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/stop", data=b"{}", method="POST",
+                                 headers={"Cookie": f"lae{port}={token}", "Origin": f"http://127.0.0.1:{port}"})
+    urllib.request.urlopen(req, timeout=3).close()
+
+
 def open_app(store: Store, route: str, no_browser: bool, new_token: bool, stop: bool) -> str | None:
     local = store.p.local
     web = read_json(local / "web.json", {})
+    older = "root" not in web  # saved by an LAE from before apps said which folder they serve
     if web.get("root") not in (None, checkout(store.p.root)):
         # Copied with the project folder (local state lives in .git): the address and sign-in of another copy's app.
         web = {k: v for k, v in web.items() if k not in ("port", "token")}
@@ -274,11 +292,16 @@ def open_app(store: Store, route: str, no_browser: bool, new_token: bool, stop: 
     port = web.get("port") or port_for(store.p.root)
     token = web.get("token")
     running = bool(token) and _ping(port, token, store.p.root)
+    if not running and older and token and _answers(port, token):
+        # This project's app, started before LAE was updated: it can't say which folder it serves, so it is stopped,
+        # never reused (it may be a copy's), and a new one starts.
+        _stop(port, token)
+        if stop:
+            print("Stopped the web app.")
+            return None
     if stop:
         if running:
-            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/stop", data=b"{}", method="POST",
-                                         headers={"Cookie": f"lae{port}={token}", "Origin": f"http://127.0.0.1:{port}"})
-            urllib.request.urlopen(req, timeout=3).close()
+            _stop(port, token)
             print("Stopped the web app.")
         else:
             print("The web app isn't running.")
