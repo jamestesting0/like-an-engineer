@@ -39,23 +39,24 @@ const sample = {
   },
 };
 
-// Twelve flat parts with 28 labelled connections, shaped like a real Discord bot's first map.
-const bot = ['commands', 'matchmaking', 'results', 'hosting', 'library', 'players', 'finals', 'discord', 'rules', 'database', 'startup', 'tests'];
-const botEdges = [
-  ['commands', 'matchmaking', 'starts matches through'], ['commands', 'results', 'records results through'], ['commands', 'hosting', 'hosts matches through'],
-  ['commands', 'library', 'looks up bases in'], ['commands', 'players', 'shows profiles from'], ['commands', 'finals', 'runs the final through'],
-  ['commands', 'discord', 'replies through'], ['hosting', 'database', 'saves matches in'], ['hosting', 'discord', 'posts through'],
-  ['hosting', 'matchmaking', 'takes pairs from'], ['hosting', 'results', 'reports results to'], ['results', 'database', 'saves results in'],
-  ['results', 'rules', 'rates players with'], ['results', 'matchmaking', 'closes matches in'], ['matchmaking', 'database', 'keeps the queue in'],
-  ['matchmaking', 'rules', 'reads limits from'], ['matchmaking', 'discord', 'opens channels through'], ['finals', 'database', 'saves brackets in'],
-  ['finals', 'hosting', 'hosts finals through'], ['finals', 'discord', 'posts brackets through'], ['library', 'database', 'stores bases in'],
-  ['library', 'discord', 'sends pictures through'], ['players', 'database', 'reads players from'], ['players', 'rules', 'ranks with'],
-  ['startup', 'database', 'connects'], ['startup', 'discord', 'logs in to'], ['database', 'rules', 'checks seasons with'], ['tests', 'rules', 'checks']];
+// Twelve flat parts with 28 labelled connections, shaped like the flat first map of a real-use trial's project
+// (here a lending library's).
+const flat = ['desk', 'waitlist', 'returns', 'loans', 'catalogue', 'members', 'events', 'messaging', 'policies', 'database', 'startup', 'tests'];
+const flatEdges = [
+  ['desk', 'waitlist', 'queues requests through'], ['desk', 'returns', 'records returns through'], ['desk', 'loans', 'lends books through'],
+  ['desk', 'catalogue', 'looks up titles in'], ['desk', 'members', 'shows profiles from'], ['desk', 'events', 'runs readings through'],
+  ['desk', 'messaging', 'replies through'], ['loans', 'database', 'saves loans in'], ['loans', 'messaging', 'posts through'],
+  ['loans', 'waitlist', 'takes holds from'], ['loans', 'returns', 'reports loans to'], ['returns', 'database', 'saves returns in'],
+  ['returns', 'policies', 'charges fines with'], ['returns', 'waitlist', 'frees holds in'], ['waitlist', 'database', 'keeps the queue in'],
+  ['waitlist', 'policies', 'reads limits from'], ['waitlist', 'messaging', 'sends notices through'], ['events', 'database', 'saves sign-ups in'],
+  ['events', 'loans', 'lends kits through'], ['events', 'messaging', 'posts schedules through'], ['catalogue', 'database', 'stores titles in'],
+  ['catalogue', 'messaging', 'sends covers through'], ['members', 'database', 'reads members from'], ['members', 'policies', 'groups with'],
+  ['startup', 'database', 'connects'], ['startup', 'messaging', 'logs in to'], ['database', 'policies', 'checks terms with'], ['tests', 'policies', 'checks']];
 const fixed = {
   ...sample,
-  'bot · 12 flat parts, 28 connections': {
-    nodes: bot.map((id, i) => box(id, 280, [104, 122, 104, 140, 122, 104, 104, 140, 122, 104, 140, 86][i])),
-    edges: botEdges.map(([a, b, t]) => edge(a, b, t)),
+  'flat first map · 12 parts, 28 connections': {
+    nodes: flat.map((id, i) => box(id, 280, [104, 122, 104, 140, 122, 104, 104, 140, 122, 104, 140, 86][i])),
+    edges: flatEdges.map(([a, b, t]) => edge(a, b, t)),
   },
   'cycles and both directions': {
     nodes: ['a', 'b', 'c', 'd', 'e'].map(id => box(id)),
