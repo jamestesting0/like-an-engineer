@@ -61,3 +61,21 @@ def test_a_command_commits_only_the_records_it_wrote(repo, setup, command):
     assert repo.git("diff", "--name-only").split() == [UNRELATED]
     assert repo.git("diff", "--cached", "--name-only").split() == [".lae/project.md"]
     assert "An unsaved sentence." in other.read_text(encoding="utf-8")
+
+
+def test_log_set_says_what_it_set(repo):
+    """`lae log set … --parts … --summary …` answered with the entry's outcome only, so the agent couldn't tell
+    whether the parts and summary had been taken."""
+    log = json.loads(repo.lae("new", "log", "Order page", "--json"))["id"]
+    out = repo.lae("log", "set", log, "--parts", "order-page, order-server", "--summary", "Customers can order.")
+    assert "parts order-page, order-server" in out and "summary “Customers can order.”" in out
+    assert "outcome" not in out, "only what this call set"
+
+
+def test_new_log_says_when_it_couldnt_tell_which_session_this_is(repo):
+    """log.md said `lae new log` records the session by itself, but without hooks or a session file of this project
+    being written it records none, silently."""
+    out = repo.lae("new", "log", "Order page")
+    assert "--session" in out
+    out = repo.lae("new", "log", "Order form", "--session", "claude-code:abc", "--json")
+    assert repo.store().find_doc(json.loads(out)["id"]).meta["sessions"] == ["claude-code:abc"]

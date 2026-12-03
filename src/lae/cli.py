@@ -186,7 +186,11 @@ def cmd_new(args):
                             "delivers": [], "checked": [], "evidence": [], "steps": [], "decisions": [], "parts": [],
                             "sessions": [s for s in [args.session or current_session(store)] if s], "started": ids.now_iso()},
                            LOG_SECTIONS, monthly=True)
-        out(args, {"id": doc.meta["id"], "path": str(doc.path)}, f"Created {doc.meta['id']} at {store.p.rel(doc.path)}")
+        unknown_session = "" if doc.meta["sessions"] else (
+            " No session recorded: LAE can't tell which conversation this is (no hooks here, and no session file of "
+            "this project's being written). Add it with `--session <host:id>` when you start the entry.")
+        out(args, {"id": doc.meta["id"], "path": str(doc.path)},
+            f"Created {doc.meta['id']} at {store.p.rel(doc.path)}.{unknown_session}")
     elif kind in ("part", "flow"):
         from .mapping import PART_ID, ROLES
         if args.id and not PART_ID.match(args.id):
@@ -281,8 +285,15 @@ def cmd_log(args):
     saved = gitops.checkpoint_of(store.p.root, args.id, store.p.rel(doc.path))
     if saved and doc.meta.get("outcome") in FINISHED:
         refresh_saved(store, doc, saved)  # already-saved work: its proof follows the corrected record at once
-    shown = {k: doc.meta.get(k) for k in ("outcome", "delivers", "checked", "evidence", "steps", "workflow") if doc.meta.get(k)}
-    print(f"{args.id}: " + "; ".join(f"{k} {', '.join(v) if isinstance(v, list) else v}" for k, v in shown.items()))
+    given = [name for name, value in lists.items() if value is not None] + \
+        [name for name, value in (("outcome", args.outcome), ("summary", args.summary), ("workflow", args.workflow)) if value]
+
+    def shown(name: str) -> str:
+        value = doc.meta.get(name)
+        if isinstance(value, list):
+            return ", ".join(value) or "(none)"
+        return f"“{value}”" if name == "summary" else str(value)
+    print(f"{args.id}: " + ("; ".join(f"{name} {shown(name)}" for name in given) or "nothing to set"))
 
 
 def cmd_next(args):
