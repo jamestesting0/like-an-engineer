@@ -222,7 +222,7 @@ def cmd_new(args):
                         "folder line may cover 3 or more of one kind; `lae map files <id>` lists the undescribed), under What it "
                         "does 2–4 plain sentences on what it does for people, and under What people can do here every "
                         "command, page, job or other entry point in its code, one per line: `- `/orders list` — shows "
-                        "today's orders (staff only)` (`lae map entrypoints` finds them)."
+                        "today's orders (Staff)`, ending each with who can use it (`lae map entrypoints` finds them)."
                         + (" A support part needs no connections; tests may have one, `checks`, to what they test."
                            if role == "support" else ""))
         else:

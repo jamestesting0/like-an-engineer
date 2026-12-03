@@ -209,6 +209,7 @@ def run(store: Store) -> tuple[list[str], list[str]]:
     errors += map_errors
     warnings += map_warnings
     warnings += check_coverage_of_what_it_does(store)
+    warnings += check_owner_text(store)
     workflow_errors, workflow_warnings = check_workflows(store)
     errors += workflow_errors
     warnings += workflow_warnings
@@ -511,6 +512,87 @@ def check_coverage_of_what_it_does(store: Store) -> list[str]:
             warnings.append(f"{where}: “What it needs to run” doesn't name {len(unnamed)} setting(s) the code reads: "
                             f"{', '.join(unnamed[:8])}{' …' if len(unnamed) > 8 else ''}; add each by name with what it's "
                             "for and where it's set, never its value.")
+    return warnings
+
+
+# File extensions a dotted name can end with and still be a file, not code (`orders.py`, `lae.yaml`).
+FILE_ENDINGS = {"py", "js", "ts", "tsx", "jsx", "mjs", "json", "toml", "yaml", "yml", "md", "txt", "cfg", "ini", "lock",
+                "env", "csv", "html", "css", "sql", "sh", "png", "jpg", "jpeg", "svg", "gif", "pdf", "example"}
+CODE_SPAN = re.compile(r"`([^`\n]+)`")
+BARE_NAME = re.compile(r"(?<![\w./-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?:\(\))?(?![\w./-])")
+# Who can use an entry point, at the end of its line, short enough to show as one chip: (Anyone), (Staff).
+WHO = re.compile(r"\(\s*[^()\s][^()]*\)\s*$")
+
+
+def _is_code_name(text: str) -> bool:
+    """A function, module or class name: `save_order`, `shop.store.orders`. A path or slash command (has `/`), a
+    phrase, a setting (`SHOP_DB_URL`) or a file name (`orders.py`) isn't one."""
+    name = text.removesuffix("()")
+    if "/" in name or " " in name or name.isupper():
+        return False
+    if re.fullmatch(r"[a-z_][a-z0-9]*(?:_[a-z0-9]+)+", name):
+        return True
+    return bool(re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", name)) and name.rsplit(".", 1)[-1].lower() not in FILE_ENDINGS
+
+
+def code_names(text: str) -> list[str]:
+    """The code names and LAE commands in a sentence the owner reads, as they'd be quoted back."""
+    text = re.sub(r"```.*?```", "", text, flags=re.S)
+    found = [f"`{t}`" for t in (m.group(1).strip() for m in CODE_SPAN.finditer(text)) if t.startswith("lae ") or _is_code_name(t)]
+    bare = re.sub(r"https?://\S+|\S*/\S*", " ", CODE_SPAN.sub(" ", text))
+    return found + BARE_NAME.findall(bare)
+
+
+def check_owner_text(store: Store) -> list[str]:
+    """Sentences the owner reads that name code (model.md §11, skills.md): a part's `summary`, What it does and What
+    people can do here; a flow's steps and branches, less a step's bracketed file aside (its technical detail); a log
+    entry's `title`, `summary`, What changed and Try it yourself; a health item's risk and plan. Code names and LAE
+    commands go under How it works, Technical details or that aside. Commands people type (`/orders list`), file
+    paths and setting names are fine; the brief isn't read here. Also: each line under What people can do here ends
+    with who can use it, in a few words."""
+    from .mapping import flow_steps
+    hits: list[tuple[str, list[str]]] = []
+    warnings: list[str] = []
+
+    def look(where: str, text) -> None:
+        for line in str(text or "").splitlines():
+            if names := code_names(line):
+                hits.append((where, names))
+    for p in store.parts:
+        where = store.p.rel(p.path)
+        look(f"{where} summary", p.meta.get("summary"))
+        look(f"{where} What it does", p.section("What it does"))
+        can_do = p.section("What people can do here")
+        look(f"{where} What people can do here", can_do)
+        lines = [ln for ln in can_do.splitlines() if ln.lstrip().startswith(("- ", "* "))]
+        unsaid = [ln for ln in lines if not (WHO.search(ln) and len(WHO.search(ln).group(0).split()) <= 3)]
+        if unsaid:
+            warnings.append(f"{where}: {len(unsaid)} line{'s' if len(unsaid) > 1 else ''} under “What people can do "
+                            f"here” {'don' if len(unsaid) > 1 else 'doesn'}'t end with who can use it in a few words "
+                            f"(such as “{unsaid[0].strip()[:60]}”); end each with (Anyone), (Members), (Staff), "
+                            "(Senior staff) or a short role of the project's own, such as (Customers).")
+    tech = re.compile(r"\s*\(([^()]*/[^()]*)\)")
+    for flow in store.flows:
+        steps, branches, _unread = flow_steps(flow.section("Steps"))
+        for i, step in enumerate(steps, 1):
+            look(f"{store.p.rel(flow.path)} step {i}", tech.sub("", step["t"]))
+        for b in branches:
+            look(f"{store.p.rel(flow.path)} branch after step {b['after'] + 1}", tech.sub("", f"{b['label']} {b['t']}"))
+    for d in store.log:
+        where = store.p.rel(d.path)
+        look(f"{where} title", d.meta.get("title"))
+        look(f"{where} summary", d.meta.get("summary"))
+        look(f"{where} What changed", d.section("What changed"))
+        look(f"{where} Try it yourself", d.section("Try it yourself"))
+    adoption = store.adoption()
+    for b in adoption.blocks("Health") if adoption else []:
+        look(f"{store.p.rel(adoption.path)} {b.id}", f"{b.title}\n{b.get('plan') or ''}")
+    if hits:
+        shown = "; ".join(f"{where}: {', '.join(names)}" for where, names in hits[:6])
+        warnings.insert(0, f"{len(hits)} sentence{'s' if len(hits) > 1 else ''} the owner reads name code or LAE commands "
+                           f"({shown}{'; …' if len(hits) > 6 else ''}). Say it in plain words, and put the names under "
+                           "the technical part: How it works, Technical details, or a flow step's bracketed file aside "
+                           "`(shop/orders.py: save_order)`.")
     return warnings
 
 

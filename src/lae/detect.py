@@ -348,10 +348,14 @@ def entry_points(store, texts: dict[str, str] | None = None) -> list[dict]:
     texts = sources(root, files) if texts is None else {k: v for k, v in texts.items() if k in set(files)}
     owner = {f: claim[0] for f, claim in owners(store).items()}
     pages = {p.meta.get("id"): _normal(p.section("What people can do here")) for p in store.parts}
+    # A scheduled job is said in plain words on its line ("every morning — …"); its function's name, which the owner
+    # needn't read, goes under How it works, and that is where it is looked for.
+    how = {p.meta.get("id"): _normal(p.section("How it works")) for p in store.parts}
     found = find_entry_points(texts, files)
     for e in found:
         e["part"] = owner.get(e["file"])
-        e["named"] = bool(e["part"]) and is_named(e, pages.get(e["part"], ""))
+        e["named"] = bool(e["part"]) and (is_named(e, pages.get(e["part"], ""))
+                                          or (e["kind"] == "job" and is_named(e, how.get(e["part"], ""))))
         e["elsewhere"] = [pid for pid, text in pages.items() if pid != e["part"] and is_named(e, text)]
     for e in found:
         if e["kind"] == "button":

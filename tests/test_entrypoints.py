@@ -433,3 +433,54 @@ def test_a_section_is_added_to_an_existing_page_in_its_place(repo, tmp_path):
     assert headings.index("## What it needs to run") + 1 == headings.index("## How to run it")
     assert brief_doc.section("What it needs to run") == "Python 3.12; `SHOP_DB_URL`: the database."
     assert "No part `nowhere`" in repo.lae("map", "section", "nowhere", "What it does", "--text", "x", ok=False)
+
+
+def test_owner_facing_sentences_keep_code_names_in_the_technical_places(repo):
+    """A design review found function names and LAE commands in sentences the owner reads: flow steps, what a part
+    lets people do, work summaries, health advice. Names belong under How it works, Technical details or a step's
+    bracketed file aside; commands people type, file paths and setting names stay allowed."""
+    from conftest import new_log, set_log
+    add(repo, {"shop/orders.py": "def save_order():\n    pass\n"})
+    meta = {"kind": "part", "id": "orders", "title": "Orders", "parent": None, "role": "internal",
+            "summary": "Saves orders through `save_order`.", "paths": ["shop/**"], "depends_on": [], "reviewed": {}}
+    repo.write(".lae/map/parts/orders.md", "---\n" + yaml.safe_dump(meta, sort_keys=False) + "---\n## What it does\n"
+               "Keeps the day's orders in `shop.store.orders` until pickup. Staff can clear them.\n\n"
+               "## What people can do here\n- `/orders list` — shows today's orders (Staff)\n"
+               "- every morning (`send_reminders`) — emails customers collecting today (Anyone)\n\n"
+               "## How it works\n`save_order` writes to `shop.store.orders`; `send_reminders` runs at 7.\n\n"
+               "## Key files\n- shop/orders.py — saves an order\n\n## Watch out for\n")
+    repo.write(".lae/map/flows/someone-orders.md", "---\nkind: flow\nid: someone-orders\ntitle: Someone orders\n"
+               "type: system\nparts: [orders]\n---\n## Steps\n1. [orders] `record_order` reads the cake.\n"
+               "2. [orders] Saves it (shop/orders.py: `save_order`).\n3. [orders] Shows `/orders list` to staff.\n## Notes\n")
+    log = new_log(repo, "Mapped the shop")
+    set_log(repo, log, summary="Ran `lae map entrypoints` and named every command.")
+    repo.lae("new", "health", "Emails can fail silently", "--plan", "Wrap `send_mail` in a retry.")
+    brief = repo.root / ".lae/project.md"
+    brief.write_text(brief.read_text(encoding="utf-8").replace(
+        "## What it needs to run\n", "## What it needs to run\n`SHOP_DB_URL`, read in `shop/settings.py`.\n"),
+        encoding="utf-8")
+    out = repo.lae("check")
+    line = next(x for x in out.splitlines() if "the owner reads" in x)
+    assert line.startswith("warn  6 sentences the owner reads name code or LAE commands"), line
+    for shown in ("`save_order`", "`shop.store.orders`", "`send_reminders`", "`record_order`", "`lae map entrypoints`",
+                  "`send_mail`"):
+        assert shown in out, shown
+    for allowed in ("`/orders list`", "SHOP_DB_URL", "shop/settings.py"):
+        assert allowed not in line, allowed
+
+
+def test_a_scheduled_job_is_named_under_how_it_works_and_each_line_says_who(repo):
+    """A job's function name was asked for on its "What people can do here" line, which the owner reads; it now goes
+    under How it works. Each line ends with who can use it, in a few words, so the page can show it as one chip."""
+    add(repo, STACKS["interactions.py"][0])
+    part_page(repo, "orders", ["bot/**"], can_do="- `/orders list` — shows today's orders (Staff)\n"
+              "- `/orders admin clear` — clears an order\n"
+              "- `/menu` — shows the menu (only when the shop is open on a weekday)\n"
+              "- every two hours — reminds the bakers to start the next batch (Staff)\n")
+    page = repo.root / ".lae/map/parts/orders.md"
+    page.write_text(page.read_text(encoding="utf-8").replace("## How it works\n", "## How it works\nThe reminder is `bake_reminder`.\n"),
+                    encoding="utf-8")
+    found = {e["name"]: e for e in json.loads(repo.lae("map", "entrypoints", "--json"))["entrypoints"]}
+    assert found["bake_reminder"]["named"]
+    out = repo.lae("check")
+    assert "orders.md: 2 lines under “What people can do here” don't end with who can use it" in out
