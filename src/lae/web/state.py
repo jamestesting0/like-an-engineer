@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import re
 from datetime import datetime
 
@@ -700,6 +701,25 @@ def kept_copies(store: Store, wf, n: int) -> list[dict]:
     return [{"path": rel, "state": "changed"} for key, rel in paths.items() if key != "policy" and (store.p.root / rel).is_file()]
 
 
+def skill_diff(old: str, new: str, context: int = 2) -> dict | None:
+    """The agent's instructions, the version in use against the one waiting: each changed stretch of lines with a
+    little context around it, as [" " | "-" | "+", line], and how many lines it adds and removes."""
+    a, b = old.splitlines(), new.splitlines()
+    if a == b:
+        return None
+    hunks, added, removed = [], 0, 0
+    for group in difflib.SequenceMatcher(None, a, b, autojunk=False).get_grouped_opcodes(context):
+        hunk = []
+        for tag, i1, i2, j1, j2 in group:
+            if tag == "equal":
+                hunk += [[" ", x] for x in a[i1:i2]]
+                continue
+            hunk += [["-", x] for x in a[i1:i2]] + [["+", x] for x in b[j1:j2]]
+            removed, added = removed + i2 - i1, added + j2 - j1
+        hunks.append(hunk)
+    return {"added": added, "removed": removed, "hunks": hunks}
+
+
 def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict]:
     """Each workflow's page (workflows.md §8), from `lae.workflows.page`, with each approved version's steps and the
     owner's open requests for changes. The list, the Needs-you cards and search are built from these on the page."""
@@ -740,11 +760,23 @@ def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict
         elif taken_back and not inst:
             words = "Approval taken back"
         # Only an installed version is one the agent uses: a proposal would be, and anything else says what it's for.
-        uses = "only when you ask for it by name" if p["run"] == "on-request" else f"when {when}"
+        # While one is installed, the line under the title, the list and the cards say when that version applies
+        # (from its frozen copy), never a waiting version's setting; beside the approval, the waiting version says
+        # what it would change: when the agent uses it, and its instructions' exact wording.
+        frozen = wf.version_meta(in_use) if inst else {}
+        run = frozen.get("run", p["run"]) if inst else p["run"]
+        when = uses_when(str(frozen.get("when") or p["when"])) if inst else when
+        uses = "only when you ask for it by name" if run == "on-request" else f"when {when}"
         sentence = (f"Your agent uses this {uses}." if inst else f"Your agent would use this {uses}." if p["waiting"]
-                    else "For when you ask for it by name." if p["run"] == "on-request" else f"For when {when}.")
+                    else "For when you ask for it by name." if run == "on-request" else f"For when {when}.")
+        trigger = wording = None
+        if inst and p["waiting"]:
+            proposed = "only when you ask for it by name" if p["run"] == "on-request" else f"when {uses_when(p['when'])}"
+            trigger = f"From now on, your agent uses this {proposed}." if proposed != uses else None
+            wording = skill_diff(wf.version_skill(in_use), wf.skill_text())
         out.append({
-            "id": p["id"], "title": p["title"], "when": when, "run": p["run"], "status": p["status"],
+            "id": p["id"], "title": p["title"], "when": when, "run": run, "status": p["status"],
+            "trigger": trigger, "wording": wording,
             "statusWords": words, "notTried": p["not_tried"], "sentence": sentence,
             "learnedFrom": p["learned_from"], "checkedRuns": p["checked"].rstrip(".") + "." if p["checked"] else "",
             "installed": {"version": int(inst["version"]),
@@ -761,8 +793,11 @@ def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict
                           "outcome": u["outcome"], "undone": u["undone"], "corrected": u["corrected"]}
                          for u in p["activity"]],
             "skillText": p["skill_text"], "copies": kept or p["copies"], "changedOutside": bool(kept) or p["changed_outside"],
-            # Only while it's installed, or would be on Approve: with nothing installed, no app can use it.
-            "antigravity": p["antigravity_note"] and bool(inst or p["waiting"]), "binding": p["binding"],
+            # Only while it's installed, or would be on Approve: with nothing installed, no app can use it. While one
+            # is installed, only that version's setting counts: a waiting version's isn't in force yet.
+            "antigravity": bool(inst or p["waiting"]) and (p["antigravity_note"] if not inst else
+                                                           run == "on-request" and workflows._antigravity_here(store)),
+            "binding": p["binding"],
             "asked": asked.get(p["id"], []),
         })
     return out

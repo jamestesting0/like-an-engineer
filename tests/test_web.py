@@ -335,6 +335,42 @@ def test_a_workflows_page_data_reads_the_way_the_owner_sees_it(repo):
     assert len(w["versions"][0]["steps"]) == 5 and len(w["steps"]) == 6, "version 1 as approved, the draft as written"
 
 
+def test_a_waiting_version_shows_what_is_in_force_and_exactly_what_would_change(repo):
+    """With an automatic version 1 installed and an on-request version 2 waiting, the line under the title said
+    "Your agent uses this only when you ask for it by name", version 2's setting, not the one in force; and the
+    page showed version 1's instructions only, never the wording the owner was approving."""
+    from test_workflows import SKILL, WF, approved, write_workflow
+    receipt = repo.root.parent / "home" / ".lae" / "receipts" / "antigravity.json"
+    receipt.parent.mkdir(parents=True, exist_ok=True)
+    receipt.write_text("{}", encoding="utf-8")
+    approved(repo)
+    v2 = (SKILL.format(extra="disable-model-invocation: true\n")
+          .replace("Clear the build cache first, or the old pages go live.", "Clear the build cache and the CDN first, or the old pages go live."))
+    write_workflow(repo, on_request=True, skill=v2, run="on-request")
+    repo.lae("workflows", "propose", WF)
+    w = wf_page(repo, WF)
+    assert w["waiting"]["version"] == 2 and w["installed"]["version"] == 1
+    assert w["sentence"] == "Your agent uses this when you ask to release or put the latest version live."
+    assert w["run"] == "auto", "the list and the cards say when the version in use applies"
+    assert not w["antigravity"], "the version in use is used on its own anyway; no warning that Antigravity may"
+    assert w["trigger"] == "From now on, your agent uses this only when you ask for it by name."
+    wording = w["wording"]
+    assert (wording["added"], wording["removed"]) == (2, 1)
+    lines = [line for hunk in wording["hunks"] for line in hunk]
+    assert ["+", "disable-model-invocation: true"] in lines
+    assert ["-", "Clear the build cache first, or the old pages go live."] in lines
+    assert ["+", "Clear the build cache and the CDN first, or the old pages go live."] in lines
+    assert all(op in (" ", "-", "+") for op, _ in lines) and len(lines) < len(v2.splitlines()), "only the changes, with a little context"
+    # The same trigger, new wording: no trigger line, but the wording still shows; nothing waiting, neither.
+    write_workflow(repo, skill=SKILL.format(extra="").replace("Clear the build cache first", "Always clear the build cache first"), run="auto")
+    repo.lae("workflows", "propose", WF)
+    w = wf_page(repo, WF)
+    assert w["trigger"] is None and w["wording"]["added"] == 1
+    repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
+    w = wf_page(repo, WF)
+    assert w["trigger"] is None and w["wording"] is None
+
+
 def test_setting_aside_declining_and_retiring_from_the_page(repo):
     """Each button calls the workflow's own command as the owner; the agent hears about a decline and a retirement,
     and retiring needs a reason."""

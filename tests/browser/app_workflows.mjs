@@ -108,6 +108,25 @@ const heads = await run(`[...document.querySelectorAll('.wfhead h3')].map(h => h
 check('what leaves this computer describes the version in use, and the waiting one says what it would change',
   heads[0].startsWith('What version 1 does that leaves this computer') && heads[0].includes('Nothing') && !heads[0].includes('email')
   && heads.some(h => h.startsWith('What version 2 would change') && h.includes('email')), heads.join(' | '));
+// Version 1 is used automatically, version 2 (waiting) only when asked: the line under the title gave version 2's
+// setting, and the page showed version 1's instructions only, never the wording the owner was approving.
+check('the line under the title says when the version in use applies, not the waiting one',
+  await text('#main .lede') === 'Your agent uses this when you ask to add a new cake to the menu.', await text('#main .lede'));
+const change = () => run(`document.querySelector('.wfhead .wide')?.innerText || ''`);
+check('…and beside the approval, what version 2 would change when your agent uses it, said as its effect',
+  (await change()).includes('From now on, your agent uses this only when you ask for it by name.'), await change());
+check('…with the wording of its instructions closed until asked for', !await run(`document.querySelector('.wfhead .wide details').open`)
+  && /^Your agent’s instructions: \d+ lines? added, \d+ lines? removed$/.test(await text('.wfhead .wide details summary')), await text('.wfhead .wide details summary'));
+await press('.wfhead .wide details summary');
+const wording = await run(`[...document.querySelectorAll('.wfdiff > *')].map(x => x.tagName + ' ' + x.textContent)`);
+check('…and opening it shows exactly what is added and removed, with a little context', wording.includes('INS + disable-model-invocation: true')
+  && wording.includes('INS + 5. Stop and ask the owner whether they said yes in step 4, then email the bakery a link to the new cake.')
+  && wording.includes('DEL − 4. Stop and ask the owner to check the order page shows the cake.')
+  && wording.some(x => x.startsWith('SPAN   ')) && await run(`document.querySelector('.wfdiff').closest('.verrow, .wfhead') !== null`), JSON.stringify(wording));
+await press('.wfhead .wide details summary');
+await go('#/workflows');
+check('…and the list says when the version in use applies', (await run(`document.querySelector('#main a[href="#/workflows/add-a-cake"]').innerText`)).includes('When you ask to add a new cake to the menu'));
+await go('#/workflows/add-a-cake');
 check('the selector at the top shows the workflow open', await run(`document.getElementById('wfsel').selectedOptions[0].textContent`) === await text('#main h1'));
 await run(`document.getElementById('wfsel').focus()`);
 await key('p', 'KeyP', 80);

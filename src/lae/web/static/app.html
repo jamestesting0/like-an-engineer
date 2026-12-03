@@ -472,6 +472,13 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .wfchanges .what{font-size:13px;color:var(--ink3);padding-top:1px}
 .wfchanges .lvline{display:inline-flex;gap:6px;align-items:flex-start;margin-top:3px}
 .wfchanges .lvline svg.i{width:16px;height:16px;margin-top:2px;color:var(--ink2);flex:none}
+.wfchanges details.more summary{margin-top:0;width:auto}
+@media (max-width:700px){.wfchanges li.wording{grid-template-columns:minmax(0,1fr)}.wfchanges li.wording .what{display:none}}
+.wfdiff{padding:6px 0}
+.wfdiff>*{display:block;padding:0 12px 0 calc(12px + 2ch);text-indent:-2ch}
+.wfdiff ins{background:var(--ok-soft);color:var(--ok);text-decoration:none}
+.wfdiff del{background:var(--bad-soft);color:var(--bad);text-decoration:line-through}
+.wfdiff .gap{color:var(--ink3);text-indent:0}
 .wflist .t{font-weight:600}
 .wfsteps .who{font-size:13px;color:var(--ink3);white-space:nowrap}
 .wfsteps li{margin:0 -10px;padding:11px 10px;cursor:pointer}
@@ -1983,8 +1990,9 @@ function diffWords(a, b){
   return [part(x.slice(0, i)), part(x.slice(i, x.length - j), 'del'), part(y.slice(i, y.length - j), 'ins'), part(x.slice(x.length - j))].filter(Boolean).join(' ');
 }
 /* What changed between two versions, one line per step, steps whose consequential lines changed first (workflows.md
-   §1): those say what leaves this computer, and when. `steps` is the newer version's. */
-function wfChanges(changes, steps){
+   §1): those say what leaves this computer, and when. `steps` is the newer version's. For the version waiting for
+   approval, `w` adds when the agent would use it, said as its effect, and the exact changes to its instructions. */
+function wfChanges(changes, steps, w){
   const by = new Map(); changes.filter(c => c.step).forEach(c => by.set(c.step, [...(by.get(c.step) || []), c]));
   const lines = [...by].sort(([a, x], [b, y]) => (y.some(c => c.kind === 'consequential') - x.some(c => c.kind === 'consequential')) || a - b).map(([n, cs]) => {
     const text = cs.find(c => c.kind === 'step'), s = steps.find(x => x.n === n), field = f => cs.find(c => c.kind === 'consequential' && c.field === f);
@@ -1993,9 +2001,23 @@ function wfChanges(changes, steps){
       : `<span class="lvline">${icon('leaves')}<span>${text && !text.was ? esc(cap(s.does)) : field('does') ? diffWords(cap(field('does').was), cap(s.does)) : esc(cap(s.does))}, only after ${text && !text.was ? esc(s.stop) : field('stop') ? diffWords(field('stop').was, s.stop) : esc(s.stop)}</span></span>`;
     return `<li><span class="what">Step ${n}</span><span class="diff">${[what, leaves].filter(Boolean).join('<br>')}</span></li>`; });
   const run = changes.find(c => c.kind === 'run'), words = v => v === 'on-request' ? 'only when you ask' : 'when the situation comes up';
-  if (run) lines.push(`<li><span class="what">When</span><span class="diff">Your agent uses it <del>${words(run.was)}</del> <ins>${words(run.now)}</ins></span></li>`);
-  if (!lines.length && changes.length) lines.push('<li><span class="what"></span><span>Only your agent’s instructions change.</span></li>');
+  if (w) {
+    if (w.trigger) lines.push(`<li><span class="what">When</span><span>${esc(w.trigger)}</span></li>`);
+    if (w.wording) lines.push(`<li class="wording"><span class="what"></span><span>${wfWording(w)}</span></li>`);
+  } else {
+    if (run) lines.push(`<li><span class="what">When</span><span class="diff">Your agent uses it <del>${words(run.was)}</del> <ins>${words(run.now)}</ins></span></li>`);
+    if (!lines.length && changes.length) lines.push('<li><span class="what"></span><span>Only your agent’s instructions change.</span></li>');
+  }
   return lines.length ? `<ul class="wfchanges">${lines.join('')}</ul>` : '';
+}
+// The instructions' exact wording, the version in use against the one waiting: each changed stretch with a little
+// context, a removed line marked − and struck through, an added one marked +.
+function wfWording(w){
+  const {added, removed, hunks} = w.wording, k = 'wfwording:' + w.id;
+  const counts = [added && plural(added, 'line') + ' added', removed && plural(removed, 'line') + ' removed'].filter(Boolean).join(', ');
+  const line = ([op, t]) => op === '+' ? `<ins>+ ${esc(t)}</ins>` : op === '-' ? `<del>− ${esc(t)}</del>` : `<span>  ${esc(t)}</span>`;
+  return `<details class="more" data-keep="${k}" ${UI.openGroups[k] ? 'open' : ''}><summary>Your agent’s instructions: ${counts}</summary>
+    <pre class="wfdiff">${hunks.map(h => h.map(line).join('')).join('<span class="gap">⋯</span>')}</pre></details>`;
 }
 function wfLanes(steps){
   const who = [...new Set(steps.flatMap(s => [s.who, ...s.branches.filter(b => !('back_to' in b)).map(b => b.who || s.who)]))];
@@ -2136,6 +2158,7 @@ function vWorkflow(id, tab, extra){
   // What leaves this computer is what the version in use does (or, before any is installed, what Approve would install);
   // a waiting change says what it would add.
   const leaves = (w.installed ? w.installedSteps : shown).filter(s => s.does), changes = w.waiting && w.installed ? w.changes : [];
+  const changing = changes.length || w.trigger || w.wording;
   const uses = w.activity.length ? `${usesWords(w.activity.length)}, the last on ${fmtShort(w.activity[0].date)}` : usesWords(0);
   const old = tab === 'versions' && extra ? w.versions.find(v => v.version === +extra) : null;
   let body;
@@ -2149,9 +2172,9 @@ function vWorkflow(id, tab, extra){
       <p class="small muted" style="padding:0 20px 14px">Uses on another computer, or in sessions LAE didn’t record, don’t show here.</p></section>`; }
   else body = `<section class="panel">${w.versions.map(v => `<div class="verrow"><span><strong>Version ${v.version}</strong> <span class="soft">· approved ${esc(v.approved)}${v.withdrawn ? ' · approval taken back' : ''}${w.installed?.version === v.version ? ' · in use' : ''}</span></span>${w.installed?.version === v.version && !w.waiting ? '' : `<a class="btn small quiet" href="#/workflows/${id}/versions/${v.version}">View</a>`}${v.changes.length ? `<div class="note">${wfChanges(v.changes, v.steps)}</div>` : ''}</div>`).join('')}</section>`;
   const facts = [
-    (w.installed || w.waiting) && `<section><h3>${changes.length ? `What version ${w.installed.version} does that leaves this computer` : 'What your agent will do that leaves this computer'}</h3>${leaves.length ? `<ul class="wfleaves">${leaves.map(s => `<li>${icon('leaves')}<span>Step ${s.n} · ${esc(cap(s.does))}, only after ${esc(s.stop)}</span></li>`).join('')}</ul>` : '<p class="soft">Nothing. Everything stays on this computer.</p>'}</section>`,
+    (w.installed || w.waiting) && `<section><h3>${changing ? `What version ${w.installed.version} does that leaves this computer` : 'What your agent will do that leaves this computer'}</h3>${leaves.length ? `<ul class="wfleaves">${leaves.map(s => `<li>${icon('leaves')}<span>Step ${s.n} · ${esc(cap(s.does))}, only after ${esc(s.stop)}</span></li>`).join('')}</ul>` : '<p class="soft">Nothing. Everything stays on this computer.</p>'}</section>`,
     (w.learnedFrom || w.checkedRuns) && `<section><h3>Learned from</h3>${w.learnedFrom ? `<p>${esc(cap(w.learnedFrom.replace(/\.$/, '')))}.</p>` : ''}${w.checkedRuns ? `<p class="small soft" style="margin-top:4px">${esc(w.checkedRuns)}</p>` : ''}</section>`,
-    changes.length && `<section class="wide"><h3>What version ${w.waiting.version} would change</h3>${wfChanges(changes, shown)}</section>`].filter(Boolean);
+    changing && `<section class="wide"><h3>What version ${w.waiting.version} would change</h3>${wfChanges(changes, shown, w)}</section>`].filter(Boolean);
   const copies = w.copies.filter(c => c.state !== 'same'), COPY = {changed:'Changed outside LAE', missing:'Missing', unexpected:'Not written by LAE'};
   return `<div class="page">${wfTop(id)}
     <div class="head"><div><h1>${esc(w.title)}</h1><p class="lede">${esc(w.sentence)}</p>

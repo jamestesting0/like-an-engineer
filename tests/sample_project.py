@@ -454,7 +454,8 @@ def add_workflows(root: Path, verified_run: str) -> None:
         learned_from="You asked for this on 2 Dec; the hosting service once showed the old pages until the build cache was cleared")
     lae(root, "workflows", "propose", "put-it-live")
 
-    # In use: version 1 approved in the app and used three times; version 2 adds an email, which leaves this computer.
+    # In use: version 1 approved in the app and used three times; version 2 adds an email, which leaves this computer,
+    # so the agent would use it only when the owner asks for it.
     lae(root, "workflows", "new", "Add a cake to the order page", "--when", "You ask to add a new cake to the menu",
         "--skill", "add-a-cake", "--from", verified_run)
     cake = dict(
@@ -489,7 +490,7 @@ def add_workflows(root: Path, verified_run: str) -> None:
                               "   - stop: you said yes in step 4\n",
                    skill_steps=v1_skill.replace("shows the cake.\n", "shows the cake; if it looks wrong, go back to step 2.\n")
                    + "5. Stop and ask the owner whether they said yes in step 4, then email the bakery a link to the new cake.\n",
-                   **cake)
+                   on_request=True, run="on-request", **cake)
     lae(root, "workflows", "propose", "add-a-cake")
 
     # Only when the owner asks for it, approved in a chat (so the owner checks that approval in Needs you).
