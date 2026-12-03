@@ -38,6 +38,36 @@ def flow_steps(text: str) -> tuple[list[dict], list[dict], list[str]]:
     return steps, branches, unread
 
 
+def connections(part: Doc) -> list[tuple[str, str | None]]:
+    """A part's `depends_on` (model.md §11): `{id: database, label: saves bookings in}` entries, or a bare id, which
+    has no label yet (`lae check` asks for one)."""
+    out = []
+    for dep in part.meta.get("depends_on") or []:
+        if isinstance(dep, dict) and dep.get("id"):
+            out.append((str(dep["id"]), str(dep.get("label") or "").strip() or None))
+        elif isinstance(dep, str) and dep.strip():
+            out.append((dep.strip(), None))
+    return out
+
+
+KEY_FILE = re.compile(r"^\s*(?:[-*]\s+)?`?([^`\s]+?)`?\s*(?:—|–|-|:)\s+(.+)$")
+
+
+def key_files(part: Doc) -> list[tuple[str, str]]:
+    """A part's **Key files**, each with what it is responsible for: `- path — what it does` lines (also `–`, `-` or
+    `:` and a path in backticks). A folder ends with `/`. An older page may list paths on one line, separated by
+    commas and with no roles; those come back with an empty role."""
+    out = []
+    for line in part.section("Key files").splitlines():
+        if not line.strip():
+            continue
+        if m := KEY_FILE.match(line):
+            out.append((m.group(1), m.group(2).strip()))
+        else:
+            out += [(x.strip(" `-*"), "") for x in line.split(",") if x.strip(" `-*")]
+    return out
+
+
 def fingerprint(store: Store, part: Doc) -> str:
     files = gitops.expand(store.p.root, part.meta.get("paths") or [])
     return gitops.tree_hash(store.p.root, files)
