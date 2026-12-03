@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -40,16 +41,27 @@ def snapshot_cache() -> dict | None:
     return _SNAPSHOT.get()
 
 
+# How long to wait, try by try, for another git process to let go of the repository's lock (about 6 s in all).
+GIT_LOCK_WAITS = (0.1, 0.2, 0.4, 0.8, 1.0, 1.5, 2.0, 0)
+GIT_LOCKED = re.compile(r"Unable to create '[^']*\.lock': File exists")
+
+
 def git(root: Path, *args: str, input: str | None = None, env: dict | None = None, check: bool = True) -> str:
     cache = _SNAPSHOT.get()
     key = (str(root), args, input, check) if cache is not None and env is None else None
     if key in (cache or {}):
         return cache[key]
     # core.quotePath=false: file names with non-ASCII letters come back as they are, not as "pr\303\274f.py".
-    result = subprocess.run(
-        ["git", "-c", "core.quotePath=false", *args], cwd=root, input=input, capture_output=True, text=True,
-        encoding="utf-8", errors="surrogateescape", env={**os.environ, **(env or {})},
-    )
+    for wait in GIT_LOCK_WAITS:
+        result = subprocess.run(
+            ["git", "-c", "core.quotePath=false", *args], cwd=root, input=input, capture_output=True, text=True,
+            encoding="utf-8", errors="surrogateescape", env={**os.environ, **(env or {})},
+        )
+        # Another git process (an editor's git view, the web app, a hook) holds the repository's lock for a moment;
+        # git stops before changing anything, so the same command is tried again once it has let go.
+        if result.returncode == 0 or not GIT_LOCKED.search(result.stderr):
+            break
+        time.sleep(wait)
     if check and result.returncode != 0:
         raise LaeError(f"git {' '.join(args[:2])} failed: {result.stderr.strip() or result.stdout.strip()}")
     if key is not None:

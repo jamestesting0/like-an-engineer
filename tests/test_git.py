@@ -15,6 +15,19 @@ def head(repo) -> str:
     return repo.git("rev-parse", "HEAD").strip()
 
 
+def test_a_command_waits_for_another_git_process_to_let_go_of_the_repository(repo):
+    """On a slow Windows runner a `lae` command failed with "index.lock: File exists": the project's web app was
+    committing at that moment. An editor's git view does the same on owners' computers."""
+    import threading
+    write_code(repo)
+    lock = repo.root / ".git/index.lock"
+    lock.write_text("", encoding="utf-8")
+    threading.Timer(0.5, lock.unlink).start()  # the other process finishes half a second later
+    from lae.paths import git
+    git(repo.root, "add", "-A")
+    assert not lock.exists() and "shop/orders.py" in git(repo.root, "diff", "--cached", "--name-only")
+
+
 def test_checkpoint_commits_code_and_record_together_with_trailers(repo):
     log = deliver(repo)
     message = repo.git("log", "-1", "--format=%B")
