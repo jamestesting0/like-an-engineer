@@ -551,30 +551,19 @@ def test_a_workflow_retired_or_declined_after_not_now_says_so_and_offers_nothing
         assert w["retired"]["version"] == 1, "the page shows the steps of the version it retired, not the draft set aside"
 
 
-def test_a_flow_reads_as_whole_steps_with_their_hand_offs_and_every_branch(repo):
+def test_a_flow_reads_as_whole_steps_and_every_branch(repo):
     """The swimlane cut steps to three lines and drew one branch. The list shows each step whole, a file path aside
-    as its technical detail, the hand-off to the next step's part named by the map's label for that connection, and
-    every branch, a "back to n" one as a loop."""
+    as its technical detail, and every branch, a "back to n" one as a loop."""
     from lae.web.state import Baseline, flow_state
     from test_flows import write_flow
-    for title in ("Order pages", "Order server", "Email sender"):
-        repo.lae("new", "part", title)
-    page = repo.root / ".lae/map/parts/order-pages.md"
-    page.write_text(page.read_text(encoding="utf-8").replace("depends_on: []", "depends_on:\n- {id: order-server, label: sends the order to}"),
-                    encoding="utf-8")
-    page = repo.root / ".lae/map/parts/order-server.md"
-    page.write_text(page.read_text(encoding="utf-8").replace("depends_on: []", "depends_on: [email-sender]"), encoding="utf-8")
     write_flow(repo, "Someone orders", "1. [order-pages] Picks a cake by its `cake_id`.\n"
                "2. [order-server] Saves the order (shop/orders.py) in one go.\n"
                "   - if the shop is closed → [order-pages] Shows \"We're closed\".\n   - if the day is full → back to 1\n"
-               "3. [email-sender] Emails the bakery.\n4. [order-pages] Shows the summary.\n")
+               "3. [email-sender] Emails the bakery.\n")
     store = repo.store()
     flow = flow_state(store, next(d for d in store.flows if d.meta["id"] == "someone-orders"), Baseline(store))
-    assert [(s["text"], s["tech"], s["handoff"]) for s in flow["steps"]] == [
-        ("Picks a cake by its `cake_id`.", [], "sends the order to"),
-        ("Saves the order in one go.", ["shop/orders.py"], None),   # a connection without a label: just the part
-        ("Emails the bakery.", [], None),   # the map has no connection this way
-        ("Shows the summary.", [], None)]
+    assert [(s["text"], s["tech"]) for s in flow["steps"]] == [
+        ("Picks a cake by its `cake_id`.", []), ("Saves the order in one go.", ["shop/orders.py"]), ("Emails the bakery.", [])]
     assert [(b["after"], b["c"], b["t"], b["back"]) for b in flow["branches"]] == [
         (1, "order-pages", "Shows \"We're closed\".", None), (1, "", "back to 1", 1)]
 
@@ -933,7 +922,7 @@ def pages_extras(root):
         "--why", "One file is easy to back up.")
     lae("new", "flow", "Lena changes a cake’s price")
     flow = next((root / ".lae/map/flows").glob("lena-changes-a-cake*.md"))
-    set_meta(flow, parts=["order-pages", "order-server", "email-sender"])
+    set_meta(flow, parts=["order-pages", "order-server", "email-sender"], summary="How a new price reaches the order page and the bakery.")
     edit(flow, "## Steps\n", "## Steps\n1. [order-pages] Lena types the new price into the `Price` box on the cake's page and presses Save, which "
          "sends the price, the cake and the day it starts from to the order server, so nobody pays the old price by mistake after that day.\n"
          "2. [order-server] Checks the price with `parse_price` (shop/orders.py).\n   - if the price is empty → back to 1\n"

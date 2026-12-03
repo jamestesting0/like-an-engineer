@@ -544,25 +544,15 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
 TECH_ASIDE = re.compile(r"\s*\(([^()]*/[^()]*)\)")
 
 
-def connection_labels(store: Store) -> dict[tuple[str, str], str]:
-    """The map's label for each connection that has one: (from part, to part) → "saves matches in"."""
-    from ..mapping import connections
-    return {(p.meta["id"], to): label for p in store.parts for to, label in connections(p) if label}
-
-
-def flow_drawing(doc: Doc, labels: dict[tuple[str, str], str]) -> dict:
+def flow_drawing(doc: Doc) -> dict:
     """What the page shows of a flow page or one of its approved versions: its steps, every branch, and the lanes.
-    A step's `text` is the whole step with its inline code, less a file path in brackets, which is its `tech`;
-    `handoff` is the map's label for the connection to the next step's part, when that part differs and the map
-    names one. A branch that goes "back to 3" is a loop (`back`). The lanes are the flow's `parts:` plus any tag it
-    leaves out, so every step has its column."""
+    A step's `text` is the whole step with its inline code, less a file path in brackets, which is its `tech`. A branch
+    that goes "back to 3" is a loop (`back`). The lanes are the flow's `parts:` plus any tag it leaves out, so every
+    step has its column."""
     from ..mapping import flow_steps
     raw, branches, _ = flow_steps(doc.section("Steps"))
-    steps = []
-    for i, x in enumerate(raw):
-        after = raw[i + 1]["c"] if i + 1 < len(raw) else x["c"]
-        steps.append({"c": x["c"], "t": x["t"], "text": " ".join(TECH_ASIDE.sub("", x["t"]).split()) or x["t"],
-                      "tech": TECH_ASIDE.findall(x["t"]), "handoff": labels.get((x["c"], after)) if after != x["c"] else None})
+    steps = [{"c": x["c"], "t": x["t"], "text": " ".join(TECH_ASIDE.sub("", x["t"]).split()) or x["t"], "tech": TECH_ASIDE.findall(x["t"])}
+             for x in raw]
     tags = [tag for i, x in enumerate(steps) for tag in [x["c"]] + [b["c"] for b in branches if b["after"] == i and b["back"] is None]]
     lanes = list(dict.fromkeys(listed(doc.meta.get("parts")) + tags))
     if "" in lanes:  # steps without a tag share one lane, the last
@@ -581,18 +571,18 @@ def flow_state(store: Store, doc: Doc, baseline: Baseline) -> dict:
     if not learned and (not current or current.lines != doc.lines):
         draft = {"v": next_version(every), "written": short(m.get("updated") or m.get("created")),
                  "writtenAt": local(m.get("updated") or m.get("created")), "note": m.get("summary") or ""}
-    labels = connection_labels(store)
-    now = flow_drawing(doc, labels)
+    now = flow_drawing(doc)
     # "New in this version": steps the shown version (the draft, else the latest) adds to the version before it.
     before = current if draft else (vs[-2] if len(vs) > 1 else None)
     if before:
-        known = {x["t"] for x in flow_drawing(before, labels)["steps"]}
+        known = {x["t"] for x in flow_drawing(before)["steps"]}
         for step in now["steps"]:
             if step["t"] not in known:
                 step["added"] = draft["v"] if draft else current.meta["version"]
     used = [d.meta["id"] for d in store.log if str(d.meta.get("flow") or "").startswith(m["id"] + "@")]
-    return {"id": m["id"], "title": m.get("title"), "rev": rev(doc.path), "kind": "Work procedure" if m.get("type") == "procedure" else "System flow",
-            "versions": [{"v": v.meta["version"], **flow_drawing(v, labels),
+    return {"id": m["id"], "title": m.get("title"), "summary": m.get("summary") or "", "rev": rev(doc.path),
+            "kind": "Work procedure" if m.get("type") == "procedure" else "System flow",
+            "versions": [{"v": v.meta["version"], **flow_drawing(v),
                           "approved": f"{short(v.meta.get('frozen_at'))} by {'you' if v.meta.get('frozen_by') == 'owner' else v.meta.get('frozen_by')}"}
                          for v in reversed(vs)], "usedBy": used, **now, "draft": draft,
             "justApproved": withdrawable(store, m["id"], "flow", vs), "learned": (baseline.when or "now") if learned else None}

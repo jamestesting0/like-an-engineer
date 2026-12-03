@@ -412,8 +412,6 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 /* a flow as a numbered list, with its parts' columns beside it (flowList) */
 .flowlist{--dot-y:21px;--fl-line:var(--field);border-top:1px solid var(--line2);padding:6px 20px 14px}
 .flowlist ol{list-style:none;margin:0;padding:0}
-.fl-lanes{display:flex;align-items:flex-end;width:var(--gut);padding:4px 0 6px}
-.fl-lanes span{width:18px;writing-mode:vertical-rl;transform:rotate(180deg);font-size:11.5px;font-weight:600;line-height:18px;color:var(--ink3);max-height:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fl-row{display:grid;grid-template-columns:var(--gut) 24px minmax(0,1fr);column-gap:10px;align-items:start}
 .flowlist.nogut .fl-row{grid-template-columns:24px minmax(0,1fr)}
 .fl-gut{position:relative;align-self:stretch}
@@ -421,8 +419,9 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .fl-v.dash{width:0;background:none;border-left:2px dashed var(--warn-mid)}
 .fl-h{position:absolute;top:calc(var(--dot-y) - 1px);height:0;border-top:2px dashed var(--warn-mid)}
 .fl-turn{position:absolute;border:0 solid var(--fl-line)}
-.fl-turn.r1,.fl-turn.l1{top:0;height:calc(50% + 1px);border-bottom-width:2px}
-.fl-turn.r2,.fl-turn.l2{top:calc(50% - 1px);bottom:0;border-top-width:2px}
+/* A turn into the next part's lane sits at the row's foot: down, across 9 px above the foot, down again. */
+.fl-turn.r1,.fl-turn.l1{bottom:8px;border-bottom-width:2px}
+.fl-turn.r2,.fl-turn.l2{top:calc(100% - 10px);bottom:0;border-top-width:2px}
 .fl-turn.r1{border-left-width:2px;border-bottom-left-radius:7px} .fl-turn.r2{border-right-width:2px;border-top-right-radius:7px}
 .fl-turn.l1{border-right-width:2px;border-bottom-right-radius:7px} .fl-turn.l2{border-left-width:2px;border-top-left-radius:7px}
 .fl-dot{position:absolute;top:calc(var(--dot-y) - 5px);width:10px;height:10px;border-radius:50%;background:var(--ink2);box-shadow:0 0 0 2px var(--surface)}
@@ -446,13 +445,12 @@ a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
 .fl-step.sel .fl-dot,.fl-step.hi .fl-dot{background:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
 .fl-step.dim .fl-say{color:var(--ink2)}
 .fl-branch{--dot-y:20px}
+.fl-summary{padding:16px 20px 2px;color:var(--ink2);max-width:76ch}
 .fl-if{margin:2px 0 8px 14px;padding:7px 12px 8px;border-left:3px solid var(--warn-mid);border-radius:0 8px 8px 0;background:var(--warn-soft);font-size:14px;max-width:68ch}
 .fl-cond{color:var(--warn);font-weight:600;font-size:13.5px}
-.fl-hand>p{padding:2px 0 5px;font-size:13px;color:var(--ink2)}
-.fl-hand{min-height:28px}
 @media (max-width:599px){
   .flowlist{padding:4px 16px 12px}
-  .fl-gut,.fl-lanes{display:none}
+  .fl-gut{display:none}
   .fl-row,.flowlist.nogut .fl-row{grid-template-columns:24px minmax(0,1fr)}
   /* The part names the step's "who", so on a phone it heads the step instead of opening its first line. */
   .fl-text .fl-part{display:flex;width:max-content;max-width:100%;margin:0 0 4px}
@@ -574,7 +572,7 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .stepper .n{color:var(--ink3);font-size:13.5px;margin-right:auto}
 .flowwrap{-webkit-user-select:none;user-select:none}
 .flowwrap.dragging{cursor:grabbing}
-.demo-frame{display:block;width:100%;height:340px;border:0;border-top:1px solid var(--line2);background:var(--surface)}
+.demo-frame{display:block;width:100%;height:240px;border:0;border-top:1px solid var(--line2);border-radius:0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px);background:var(--surface)}
 .qa{margin-top:12px;padding-left:12px;border-left:2px solid var(--line)}
 .qa p+p{margin-top:2px}
 .refreshbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:-8px 0 18px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:14px}
@@ -1152,7 +1150,7 @@ function withdrawQuestion(x){
 /* `grouped`: the card sits under "Questions for you" or "Questions for Dana", which already say who it's for. */
 function qCard({q, f}, need, compact, grouped){
   if (compact && q.status === 'open' && !UI.openQ.has(q.id)) return `<article class="qcard qrow" id="${q.id}" ${need ? `data-need="question" data-card="question:${q.id}"` : ''}><button type="button" class="qtoggle" data-openq="${q.id}" aria-expanded="false"><span class="id">${esc(q.id)}</span><span class="t">${rich(q.text)}</span><span class="small muted">${rich(f.title)}</span>${icon('chev','i chev')}</button></article>`;
-  const head = `<div class="qhead"><span class="id">${esc(q.id)}</span>${grouped ? '' : `<span class="kind">${q.for==='client' ? 'For ' + esc(D.project.client) : 'For you'}</span>`}<span class="small muted">${rich(f.title)} · affects ${q.affects.map(reqLink).join(', ')}</span></div><h3 style="font-size:16px">${rich(q.text)}</h3>`;
+  const head = `<div class="qhead"><span class="id">${esc(q.id)}</span>${grouped ? '' : `<span class="kind">${q.for==='client' ? 'For ' + esc(D.project.client) : 'For you'}</span>`}<span class="small muted">${rich(f.title)}${q.affects.length ? ` · affects ${q.affects.map(reqLink).join(', ')}` : ''}</span></div><h3 style="font-size:16px">${rich(q.text)}</h3>`;
   if (q.status !== 'open') {
     const label = q.status === 'kept-open' ? 'Kept open on purpose' : q.for === 'client' ? (q.via === 'self' ? `You answered for ${esc(D.project.client)}` : `${esc(D.project.client)}’s answer (${esc(q.via)})`) : 'Your answer';
     return `<article class="qcard" id="${q.id}">${head}<p class="done-note">${icon(q.status==='kept-open' ? 'q' : 'check')}<span><strong>${label}</strong>${q.answer ? `: ${rich(q.answer)}` : ''}<br><span class="small soft">Waiting for agent</span></span></p></article>`;
@@ -1502,12 +1500,15 @@ function timeline(){
   const list = !items.length ? `<section class="panel">${noResults()}</section>` : UI.coll.history.sort === 'date' ? byDay(shown, x => x.at, row) : `<section class="panel">${shown.map(row).join('')}</section>`;
   return `${collBar('history', items.length, all.length)}${list}${moreRow('hist', shown.length, items.length, 30)}`;
 }
+// A reason written before decisions linked their study names it by ID ("Adopted from the study STU-261121-R3SN"):
+// the page shows the study's question instead, linked.
+const studyRefs = html => html.replace(/\bSTU-\d{6}-[A-Z0-9]{4}\b/g, id => { const st = (D.studies || []).find(x => x.id === id); return st ? `<a href="#/studies/${st.slug}">${rich(st.question)}</a>` : id; });
 function decisionEntry(d){
   const tone = REASON[d.reason][1];
   return `<article class="entry" data-kind="decision" id="${d.id}"><time datetime="${d.at}">${fmtTime(d.at)}</time><div>
     <p class="t"><a href="#/decisions/${d.id}">${rich(d.title)}</a></p>
     <div class="proof"><span class="kind">${icon('decision')}Decision${d.feature ? ` · ${rich(feat(d.feature).title)}` : ''}</span>${decStateChip(d)}</div>
-    <p class="why"><span class="t-${tone}">${reasonLabel(d)}</span>${d.why ? ` · ${rich(d.why)}` : ''}</p>
+    <p class="why"><span class="t-${tone}">${reasonLabel(d)}</span>${d.why ? ` · ${studyRefs(rich(d.why))}` : ''}</p>
   </div></article>`;
 }
 function vEntry(id){
@@ -1554,7 +1555,7 @@ function decisionDetail(d, alone){
     ${d.status === 'proposed' ? decideRow(d) : ''}
     ${w ? `<p class="small soft" style="margin-top:6px">Withdrawn ${esc(w.date)} by ${w.by === 'you' ? 'you' : w.by === 'client' ? esc(D.project.client || 'your client') : esc(w.by)}${w.why ? `: ${rich(w.why)}` : ''}</p>` : ''}
     ${d.forYou ? `<section><h3>What this means for you</h3><p class="callout">${rich(d.forYou)}</p></section>` : ''}
-    <section><h3>Why</h3>${d.why ? `<p>${rich(d.why)}</p>` : `<p class="soft">The reason wasn’t recorded when this was decided.</p><div class="actions" style="margin-top:10px"><a class="btn small" href="#/decisions/review">Add reasons</a></div>`}</section>
+    <section><h3>Why</h3>${d.why ? `<p>${studyRefs(rich(d.why))}</p>` : `<p class="soft">The reason wasn’t recorded when this was decided.</p><div class="actions" style="margin-top:10px"><a class="btn small" href="#/decisions/review">Add reasons</a></div>`}</section>
     ${d.options.length ? `<section><h3>Other options considered</h3><ul style="margin:0;padding-left:18px">${d.options.map(o => `<li>${rich(o)}</li>`).join('')}</ul></section>` : ''}
     ${d.revisit.length ? `<section><h3>Revisit if</h3>${d.revisit.length > 1 ? `<ul style="margin:0;padding-left:18px">${d.revisit.map(x => `<li>${rich(x)}</li>`).join('')}</ul>` : `<p>${rich(d.revisit[0])}</p>`}</section>` : ''}
     ${related.length ? `<section><h3>Related</h3><div class="trail">${related.join('')}</div></section>` : ''}
@@ -1658,11 +1659,11 @@ function laneName(fl, c){
   if (c === '') return fl.kind === 'Work procedure' ? 'No one named' : 'No part named';
   return Object.hasOwn(D.comps, c) ? D.comps[c].title : String(c);
 }
-/* A flow as a numbered list (web-app.md, How it works): each step whole, with its part; a line where the work passes
-   to another part; its branches and loops under the step they leave from. From 600 px a narrow column per part (up
-   to 6) sits beside it, a dot per step joined to the next, like `git log --graph`. `base`: the flow's address, so a
-   step can be selected and kept in it (`sel`, its number); without it the list is read-only. `hi`: the step a study
-   pictures (its index), the others quieter. */
+/* A flow as a numbered list (web-app.md, How it works): each step whole, with its part; its branches and loops under
+   the step they leave from. From 600 px a narrow column per part (up to 6) sits beside it, a dot per step joined to
+   the next, like `git log --graph`, bending where the work passes to another part. A dot is named on hover; the chip
+   beside it names its part for everyone. `base`: the flow's address, so a step can be selected and kept in it (`sel`,
+   its number); without it the list is read-only. `hi`: the step a study pictures (its index), the others quieter. */
 const LANE = 18;
 function flowList(fl, steps, branches, {base = null, sel = null, hi = null} = {}){
   const used = fl.lanes.filter(c => steps.some(s => s.c === c) || branches.some(b => b.back == null && b.c === c));
@@ -1671,27 +1672,31 @@ function flowList(fl, steps, branches, {base = null, sel = null, hi = null} = {}
   // The gutter's pieces: across in px, down in CSS lengths, so each row's lines stretch with its text.
   const v = (at, top, bottom, cls = '') => `<span class="fl-v${cls}" style="left:${at - 1}px;top:${top};bottom:${bottom}"></span>`;
   const h = (a, b) => `<span class="fl-h" style="left:${Math.min(a, b)}px;width:${Math.abs(b - a)}px"></span>`;
+  const dot = (c, cls = '') => `<span class="fl-dot${cls}" style="left:${x(c) - 5}px" title="${esc(name(c))}"></span>`;
   const g = inner => gut ? `<span class="fl-gut" aria-hidden="true">${inner}</span>` : '';
-  // A hand-off turns twice on its way across: down, across at mid-height, down again.
-  const elbow = (a, b) => { const m = (a + b) / 2, r = b > a;
-    return `<span class="fl-turn ${r ? 'r1' : 'l1'}" style="left:${Math.min(a, m) - 1}px;width:${Math.abs(m - a) + 2}px"></span><span class="fl-turn ${r ? 'r2' : 'l2'}" style="left:${Math.min(b, m) - 1}px;width:${Math.abs(b - m) + 2}px"></span>`; };
-  const stepGut = (s, i) => g(`${i ? v(x(s.c), '0', 'calc(100% - var(--dot-y))') : ''}${i < last ? v(x(s.c), 'var(--dot-y)', '0') : ''}<span class="fl-dot" style="left:${x(s.c) - 5}px"></span>`);
-  const branchGut = (s, i, b) => { const a = x(s.c), through = i < last ? v(a, '0', '0') : v(a, '0', 'calc(100% - var(--dot-y))', ' dash');
-    if (b.back != null) return g(`${through}<span class="fl-ret" style="left:${a - 8}px">${icon('undo')}</span>`);
-    const to = x(b.c); return g(`${through}${to !== a ? h(a, to) : ''}<span class="fl-dot open" style="left:${to - 5}px"></span>`); };
+  // Onward from `top` to the row's foot in lane a, turning near the foot into lane b when the next step's part differs.
+  const onward = (a, b, top) => { if (a === b) return v(a, top, '0');
+    const m = (a + b) / 2, r = b > a;
+    return `<span class="fl-turn ${r ? 'r1' : 'l1'}" style="left:${Math.min(a, m) - 1}px;width:${Math.abs(m - a) + 2}px;top:${top}"></span><span class="fl-turn ${r ? 'r2' : 'l2'}" style="left:${Math.min(b, m) - 1}px;width:${Math.abs(b - m) + 2}px"></span>`; };
   const stepHref = n => base ? `${base}/${n}` : null;
   const rows = steps.map((s, i) => {
-    const n = i + 1, on = sel === n, next = steps[i + 1], cls = on ? ' sel' : hi == null ? '' : i === hi ? ' hi' : ' dim';
+    const n = i + 1, on = sel === n, a = x(s.c), next = i < last ? x(steps[i + 1].c) : null, cls = on ? ' sel' : hi == null ? '' : i === hi ? ' hi' : ' dim';
+    const ifs = branches.filter(b => b.after === i);
     const show = on && Object.hasOwn(D.comps, s.c) ? `<p class="fl-act"><a class="fl-show" href="${partHref(s.c)}">${icon('map')}Show on map</a></p>` : '';
-    const step = `<div class="fl-row fl-step${cls}" data-fstep="${n}"${base ? ' tabindex="0"' : ''}${on ? ' aria-current="step"' : ''}>${stepGut(s, i)}<span class="stepn">${n}</span>
+    // The step's own row turns into the next part only when no branch rows follow it; otherwise its last branch row does.
+    // After the last step, a branch hangs from it on a dashed line.
+    const out = next != null ? (ifs.length ? v(a, 'var(--dot-y)', '0') : onward(a, next, 'var(--dot-y)')) : ifs.length ? v(a, 'var(--dot-y)', '0', ' dash') : '';
+    const stepGut = g(`${i ? v(a, '0', 'calc(100% - var(--dot-y))') : ''}${out}${dot(s.c)}`);
+    const step = `<div class="fl-row fl-step${cls}" data-fstep="${n}"${base ? ' tabindex="0"' : ''}${on ? ' aria-current="step"' : ''}>${stepGut}<span class="stepn">${n}</span>
       <div class="fl-body"><p class="fl-text">${chip(s.c)} <span class="fl-say">${rich(s.text)}</span>${s.added ? ' <span class="chip accent">New or reworded in this version</span>' : ''}</p>
         ${s.tech.length ? `<details class="more"><summary>Technical detail</summary><p class="mono">${s.tech.map(esc).join('<br>')}</p></details>` : ''}${show}</div></div>`;
-    const ifs = branches.filter(b => b.after === i).map(b => `<div class="fl-row fl-branch${b.back != null ? ' loop' : ''}">${branchGut(s, i, b)}<span></span>
-      <div class="fl-if"><p class="fl-cond">${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? `<a href="${stepHref(b.back)}">Back to step ${b.back}</a>` : `Back to step ${b.back}`) : `${chip(b.c)} ${rich(b.t)}`}</p></div></div>`).join('');
-    const hand = next && next.c !== s.c ? `<div class="fl-row fl-hand">${g(elbow(x(s.c), x(next.c)))}<span></span><p>→ ${esc(name(next.c))}${s.handoff ? ` · ${rich(s.handoff)}` : ''}</p></div>` : '';
-    return `<li>${step}${ifs}${hand}</li>`; }).join('');
-  const head = gut ? `<div class="fl-lanes" aria-hidden="true">${used.map(c => `<span title="${esc(name(c))}">${esc(name(c))}</span>`).join('')}</div>` : '';
-  return `<div class="flowlist${gut ? '' : ' nogut'}" style="--gut:${gut ? used.length * LANE + 14 : 0}px"${base ? ` data-base="${base}"` : ''}>${head}<ol aria-label="${esc(bare(fl.title))}: ${plural(steps.length, 'step')}">${rows}</ol></div>`;
+    const branchRows = ifs.map((b, k) => {
+      const end = k === ifs.length - 1, through = next != null ? (end ? onward(a, next, '0') : v(a, '0', '0')) : v(a, '0', end ? 'calc(100% - var(--dot-y))' : '0', ' dash');
+      const mark = b.back != null ? `<span class="fl-ret" style="left:${a - 8}px">${icon('undo')}</span>` : `${x(b.c) !== a ? h(a, x(b.c)) : ''}${dot(b.c, ' open')}`;
+      return `<div class="fl-row fl-branch${b.back != null ? ' loop' : ''}">${g(through + mark)}<span></span>
+      <div class="fl-if"><p class="fl-cond">${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? `<a href="${stepHref(b.back)}">Back to step ${b.back}</a>` : `Back to step ${b.back}`) : `${chip(b.c)} ${rich(b.t)}`}</p></div></div>`; }).join('');
+    return `<li>${step}${branchRows}</li>`; }).join('');
+  return `<div class="flowlist${gut ? '' : ' nogut'}" style="--gut:${gut ? used.length * LANE + 14 : 0}px"${base ? ` data-base="${base}"` : ''}><ol aria-label="${esc(bare(fl.title))}: ${plural(steps.length, 'step')}">${rows}</ol></div>`;
 }
 /* Selecting a step marks it and keeps it in the address without a new history entry, as on a workflow's page. */
 function pickFlowStep(row){
@@ -1725,11 +1730,12 @@ function flowPanel(fl, extra, alone){
   if (old) rows = `<div class="verrow"><span><strong>Version ${old.v}</strong> <span class="soft">· approved ${esc(old.approved)} · an older version, read-only</span></span><a class="btn small" href="${flowHref(fl)}">Back to the latest version</a></div>`;
   else {
     if (fl.learned) rows += `<div class="verrow"><span class="soft">How it works today, read from the code by your agent${fl.learned !== 'now' ? ` when LAE started (${fmtShort(fl.learned)})` : ''}. If a step is wrong, tell your agent.</span></div>`;
-    if (fl.draft) rows += `<div class="verrow"><span><strong>Draft version ${fl.draft.v}</strong> <span class="soft">· written ${fl.draft.written ? esc(fl.draft.written) + ' ' : ''}by your agent${fl.draft.note ? ' · ' + rich(fl.draft.note) : ''}</span></span>${fl.steps.length ? `<span class="actions"><button class="btn primary" type="button" data-approve-flow="${fl.id}">${icon('check')}Approve version ${fl.draft.v}</button></span>` : ''}</div>`;
+    if (fl.draft) rows += `<div class="verrow"><span><strong>Draft version ${fl.draft.v}</strong> <span class="soft">· written ${fl.draft.written ? esc(fl.draft.written) + ' ' : ''}by your agent</span></span>${fl.steps.length ? `<span class="actions"><button class="btn primary" type="button" data-approve-flow="${fl.id}">${icon('check')}Approve version ${fl.draft.v}</button></span>` : ''}</div>`;
     rows += fl.versions.map((x, i) => `<div class="verrow"><span><strong>Version ${x.v}</strong> <span class="soft">· approved ${esc(x.approved)}${x.note ? ' · ' + rich(x.note) : ''}${i === 0 && used.length ? ` · used by ${used.map(l => `<a href="#/activity/${l.id}">${rich(l.title)}</a>`).join(', ')}` : ''}</span></span><span class="actions">${i === 0 && !fl.draft ? '<span class="small muted">Current</span>' : `<a class="btn small quiet" href="${flowHref(fl)}/v${x.v}">View</a>`}${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
   }
-  return `<section class="panel" aria-labelledby="fl-h"><div class="panel-h"><div><h2 id="fl-h" ${alone ? 'class="sr"' : ''}>${rich(fl.title)}</h2>${old ? `<p class="small soft" style="margin-top:2px">showing version ${shownV}</p>` : ''}</div></div>
-    ${rows}
+  // The chosen flow's chip above (or the page's title, for a procedure) names it, so the heading is for screen readers.
+  return `<section class="panel" aria-labelledby="fl-h"><h2 id="fl-h" class="sr">${rich(fl.title)}</h2>
+    ${fl.summary ? `<p class="fl-summary">${rich(fl.summary)}</p>` : ''}${rows}
     ${steps.length ? flowList(old ? {...fl, lanes:old.lanes} : fl, steps, branches, {base:old ? null : flowHref(fl), sel}) : '<p class="soft" style="padding:4px 20px 18px">No steps yet. Your agent writes them when it describes how this works.</p>'}
   </section>`;
 }
@@ -2425,12 +2431,12 @@ function wfLanes(steps){
 /* The workflow's diagram (workflows.md §8): one row per person or tool, steps left to right. A branch's outcome sits
    in its step's column, in the row of whoever does it, and a loop ("back to 3") runs above the rows into the step it
    returns to. Every line runs through gaps between boxes, so none crosses a box. */
-const WLW = 108, WG = 34, WBH = 86, WSG = 18, WPAD = 12;
+const WLW = 108, WG = 34, WBH = 86, WSG = 18, WPAD = 12, WEND = 16;   // WEND: room after the last step
 function wfSvg(title, steps, sel, changed){
   const lanes = wfLanes(steps), L = who => lanes.indexOf(who), n = steps.length;
   const main = document.getElementById('main'), cs = main && getComputedStyle(main);
   const room = Math.min(1158, main ? main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2 : 1100);
-  const CW = Math.max(160, Math.min(240, Math.floor((room - WLW) / Math.max(n, 1)))), BW = CW - WG;
+  const CW = Math.max(160, Math.min(240, Math.floor((room - WLW - WEND) / Math.max(n, 1)))), BW = CW - WG;
   const boxes = [];
   steps.forEach((s, i) => { const used = {}, slot = l => (used[l] = (used[l] || 0) + 1) - 1;
     boxes.push({s, i, lane:L(s.who), slot:slot(L(s.who))});
@@ -2441,7 +2447,7 @@ function wfSvg(title, steps, sel, changed){
     .sort((a, b) => (a.from - a.to) - (b.from - b.to));
   const CH = loops.length ? 16 + loops.length * 28 : 0, laneY = [];
   let H = CH; lanes.forEach((_, l) => { laneY[l] = H; H += laneH(l); });
-  const W = WLW + n * CW;
+  const W = WLW + n * CW + WEND;
   boxes.forEach(x => { x.x = WLW + x.i * CW + WG / 2; x.y = laneY[x.lane] + WPAD + x.slot * (WBH + WSG); });
   const at = boxes.filter(x => !x.b);
   const line = (pts, cls) => `<path class="${cls}" d="M${pts.map(p => p.join(' ')).join(' L')}" marker-end="url(#arrw)"/>`;

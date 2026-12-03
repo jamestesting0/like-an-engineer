@@ -1,6 +1,6 @@
 // The reworked pages with real mouse, keyboard and reloads (Chrome DevTools protocol): the sidebar; History (work and
 // decisions in one place, with the old addresses still working); client notes inside Features; a flow as a numbered
-// list (whole steps, inline code, hand-offs, a loop, selecting a step, the phone layout); and the gate review's page
+// list (whole steps, inline code, the lane gutter, a loop, selecting a step, the phone layout); and the gate review's page
 // findings (a study waiting on the owner's priority, "Choose this if", Decline, toasts, tab bars, contrast, Needs you's order, a
 // study's step after a reload, a log entry's workflow). Built for the sample project with test_web.more_to_do,
 // more_studies and pages_extras. Usage: node app_pages.mjs <login-url>
@@ -68,6 +68,10 @@ try {
       decisions: [...document.querySelectorAll('#main [data-kind="decision"]')].map(r => ({ icon: !!r.querySelector('use[href="#i-decision"]'), why: r.querySelector('.why')?.textContent || '' })) })`);
     check('History opens on All: a timeline of work with decisions at their date, each marked and with its reason line',
       all.tab === 'All' && all.work > 0 && all.decisions.length > 0 && all.decisions.every(d => d.icon && d.why.length > 3), JSON.stringify(all));
+    // An older decision's reason read "Adopted from the study STU-261121-R3SN" (final review, item 18).
+    check('…a reason that names a study shows its question, linked, never its ID', await run(`!/STU-\\d/.test(document.getElementById('main').innerText)
+      && [...document.querySelectorAll('#main [data-kind="decision"] .why a')].some(a => a.getAttribute('href') === '#/studies/which-service-should-send-the-order-emails'
+        && a.textContent === 'Which service should send the order emails?')`), await run(`[...document.querySelectorAll('#main [data-kind="decision"] .why')].map(w => w.innerHTML).join(' | ')`));
     await go('#/activity');
     check('#/activity opens History at Work', await run('location.hash') === '#/history/work' && await tabCurrent() === 'Work'
       && await run(`document.querySelectorAll('#main .entry').length > 0 && !document.querySelector('#main [data-kind="decision"]')`) && await navCurrent() === 'History', await run('location.hash'));
@@ -112,18 +116,29 @@ try {
     const list = await run(`(() => { const l = document.querySelector('#main .flowlist'); if (!l) return null;
       return { steps: l.querySelectorAll('.fl-step').length, cut: [...l.querySelectorAll('.fl-text')].filter(t => t.scrollHeight > t.clientHeight + 1).length,
         code: l.querySelector('[data-fstep="1"] .fl-text code')?.textContent, tech: l.querySelector('[data-fstep="2"] details')?.textContent || '',
-        hands: [...l.querySelectorAll('.fl-hand')].map(h => h.textContent.trim()), loop: l.querySelector('.fl-branch.loop')?.textContent || '',
+        hands: l.querySelectorAll('.fl-hand').length, bends: l.querySelectorAll('.fl-turn.r1, .fl-turn.l1').length, loop: l.querySelector('.fl-branch.loop')?.textContent || '',
         ret: !!l.querySelector('.fl-branch.loop .fl-ret'), branch: [...l.querySelectorAll('.fl-branch:not(.loop) .fl-if')].map(b => b.textContent),
         toggle: !!document.querySelector('#main [data-flowview]'), svg: !!document.querySelector('#main .flowwrap'),
         dots: l.querySelectorAll('.fl-step .fl-gut .fl-dot').length, gutter: getComputedStyle(l.querySelector('.fl-gut')).display !== 'none',
-        lanes: [...document.querySelectorAll('#main .fl-lanes [title]')].map(x => x.getAttribute('title')) }; })()`);
+        header: !!document.querySelector('#main .fl-lanes'), dotNames: [...l.querySelectorAll('.fl-step .fl-dot')].map(d => d.getAttribute('title')) }; })()`);
     check('a flow is a numbered list of whole steps, with no Map or Steps switch and no swimlane', list && list.steps === 4 && !list.cut && !list.toggle && !list.svg, JSON.stringify(list));
     check('…its inline code shows as code, and a file path aside as the step\'s technical detail', list?.code === 'Price' && list.tech.includes('Technical detail') && list.tech.includes('shop/orders.py'), JSON.stringify(list));
-    check('…a line between steps of different parts names the next part and the map\'s label for that connection', JSON.stringify(list?.hands) === JSON.stringify(['→ Order server · sends orders to', '→ Email sender · emails each order through']), JSON.stringify(list?.hands));
+    // A hand-off line named the next part a third time and pasted the map's label after it, sometimes untrue for the
+    // flow ("→ Email sender · emails each order through"; final review, item 8): the next step's chip names the part.
+    check('…no line between steps repeats the next part: the gutter bends where the part changes', list?.hands === 0 && list.bends === 2, JSON.stringify(list));
     check('…a branch says its condition, and a loop where it returns to, marked beside the steps', list?.branch.some(b => b.startsWith('If the price is less than half the old one'))
       && list.loop.includes('If the price is empty') && list.loop.includes('Back to step 1') && list.ret, JSON.stringify(list));
-    check('…with a dot per step in its part\'s column beside them, the columns named in full', list?.gutter && list.dots === 4
-      && JSON.stringify(list.lanes) === JSON.stringify(['Order pages', 'Order server', 'Email sender']), JSON.stringify(list));
+    // Six names turned on their side at 11 px were hard to read (final review, item 9): a dot is named on hover, and
+    // the chip beside it names it for everyone.
+    check('…with a dot per step in its part\'s column beside them, each named, and no sideways header', list?.gutter && list.dots === 4 && !list.header
+      && JSON.stringify(list.dotNames) === JSON.stringify(['Order pages', 'Order server', 'Order server', 'Email sender']), JSON.stringify(list));
+    // The flow's title showed twice, as the chosen chip and as the card's heading, and its summary ran on in the
+    // version row (final review, item 14).
+    const head = await run(`(() => { const title = 'Lena changes a cake’s price', seen = [], w = document.createTreeWalker(document.getElementById('main'), NodeFilter.SHOW_TEXT);
+      while (w.nextNode()) if (w.currentNode.nodeValue.trim() === title && w.currentNode.parentElement.getBoundingClientRect().width > 2) seen.push(w.currentNode.parentElement.tagName);
+      return { seen, rows: [...document.querySelectorAll('#main .verrow')].map(r => r.textContent).join(' | '), summary: document.querySelector('#main .fl-summary')?.textContent }; })()`);
+    check('…its title shows once, and its summary on its own line, not in the version row', head.seen.length === 1
+      && head.summary === 'How a new price reaches the order page and the bakery.' && !head.rows.includes('How a new price'), JSON.stringify(head));
     await press('#main .fl-step[data-fstep="3"] .fl-say');
     check('clicking a step marks it and puts it in the address, with Show on map leading to its part', (await run('location.hash')) === `${fhash}/3`
       && await run(`document.querySelector('.fl-step[aria-current="step"]')?.dataset.fstep`) === '3'
@@ -157,6 +172,10 @@ try {
     await go(`#/studies/${orders}`);
     await press(`[data-study-step="${orders}:1"]`);
     await reload();
+    // The demonstration's frame left about 250 px blank and squared off the panel's lower corners (final review, item 17).
+    const frame = await run(`(() => { const f = document.querySelector('#study-try iframe'), s = f.closest('section').getBoundingClientRect(), r = f.getBoundingClientRect();
+      return { height: r.height, radius: parseFloat(getComputedStyle(f).borderBottomLeftRadius), inside: r.bottom <= s.bottom }; })()`);
+    check('a study\'s demonstration sits in a shorter frame that keeps the panel\'s rounded corners', frame.height <= 260 && frame.radius >= 10 && frame.inside, JSON.stringify(frame));
     check('a study\'s chosen step is still chosen after a reload', await run(`document.querySelector('[data-study-step="${orders}:1"]')?.getAttribute('aria-current')`) === 'step');
     await go('#/studies/where-should-lena-see-new-orders');
     await press('.rec-act [data-study-adopt]'); await settle();
@@ -165,6 +184,9 @@ try {
   // --- Needs you ---
   await section('Needs you', async () => {
     await go('#/needs');
+    // A question no requirement hangs on read "Pickup reminders · affects" (final review, item 13).
+    const heads = await run(`[...document.querySelectorAll('#main .qhead')].map(h => h.textContent.trim())`);
+    check('a question says what it affects only when it affects something', heads.length > 1 && heads.every(h => !/affects$/.test(h)), JSON.stringify(heads));
     const firstAck = await run(`document.querySelector('[data-ackyes]')?.dataset.ackyes`);
     check('what the agent recorded lists an approval that installed something first', await run(`D.acks.find(a => a.id === ${q(firstAck)})?.kind`) === 'workflow-approve',
       await run(`D.acks.map(a => a.kind).join()`));
@@ -176,6 +198,12 @@ try {
   });
   // --- workflows ---
   await section('workflows', async () => {
+    // The last step's box touched the right edge of the frame (final review, item 16).
+    await go('#/workflows/add-a-cake/flow');
+    await run(`UI.flowView = 'map'; render(true)`); await sleep(300);
+    const edge = await run(`(() => { const w = document.querySelector('.flowwrap[data-wf]').getBoundingClientRect(), boxes = [...document.querySelectorAll('.flowwrap[data-wf] .wstep rect')].map(r => r.getBoundingClientRect().right);
+      return Math.round(w.right - Math.max(...boxes)); })()`);
+    check('a workflow\'s map keeps its last step clear of the frame', edge >= 28, String(edge));
     await go('#/workflows/put-it-live');
     await press('[data-wf-decline="put-it-live"]'); await settle();
     check('a declined workflow says when, and how to get it back', /Declined \d{1,2} \w{3}\. Ask your agent if you want it after all\./.test(await text('#main .verrow')), await text('#main .verrow'));
