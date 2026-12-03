@@ -446,6 +446,22 @@ def test_setting_aside_declining_and_retiring_from_the_page(repo):
     assert "workflow-retired" in {d.meta.get("request") for d in repo.store().inbox}
 
 
+def test_an_old_part_id_never_takes_work_from_the_part_that_has_that_id_now(repo):
+    """Final review: after `form` was renamed `sender-form`, a new part called `form` was made (before LAE refused
+    that), and work logged against `form` showed `sender-form` as being built."""
+    from lae.web.state import safe_build
+    for pid, aliases in (("sender-form", ["form"]), ("form", [])):
+        repo.write(f".lae/map/parts/{pid}.md", f"---\nkind: part\nid: {pid}\ntitle: {pid}\nparent: ''\nrole: internal\n"
+                   f"aliases: {aliases}\npaths: []\ndepends_on: []\n---\n## What it does\n")
+    repo.lae("new", "log", "Reword the form")
+    path = max((repo.root / ".lae/log").rglob("LOG-*.md"), key=lambda p: p.stat().st_mtime_ns)
+    text = path.read_text(encoding="utf-8")
+    assert "outcome: in-progress" in text
+    path.write_text(text.replace("parts: []", "parts: [form]"), encoding="utf-8")
+    comps = safe_build(repo.store())["comps"]
+    assert comps["form"]["building"] and not comps["sender-form"]["building"]
+
+
 def test_a_workflow_no_run_backs_tells_the_page_it_is_not_tried_here(repo):
     """Gate review: only a workflow the owner asked for said "not tried here yet"; one written from history or an
     offer with no verified run read as proven. The page gets both facts, and asked-for wins the wording."""

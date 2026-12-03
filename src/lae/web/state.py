@@ -489,8 +489,9 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
     from ..mapping import connections, effective_paths, files_of, fingerprint, key_files, owners
     comps = {}
     parts = {p.meta["id"]: p for p in store.parts}
-    # A part renamed with `lae map rename` keeps its old ids as aliases; older records still name it by them.
-    current = {a: pid for pid, p in parts.items() for a in listed(p.meta.get("aliases"))}
+    # A part renamed with `lae map rename` keeps its old ids as aliases; older records still name it by them. An old
+    # id that a part has again (made before LAE refused that) means that part, never the renamed one.
+    current = {a: pid for pid, p in parts.items() for a in listed(p.meta.get("aliases")) if a not in parts}
 
     def named(doc: Doc) -> list[str]:
         return [current.get(x, x) for x in listed(doc.meta.get("parts"))]
