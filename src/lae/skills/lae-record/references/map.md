@@ -48,7 +48,7 @@ Run `lae check` after writing the map, and fix what it says about it, then `lae 
 ## Reworking the map
 When the map no longer fits the code (a part grew, two areas merged, a part became an area):
 1. Keep ids. Split by adding parts (`lae new part … --parent <id>`) and moving `paths:` to them; a part that becomes an area keeps its id and gives up its `paths:` to its new parts.
-2. To change an id, `lae map rename <old-id> <new-id> [--title "<name>"]`: it updates the pages, system flows, features, plans and decisions that name it, and keeps the old id as an alias for the log, so no other part can take that id later. `root`, `files` and `flows` are never part ids: the map's pages use them. To drop a part, `lae map remove <id>`; it refuses while anything still names it, and says what.
+2. To change an id, `lae map rename <old-id> <new-id> [--title "<name>"]`: it updates the pages, system flows, features, plans and decisions that name it, and keeps the old id as an alias for the log, so no other part can take that id later. `root`, `files`, `flows` and `part` are never part ids: the map's pages use them. To drop a part, `lae map remove <id>`; it refuses while anything still names it, and says what.
 3. Update the flows and features whose steps or parts changed meaning, then `lae check` and `lae map coverage`.
 4. Record it: a log entry (`--type docs-and-tests`) saying what changed on the map and why, `lae map stamp --all`, then `lae checkpoint <LOG-ID>`. It isn't adoption: no `lae adopt done map`.
 

@@ -341,7 +341,7 @@ def test_a_procedures_tags_name_people_and_tools_so_renaming_a_part_leaves_them(
 
 def test_a_part_cannot_take_a_word_the_maps_addresses_use(mapped):
     """A part with the id `files` had the address of the map's Files tab (`#/map/files`); `flows` and `root` likewise."""
-    for word in ("root", "files", "flows"):
+    for word in ("root", "files", "flows", "part"):
         assert f"`{word}`" in mapped.lae("new", "part", word.title(), ok=False)  # the id comes from the title
         assert f"`{word}`" in mapped.lae("new", "part", "Spare", "--id", word, ok=False)
         assert f"`{word}`" in mapped.lae("map", "rename", "packing", word, ok=False)

@@ -159,7 +159,7 @@ def stamp(store: Store, part_id: str | None) -> list[str]:
 PART_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 # Words the web app's map addresses use for its own pages (`#/map/root`, `#/map/files`, `#/map/flows`), which a part's
 # address (`#/map/<id>`) would collide with.
-RESERVED_IDS = ("root", "files", "flows")
+RESERVED_IDS = ("root", "files", "flows", "part")
 
 
 def refuse_part_id(store: Store, pid: str, renaming: str | None = None) -> None:
