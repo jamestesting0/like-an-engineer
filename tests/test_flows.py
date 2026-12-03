@@ -33,8 +33,21 @@ def test_hand_written_steps_are_read_however_the_agent_spaced_and_spelled_them()
                                          "   - otherwise → [web] Carries on.\n")
     assert [(s["c"], s["t"]) for s in steps] == [("web", "Opens it."), ("api", "Checks."), ("", "Saves.")], \
         "a step without a tag is kept, so the numbering on the diagram stays the owner's"
-    assert [(b["after"], b["c"], b["label"]) for b in branches] == [(1, "web", "closed"), (2, "", "late")]
-    assert unread == ["- if early → [web] Too soon.", "- otherwise → [web] Carries on."], "lines it can't read are named, not lost"
+    assert [(b["after"], b["c"], b["label"]) for b in branches] == [(1, "web", "closed"), (2, "", "late"),
+                                                                    (2, "web", "otherwise")]
+    assert unread == ["- if early → [web] Too soon."], "lines it can't read are named, not lost"
+
+
+def test_a_branch_can_go_back_to_an_earlier_step_or_say_what_happens_otherwise():
+    """Research for the flows rebuild: a step list needs "otherwise" and loops. A loop was written the workflow way
+    (`- if … → back to 2`) but read as a branch to an untagged box, and "otherwise" wasn't read at all."""
+    from lae.mapping import flow_steps
+    _steps, branches, unread = flow_steps("1. [web] Picks a day.\n2. [api] Checks it's open.\n"
+                                          "   - if it's closed → back to 1\n   - otherwise → [api] Saves the order.\n"
+                                          "   - Otherwise -> back to step 1.\n")
+    assert [(b["label"], b["c"], b["back"]) for b in branches] == [("it's closed", "", 1), ("otherwise", "api", None),
+                                                                   ("otherwise", "", 1)]
+    assert unread == []
 
 
 def test_a_parts_connections_and_key_files_are_read_in_every_form_agents_write_them(tmp_path):
@@ -169,13 +182,16 @@ def test_records_no_reader_expected_show_a_notice_instead_of_old_data(repo, monk
 def test_check_names_what_a_flow_diagram_cannot_show(repo):
     repo.lae("new", "part", "Order page")
     write_flow(repo, "Someone orders", "1. [order-page] Picks a cake.\n   - if closed → Says so.\n   - if sold out → [order-page] Says so.\n"
-               "2. Saves it.\n3. [kitchen] Bakes it.\n")
+               "2. Saves it.\n   - if the day is full → back to 1\n   - if it's a mistake → back to 4\n"
+               "3. [kitchen] Bakes it.\n")
     write_flow(repo, "Lena packs the orders", "1. Opens the list.\n", procedure=True)
     write_flow(repo, "Someone cancels", "")
     out = repo.lae("check")
     assert "step 2 has no [part] tag" in out
     assert "the branch after step 1 has no [part] tag" in out
-    assert "the other branch shows only in the flow's file" in out
+    assert "branch shows only in the flow's file" not in out and "branches show" not in out, "every branch is shown"
+    assert "the branch after step 2 has no" not in out, "a loop back to an earlier step needs no tag"
+    assert "the branch after step 2 goes back to step 4, which isn't an earlier step" in out
     assert "kitchen is not a part" in out
     assert "step 1 has no [person or tool] tag" in out, "a procedure's steps name people and tools"
     assert "someone-cancels.md: has no steps yet" in out

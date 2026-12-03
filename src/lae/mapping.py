@@ -11,12 +11,14 @@ from .store import Store
 
 
 STEP = re.compile(r"^\s*\d+\.\s*(?:\[([^\]]*)\]\s*)?(.*)$")
-BRANCH = re.compile(r"^\s*[-*]\s+if\s+(.*?)\s*(?:→|->)\s*(?:\[([^\]]*)\]\s*)?(.*)$", re.I)
+BRANCH = re.compile(r"^\s*[-*]\s+(?:if\s+(.*?)|(otherwise))\s*(?:→|->)\s*(?:\[([^\]]*)\]\s*)?(.*)$", re.I)
+BACK = re.compile(r"^back to (?:step )?(\d+)\s*\.?$", re.I)
 
 
 def flow_steps(text: str) -> tuple[list[dict], list[dict], list[str]]:
     """A flow's **Steps** section (model.md §11): numbered `1. [part] what happens` lines, and branches written as
-    `- if <condition> → [part] what happens` under the step they leave from.
+    `- if <condition> → [part] what happens` or `- otherwise → [part] what happens` under the step they leave from. A
+    branch to `back to <n>` (or `back to step <n>`) loops back to step n (`back`).
 
     Agents write these by hand, so the grammar is read leniently (`->` for `→`, any capitals, any indent, no space
     after the number or the tag). A step or branch without a tag keeps an empty tag (`c: ""`), which the diagram
@@ -29,8 +31,10 @@ def flow_steps(text: str) -> tuple[list[dict], list[dict], list[str]]:
         if not line.strip():
             continue
         if (m := BRANCH.match(line)) and steps:
-            branches.append({"after": len(steps) - 1, "c": (m.group(2) or "").strip(), "label": m.group(1).strip(),
-                             "t": m.group(3).strip()})
+            tag, text = (m.group(3) or "").strip(), m.group(4).strip()
+            back = None if tag else BACK.match(text)
+            branches.append({"after": len(steps) - 1, "c": tag, "label": "otherwise" if m.group(2) else m.group(1).strip(),
+                             "t": text, "back": int(back.group(1)) if back else None})
         elif m := STEP.match(line):
             steps.append({"c": (m.group(1) or "").strip(), "t": m.group(2).strip()})
         else:

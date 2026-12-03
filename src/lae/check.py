@@ -153,13 +153,12 @@ def run(store: Store) -> tuple[list[str], list[str]]:
             warnings.append(f"{where}: step{'s' if len(empty) > 1 else ''} {', '.join(empty)} {'say' if len(empty) > 1 else 'says'} "
                             "nothing, so the box is blank.")
         for b in branches:
-            if not b["c"]:
+            if b["back"] is not None and not 1 <= b["back"] <= b["after"] + 1:
+                warnings.append(f"{where}: the branch after step {b['after'] + 1} goes back to step {b['back']}, which "
+                                "isn't an earlier step; name the step it loops back to.")
+            elif b["back"] is None and not b["c"]:
                 warnings.append(f"{where}: the branch after step {b['after'] + 1} has no [{tag}] tag; write "
                                 f"`- if <condition> → [{example}] what happens`.")
-        if len(branches) > 1:
-            extra = len(branches) - 1
-            warnings.append(f"{where}: the diagram draws one branch per flow, so {'the other branch shows' if extra == 1 else f'the other {extra} branches show'} "
-                            "only in the flow's file; split the flow, or fold them into the steps.")
         if unread:
             one = len(unread) == 1
             warnings.append(f"{where}: {'1 line' if one else f'{len(unread)} lines'} under Steps {'is' if one else 'are'} neither a "
