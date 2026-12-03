@@ -1244,6 +1244,7 @@ def test_each_file_is_listed_once_under_its_most_specific_part_with_the_maps_lab
         if pid == "order-code":
             body = body.replace("## Key files\n", "## Key files\n- `shop/orders.py` — checks the pickup day and builds the summary\n")
             body = body.replace("## How it works\n", "## How it works\nIt checks the day first.\n") + "\n## Design notes\nKept small on purpose.\n"
+            body = body.replace("## What people can do here\n", "## What people can do here\n- `/orders today` — lists the day's orders\n")
         path.write_text("---\n" + yaml.safe_dump(data, sort_keys=False) + "---\n" + body, encoding="utf-8")
     state = build(repo.store())
     comps = state["comps"]
@@ -1253,6 +1254,7 @@ def test_each_file_is_listed_once_under_its_most_specific_part_with_the_maps_lab
     assert comps["order-code"]["keyFiles"] == [["shop/orders.py", "checks the pickup day and builds the summary"]]
     # The page's own words for the details panel: How it works, and any other section under its own heading.
     assert comps["order-code"]["details"] == "It checks the day first." and comps["order-code"]["more"] == [["Design notes", "Kept small on purpose."]]
+    assert comps["order-code"]["canDo"] == "- `/orders today` — lists the day's orders" and comps["pages"]["canDo"] is None
     assert comps["pages"]["more"] == []
     assert comps["pages"]["kind"] == "Inside Shop" and "scopes" not in state
     assert "tests_shop/test_orders.py" in state["mapFiles"]["unmapped"]

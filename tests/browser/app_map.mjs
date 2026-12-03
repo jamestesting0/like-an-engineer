@@ -26,6 +26,26 @@ ws.addEventListener('message', ev => {
 const send = (method, params = {}) => new Promise(r => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const run = async expr => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
 let fail = 0;
+// The Detail standard (DESIGN.md) on the map: one control height per row, and text at 4.5:1 against what is behind it.
+const heights = `[...document.querySelectorAll('.maptool, .zoomctl')].map(r => [...r.querySelectorAll('.btn, .search')].filter(e => e.offsetParent)
+  .map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.height * 10) / 10, Math.round(b.top + b.height / 2)]; }))`;
+// Every control `h` px tall; those on one line (a phone's toolbar wraps to two) with their centres level.
+const oneHeight = (rows, h) => rows.length > 0 && rows.every(r => r.every(([x, c]) => Math.abs(x - h) <= 1 && r.every(([, d]) => Math.abs(d - c) <= 1 || Math.abs(d - c) >= h / 2)));
+const contrast = `(() => { const rgb = s => (s.match(/[\\d.]+/g) || []).map(Number);
+  const lum = c => c.slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0);
+  const mix = (a, b, t) => a.map((v, i) => v * t + b[i] * (1 - t));
+  const bgOf = el => { for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length >= 3 && (c.length < 4 || c[3] > 0)) return [e, c.slice(0, 3)]; } return [document.documentElement, [255, 255, 255]]; };
+  const out = [];
+  document.querySelectorAll('#canvas .mkt, #canvas .mt, #canvas .ms, #canvas .mtag, #canvas .mused, #canvas .mlabel, #canvas .mband-t, .mappanel .mchip, .mappanel .mchips-t, .legend span, .zoomctl .zoom').forEach(el => {
+    if (!el.offsetParent || getComputedStyle(el).visibility === 'hidden' || !el.textContent.trim()) return;
+    const r0 = el.getBoundingClientRect(), cv = document.getElementById('canvas')?.getBoundingClientRect();
+    if (el.closest('#canvas') && cv && (r0.bottom < cv.top || r0.top > cv.bottom || r0.right < cv.left || r0.left > cv.right)) return;
+    const [holder, bg] = bgOf(el), [, under] = bgOf(holder.parentElement || holder);
+    let a = 1; for (let e = el; e && e !== document.body; e = e.parentElement) a *= +getComputedStyle(e).opacity;
+    const F = mix(rgb(getComputedStyle(el).color), under, a), B = mix(bg, under, a), l1 = lum(F), l2 = lum(B), r = (Math.max(l1, l2) + .05) / (Math.min(l1, l2) + .05);
+    const size = parseFloat(getComputedStyle(el).fontSize), big = size >= 18 || (size >= 14 && +getComputedStyle(el).fontWeight >= 700);
+    if (r < (big ? 3 : 4.5)) out.push(el.className + ' "' + el.textContent.trim().slice(0, 24) + '" ' + r.toFixed(2)); });
+  return out; })()`;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) fail++; };
 const size = async (width, height, mobile = false) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
 const load = async (url = login) => {
@@ -91,6 +111,56 @@ try {
   check('no box text or label is cut', (await run(cut)).length === 0, JSON.stringify(await run(cut)));
   check('no boxes overlap and no label sits on a box', (await run(overlaps)).length === 0, JSON.stringify(await run(overlaps)));
 
+  // --- the Detail standard (DESIGN.md) on the map ---
+  check('the toolbar and the zoom controls: one height per row (36 px), centres lined up', oneHeight(await run(heights), 36), JSON.stringify(await run(heights)));
+  await click('#canvas .mbox[data-part="saved-orders"]');
+  for (const theme of ['light', 'dark']) {
+    await run(`document.documentElement.dataset.theme = '${theme}'`); await sleep(150);
+    check(`map text at 4.5:1 or more against what is behind it, a part chosen and the others faded (${theme})`, !(await run(contrast)).length, JSON.stringify(await run(contrast)));
+  }
+  await run(`document.documentElement.dataset.theme = 'light'`);
+  check('a click leaves no focus ring on the part', await run(`getComputedStyle(document.querySelector('#canvas .mbox.sel')).outlineStyle`) === 'none');
+
+  // --- Full screen: enter, select, open a level, Back, leave ---
+  const full = () => run(`document.body.classList.contains('fullmap')`);
+  const fsCam = await transform(), yBefore = await run("scrollY");
+  await click('[data-fullscreen]'); await settle();
+  check('Full screen: the diagram fills the window, the selection kept, its details in a sheet beside it', await full()
+    && await run(`document.getElementById('canvas').getBoundingClientRect().height > innerHeight * 0.7`) && await selected() === 'saved-orders'
+    && await run(`(() => { const d = document.getElementById('compdetail').getBoundingClientRect(); return d.width >= 240 && d.left > innerWidth / 2 && d.bottom <= innerHeight + 1; })()`),
+    JSON.stringify([await full(), await run(`document.getElementById('canvas').getBoundingClientRect().height`), await selected()]));
+  await click('#canvas .mbox[data-part="for-the-bakery"]');
+  check('…selecting a part there shows its details in the sheet', await run(`document.getElementById('ct').textContent`) === 'For the bakery');
+  await click('[data-fsdetail]'); await settle();
+  check('…the sheet can be closed, giving the diagram the room', await full() && await run(`getComputedStyle(document.getElementById('compdetail')).display`) === 'none');
+  await click('[data-fsdetail]'); await settle();
+  await dblclick('#canvas .mbox[data-part="ordering-online"]');
+  check('…opening a level stays in full screen', await hash() === '#/map/part/ordering-online' && await full(), `${await hash()} ${await full()}`);
+  await run('history.back()'); await settle();
+  check('…and Back returns to the level, still in full screen, the part opened selected', await full() && await hash() === '#/map/root/ordering-online' && await selected() === 'ordering-online',
+    `${await hash()} ${await full()} ${await selected()}`);
+  await click('#canvas .mbox[data-part="saved-orders"]');
+  await key('Escape', 'Escape', 27);
+  check('Esc leaves full screen and puts the page back as it was', !await full() && await transform() === fsCam && await run("scrollY") === yBefore,
+    `${await full()} ${fsCam} → ${await transform()} · ${yBefore} → ${await run('scrollY')}`);
+  await run(`document.getElementById('canvas').focus()`);
+  await key('f', 'KeyF', 70);
+  check('F enters full screen too, and the button leaves it', await full() && !!await run(`document.querySelector('[data-fullscreen][aria-pressed="true"]')`));
+  await click('[data-fullscreen]'); await settle();
+  check('…left', !await full());
+  await go('#/map/flows/someone-orders-a-cake');
+  await click('[data-fullscreen]'); await settle();
+  check('a flow fills the screen too', await full() && await run(`(() => { const f = document.querySelector('.fullable').getBoundingClientRect(); return f.width >= innerWidth - 2 && f.height >= innerHeight - 2; })()`));
+  await key('Escape', 'Escape', 27);
+  check('…and Esc leaves it', !await full());
+
+  // --- a part's entry points, right under its summary ---
+  await run(`D.comps['order-server'].canDo = ${JSON.stringify("- `/orders today` — lists the day's orders\n- The order page — takes an order")}`);
+  await go('#/map/part/ordering-online/order-server');
+  check('what people can do with a part shows right under its summary, open and rendered', await run(`(() => { const s = document.querySelector('#compdetail .mcan');
+    return !!s && !s.closest('details') && !!s.previousElementSibling?.matches('p.soft') && s.querySelectorAll('li').length === 2 && !!s.querySelector('li code') && !s.textContent.includes('\u0060'); })()`));
+  await go('#/map/root');
+
   const fits = `(() => { const p = document.querySelector('.mappanel').getBoundingClientRect(), t = document.querySelector('.maptool');
     return p.bottom <= innerHeight && t.getBoundingClientRect().height < 56; })()`;
   check('the map panel, its legend and hint included, ends inside a 1440 × 900 window, its toolbar one row', await run(fits));
@@ -151,11 +221,19 @@ try {
   // --- Files tab ---
   await go('#/map/files');
   const rows = () => run(`[...document.querySelectorAll('.fsecs li[data-find]')].filter(li => !li.hidden && li.offsetParent).map(li => li.innerText.split('\\n')[0])`);
+  check('Files: each area\'s heading stays in view while its parts scroll by', await run(`getComputedStyle(document.querySelector('.fsec .panel-h')).position`) === 'sticky');
+  check('…each part says how many files it has and how many are described', await run(`[...document.querySelectorAll('.fsecs .fpart[id]')].every(p => /\\d+ files?( · \\d+ described)?/.test(p.querySelector('.fcount')?.textContent || ''))`));
+  check('…rows breathe (12 px or more) and what each file does starts on one line down the page', await run(`(() => { const rows = [...document.querySelectorAll('.fsecs .frow')].filter(r => r.offsetParent);
+    const lefts = new Set(rows.map(r => r.querySelector('.fr')).filter(Boolean).map(f => Math.round(f.getBoundingClientRect().left)));
+    return rows.every(r => parseFloat(getComputedStyle(r).paddingTop) >= 12) && lefts.size === 1; })()`));
+  check('…described files first in each folder', await run(`[...document.querySelectorAll('.fsecs .flist')].every(l => { const d = [...l.children].map(li => !li.querySelector('.fr.muted')); return d.every((x, i) => !i || !x || d[i - 1]); })`));
   check('the Files tab lists files by part with what each is for', (await run(`document.querySelector('.fsecs').innerText`)).includes('loads the day\'s orders for the list'));
   check('…and the files on no part, said plainly', (await run(`document.getElementById('files-none')?.innerText`) || '').includes('test_orders.py'));
   await run(`document.getElementById('filefind').focus()`);
   await send('Input.insertText', { text: 'database' }); await sleep(200);
   check('the filter finds a file by what it does', JSON.stringify(await rows()) === JSON.stringify(['db.py']), JSON.stringify(await rows()));
+  check('…marking what matched, with the area, part and folder above it', await run(`(() => { const li = [...document.querySelectorAll('.fsecs li[data-find]')].find(l => !l.hidden && l.offsetParent);
+    return !!li.querySelector('mark') && !li.closest('.fgroup').hidden && !!li.closest('.fpart') && !li.closest('.fsec').hidden; })()`));
   await run(`(() => { const q = document.getElementById('filefind'); q.value = ''; q.dispatchEvent(new Event('input')); })()`);
   await send('Input.insertText', { text: 'orders.html' }); await sleep(200);
   check('…and by its name', JSON.stringify(await rows()) === JSON.stringify(['orders.html']), JSON.stringify(await rows()));
@@ -174,6 +252,7 @@ try {
   await settle();
   check('phone: Show diagram draws the level inside its frame', await run(`!!document.querySelector('#canvas .mstage.placed') && document.documentElement.scrollWidth <= innerWidth`));
   check('phone: nothing is cut', (await run(cut)).length === 0, JSON.stringify(await run(cut)));
+  check('phone: the toolbar and zoom controls are 44 px, one height per row', oneHeight(await run(heights), 44), JSON.stringify(await run(heights)));
   // Touch, as on a phone: one finger drags the map, a tap selects a part (not proven by mouse events alone).
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   const touch = async (type, x, y) => send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
@@ -272,6 +351,12 @@ try {
     await click('#canvas .mbox[data-part="classes"]');
     check('large map: selecting a part tags the parts it connects to, in words', (await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`) || '').startsWith('→ '),
       await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`));
+    for (const theme of ['dark', 'light']) {
+      await run(`document.documentElement.dataset.theme = '${theme}'`); await sleep(150);
+      check(`large map, focus mode: its text, tags included, at 4.5:1 or more (${theme})`, !(await run(contrast)).length, JSON.stringify(await run(contrast)));
+    }
+    await go('#/map/files');
+    check('large map, Files: a long folder path is shortened from the left, the whole path on hover', await run(`[...document.querySelectorAll('.fdir .fpath')].some(e => e.textContent.startsWith('…') && e.title.endsWith(e.textContent.slice(1)) && e.title.length > e.textContent.length)`));
     await go('#/map/part/classes');
     check('large map: an area\'s outside parts are chips with how many connections', (await run(`document.querySelector('.mappanel .mchip[data-chip="data-and-settings"]')?.textContent`) || '').match(/Data and settings\s*\d+/),
       await run(`document.querySelector('.mappanel .mchipband')?.innerText`));

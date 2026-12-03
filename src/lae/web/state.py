@@ -494,9 +494,9 @@ SUPPORT_FILE = re.compile(r"(^|/)(tests?|__tests__|spec|specs|docs?|\.github)/|(
                           r"|conftest\.py|[^/]*\.(md|rst))$", re.I)
 
 
-# A part page's sections the details panel shows on their own (the summary, Key files) or as How it works and Watch out
-# for; any other section the agent wrote shows under its own heading.
-PART_SECTIONS = ("what it does", "how it works", "key files", "watch out for")
+# A part page's sections the details panel shows on their own (the summary, What people can do here, Key files) or as
+# How it works and Watch out for; any other section the agent wrote shows under its own heading.
+PART_SECTIONS = ("what it does", "how it works", "key files", "watch out for", "what people can do here")
 
 
 def authored(part: Doc) -> list[list[str]]:

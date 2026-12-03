@@ -281,7 +281,7 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 @media (pointer:coarse){.hint-touch{display:inline}.hint-mouse{display:none}}
 .canvas{position:relative;height:clamp(380px,calc(100vh - 276px - var(--band,0px)),780px);background:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);overflow:hidden;overflow:clip;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
 .canvas.dragging{cursor:grabbing}
-.maptool{display:flex;align-items:center;gap:8px;padding:8px 14px}
+.maptool{display:flex;align-items:center;gap:8px;padding:6px 14px}
 .maptool .scope{display:flex;align-items:center;gap:10px;font-size:14px;margin-right:auto;flex:1 1 auto;min-width:0}
 .maptool .scope a{text-decoration:none}
 .maptool .crumbs{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -293,7 +293,7 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .crumbs a{color:var(--ink2)}
 .crumbs a:hover{color:var(--ink);text-decoration:underline}
 .crumbs strong{font-weight:600}
-.legend{display:grid;gap:4px;padding:6px 14px 8px;font-size:12.5px;color:var(--ink2)}
+.legend{display:grid;gap:4px;padding:4px 14px 6px;font-size:12.5px;color:var(--ink2)}
 .legend .lg,.legend .lg2{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px}
 .legend .lg2 .zoomctl{margin-left:auto}
 .legend svg{vertical-align:-1px;margin-right:6px}
@@ -311,15 +311,16 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .marr.on{fill:var(--ink)}
 .mlabel{position:absolute;max-width:180px;padding:1px 8px 2px;border-radius:9px;background:var(--canvas);color:var(--ink2);font:500 13px/17px var(--font);text-align:center;white-space:normal;overflow-wrap:anywhere;pointer-events:none;transition:opacity .15s}
 .mlabel.on{color:var(--ink);font-weight:650}
-.mlabel.dim{opacity:.35}
+.mlabel.dim{color:var(--ink3)}
 .canvas.busy .mlabel:not(.on){visibility:hidden}
 .mbox{position:absolute;display:flex;flex-direction:column;gap:3px;text-align:left;padding:10px 14px 12px;border:1px solid var(--line);border-radius:11px;background:var(--raise);color:var(--ink);font:inherit;cursor:pointer;box-shadow:0 1px 2px rgb(16 20 18 / .05);transition:opacity .15s,border-color .15s}
 .mbox:hover{border-color:var(--ink3)}
 .mbox:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 .mbox.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:var(--accent-soft)}
 .mbox.planned{border-style:dashed;background:var(--surface)}
-.mbox.dim{opacity:.7}
-.mbox.dim:hover,.mbox.dim:focus-visible{opacity:1}
+.mbox.dim{background:var(--surface);border-color:var(--line2);box-shadow:none}
+.mbox.sel .mk{color:var(--ink2)}
+.mbox.dim:hover,.mbox.dim:focus-visible{border-color:var(--ink3)}
 .mbox .mk{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;padding-right:14px;font-size:13px;line-height:17px;font-weight:550;color:var(--ink3)}
 .mbox .mchev{position:absolute;top:11px;right:10px;width:14px;height:14px;color:var(--ink3)}
 .mbox .mt{font-size:15.5px;line-height:20px;font-weight:650;letter-spacing:-.005em}
@@ -348,7 +349,29 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .mchip .n{color:var(--ink3);font-size:12px}
 .mchip:hover{border-color:var(--ink3)}
 .mchip.on{border-color:var(--accent);background:var(--accent-soft);font-weight:600}
-.mchip.dim{opacity:.5}
+.mchip.dim{color:var(--ink2);border-color:var(--line2);background:none}
+/* The map's controls: one height per row (36 px, 44 on a phone), centres lined up (DESIGN.md, Detail standard). */
+.maptool .btn,.maptool .search,.zoomctl .btn,.flowtool .btn{height:36px;box-sizing:border-box}
+.zoomctl .btn.icon,.maptool .btn.icon,.flowtool .btn.icon{width:36px;justify-content:center;padding:0}
+.zoomctl .zoom{line-height:36px}
+@media (max-width:599px){.maptool .btn,.maptool .search,.zoomctl .btn,.flowtool .btn{height:44px}.zoomctl .btn.icon,.maptool .btn.icon,.flowtool .btn.icon{width:44px}}
+.canvas:focus,.mbox:focus:not(:focus-visible){outline:none}
+.flowtool{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:12px 20px 0}
+.flowfs-t{margin:0 auto 0 0;font-size:17px;font-weight:650}
+/* Full screen: the diagram fills the window, its details a sheet beside it (below it in one column) that can be hidden. */
+body.fullmap{overflow:hidden}
+body.fullmap .fullable{position:fixed;inset:0;z-index:80;margin:0;padding:12px;box-sizing:border-box;background:var(--bg);overflow:auto;border-radius:0}
+body.fullmap .mapgrid.fullable{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:minmax(0,1fr);gap:12px;align-items:stretch;overflow:hidden}
+body.fullmap .mapgrid.fullable.nodetail{grid-template-columns:minmax(0,1fr)}
+body.fullmap .mapgrid.fullable.nodetail>#compdetail{display:none}
+body.fullmap .mappanel{display:flex;flex-direction:column;min-height:0}
+body.fullmap .mappanel .canvas{flex:1 1 auto;height:auto;min-height:0}
+body.fullmap .mapgrid>#compdetail{overflow:auto;min-height:0}
+@media (max-width:1080px){
+  body.fullmap .mapgrid.fullable{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  body.fullmap .mapgrid>#compdetail{max-height:42vh}
+}
+
 .mcards-h{font-size:13.5px;color:var(--ink3);font-weight:600;padding:16px 16px 4px;border-top:1px solid var(--line2)}
 .conns{list-style:none;margin:0;padding:0}
 .conns>li{padding:5px 0;line-height:1.4}
@@ -390,7 +413,16 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .fsec .panel-h h2 a{color:inherit;font-size:inherit;font-weight:inherit}
 .fsec .panel-h h2 a::after{content:none}
 .fbody{padding:0 20px 18px}
-.fpart{margin-top:18px}
+.fpart{margin-top:22px}
+.fpart.sub{padding-left:15px;border-left:1px solid var(--line2)}
+.fpart-t{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}
+.fpart-t .fcount{margin-left:auto}
+.fsec>.panel-h{position:sticky;top:0;z-index:3;background:var(--surface);border-radius:var(--radius) var(--radius) 0 0;border-bottom:1px solid var(--line2)}
+.fsecs .flist{margin-left:6px;padding-left:16px;border-left:1px solid var(--line2)}
+.fsecs .flist .frow{grid-template-columns:calc(320px - var(--ind,0px) - 23px) minmax(0,1fr)}
+.frow{padding:12px 0}
+.fsecs mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px}
+.fpath{color:var(--ink)}
 .fpart-h{font-size:15px;margin:0 0 2px}
 .fpart-h a{text-decoration:none}
 .fpart-h a:hover{text-decoration:underline}
@@ -404,7 +436,8 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .mcards .mcardc{margin-top:4px;line-height:1.5}
 .mcards .mcardc a{font-weight:550;text-decoration:none}
 .mouts{padding:12px 16px;border-top:1px solid var(--line2)}
-@media (max-width:599px){.frow{grid-template-columns:minmax(0,1fr);gap:1px}.mfiles{padding:4px 16px 16px}.fbody{padding:0 16px 16px}}
+@media (max-width:1080px){.fsec>.panel-h{top:64px}}
+@media (max-width:599px){.fsecs .flist .frow{grid-template-columns:minmax(0,1fr)}.frow{grid-template-columns:minmax(0,1fr);gap:1px}.mfiles{padding:4px 16px 16px}.fbody{padding:0 16px 16px}}
 .edge{stroke:var(--ink3);stroke-width:1.3;fill:none}
 .edge.planned{stroke-dasharray:5 4}
 .el{fill:var(--ink2);font:500 12.5px var(--font);paint-order:stroke;stroke:var(--canvas);stroke-width:4px;stroke-linejoin:round}
@@ -781,6 +814,8 @@ table.cmp .sel{background:var(--accent-soft)}
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M4 4l6 6M15 4h5v5M20 4l-6 6M9 20H4v-5M4 20l6-6M15 20h5v-5M20 20l-6-6"/></symbol>
+  <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M4 9h5V4M10 10 4 4M20 9h-5V4M14 10l6-6M4 15h5v5M10 14l-6 6M20 15h-5v5M14 14l6 6"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4M5.5 4H17l-2.2 4L17 12H5.5"/></symbol>
   <symbol id="i-try" viewBox="0 0 24 24"><path d="M9 4h6M10 4v6l-5 9a1 1 0 0 0 .9 1.5h12.2A1 1 0 0 0 19 19l-5-9V4M7.5 15h9"/></symbol>
@@ -1695,6 +1730,7 @@ function compDetail(id, scope, here){
   return `<p class="narrow-only" style="margin:-6px 0 10px"><button class="linkbtn small" type="button" data-tomap="1" style="display:inline-flex;align-items:center;gap:4px">${icon('up')}Back to the ${UI.mapView === 'list' ? 'list' : 'map'}</button></p>
     <div class="meta"><span>${esc(kindLine(id))}</span></div>
     <h2 id="ct">${rich(c.title)}</h2><p class="soft" style="font-size:16px">${rich(c.summary)}</p>
+    ${c.canDo ? `<section class="mcan"><h3>What people can do here</h3><div class="prose">${prose(c.canDo)}</div></section>` : ''}
     ${c.fresh ? '' : `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span><strong style="font-weight:600">May be out of date.</strong> ${esc(c.staleWhy)} Waiting for agent to review it.</span></p>`}
     ${opens ? `<div class="actions" style="margin-top:14px"><a class="btn" href="${mapHref(id)}" data-open="${id}">${icon('explore')}${openLabel(id)}</a></div>` : ''}
     ${[['How it works', c.details], ['Watch out for', c.watch], ...(c.more || [])].filter(([, text]) => text).map(([head, text]) => `<details class="tech authored"><summary>${esc(head)}</summary><div class="prose">${prose(text)}</div></details>`).join('')}
@@ -1791,13 +1827,14 @@ function flowPanel(fl, extra, alone){
     rows += fl.versions.map((x, i) => `<div class="verrow"><span><strong>Version ${x.v}</strong> <span class="soft">· approved ${esc(x.approved)}${x.note ? ' · ' + rich(x.note) : ''}${i === 0 && used.length ? ` · used by ${used.map(l => `<a href="#/activity/${l.id}">${rich(l.title)}</a>`).join(', ')}` : ''}</span></span><span class="actions">${i === 0 && !fl.draft ? '<span class="small muted">Current</span>' : `<a class="btn small quiet" href="${flowHref(fl)}/v${x.v}">View</a>`}${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
   }
   // The chosen flow's chip above (or the page's title, for a procedure) names it, so the heading is for screen readers.
-  return `<section class="panel" aria-labelledby="fl-h"><h2 id="fl-h" class="sr">${rich(fl.title)}</h2>
+  return `<section class="panel fullable" aria-labelledby="fl-h"><h2 id="fl-h" class="sr">${rich(fl.title)}</h2><div class="flowtool">${UI.fs ? `<p class="flowfs-t">${rich(fl.title)}</p>` : ''}${fullButton()}</div>
     ${fl.summary ? `<p class="fl-summary">${rich(fl.summary)}</p>` : ''}${rows}
     ${steps.length ? flowList(old ? {...fl, lanes:old.lanes} : fl, steps, branches, {base:old ? null : flowHref(fl), sel}) : '<p class="soft" style="padding:4px 20px 18px">No steps yet. Your agent writes them when it describes how this works.</p>'}
   </section>`;
 }
 // `part`: the address named a part's level (#/map/part/<id>), so "flows" and "files" there are parts, not the tabs.
 function vMap(scope, sel, extra, part){
+  if (UI.fs) UI.mapView = 'canvas';  // full screen is the diagram's
   if (scope === 'flows' && !part) return vFlows(sel, extra);
   if (scope === 'files' && !part) return vFiles();
   const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('parts')}`;
@@ -1812,7 +1849,7 @@ function vMap(scope, sel, extra, part){
   const staleLine = !stale ? '' : stale === all ? (stale === 1 ? 'This part may be out of date' : `All ${stale} parts may be out of date`) : `${stale} of ${all} parts may be out of date`;
   const list = UI.mapView === 'list';
   const tool = `<div class="maptool"><span class="scope">${scope === 'root' ? '' : `<a class="btn small" href="${partHref(scope)}" aria-label="Up one level">${icon('up')}Up</a>`}${crumbs(scope)}</span>${Object.keys(D.comps).length > 12 ? findPart() : ''}
-    <button class="btn small" type="button" data-mapview="${list ? 'canvas' : 'list'}">${list ? 'Show diagram' : 'Show list'}</button></div>`;
+    ${UI.fs ? `<button class="btn small" type="button" data-fsdetail="${UI.fsDetail ? 0 : 1}" aria-pressed="${!!UI.fsDetail}">Details</button>` : `<button class="btn small" type="button" data-mapview="${list ? 'canvas' : 'list'}">${list ? 'Show diagram' : 'Show list'}</button>`}${list ? '' : fullButton()}</div>`;
   const zoomctl = `<span class="zoomctl"><button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out">${icon('minus')}</button><span class="zoom" id="zoomlbl">100%</span><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in">${icon('plus')}</button><button class="btn small" type="button" data-fit="1">${icon('fit')}Fit</button></span>`;
   const box = id => { const c = D.comps[id], band = G.band(id), open = canOpen(id), kind = kindLine(id), used = band === 'shared' && G.usedBy(id) >= 3 ? G.usedBy(id) : 0;
     return `<button type="button" class="mbox ${band}${id === sel ? ' sel' : ''}${c.planned ? ' planned' : ''}" data-part="${esc(id)}"${band === 'core' ? '' : ` title="${esc(c.summary)}"`} aria-pressed="${id === sel}" aria-label="${esc(plain(c.title))}. ${esc(kind)}${used ? `. Used by ${used} parts here` : ''}${open ? '. Enter opens it' : ''}"><span class="mk"><span class="mkt">${esc(kind)}</span></span>${open ? icon('chev', 'i mchev') : ''}${used ? `<span class="mtl"><span class="mt">${rich(c.title)}</span><span class="mused">Used by ${used}</span></span>` : `<span class="mt">${rich(c.title)}</span>`}<span class="ms">${rich(c.summary)}</span></button>`; };
@@ -1824,7 +1861,7 @@ function vMap(scope, sel, extra, part){
     // What the tags mean, where tags show: on the rows below the graph, and on any part in focus mode.
     `<span class="${G.shared.length || G.support.length ? '' : 'mfocus-note'}">→ parts it uses, ← parts that use it, ⇄ both ways</span>`,
     staleLine && `<span><span class="t-warn">${icon('alert')}</span>${staleLine}</span>`].filter(Boolean).join('')}</div><div class="lg2"><span class="muted hint-mouse">Drag to move · Ctrl/⌘ + scroll to zoom · Double-click opens a part</span><span class="muted hint-touch">Drag to move · + and − to zoom · Open is in the details</span><button class="btn small more-cue" id="morecue" type="button" hidden>More parts →</button>${zoomctl}</div></div>`;
-  return head + `<div class="mapgrid"><section class="panel mappanel" aria-labelledby="map-h"><h2 id="map-h" class="sr">Parts and connections</h2>${tool}${list ? outsideChips(G) + partList(G, named || (UI.mapChosen || {})[scope] ? sel : null) : canvas + legend}</section>
+  return head + `<div class="mapgrid fullable${UI.fs && !UI.fsDetail ? ' nodetail' : ''}"><section class="panel mappanel" aria-labelledby="map-h"><h2 id="map-h" class="sr">Parts and connections</h2>${tool}${list ? outsideChips(G) + partList(G, named || (UI.mapChosen || {})[scope] ? sel : null) : canvas + legend}</section>
     <article class="panel detail" id="compdetail" aria-labelledby="ct" aria-live="polite">${compDetail(sel, scope)}</article></div></div>`;
 }
 // Parts outside the level that it uses, or that use it, as chips with how many connections each: links to their place.
@@ -1851,10 +1888,14 @@ function fileList(c, href, level, bare){
   const groups = new Map();
   c.files.forEach(f => { const dir = f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : ''; if (!groups.has(dir)) groups.set(dir, []); groups.get(dir).push(f); });
   const row = f => { const r = role.get(f), body = `<span class="fn mono">${esc(f.slice(f.lastIndexOf('/') + 1)).replace(/[_-]/g, '$&<wbr>').replace(/\.(?=[^.]+$)/, '<wbr>.')}</span>${bare ? '' : r ? `<span class="fr">${rich(r)}</span>` : '<span class="fr muted">Not described yet</span>'}`;
-    return `<li data-find="${esc((f + ' ' + (r || '')).toLowerCase())}">${href ? `<a class="frow" href="${href}">${body}</a>` : `<div class="frow">${body}</div>`}</li>`; };
+    return `<li data-find="${esc((f + ' ' + (r || '')).toLowerCase())}" title="${esc(f)}">${href ? `<a class="frow" href="${href}">${body}</a>` : `<div class="frow">${body}</div>`}</li>`; };
+  // A folder's path, kept to its last 32 characters (from a "/"), the whole path on hover.
+  const path = d => { const full = d + '/'; if (full.length <= 34) return `<span class="mono fpath">${esc(full)}</span>`;
+    const tail = full.slice(-33), cut = tail.indexOf('/'); return `<span class="mono fpath" title="${esc(full)}">…${esc(cut >= 0 && cut < tail.length - 1 ? tail.slice(cut) : tail)}</span>`; };
+  const described = fs => [...fs.filter(f => role.has(f)), ...fs.filter(f => !role.has(f))];
   return (none ? '<p class="small muted fnone">Not described yet: your agent adds what each file is for when it next updates the map.</p>' : '') + [...groups.keys()].sort().map(dir => {
-    const fs = groups.get(dir), fr = folderRole.get(dir), many = fs.length > 15, shown = many ? fs.filter(f => role.has(f)) : fs, rest = many ? fs.filter(f => !role.has(f)) : [];
-    return `<div class="fgroup"><h${level + 1} class="fdir">${dir ? `<span class="mono">${esc(dir)}/</span>` : '<span>Project folder</span>'}${fr ? `<span class="fr">${rich(fr)}</span>` : ''}</h${level + 1}>${shown.length ? `<ul class="flist">${shown.map(row).join('')}</ul>` : ''}${rest.length ? `<details class="fmore"><summary>${plural(rest.length, shown.length ? 'more file' : 'file')}</summary><ul class="flist">${rest.map(row).join('')}</ul></details>` : ''}</div>`;
+    const fs = groups.get(dir), fr = folderRole.get(dir), many = fs.length > 15, shown = many ? fs.filter(f => role.has(f)) : described(fs), rest = many ? fs.filter(f => !role.has(f)) : [];
+    return `<div class="fgroup"><h${level + 1} class="fdir">${dir ? path(dir) : '<span>Project folder</span>'}${fr ? `<span class="fr">${rich(fr)}</span>` : ''}</h${level + 1}>${shown.length ? `<ul class="flist">${shown.map(row).join('')}</ul>` : ''}${rest.length ? `<details class="fmore"><summary>${plural(rest.length, shown.length ? 'more file' : 'file')}</summary><ul class="flist">${rest.map(row).join('')}</ul></details>` : ''}</div>`;
   }).join('');
 }
 // Which files are responsible for what, by top-level part and then by part (UI-CLARITY-REQUIREMENTS.md §6.1: the
@@ -1864,17 +1905,32 @@ function vFiles(){
   if (!Object.keys(D.comps).length) return head + `<section class="panel empty">The files appear once there’s a map. Your agent draws it as the project takes shape.</section></div>`;
   const comps = Object.values(D.comps), shown = comps.reduce((n, c) => n + c.files.length, 0), total = comps.reduce((n, c) => n + c.fileCount, 0);
   const within = id => { const out = [], walk = x => { if (out.includes(x)) return; out.push(x); children(x).forEach(walk); }; walk(id); return out; };
+  // A part under its area, indented with a rule line by how deep it sits (`--ind`, so what each file does still starts
+  // on one line down the page), with how many files it has and how many say what they're for.
+  const count = c => { const d = c.keyFiles.filter(([p, r]) => r && !p.endsWith('/')).length;
+    return `<span class="fcount small muted">${plural(c.fileCount, 'file')}${d ? ` · ${d} described` : ''}</span>`; };
   const part = (id, top) => { const c = D.comps[id];
     if (!c.files.length && (id === top || children(id).length)) return '';
-    const title = id === top ? (children(id).length ? `<h3 class="fpart-h">In ${esc(c.title)} itself</h3>` : '') : `<h3 class="fpart-h"><a href="${partHref(id)}">${esc(lineage(id).slice(1).map(x => D.comps[x].title).join(' / '))}</a></h3><p class="small soft">${rich(c.summary)}</p>`;
-    return `<div class="fpart"${id === top ? '' : ` id="files-${esc(id)}"`}>${title}${c.files.length ? fileList(c, partHref(id), id === top && !children(id).length ? 2 : 3) : '<p class="small muted">No files yet.</p>'}${c.files.length < c.fileCount ? `<p class="small muted">and ${c.fileCount - c.files.length} more not listed</p>` : ''}</div>`; };
+    const depth = id === top ? 0 : lineage(id).length - lineage(top).length;
+    const title = id === top ? (children(id).length ? `<div class="fpart-t"><h3 class="fpart-h">In ${rich(c.title)} itself</h3>${count(c)}</div>` : '')
+      : `<div class="fpart-t"><h3 class="fpart-h"><a href="${partHref(id)}">${rich(c.title)}</a></h3>${count(c)}</div><p class="small soft">${rich(c.summary)}</p>`;
+    return `<div class="fpart${depth ? ' sub' : ''}"${id === top ? '' : ` id="files-${esc(id)}"`} style="--ind:${depth * 16}px${depth > 1 ? `;margin-left:${(depth - 1) * 16}px` : ''}">${title}${c.files.length ? fileList(c, partHref(id), id === top && !children(id).length ? 2 : 3) : '<p class="small muted">No files yet.</p>'}${c.files.length < c.fileCount ? `<p class="small muted">and ${c.fileCount - c.files.length} more not listed</p>` : ''}</div>`; };
   const section = id => { const c = D.comps[id], n = allFiles(id), k = children(id).length;
-    return `<section class="panel fsec" id="files-${esc(id)}"><div class="panel-h"><h2><a href="${partHref(id)}">${esc(c.title)}</a></h2><span class="small muted">${[k && plural(k, 'part') + ' inside', plural(n, 'file')].filter(Boolean).join(' · ')}</span></div><div class="fbody"><p class="small soft">${rich(c.summary)}</p>${within(id).map(x => part(x, id)).join('') || '<p class="small soft">No files yet.</p>'}</div></section>`; };
+    return `<section class="panel fsec" id="files-${esc(id)}"><div class="panel-h"><h2><a href="${partHref(id)}">${rich(c.title)}</a></h2><span class="small muted">${[k && plural(k, 'part') + ' inside', plural(n, 'file')].filter(Boolean).join(' · ')}</span></div><div class="fbody"><p class="small soft">${rich(c.summary)}</p>${within(id).map(x => part(x, id)).join('') || '<p class="small soft">No files yet.</p>'}</div></section>`; };
   const M = D.mapFiles || {unmapped: [], unmappedN: 0};
   const none = M.unmappedN ? `<section class="panel fsec" id="files-none"><div class="panel-h"><h2>Not in any part</h2><span class="small muted">${plural(M.unmappedN, 'file')}</span></div><div class="fbody"><p class="small soft">These files belong to no part yet, so the map doesn’t show them. Your agent adds them to a part when it next updates the map.</p>${fileList({files: M.unmapped, keyFiles: []}, '', 2, true)}${M.unmappedN > M.unmapped.length ? `<p class="small muted">and ${M.unmappedN - M.unmapped.length} more</p>` : ''}</div></section>` : '';
   return head + `<div class="fbar"><label class="sr" for="filefind">Find a file</label><input class="search" id="filefind" type="search" placeholder="Find a file, or what it does" autocomplete="off" value="${esc(UI.fileQ || '')}"><span class="small muted" id="filecount" aria-live="polite"></span></div>
     ${shown < total ? `<p class="small soft" style="margin:-6px 0 14px">Listing ${shown} of ${total} files; each part lists its described files first.</p>` : ''}
     <div class="fsecs">${children('root').map(section).join('')}${none}</div><p class="noresults" id="filenone" hidden>No file matches.</p></div>`;
+}
+const FILE_TEXT = new WeakMap();
+// Wrap each place a word appears in an element's text in <mark>, leaving its markup (code, line breaks) as it is.
+function markWords(el, words){
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = [];
+  while (walk.nextNode()) nodes.push(walk.currentNode);
+  const re = new RegExp(words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi');
+  nodes.forEach(t => { if (!re.test(t.data)) return; re.lastIndex = 0;
+    const span = document.createElement('span'); span.innerHTML = esc(t.data).replace(re, m => `<mark>${m}</mark>`); t.replaceWith(...span.childNodes); });
 }
 function initFiles(){
   const q = document.getElementById('filefind');
@@ -1890,6 +1946,12 @@ function initFiles(){
       if (g.matches('details') && words.length && any) g.open = true;
     });
     document.getElementById('filecount').textContent = words.length ? `${n} of ${plural(all, 'file')}` : plural(all, 'file');
+    // What matched, marked in each shown file's name and what it does.
+    document.querySelectorAll('.fsecs li[data-find] .fn, .fsecs li[data-find] .fr').forEach(el => {
+      if (!FILE_TEXT.has(el)) FILE_TEXT.set(el, el.innerHTML);
+      el.innerHTML = FILE_TEXT.get(el);
+      if (words.length && !el.closest('li').hidden) markWords(el, words);
+    });
     document.getElementById('filenone').hidden = !words.length || n > 0;
   };
   q.addEventListener('input', apply);
@@ -2114,6 +2176,39 @@ function initCanvas(){
   document.querySelector('[data-fit]').onclick = () => fit(true);
   document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => { const r = cv.getBoundingClientRect(); zoomAt(b.dataset.zoom > 0 ? 1.2 : 1/1.2, r.width/2, r.height/2); });
 }
+// Full screen (DESIGN.md, Detail standard): the diagram fills the window, its details a sheet beside it (below it in
+// one column) that can be hidden; the button or F enters, Esc or the button leaves. The level is laid out again for the
+// bigger canvas (more levels drawn whole), the selection kept; leaving puts the page back as it was (its scroll, and
+// each level's camera from before). The browser's own full screen when it allows it, the page's overlay always.
+const fullButton = () => `<button class="btn icon" type="button" data-fullscreen aria-pressed="${!!UI.fs}" aria-label="${UI.fs ? 'Leave full screen' : 'Full screen'}" title="${UI.fs ? 'Leave full screen (Esc)' : 'Full screen (F)'}">${icon(UI.fs ? 'shrink' : 'full')}</button>`;
+function setFull(on, quiet){
+  if (!!on === !!UI.fs) return;
+  if (on) {
+    UI.fsBack = {y: scrollY, cam: Object.fromEntries(Object.entries(UI.cam).map(([k, v]) => [k, {...v}]))};
+    // The details sheet starts open beside a wide diagram, hidden under a narrow one (it would take half of it).
+    UI.fs = true; UI.fsDetail = !matchMedia('(max-width:1080px)').matches;
+    document.body.classList.add('fullmap');
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  } else {
+    UI.fs = false;
+    document.body.classList.remove('fullmap');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    const back = UI.fsBack; UI.fsBack = null;
+    if (back) Object.entries(back.cam).forEach(([k, v]) => { UI.cam[k] = v; });
+    if (quiet) return;
+    render(true);
+    if (back) window.scrollTo(0, back.y);
+    return;
+  }
+  render(true);
+}
+// The browser's Esc leaves its own full screen first; the page follows.
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && UI.fs) setFull(false); });
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  if (e.key === 'Escape' && UI.fs) { e.preventDefault(); setFull(false); return; }
+  if ((e.key === 'f' || e.key === 'F') && document.querySelector('[data-fullscreen]')) { e.preventDefault(); setFull(!UI.fs); }
+});
 let detailScroll;
 function selectNode(id, mouse){
   const cv = document.getElementById('canvas'), scope = cv.dataset.scope;
@@ -2781,6 +2876,8 @@ function render(keep){
   DC = new Map();
   const [r, a, b, c] = location.hash.replace(/^#\/?/, '').split('/');
   const route = r || 'home';
+  // Full screen is for the map's diagrams and flows; going anywhere else leaves it.
+  if (UI.fs && !(route === 'map' && a !== 'files')) setFull(false, true);
   // Procedures moved from How it works to Workflows (workflows.md §9); old links to them still arrive.
   if (route === 'map' && a === 'flows' && procedures().some(fl => fl.id === b)) { history.replaceState(null, '', `#/workflows/${b}${c ? '/' + c : ''}`); return render(keep); }
   // Activity and Decisions became History's Work and Decisions, and client notes moved into Features; links and
@@ -2925,6 +3022,8 @@ document.addEventListener('click', e => {
   if (t.dataset.decNotCancel) { UI.decNot = null; render(true); document.querySelector(`[data-dec-not="${t.dataset.decNotCancel}"]`)?.focus(); return; }
   if (t.dataset.studyRead) { act({action:'study-read', id:D.studies.find(x => x.slug === t.dataset.studyRead).id}, null, t); return; }
   if (t.dataset.mapview) { e.preventDefault(); UI.mapView = t.dataset.mapview; render(true); return; }
+  if (t.dataset.fullscreen !== undefined) { e.preventDefault(); setFull(!UI.fs); return; }
+  if (t.dataset.fsdetail !== undefined) { e.preventDefault(); UI.fsDetail = t.dataset.fsdetail === '1'; render(true); return; }
   if (t.dataset.wstep) { if (!UI.dragged) wfSelect(+t.dataset.wstep); return; }
   if (t.dataset.wfApprove) { const w = wfOf(t.dataset.wfApprove); wfAct(w.id, 'waiting', {action:'workflow-approve', id:w.id, binding:w.binding}, t); return; }
   if (t.dataset.wfChanges || t.dataset.wfRetire) { const k = t.dataset.wfChanges ? 'changes:' + t.dataset.wfChanges : 'retire:' + t.dataset.wfRetire, f = document.querySelector(`[data-wf-form="${k}"]`);
