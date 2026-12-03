@@ -528,8 +528,9 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
     shown = {pid: sorted(files) for pid, files in owned.items()}
     if sum(len(v) for v in owned.values()) > FILES_SHOWN:
         # One budget for the whole map: first the files each part's Key files describe, then the rest.
-        described = {pid: [f for f in shown[pid] if f in {k for k, _ in keys_of[pid]}] for pid in parts}
-        rest = {pid: [f for f in shown[pid] if f not in described[pid]] for pid in parts}
+        keyed = {pid: {k for k, _ in keys} for pid, keys in keys_of.items()}
+        described = {pid: [f for f in shown[pid] if f in keyed[pid]] for pid in parts}
+        rest = {pid: [f for f in shown[pid] if f not in keyed[pid]] for pid in parts}
         n_described = fair_shares({pid: len(v) for pid, v in described.items()}, FILES_SHOWN)
         n_rest = fair_shares({pid: len(v) for pid, v in rest.items()}, FILES_SHOWN - sum(n_described.values()))
         shown = {pid: sorted(described[pid][:n_described[pid]] + rest[pid][:n_rest[pid]]) for pid in parts}

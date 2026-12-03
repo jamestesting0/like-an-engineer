@@ -173,6 +173,8 @@ def refuse_part_id(store: Store, pid: str, renaming: str | None = None) -> None:
         if p.meta.get("id") != renaming and pid in listed(p.meta.get("aliases")):
             raise LaeError(f"`{pid}` was the id of `{p.meta.get('id')}` before it was renamed, and older records still "
                            "name it that way. Choose another id.")
+
+
 # A part's `role` (model.md §11). The page draws service and support parts quietly, beside the areas.
 ROLES = {
     "internal": "a piece of this project's own code (the default)",
