@@ -309,8 +309,10 @@ try {
       const cut = seen.filter(([, r]) => r.left < c.left - 0.5 || r.right > c.right + 0.5 || r.top < c.top - 0.5).map(([id]) => id);
       const under = band ? seen.filter(([, , l, t, rt, bt]) => l < band.right && rt > band.left && t < band.bottom && bt > band.top).map(([id]) => id) : [];
       const sel = document.querySelector('#canvas .mbox.sel')?.getBoundingClientRect();
+      const first = Math.min(...boxes.map(([, r]) => r.top));
       return {cut, under, focus: document.getElementById('canvas').classList.contains('focus'), chips: !!band,
-        whole: !!sel && sel.left >= c.left && sel.right <= c.right && sel.top >= c.top && sel.bottom <= c.bottom}; })()`;
+        whole: !!sel && sel.left >= c.left && sel.right <= c.right && sel.top >= c.top && sel.bottom <= c.bottom,
+        atTop: first >= c.top - 0.5 && first <= c.top + 40}; })()`;
     for (const level of ['#/map/root', '#/map/part/repairs']) {
       await go(level);
       await run(`window.scrollTo(0, 0); document.querySelector('[data-mapview="canvas"]').click()`);
@@ -318,8 +320,9 @@ try {
       for (const when of ['first view', 'after Fit']) {
         if (when === 'after Fit') { await run(`document.querySelector('[data-fit]').click()`); await sleep(300); }
         const v = await run(view);
-        check(`phone, a fresh project's ${level === '#/map/root' ? 'whole system' : 'busiest area'}, ${when}: no box cut at the diagram's sides or top, the selected one whole`,
-          v.focus && !v.cut.length && v.whole, JSON.stringify(v));
+        // The first view keeps the selected part whole; Fit shows the level from its top (it once did nothing there).
+        check(`phone, a fresh project's ${level === '#/map/root' ? 'whole system' : 'busiest area'}, ${when}: no box cut at the diagram's sides or top, ${when === 'after Fit' ? 'the level shown from its top' : 'the selected one whole'}`,
+          v.focus && !v.cut.length && (when === 'after Fit' ? v.atTop : v.whole), JSON.stringify(v));
         if (level !== '#/map/root') check(`…the chips of the parts outside it cover no box`, v.chips && !v.under.length, JSON.stringify(v));
       }
       if (level !== '#/map/root') {

@@ -226,6 +226,9 @@ try {
     const card = await run(`document.querySelector('[data-card="ack:"]')?.innerText || ''`);
     check('a reply is quoted once, with the things it settled under it', card.split(said).length - 1 === 1
       && card.includes('Pickup slots are half an hour') && card.includes('Orders close at 6 pm the day before'), card);
+    // …and the final check found each row of such a group opening with the same words ("You confirmed what LAE learned: …").
+    const leads = await run(`[...document.querySelectorAll('[data-card="ack:"] .ackgroup .ackrow')].map(r => r.innerText.split(': ')[0])`);
+    check('…its rows don\'t each repeat the same opening words', leads.length < 2 || new Set(leads).size === leads.length, JSON.stringify(leads));
     // A plan's cost written as a list read as one line with its dashes.
     await go('#/plans/BU');
     const cost = await run(`(() => { const h = [...document.querySelectorAll('#main h3')].find(x => x.textContent === 'Cost'); const s = h?.parentElement;

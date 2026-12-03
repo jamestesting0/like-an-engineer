@@ -69,7 +69,7 @@ def test_a_parts_connections_and_key_files_are_read_in_every_form_agents_write_t
 
 
 @pytest.mark.parametrize("step, text, tech", [
-    ("`record_match` (src/results/recording.py) reads the stars.", "`record_match` reads the stars.", ["src/results/recording.py"]),
+    ("`save_order` (src/orders/saving.py) checks the pickup day.", "`save_order` checks the pickup day.", ["src/orders/saving.py"]),
     ("Saves (to the database (SQLite)) the order.", "Saves (to the database (SQLite)) the order.", []),
 ])
 def test_a_step_reads_whole_with_a_file_path_aside_as_its_technical_detail(repo, step, text, tech):
