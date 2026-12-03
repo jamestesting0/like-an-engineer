@@ -49,11 +49,11 @@ PLAN_SECTIONS = ["In short", "What will change for users", "Goals", "Cost", "App
 LOG_SECTIONS = ["What changed", "Try it yourself", "How it was checked", "Technical details", "Problems and follow-ups"]
 DECISION_SECTIONS = ["Why", "Options we considered", "What it means later", "Revisit if"]
 SOURCE_SECTIONS = ["Summary", "What was said", "Requirements from this", "Questions raised"]
-PART_SECTIONS = ["What it does", "How it works", "Key files", "Watch out for"]
+PART_SECTIONS = ["What it does", "What people can do here", "How it works", "Key files", "Watch out for"]
 FLOW_SECTIONS = ["Steps", "Notes"]
 STUDY_SECTIONS = ["Criteria", "Options", "Walkthrough", "What changes", "Evidence", "Questions"]
 PROJECT_SECTIONS = ["In one sentence", "Who it's for", "What success looks like", "Must-haves and limits", "Not doing",
-                    "How to run it", "Going live", "If something breaks", "Accounts and costs", "Words we use",
+                    "What it needs to run", "How to run it", "Going live", "If something breaks", "Accounts and costs", "Words we use",
                     "Standing preferences and house rules"]
 LOG_TYPES = {"feature", "quality-of-life", "bug-fix", "performance", "refactor", "migration", "research", "experiment",
              "incident", "security", "operations", "docs-and-tests", "data-ml", "release", "undo"}

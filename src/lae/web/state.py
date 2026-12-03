@@ -575,6 +575,7 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
                       "staleWhy": None if fresh else ("Never compared with the code." if not reviewed.get("fingerprint")
                                                       else "The code changed since this page was last reviewed."),
                       "planned": m.get("role") == "planned", "building": pid in building,
+                      "canDo": part.section("What people can do here").strip() or None,
                       "details": part.section("How it works").strip() or None, "watch": part.section("Watch out for").strip() or None,
                       "more": authored(part)}
     return comps, {"unmapped": unmapped[:500], "unmappedN": len(unmapped)}
@@ -925,6 +926,7 @@ def guide_state(store: Store, engine: Engine, health_items: list) -> dict:
     prose = [x.strip() for x in re.sub(r"```.*?```", "", run, flags=re.S).split("\n\n") if x.strip()]
     commands = [line.strip() for block in re.findall(r"```[^\n]*\n(.*?)```", run, flags=re.S) for line in block.splitlines() if line.strip()]
     return {"run": prose[0] if prose else None, "runMore": prose[1:], "cmd": cmd.group(1) if cmd else None, "cmds": commands,
+            "needs": p.section("What it needs to run").strip() or None,
             "live": p.section("Going live").strip() or None, "breaks": p.section("If something breaks").strip() or None,
             "accounts": accounts, "words": words, "health": health_items, "branch": branch_state(store),
             "quality": quality_state(store)}

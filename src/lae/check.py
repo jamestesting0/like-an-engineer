@@ -208,6 +208,7 @@ def run(store: Store) -> tuple[list[str], list[str]]:
     map_errors, map_warnings = check_map(store)
     errors += map_errors
     warnings += map_warnings
+    warnings += check_coverage_of_what_it_does(store)
     workflow_errors, workflow_warnings = check_workflows(store)
     errors += workflow_errors
     warnings += workflow_warnings
@@ -433,6 +434,65 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
                 warnings.append(f"{fwhere}: steps {i + 1} and {i + 2} pass from {a} to {b}, but the map has no connection "
                                 "between them; add one to the part that starts it (`depends_on`), or check the steps.")
     return errors, warnings
+
+
+def _sentences(text: str) -> int:
+    text = " ".join(text.split())
+    return len(re.findall(r"[.!?](?=\s|$)", text)) + (1 if text and text[-1] not in ".!?" else 0)
+
+
+def check_coverage_of_what_it_does(store: Store) -> list[str]:
+    """Whether the map says what the software lets people do and the brief what it needs to run (model.md §11, §3):
+    a map can give every file a part and still name no command. Entry points and settings come from `detect`, so
+    these are warnings: the agent reads the code for what the patterns miss."""
+    from .detect import entry_points, environment, sources
+    from .mapping import is_source, owners
+    warnings: list[str] = []
+    texts = sources(store.p.root)
+    if store.parts:
+        found = [e for e in entry_points(store, texts) if e["kind"] != "button"]  # buttons go with their command's line
+        missing = [e for e in found if not e["named"]]
+        if missing:
+            warnings.append(f"{len(missing)} entry point{'s' if len(missing) > 1 else ''} in the code {'are' if len(missing) > 1 else 'is'} "
+                            "named on no part page's “What people can do here” (such as "
+                            f"`{missing[0]['name']}` in {missing[0]['file']}); `lae map entrypoints` lists them. Give each "
+                            "one line on the page of the part that owns its file.")
+        inside = {p.meta.get("parent") for p in store.parts}
+        owned: dict[str, list[str]] = {}
+        for f, claim in owners(store).items():
+            owned.setdefault(claim[0], []).append(f)
+        for p in store.parts:
+            pid, where = p.meta.get("id"), store.p.rel(p.path)
+            source = [f for f in owned.get(pid, []) if is_source(f)]
+            if pid in inside or not source:
+                continue
+            here = sum(e["part"] == pid for e in found)
+            if here and not p.section("What people can do here").strip():
+                warnings.append(f"{where}: it has no “What people can do here”, though its code has {here} entry point(s) "
+                                "(`lae map entrypoints`); list each on its own line: the command, page or job in backticks, "
+                                "then what it does for people and who can use it.")
+            does = p.section("What it does").strip()
+            # Tests and docs (support) say what they check elsewhere; this is about what the software does for people.
+            if len(source) > 5 and _sentences(does) < 2 and p.meta.get("role") != "support":
+                warnings.append(f"{where}: “What it does” is {'empty' if not does else 'one sentence'} for a part of "
+                                f"{len(source)} source files; say in 2–4 plain sentences what it does for people and what "
+                                "it is responsible for.")
+    env = environment(store.p.root, texts)
+    brief = store.project_doc
+    needs = brief.section("What it needs to run")
+    where = store.p.rel(brief.path)
+    if not needs.strip() and (env["files"] or env["variables"]):
+        warnings.append(f"{where}: it doesn't say what the project needs to run (`## What it needs to run`): the runtime "
+                        "and its version, how its libraries are installed, each setting by name with what it's for and "
+                        "where it's set, outside services, and where it runs; `lae survey --environment` lists what the "
+                        "files show.")
+    elif needs.strip():
+        unnamed = [v["name"] for v in env["variables"] if v["name"].rstrip("*") not in needs]
+        if unnamed:
+            warnings.append(f"{where}: “What it needs to run” doesn't name {len(unnamed)} setting(s) the code reads: "
+                            f"{', '.join(unnamed[:8])}{' …' if len(unnamed) > 8 else ''}; add each by name with what it's "
+                            "for and where it's set, never its value.")
+    return warnings
 
 
 def check_workflows(store: Store) -> tuple[list[str], list[str]]:

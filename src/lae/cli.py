@@ -218,7 +218,10 @@ def cmd_new(args):
                         "files, so `paths:` stays empty; each part that uses it connects to it, with a label.")
             else:
                 fill = (f"Fill in {summary}, `paths:` (globs), `depends_on:` as `{{id: <part>, label: <what this part does "
-                        "with it>}`, and under Key files up to 5 lines `- path — what it is responsible for`."
+                        "with it>}`, under Key files up to 5 lines `- path — what it is responsible for`, under What it "
+                        "does 2–4 plain sentences on what it does for people, and under What people can do here every "
+                        "command, page, job or other entry point in its code, one per line: `- `/orders list` — shows "
+                        "today's orders (staff only)` (`lae map entrypoints` finds them)."
                         + (" A support part needs no connections; tests may have one, `checks`, to what they test."
                            if role == "support" else ""))
         else:
@@ -617,6 +620,11 @@ def cmd_incident(args):
 def cmd_survey(args):
     from .adopt import survey, survey_text
     from .paths import project
+    if args.environment:
+        from .detect import environment, environment_text
+        env = environment(project().root)
+        out(args, env, environment_text(env))
+        return
     data = survey(project())
     out(args, data, survey_text(data))
 
@@ -763,6 +771,16 @@ def cmd_map(args):
     elif args.action == "coverage":
         files = mapping.coverage(store)
         print("\n".join(files[:200]) if files else "Every file belongs to a part.")
+    elif args.action == "entrypoints":
+        from .detect import NOTE, entry_points
+        found = entry_points(store)
+        titles = {p.meta.get("id"): p.meta.get("title") for p in store.parts}
+        lines = [f"{len(found)} entry point(s) found; {sum(e['named'] for e in found)} named on a part page's "
+                 f"“What people can do here”, {sum(not e['named'] for e in found)} not."]
+        for e in found:
+            where = titles.get(e["part"], e["part"]) if e["part"] else "no part"
+            lines.append(f"  {'named' if e['named'] else 'NOT NAMED'}  {e['kind']:<7} {e['name']}  ({e['file']}:{e['line']} · {where})")
+        out(args, {"entrypoints": found, "note": NOTE}, "\n".join(lines + ["", NOTE]))
     elif args.action == "stamp":
         print("Stamped: " + ", ".join(mapping.stamp(store, None if args.target == "--all" or args.all else args.target)))
     elif args.action == "rename":
@@ -1397,6 +1415,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_said(s)
 
     s = p("survey", cmd_survey, help="inventory an existing project")
+    s.add_argument("--environment", action="store_true",
+                   help="only what the project needs to run: dependency and runtime files, settings by name, services")
     s = p("coverage", cmd_coverage, help="what LAE has accounted for: conversations, changes, files, work")
     s.add_argument("--strict", action="store_true", help="exit 1 when anything is unaccounted for")
     s = p("history", cmd_history, help="git history in episodes, or work outside LAE")
@@ -1422,8 +1442,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = p("hook", cmd_hook, help="internal: called by host hooks")
     s.add_argument("kind", choices=["session-start", "prompt", "session-end"])
     s.add_argument("--host", required=True)
-    s = p("map", cmd_map, help="map freshness and coverage; rename or remove a part")
-    s.add_argument("action", choices=["status", "coverage", "stamp", "rename", "remove"])
+    s = p("map", cmd_map, help="map freshness and coverage, the entry points pages name; rename or remove a part")
+    s.add_argument("action", choices=["status", "coverage", "stamp", "rename", "remove", "entrypoints"])
     s.add_argument("target", nargs="?", help="a part's id (stamp also takes --all)")
     s.add_argument("new", nargs="?", help="rename: the part's new id")
     s.add_argument("--title", help="rename: the part's new name")

@@ -34,8 +34,10 @@ When the digest says a page may be out of date:
 
 **Order.** Create the parts top-down, since a part's parent must exist first: `lae new part "<name>" --parent <id> [--role <role>] [--id <id>]`. Then write the pages leaves first, and each parent summarised from its children.
 
-**Each part page:** frontmatter `id`, `title`, `summary`, `parent`, `role`, `paths:` (globs), `depends_on:`; sections **What it does**, **How it works**, **Key files**, **Watch out for**.
+**Each part page:** frontmatter `id`, `title`, `summary`, `parent`, `role`, `paths:` (globs), `depends_on:`; sections **What it does**, **What people can do here**, **How it works**, **Key files**, **Watch out for**.
 - `summary`: one plain sentence of at most 100 characters that names no files.
+- **What it does:** 2–4 plain sentences on what it does for the people who use the software and what it is responsible for (what it keeps, decides or sends), not how the code is laid out.
+- **What people can do here:** every entry point in its code, one per line: the command, page, route, CLI command, scheduled job, webhook or button in backticks, then what it does for people and who can use it: `- `/orders clear <day>` — removes a day's orders (staff only)`, `- every morning (`send_pickup_reminders`) — emails each customer collecting today`. Every entry point in the code appears on exactly one page, the page of the part that owns its file. A button or form that opens from a command goes on that command's line. `lae map entrypoints` lists what it finds in common stacks and which no page names yet; read the code for the rest (message or event handlers, other frameworks). Parts with no entry points (shared logic, tests) leave it empty.
 - `paths:` every tracked source file sits in exactly one leaf part. `*` and `**` cross folders (`bot/hosting/*` is everything under it); a file name alone (`main.py`) is the file at the top of the project; a name pattern alone (`*.png`) matches in every folder. When two globs match a file, the most specific owns it (an exact path, then the longer fixed start, then more fixed characters), and of two equally specific, the part further inside. An area needs no `paths:` of its own: it covers its parts' files. `lae map coverage` must come back empty, or each file it lists goes into `map.ignore` (generated, vendored, lock files) or is explained to the owner.
 - `depends_on:` one entry per part this one reaches, `{id: <part>, label: <what this part does with it>}`: a short verb phrase from this side, such as `saves matches in` or `sends emails through`. Never "uses", "calls" or "depends on". One connection each way per pair. Write it at the lowest level where it's true; the app rolls connections up to the areas.
 - **Key files:** up to 5 lines per leaf (one is fine for a one-file part), `- path — what it is responsible for`; a folder ends with `/`.
@@ -43,7 +45,7 @@ When the digest says a page may be out of date:
 
 A flow page (how an action moves through the system): frontmatter `id`, `title`, `type: system`, `parts:`; under **Steps**, numbered lines `1. [part-id] what happens`, and indented branches under the step they leave from: `- if <condition> → [part-id] what happens`, `- otherwise → [part-id] what happens`, or a loop, `- if <condition> → back to 2`. 3–12 steps of at most 25 words. Two steps in a row in different parts must match a connection on the map. A recurring job people and agents do is a workflow (`lae-workflows`), not a flow.
 
-Run `lae check` after writing the map, and fix what it says about it, then `lae map stamp --all`.
+Run `lae check` after writing the map, and fix what it says about it (it counts the entry points no page names), then `lae map stamp --all`. Every file having a part is not enough: the map covers the software when every command, page and job is on a page too.
 
 ## Reworking the map
 When the map no longer fits the code (a part grew, two areas merged, a part became an area):

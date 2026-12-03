@@ -129,6 +129,10 @@ status: active
 ## What success looks like
 ## Must-haves and limits          (budget, deadline, devices, hosting, languages)
 ## Not doing
+## What it needs to run          (the runtime and its version; how the libraries are installed, and the main
+                                  ones; every setting and secret by NAME, what it's for and where it's set, never
+                                  a value; the outside accounts and services; where it runs live and how it gets
+                                  there. `lae survey --environment` lists what the files show)
 ## How to run it                  (plain steps for the owner, then the exact commands)
 ## Going live                     (where it runs; how a release is made and rolled back; where the data lives,
                                   how it's backed up and how a backup is restored; the checklist before a release)
@@ -460,7 +464,11 @@ depends_on:                # what this part does with each part it reaches, said
   - {id: email-sender, label: sends confirmations through}
 reviewed: {commit: 4f2a9c1, at: 2026-12-01T11:10+01:00, fingerprint: "sha256:…"}
 ---
-## What it does          (plain)
+## What it does          (2–4 plain sentences: what it does for people, what it is responsible for)
+## What people can do here   (every entry point in its code, one per line)
+- `/bookings cancel <booking>` — cancels a booking and frees the spot (members, for their own bookings)
+- `POST /api/bookings` — takes a booking from the website
+- every night (`send_reminders`) — emails tomorrow's bookings a reminder
 ## How it works          (technical, with the evidence for each connection: an import, a call, a URL)
 ## Key files
 - server/bookings/views.py — takes a booking and checks the spot is still free

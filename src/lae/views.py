@@ -522,7 +522,7 @@ def guide_markdown(store: Store) -> str:
     live = live_line(engine)
     if live:
         lines += ["", live]
-    for section in ("How to run it", "Going live", "If something breaks", "Accounts and costs"):
+    for section in ("What it needs to run", "How to run it", "Going live", "If something breaks", "Accounts and costs"):
         text = p.section(section)
         if text:
             lines += ["", f"## {section}", "", text]
