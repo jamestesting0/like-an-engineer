@@ -28,17 +28,15 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 | **Home** | Is there anything for me? What changed since I last looked? What's live? How is each feature doing? |
 | **Project guide** | What is this project, how do I run it, what does it cost, how does it fit together, how did it get here, is it healthy? (Also shows what LAE learned when it adopted an existing project.) |
 | **Needs you** (count) | Every card that needs the owner (§3, Needs you) |
-| **Features** | What will my software do, and how far along is each part? ("By feature", or the "All requirements" table) |
+| **Features** | What will my software do, and how far along is each part? ("By feature", or the "All requirements" table.) What did the client say, and what did each quote become? |
 | **Plans** | How things will be built; what's waiting for my go-ahead. Feature plans and system plans. |
 | **Studies** | What did the agent find out, and what does it recommend? Walkthroughs to read, options to compare, demonstrations to try (`studies.md`). |
-| **Client notes** | What exactly the client said, and what each quote became |
-| **Activity** | What the agent did, how it was checked, what went live; undoing a change |
-| **Decisions** | Why it's built this way: who decided, the reason or "Original reason unknown", what it means for me. Preferences and house rules on their own tab. |
+| **History** | What happened and why: what the agent did, how it was checked, what went live, undoing a change; and why it's built this way: who decided, the reason or "Original reason unknown", what it means for me. Preferences and house rules on their own page. |
 | **How it works** | Interactive map of the system's parts; step-by-step flows of how the software works |
 | **Workflows** | Which jobs does my agent do the project's way, and what will each make it do? What's waiting for my yes? (`workflows.md` §8) |
 | **Settings** | Recording, checkpoints, plans, backup, appearance |
 
-**Search** sits at the top of the sidebar (press `/` to jump to it). It finds features, requirements, questions, plans, decisions, pieces of work, client notes, parts, flows and workflows (documented procedures included), and each result opens the exact record (§12).
+**Search** sits at the top of the sidebar (press `/` to jump to it). It finds features, requirements, questions, plans, decisions, pieces of work, client notes (the group "From the client"), parts, flows and workflows (documented procedures included), and each result opens the exact record (§12).
 
 **The sidebar footer** shows the bridge to the agent:
 - **"Waiting for agent · n"** shows the latest of the owner's unprocessed actions in plain words ("Agreed: Customer accounts", "Problem: Orders can't be placed for a day the shop is closed"), never a record key or a title cut mid-word, then "and n more", with one line explaining when the agent sees them: "Sent with your next message." Where the host doesn't run hooks, the owner's actions reach the agent only when the owner asks it to check LAE, and the line says so: "Updates reach your agent when you ask it to check LAE" (`harness.md` §3). The whole sidebar fits a 900 px tall window without scrolling.
@@ -50,11 +48,11 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 - `#/features/<slug>/<reqs|questions|plan|activity|decisions|versions>`, `#/features/<slug>/req/<ID>`, `#/features/<slug>/versions/<n>`
 - `#/plans`, `#/plans/<KEY>`
 - `#/studies`, `#/studies/<slug>`, `#/studies/<slug>/<options|criteria|walkthrough|evidence|try|changes>` (the study page, opened at that section)
-- `#/notes`, `#/notes/<SRC>`
-- `#/activity`, `#/activity/<LOG>`
-- `#/decisions/<ID>`, `#/decisions/review`, `#/decisions/preferences`
-- `#/map/<scope>/<part>`, `#/map/flows/<flow>`, `#/map/flows/<flow>/v<n>` (a link to a documented procedure here opens it under Workflows)
-- `#/workflows`, `#/workflows/<id>`, `#/workflows/<id>/flow/<step>`, `#/workflows/<id>/<activity|versions>`, `#/workflows/<id>/versions/<n>`; a documented procedure at `#/workflows/<flow>` and `#/workflows/<flow>/v<n>`
+- `#/features/<slug>/client` (the feature's client notes), `#/notes/<SRC>` (a note's own page, under Features; `#/notes` opens Features)
+- `#/history`, `#/history/work`, `#/history/decisions`; `#/activity` and `#/decisions` open History at Work and at Decisions
+- `#/activity/<LOG>`, `#/decisions/<ID>`, `#/decisions/review`, `#/decisions/preferences`
+- `#/map/<scope>/<part>`, `#/map/flows/<flow>`, `#/map/flows/<flow>/<step>`, `#/map/flows/<flow>/v<n>` (a link to a documented procedure here opens it under Workflows)
+- `#/workflows`, `#/workflows/<id>`, `#/workflows/<id>/flow/<step>`, `#/workflows/<id>/<activity|versions>`, `#/workflows/<id>/versions/<n>`; a documented procedure at `#/workflows/<flow>`, `#/workflows/<flow>/<step>` and `#/workflows/<flow>/v<n>`
 - `#/features/<slug>/reqs/<attention|try|working|progress|notstarted>` (a filtered requirement list)
 - `#/search/<words>`, `#/search/<words>/<kind>`
 - `#/report`, `#/settings`
@@ -67,7 +65,7 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 - **Needs you:** the first four cards from the Needs you page, in the same order, with "See all n".
 - **Since you last looked** (only when something changed): up to five lines such as "Dana answered BK-Q1 (email)", "Cancelling up to 12 hours before class was built and checked", "A problem was reported on BK-6", or "New plan waiting for you" from when a plan became ready to approve. A visit lasts from opening the app until it's opened again, or until the owner comes back to it after half an hour with the page hidden. The visit's first look at Home shows what changed since the owner last looked at Home before, and the panel stays for the whole visit: following one of its links and coming back finds it unchanged. Leaving Home records when the owner last looked. **Mark as seen** hides it now; changes after that still show. The last look is kept per person in local state.
 - **Where things stand:** per feature, a status chip, a segmented progress bar (§5) and a line that keeps the proof strengths apart, e.g. "1 confirmed · 2 checked · 1 reported · 1 being built · 1 not checked". The chip says **Done** only when every agreed requirement is confirmed or checked with evidence. Otherwise it says **Built · n only reported**, or the most serious status. **Update for Dana** opens the progress report.
-- **Latest work:** the last three pieces of work.
+- **Latest work:** the last three pieces of work, with a link to History.
 - **Housekeeping line:** what's waiting for the agent (unrecorded sessions, map pages to refresh, decisions without a reason).
 
 ### Project guide
@@ -106,13 +104,14 @@ The count in the sidebar, the top-bar badge on phones, and the number of cards o
 5. **Try these:** requirements that are built and checked or reported, waiting for a person, each named by the requirement alone (Home, which mixes kinds, says "Try it: …"). With many, the card offers **Try these 5 first**: the ones that go live next, or that only a person can judge.
 6. **Only you can check:** checks the agent couldn't run, with the reason and plain steps (for example "Run the evaluation on the cluster and tell your agent the score").
 7. **To review**, none of which holds up work: step-by-step diagrams of the system waiting for approval (one card, "Check 3 step-by-step diagrams", when there are several), leading to How it works; documented procedures waiting for approval get their own card ("Approve the steps: …", or "Check 2 documented procedures"), leading to Workflows; **What LAE learned:** one card, "12 things to check", linking to the guide.
-7a. **Check what your agent recorded for you:** one card listing statements the agent recorded from chat or messages (your "it works", Dana's agreement by email), each in plain words with the quoted words ("You approved version 1 of the Gift cards plan, in your words: …"), **Right** or **That's not right** (`model.md` §16). The first three show, then **Show n more**; **All correct** (or **All 3 correct** while some are hidden) confirms every statement shown. On an agreement or approval, **That's not right** first asks "Withdraw the agreement to Order a cake, version 1?" (**Withdraw**), because it withdraws that version; on a workflow's approval it asks "Take back your approval of Put a new version live, version 1?" (**Take back**), and the page then says what that did (§3, Workflows).
+7a. **Check what your agent recorded for you:** one card listing statements the agent recorded from chat or messages (your "it works", Dana's agreement by email), each in plain words with the quoted words ("You approved version 1 of the Gift cards plan, in your words: …"), **Right** or **That's not right** (`model.md` §16). An approval that installed something (a workflow) comes first. The first three show, then **Show n more**; **All correct** (or **All 3 correct** while some are hidden) confirms every statement shown. On an agreement or approval, **That's not right** first asks "Withdraw the agreement to Order a cake, version 1?" (**Withdraw**), because it withdraws that version; on a workflow's approval it asks "Take back your approval of Put a new version live, version 1?" (**Take back**), and the page then says what that did (§3, Workflows).
 7b. **Playbook changes:** one card, "Your agent suggests 3 changes to how it works on this project" (`playbook.md` §5).
 8. **Decisions without a reason:** one card with **Add reasons**.
 
 Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You answered for Dana", with "Waiting for agent" and **Change answer**, until the page is left. The save button names the choice ("Save: Yes, add the pass later"), so a pre-selected recommendation is never saved by accident. **Unsaved input survives updates:** text typed or an option picked in one card stays when another card is saved.
 
 ### Features
+- **New from the client,** at the top when there are any: client notes nothing has come from yet (no requirement cites them, and none of their quotes became one), each with its kind, date and summary, and "Your agent turns these into features." Each opens the note's own page.
 - **By feature:** rows with name, key, status, summary, progress bar and the status line.
 - **Add an idea:** a compact inline form, one textarea and **Save idea**. The idea appears as a feature with status *Idea*; the agent drafts it (`UI-CLARITY-REQUIREMENTS.md` §8.3).
 - **All requirements:** a table of ID, requirement, feature, status and source, with **search, sort (ID, status, feature), direction, and filters** for status, feature and agreement.
@@ -126,7 +125,8 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
   - status, agreed version (date, by whom), plan status;
   - **"Why and how people will use it"** disclosure;
   - progress bar with a legend ("1 confirmed · 2 checked with evidence · 1 reported working · 1 built, not checked · 1 being built").
-- **Tabs:** What it should do · Questions · Plan · Activity · Decisions · Versions. Counts appear only when they're non-zero.
+- **Tabs:** What it should do · From the client · Questions · Plan · Activity · Decisions · Versions. Counts appear only when they're non-zero; From the client only when a note is behind the feature's requirements.
+- **From the client:** each client note behind the feature's requirements (kind, date, who was there, linked to the note's page), with its exact quotes, each followed by the requirement it became and that requirement's status.
 - **Requirement row** (collapsed): ID, plain requirement, delivery status. A second line appears only when something is unusual: not agreed (beside agreed ones; a feature with nothing agreed yet says "Not agreed yet" once, in its header), changed and agreed again, or an agent assumption.
 - **Requirement row** (expanded):
   - **Agreed?** (version; link to Versions if it changed);
@@ -157,17 +157,25 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
 - **List:** the question, its state (Ready for you · Adopted · Read · Being written; set-aside studies fold into one group) and the short answer, newest first.
 - **Study page:** one page, no tabs. The question is the title; the line under it gives the feature, when it was written and what became of it ("Adopted as <decision>", "Set aside 2 Dec: <why>", "Read 2 Dec"). A study the agent is still writing shows only **Being written**. Then, in this order:
   - **The recommendation,** always at the top: the recommendation in one sentence; *Clear choice*, or *Depends on what matters more to you: …* with an amber icon; **How sure** (High, Moderate or Low, and why); **You give up**; **Undo** (*Easy to change later*, *Takes work* or *Hard to undo*, and what undoing takes); **Would change if** (every sign). Beside it, **What decided it** (the criterion, "· a must" when it is one) and **Strongest point against**. An explain study shows only its short answer here.
-  - **The action** while the study is ready: **Adopt <option>**, the one primary action, with "You accept: <what you give up>" beside it and, when it rests on prices or versions, "Researched on <date>; prices and versions may have changed"; **Set aside** is quiet. An explain study has **Mark as read** instead. A study that can't be adopted yet says why in plain words, with **Go to the question** when it waits on one. A study whose agent is still waiting for something says so ("Waiting for: the price list from the supplier"), and the owner can adopt its options anyway.
-  - **Options** side by side in fixed rows (What you get, Money, Time until it works, Your effort, What could go wrong, Changing your mind later), and an **Evidence** row whose labels jump to the evidence below. Every option looks alike: the recommendation is stated once, at the top. Options ruled out early get one line each. Each other option the owner may adopt has **Adopt this instead**, which opens a strip below the table ("Adopt <option>? You accept: <what could go wrong with it>", **Adopt <option>**, **Cancel**); Cancel returns to the button that opened it; adopting moves the focus to the confirmation at the top ("Adopted as …") and scrolls it into view. On a phone each row lists every option by name ("Email each order: …"), so a row still compares them all.
+  - **The action** while the study is ready: **Adopt <option>**, the one primary action, with "You accept: <what you give up>" beside it and, when it rests on prices or versions, "Researched on <date>; prices and versions may have changed"; **Set aside** is quiet. An explain study has **Mark as read** instead. A study that can't be adopted yet says why in plain words, with **Go to the question** when it waits on one. A study whose agent is still waiting for evidence says so ("Waiting for: the price list from the supplier") and offers no option to adopt until it arrives; one that waits on the owner's priority (*Depends on what matters more to you*) keeps every option's **Adopt**, since choosing is what it waits for.
+  - **Options** side by side in fixed rows (What you get, Money, Time until it works, Your effort, What could go wrong, Changing your mind later), led by **Choose this if** when the answer depends on the owner's priority (each option's `choose_if:`, `studies.md` §4), and an **Evidence** row whose labels jump to the evidence below. Every option looks alike: the recommendation is stated once, at the top. Options ruled out early get one line each. Each other option the owner may adopt has **Adopt this instead**, which opens a strip below the table ("Adopt <option>? You accept: <what could go wrong with it>", **Adopt <option>**, **Cancel**); Cancel returns to the button that opened it; adopting moves the focus to the confirmation at the top ("Adopted as …") and scrolls it into view. On a phone each row lists every option by name ("Email each order: …"), so a row still compares them all.
   - **What matters here:** the criteria, musts marked, each with where it came from: a requirement, the project brief, a house rule or a decision (linked), or *Agent assumption*.
   - **How it would work** (**How it works** for an explain study, or once it's adopted or read; **How the recommendation would have worked** once the owner adopted another option): the flow picture with the step highlighted, or the step's own picture from the study's `figures/` folder inside the step (described by the step's title), every step title listed, one step at a time or **Show all steps**, **Technical detail** only when a step has some, and **Ask** on each step; answers appear under the step.
-  - **Evidence** in full: each claim with its kind as a word and an icon (*From the docs · opened <date>*, *From the docs · date not recorded* for an older study, *Measured*, *Measured · reported*, *Agent's reasoning*, *Not known yet*) and where it's from (a link only for an http or https address), then how it was researched (live web, search index only, or no web) and **What wasn't researched**.
+  - **Evidence** in full: each claim with its kind as a word and an icon (*From the docs · opened <date>*, *From the project's files · opened <date>* for a file in the project, *From the docs · date not recorded* for an older study, *Measured*, *Measured · reported*, *Agent's reasoning*, *Not known yet*) and where it's from (a link only for an http or https address), then how it was researched (live web, search index only, or no web) and **What wasn't researched**.
   - **Try it,** the demonstration in a sandboxed frame (`studies.md` §7), and **What changes**, only when the study has them.
 - **After adoption:** the line under the title links to the decision, and the decision links back ("Study: …"). When the owner adopted an option other than the recommended one, the top panel is about their choice: what they get, **What could go wrong**, **Undo** and **Would change if** from that option's own rows, with "Your agent recommended …" beside it. When a later decision replaces the one adopted, the top panel says "Replaced by a later decision: <decision>", linked, instead of the recommendation.
 - **Set aside** asks why. For an adopted study it also asks **Keep it** or **Withdraw it** about its decision, and that button sits by the title. A study set aside keeps its link to the decision ("Adopted as …", or "Decision withdrawn: …").
 - **Needs you:** a choice that's ready is one card ("Review: …", with "Recommends: <option>"); an explain study is "Read: …" under To review.
 
-### Activity
+### History
+What happened and why, in one place: the work the agent did and the decisions made along the way (`UI-CLARITY-REQUIREMENTS.md` §5.2, §5.3). Three filters as tabs:
+- **All** (the default): a timeline of work with decisions at their time, grouped by day, newest first. A decision's row has the decision icon, its title, and its reason line: the reason label ("Reason given at the time", "Original reason unknown", …) and the reason. A decision only proposed isn't history yet; it waits in Needs you and under Decisions. Search, sort (date, title) and direction; 30 at a time.
+- **Work:** the pieces of work alone, as below.
+- **Decisions:** the ledger, as below.
+
+A piece of work keeps its page at `#/activity/<LOG>`, and a decision its place at `#/decisions/<ID>`; their crumb says **History** and goes back to the view they were opened from. `#/activity` and `#/decisions` open History at Work and at Decisions.
+
+**Work**
 - **Collection controls:** search, sort (date, type, title), direction, filter by type, count, Clear filters.
 - **Sorted by date,** entries are grouped by day. Entries from before LAE joined are labelled **From project history**.
 - **Entries.** Each shows:
@@ -176,28 +184,29 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
   - **proof lines in plain words:** "Evidence attached: 5 automated tests passed" (command, output and code state behind **Evidence**), and separately "Reported: tried a class 11 hours ahead by hand". A by-hand report is never folded into an evidence line;
   - "Not checked" lines;
   - for releases, where and since when, by the place's address: "Live at orders.cornerbakery.example since 2 Dec" (an earlier release: "Released to … on …"); the summary `lae release` writes, which repeats the title, isn't shown;
+  - the workflow it followed, linked to that version ("Followed the workflow Add a cake to the order page, version 1");
   - **Checkpoint** with **Undo this change** (only on entries with a checkpoint; never on history entries). It shows what the undo would change, including anything it can't undo (data already changed, a live site, emails sent), then **Ask your agent to undo this**, which queues the request ("Waiting for agent"). The agent runs `lae undo`, which reverts the code and keeps the records (`harness.md` §4).
 - **Outcome and proof are shown separately:** an entry can be "In progress" with evidence, or "Done" with only a report.
 - **A note above the list** shows sessions that weren't written up ("Waiting for agent").
 
-### Decisions
+**Decisions**
 - **Collection controls:** search, sort (date, title), direction, filters for reason and decider.
   - The selected decision stays selected while it matches.
   - If it stops matching, the reading pane shows an explicit "No decision selected" state.
 - **Index and reading pane:**
   - ID, who decided and when ("You decided", "Agent decided", "Found in the code"; a proposed decision is nobody's yet, so it says "Your agent recommends this", here and on its plan), the reason label ("Reason given at the time", "Your reason · added later", "Agent draft · added later", "Original reason unknown", "From the study, adopted by you"), **Withdrawn** with "Withdrawn <date> by <who>: <why>", and **Learned from the code** for adopted decisions;
   - summary, then, on a proposed decision, **Waiting for your decision** beside **Accept** and **Not this**. Accept records the owner's yes (as `lae decision accept` does) and tells the agent; it's refused if the recommendation changed since the page loaded. Not this asks why and sends that to the agent; the decision stays proposed, showing "You said not this: …" with "Waiting for agent", until the agent answers;
-  - **What this means for you**, Why, Other options considered, Revisit if (every sign, as a list);
+  - **What this means for you**, Why, Other options considered (for a decision adopted from a study, the options it didn't choose), Revisit if (every sign, as a list);
   - Related (labelled **Feature:** / **Study:** / **Part of the system:**).
-- **In one column** (below 1080 px) the index and a decision are separate views: tapping a decision opens it on its own with **Decisions** to go back, and coming back returns to where the list was left.
-- **Add reasons (n)** is the one primary review action. It opens **one batch view** of all decisions without a reason:
+- **In one column** (below 1080 px) the index and a decision are separate views: tapping a decision opens it on its own with **History** to go back, and coming back returns to where the list was left.
+- **Add reasons (n)** is the one primary review action, beside the History title while Decisions is open. It opens **one batch view** of all decisions without a reason:
   - each has its title, summary, attribution label and a reason field with an example that fits that decision;
   - one **Save / Discard** area;
   - **Ask agent to draft the empty ones** queues a request ("Waiting for agent"). Nothing is simulated.
   - Saving never overwrites a given or person-written reason.
 
-### Decisions · Preferences
-Decisions has two local tabs (`UI-CLARITY-REQUIREMENTS.md` §3.1, §5.4): **Decisions** and **Preferences and house rules**.
+### Preferences and house rules
+`#/decisions/preferences`, linked under the decisions list and from the Project guide; its crumb says History (`UI-CLARITY-REQUIREMENTS.md` §3.1, §5.4).
 - Rows in aligned columns: the preference or rule, where it came from, status.
 - Adopted ones use quiet text. **Proposed** and **Proposed · conflicting** stay conspicuous.
 - Preferences have **Adopt** or **Retire**, and a retired one **Adopt again**; house rules **Adopt** or **Not a rule**.
@@ -230,8 +239,9 @@ The map follows `UI-CLARITY-REQUIREMENTS.md` §6.
 - **Detail panel:** kind, summary, "May be out of date" with the reason when it may be, **Explore** (when it has parts inside), Used by, Decisions about it, Plans that touch it, Flows through it, Files (disclosure).
 - **Flows:**
   - a **flow selector** above the canvas lists every system flow ("Someone books a class", "Someone cancels", …). A card says "Waiting for approval" only while other flows aren't waiting; the selected flow's title and version row then say each fact once. Work procedures are under Workflows, as *Documented procedures*;
-  - each flow is a **visual flow map**: lanes for parts, numbered steps, arrows, and a branch as a dashed amber box with its condition above it. A box shows its step in up to two lines, ending with “…” when there's more; hovering shows the whole step. Arrows never pass through a box. When the map scrolls sideways, the lane names stay in view. A **Steps** alternative lists them as readable text, branch included;
-  - the **version row** works like a plan's: "Version 2 · approved 28 Nov by Maya", or "Draft version 3 · written 2 Dec by your agent" with **Approve version 3** (withdrawn versions count, as for plans), and **Withdraw approval** on a just-approved version until the agent has used it; older versions open read-only, drawn as they were approved; steps new or reworded since the version before are marked **New or reworded in this version**; pieces of work that used a version link to it.
+  - each flow is a **numbered list of its steps**, top to bottom, so a step reads in full on any screen. A step has its number, its part (named as on the map, linked to it, and on a phone above the words), its whole text with `inline code` shown as code, and **Technical detail** when the step names a file (a path in brackets moves there). Between two steps in different parts, a slim line names the next part and the map's label for that connection when it has one ("→ Database · saves matches in"). A branch is an indented amber block under its step, "If …" and what happens then, in its part; "back to 3" is a loop, "Back to step 3", linked. From 600 px a narrow column per part (up to 6, named at the top, rotated, the full name on hover) sits on the left with a dot per step joined to the next, like `git log --graph`, the hand-offs as bends, a branch as a hollow amber dot and a loop as a return mark. The list is the diagram, so there is no separate Map or Steps view;
+  - **selecting a step** (click, tap, or Enter) marks it and puts it in the address (`#/map/flows/<flow>/<step>`), so Back and a refresh keep it, and offers **Show on map**, which opens its part on the map;
+  - the **version row** works like a plan's: "Version 2 · approved 28 Nov by Maya", or "Draft version 3 · written 2 Dec by your agent" with **Approve version 3** (withdrawn versions count, as for plans), and **Withdraw approval** on a just-approved version until the agent has used it; older versions open read-only, as they were approved; steps new or reworded since the version before are marked **New or reworded in this version**; pieces of work that used a version link to it.
 - **Archify:** a shareable or export view when the agent's Archify skill is installed. The workspace map above is always LAE's own.
 
 ### Workflows
@@ -239,18 +249,18 @@ The project's own workflows (`workflows.md` §8).
 - **List,** each workflow once: *Waiting for you* (new workflows waiting for approval), *In use* (one with a new version waiting says so in amber text, "Version 1 · version 2 waiting for you"), *Not in use yet* (being written, set aside with **Not now**, or an approval taken back with nothing installed), *Documented procedures* (with one line: steps written before workflows, not installed for the agent) and *Retired and declined* (folded). A row is the title and one muted line: its version or state when that adds something ("Version 1 · version 2 set aside", "Set aside", "Approval taken back"), "When you …" or *Only when you ask*, who's involved ("You · Your agent"), and "3 recorded uses" or "No recorded uses yet".
 - **A workflow's page:**
   - at the top, **Workflows** (back to the list) and a **Workflow** selector showing the workflow open, grouped as the list is, to switch to another;
-  - the title, "Your agent uses this when you …" (or "only when you ask for it by name") while a version is installed, "Your agent would use this when you …" for a proposal, and otherwise only what it's for ("For when you …"); "Antigravity may still use it on its own" where that applies (only while it's installed or waiting for you), and "3 recorded uses, the last on 2 Dec" or "No recorded uses yet", with "Requested by you · not tried here yet" when there's no verified run;
-  - the version rows: **Approve version n** · **Ask for changes** · **Decline** on a waiting version, with "Approving installs it for every coding app you use. Nothing runs now."; *In use · version n · approved 2 Dec by you* · **Retire** (which asks why) on the version in use; both when a change waits. A proposal set aside with **Not now** keeps its row, "Version 2 · set aside 2 Dec", with **Bring back**, which puts it in front of you again. After you take back an approval your agent recorded, the page says what that did: "You took back your approval of version 2 on 3 Dec, so version 1 is in use again", or "Version 1 · approval taken back 3 Dec · not installed". When a copy someone edited by hand stays where the coding apps read it, the row says "a copy edited by hand is still installed" instead, with "Your agent may still use that copy. Ask your agent to remove it, or to keep the edit as a new version.", and *What your agent reads* lists the copy as *Changed outside LAE*. A retired or declined workflow says so ("Retired · 2 Dec · <why>", "Declined · …") and shows the steps of the version it retired; a version set aside before then isn't offered back;
+  - the title, "Your agent uses this when you …" (or "only when you ask for it by name") while a version is installed, "Your agent would use this when you …" for a proposal, and otherwise only what it's for ("For when you …"), or, once retired, "Your agent no longer uses this when you …" ("…, even when you ask for it by name"); "Antigravity may still use it on its own" where that applies (only while it's installed or waiting for you), and "3 recorded uses, the last on 2 Dec" or "No recorded uses yet", with "Requested by you · not tried here yet" when there's no verified run;
+  - the version rows: **Approve version n** · **Ask for changes** · **Decline** on a waiting version, with "Approving installs it for every coding app you use. Nothing runs now."; *In use · version n · approved 2 Dec by you* · **Retire** (which asks why) on the version in use; both when a change waits. A proposal set aside with **Not now** keeps its row, "Version 2 · set aside 2 Dec", with **Bring back**, which puts it in front of you again. After you take back an approval your agent recorded, the page says what that did: "You took back your approval of version 2 on 3 Dec, so version 1 is in use again", or "Version 1 · approval taken back 3 Dec · not installed". When a copy someone edited by hand stays where the coding apps read it, the row says "a copy edited by hand is still installed" instead, with "Your agent may still use that copy. Ask your agent to remove it, or to keep the edit as a new version.", and *What your agent reads* lists the copy as *Changed outside LAE*. A retired or declined workflow says so ("Retired · 2 Dec · <why>"; "Declined 3 Dec. Ask your agent if you want it after all.", since only the agent proposes a workflow again) and shows the steps of the version it retired; a version set aside before then isn't offered back;
   - a refusal shows once, beside the button pressed, in plain words with what to do: "This workflow changed since you opened it, so nothing was installed. The page now shows the latest version: look at it again, then approve."; when only other work was saved meanwhile, "Other work was saved in the project while this page was open, so nothing was installed. This workflow is the same: approve again to install it."; for a copy edited by hand, "Its instructions were changed outside LAE …, so LAE left everything as it was. Ask your agent to keep the change as a new version or to undo it, then try again."; and "LAE isn't running, so nothing was saved." when it isn't;
   - *What your agent will do that leaves this computer* (each `does:` line of the version in use, or of the one waiting when none is installed, with its stop point, or "Nothing"); while a change waits it reads *What version 1 does that leaves this computer*, followed by *What version 2 would change*: one line per step, the steps whose consequential lines change first, only the changed words marked. *Learned from* gives the check against real runs;
   - **Flow**, **Activity** and **Versions** tabs (a tab with nothing in it is left out), with **Map** and **Steps** beside them (on a phone, above them when they don't fit). The map has a row per person or tool; a branch's outcome is a dashed box in its step's column, a loop runs above the rows labelled "If it looks wrong · back to 3", and a step that leaves this computer carries its icon. Selecting a step (click, tap, or Enter, in the map or the Steps list) marks it in both views and, on the map, shows who does it and what, what leaves this computer, its stop point and its branches below it, without moving the map. The step is in the address; the Map or Steps choice, the map's sideways position, how far down the page was scrolled and a note not sent yet are kept in the browser tab, so they survive Back and a refresh, on a phone too. A link to a step brings the marked step into view: down the page (on a phone the flow starts below the version rows) and, on the map, sideways;
   - **Activity:** each recorded use with its date, the version it used (linked) and its outcome, the workflow's notes, and "Uses on another computer, or in sessions LAE didn't record, don't show here.";
   - **Versions:** each approved version and what changed from the one before; **View** opens one read-only;
   - **What your agent reads** (a disclosure): the instructions as installed, with *Changed outside LAE* and the file when a copy differs.
-- A documented procedure opens as a flow (Map, Steps, its versions), with "A documented procedure: steps only, not installed for your agent."
+- A documented procedure opens as a flow (its numbered steps, with the people and tools in place of parts, and its versions), with "A documented procedure: steps only, not installed for your agent." Selecting a step puts it in the address, `#/workflows/<flow>/<step>`.
 
-### Client notes
-List and detail. The detail shows each quote, followed by the requirement it became ("BK-1 · Book a spot…") and that requirement's current status.
+### A client note's page
+`#/notes/<SRC>`, under Features (crumb: Features): its kind, date and who was there, its summary, then each quote followed by the requirement it became ("BK-1 · Book a spot…") and that requirement's current status, or "Not a requirement yet". Notes are reached from Features (New from the client), a feature's From the client tab, a requirement's "Came from", and search.
 
 ### Progress report (`#/report`)
 "Update for Dana" from Home. A plain report built from the records (`lae report --for-client --since-last`), starting "Hi Dana,": what's live and where ("Live now: version 0.3.0 at lotus-bookings.onrender.com, since 1 Dec"); what works **on the live site** and what is **ready for the next release**, each with how strongly it was checked; what's being built; known problems; and Dana's own questions (the five oldest, then "and n more"). A requirement is listed when its status, or whether it works on the live site, changed since the last report sent (`model.md` §10). Over 15 items, each feature gets one line per section, counting the proof of exactly that line's items ("Gift cards: 3 of 6 working (1 tried by a person, 1 checked by automated tests, 1 reported by the agent)"). Internal detail and dropped requirements are left out. Known problems are always listed, however old: an update never hides one. The page, **Copy as a message**, **Save as a file** and the record **Mark as sent** keeps are one text, built once on the server. **Mark as sent** keeps exactly the text last copied or saved, even if the records changed since (the page then says so, with "copy or save it again to send the new one"); if nothing was copied or saved, it keeps the text on the page (`model.md` §10). Earlier reports are listed below, so "what did I tell Dana?" always has an answer. Nothing is sent by the app.
@@ -397,7 +407,7 @@ All interface text lives in one `strings.en.json`.
 | Recording paused | Sidebar bridge says "Recording: paused" |
 | Another branch | A line under the title: "Showing branch `try-payments`". Saving an answer, confirmation or approval here first warns that it reaches the main project only when the branch is merged (`model.md` §18). |
 | Records from a newer LAE | "This project was updated by a newer LAE. Update LAE on this computer to make changes." Everything stays readable; saving is off. |
-| Changes made outside LAE | Activity shows "7 changes by Alex weren't written up · Waiting for agent" |
+| Changes made outside LAE | History shows "7 changes by Alex weren't written up · Waiting for agent" |
 
 ## 9. Responsive and accessible
 
@@ -407,7 +417,7 @@ All interface text lives in one `strings.en.json`.
   - top bar with menu and the "n need you" link; the sidebar slides in below the top bar, over a scrim, and its own button (now **Close menu**), Escape, a tap beside it or any link closes it;
   - buttons are at least 44 px tall, and every link and disclosure at least 24 px, a link inside a line of text included (WCAG 2.2 target size);
   - the map canvas keeps its own pan/zoom inside a shorter frame;
-  - flow maps scroll sideways inside their frame.
+  - a flow's steps drop the parts' columns and put each step's part above its words; a workflow's map scrolls sideways inside its frame.
 
   The prototype is checked at 390 px with no page-level horizontal scroll.
 - **Accessibility:**
@@ -447,7 +457,7 @@ All interface text lives in one `strings.en.json`.
 - **Kept:**
   - visual identity and both themes; sidebar with list and detail;
   - the interactive system map with drill-down and camera controls;
-  - flow maps; the journal (now Activity) with search, sort and filters;
+  - flow maps; the journal (now History's Work) with search, sort and filters;
   - decisions with missing reasons and batch review;
   - draft-then-answer requirements; the example-project label.
 - **Changed for non-coders:**
@@ -478,20 +488,19 @@ Projects run for years, and records pile up. Every screen must stay short, scann
 
 | Surface | What stays bounded | How the rest is reached |
 |---|---|---|
-| **Home** | Needs you: the first 4 cards. Since you last looked: 5 lines and "and n more changes". Where things stand: up to 6 features that need attention or are in progress, then one summary line ("13 more in progress · 15 done · 4 ideas · 2 paused or dropped"). Latest work: 3. | Needs you, Activity, Features |
+| **Home** | Needs you: the first 4 cards. Since you last looked: 5 lines and "and n more changes". Where things stand: up to 6 features that need attention or are in progress, then one summary line ("13 more in progress · 15 done · 4 ideas · 2 paused or dropped"). Latest work: 3. | Needs you, History, Features |
 | **Sidebar** | Waiting for agent: the latest action and "and n more" | — |
 | **Needs you** | Question cards: the first 3 per section in full; the rest as one-line rows that open in place. More than 2 things to try in one feature become one card ("Try 6 things in Gift cards"). The count still equals the cards shown. | Each card links to the exact place |
 | **Features** | Over 8 features: grouped into Needs attention, Being built, Agreeing and planned, then Ideas, Done, and Paused and dropped (folded, with counts). Folded groups use compact one-line rows. | Opening a group |
 | **A feature** | Over 12 requirements: filter chips with counts that never overlap (All, Needs attention, Ready to try, Confirmed, Being built or planned, Not started) and 25 rows at a time. Activity and Decisions tabs: 20 and 30, then a link to the full list, already filtered to this feature. Versions: the latest 3, then "Older versions". | Chips, "Show 25 more", deep links |
 | **All requirements** | 50 rows at a time | Search, filters, "Show 50 more" |
-| **Activity** | The latest 20 pieces of work, grouped by day; older work summarised by month ("October 2026 · 96 pieces of work · 2 releases · 11 bug fixes"). Filters for type, month and feature. | A month opens as a filter; "Show 20 more" |
+| **History** | All: 30 at a time, grouped by day. Work: the latest 20 pieces of work, grouped by day; older work summarised by month ("October 2026 · 96 pieces of work · 2 releases · 11 bug fixes"). Filters for type, month and feature. | A month opens as a filter; "Show 20 more" |
 | **Decisions** | 30 at a time; replaced decisions hidden behind one line; the reading pane stays in view while the list scrolls. Add reasons: 10 at a time ("Showing 10 of 60"). | Search, filters (including by feature), "Show 30 more" |
 | **Preferences and house rules** | Over 12: conflicting and proposed first; retired hidden behind one line | "Show retired (n)" |
-| **Client notes** | Over 8: search, sort and type filter; 30 at a time | Search |
 | **Plans** | Each group shows 10, then "Show n more"; Done folds when over 5 | Opening a group |
 | **Map** | One level at a time (explore, never everything at once). The layout is computed in columns of at most 4 parts. Over 8 connections at a level: only the selected part's connections are named and the rest are drawn faint. Over 12 parts: "Find a part". Zoom never goes below 85 %. | Explore, Find a part, selecting a part |
 | **Part details** | Used by: 8 features; decisions, plans and flows: 6 each, then "and n more" | Search, Flows |
-| **Flows** | Over 6 flows: a list instead of buttons; a flow map keeps full-size text and scrolls sideways inside its frame | The list |
+| **Flows** | Over 6 flows: a list instead of buttons; a flow's steps show in full, never cut | The list |
 | **Workflows** | At most three wait for you; retired and declined ones fold into one line; a workflow's map keeps full-size text and scrolls sideways inside its frame | Opening the group |
 | **Project guide** | How it got here: over 15 entries, only milestones (releases, history, LAE joining), the latest 10 shown, earlier ones folded. Things to know: 3 decisions and 6 preferences, then a link. Words we use: 8, then "All n words". What LAE learned: 8, open ones first, then "Show all". | Links to the full lists |
 | **Progress report** | Only what changed since the last report sent, plus every known problem; over 15 items, one line per feature and section ("Gift cards: 12 of 12 working (12 checked by automated tests)"); at most five of the client's questions, then "and n more" |

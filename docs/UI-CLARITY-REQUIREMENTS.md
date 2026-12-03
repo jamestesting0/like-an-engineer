@@ -150,6 +150,8 @@ Everyday project work must not compete with the product’s research report, ins
 
 Keep top-level navigation small enough to scan, but do not force unrelated objects into one destination solely to hit a numeric limit. Use local tabs for closely related subjects, such as Decisions, Requirements, and Guidelines.
 
+Merge destinations that answer one question. In LAE, the work log and the decisions both answer "what happened, and why?", so they share one **History** item, filtered All (work with decisions at their time), Work, and Decisions; client notes are where their quotes became requirements, under **Features**. The sidebar reads: Home, Project guide, Needs you · Features, Plans, Studies · History, How it works, Workflows · Settings. A merged destination keeps every capability of the ones it replaced (collection controls, the reasons batch, record pages), and their old addresses still lead to it.
+
 ### 3.2 Decide what remains visible
 
 **Always visible when relevant:** the current object, current scope, meaningful state, primary action, unsaved changes, material conflict, processing failure, and uncertainty that changes how the record should be interpreted.
@@ -265,7 +267,7 @@ Reading, answering questions, revising, and reviewing must be distinct but conne
 
 ### 5.6 Workflows: Flow, Activity, and Versions
 
-- Show the visual flow as the primary artifact. Keep a readable step-list alternative.
+- Show the visual flow as the primary artifact. Keep a readable step-list alternative. When the diagram is itself the readable list (numbered steps in full beside a lane gutter, as for LAE's system flows and documented procedures), a second view would repeat it: drop the switch.
 - The workflow selector must display its actual selection, not “Switch workflow” as a selected option.
 - Preserve project-specific definitions, branches, linked components, and versions.
 - Activity should use compact records or a timeline that groups the note, type, source, related step, work link, and version.
