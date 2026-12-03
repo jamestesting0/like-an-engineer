@@ -395,6 +395,17 @@ def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str]
                         if d.meta.get("request") == "decision-not-this" and d.meta.get("ref") == m["id"]]}
 
 
+def runs_plain(runs: list[dict]) -> str | None:
+    """What a piece of work's test runs showed, every run counted: one run says it itself; several that all passed
+    give each run's count (runs can repeat tests, so the counts aren't added up); otherwise each run's result."""
+    if len(runs) < 2:
+        return runs[0]["plain"] if runs else None
+    if all(r["exit"] == 0 and r["tests"] for r in runs):
+        counts = [str(r["tests"]) for r in runs]
+        return f"{len(runs)} test runs passed: {', '.join(counts[:-1])} and {counts[-1]} automated tests"
+    return "; ".join(r["plain"] for r in runs)
+
+
 def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str]) -> dict:
     m = doc.meta
     commit = engine.log_commit(doc) if m.get("outcome") != "in-progress" else None
@@ -405,7 +416,7 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str]) -> dict:
         if not r:
             continue
         shaped = {"id": r["id"], "covers": list(r.get("covers") or {}), "command": r.get("command"), "exit": r.get("exit"),
-                  "plain": r.get("summary"), "steps": next(iter((r.get("covers") or {}).values()), {}).get("steps") or [],
+                  "plain": r.get("summary"), "tests": r.get("tests") or 0, "steps": next(iter((r.get("covers") or {}).values()), {}).get("steps") or [],
                   "out": (output_of(store, r["id"]) or None), "on": r.get("on"), "runner": r.get("runner")}
         if r.get("recheck"):
             recheck = shaped
@@ -426,6 +437,7 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str]) -> dict:
            "status": m.get("outcome"), "feature": known_feature(m, slugs) if len(listed(m.get("features"))) < 2 else None,
            "delivers": m.get("delivers") or [],
            "checked": m.get("checked") or [], "steps": m.get("steps") or [], "evidence": evidence,
+           "evidencePlain": runs_plain(evidence),
            "summary": m.get("summary") or first(doc.section("What changed")),
            "how": how or None, "notChecked": not_checked,
            "notCheckedWhat": NOT_CHECKED.sub("", not_checked, count=1).rstrip(".") if not_checked else None,

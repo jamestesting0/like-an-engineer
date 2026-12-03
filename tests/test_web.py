@@ -647,6 +647,22 @@ def test_a_flow_reads_as_whole_steps_and_every_branch(repo):
         (1, "order-pages", "Shows \"We're closed\".", None), (1, "", "back to 1", 1)]
 
 
+def test_a_piece_of_work_checked_in_several_runs_says_what_every_run_showed(repo):
+    """The adoption baseline cited three test runs and the page said "22 automated tests passed": the first run's
+    result only, though 32 tests had run across the three."""
+    import sys
+    from lae.web.state import build
+    from conftest import set_log, write_code
+    write_code(repo)
+    repo.write("tests_shop/test_prices.py", "".join(f"def test_price_{i}():\n    assert {i} >= 0\n\n\n" for i in range(3)))
+    log = new_log(repo, "LAE learned this project")
+    runs = [repo.lae("verify", "--covers", rid, "--", sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", path).split(":")[0]
+            for rid, path in (("ORD-1", "tests_shop/test_orders.py"), ("ORD-2", "tests_shop/test_prices.py"))]
+    set_log(repo, log, outcome="done", delivers=["ORD-1", "ORD-2"], checked=["ORD-1", "ORD-2"], evidence=runs)
+    entry = next(e for e in build(repo.store())["log"] if e["id"] == log)
+    assert entry["evidencePlain"] == "2 test runs passed: 1 and 3 automated tests"
+
+
 def test_two_screenshots_in_the_same_second_keep_their_own_files(repo, monkeypatch):
     """Every incident screenshot was named after the second it arrived, so a second report overwrote the first one's."""
     import base64

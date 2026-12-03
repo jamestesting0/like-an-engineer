@@ -181,7 +181,7 @@ A piece of work keeps its page at `#/activity/<LOG>`, and a decision its place a
 - **Entries.** Each shows:
   - time; type with icon and label (New feature, Bug fix, Setup & operations, Release, … per `model.md` §10); feature link;
   - title and plain summary;
-  - **proof lines in plain words:** "Evidence attached: 5 automated tests passed" (command, output and code state behind **Evidence**), and separately "Reported: tried a class 11 hours ahead by hand". A by-hand report is never folded into an evidence line;
+  - **proof lines in plain words:** "Evidence attached: 5 automated tests passed" (command, output and code state behind **Evidence**); work checked in several runs counts every run ("3 test runs passed: 22, 4 and 18 automated tests", the state's `evidencePlain`), and separately "Reported: tried a class 11 hours ahead by hand". A by-hand report is never folded into an evidence line;
   - "Not checked" lines;
   - for releases, where and since when, by the place's address: "Live at orders.cornerbakery.example since 2 Dec" (an earlier release: "Released to … on …"); the summary `lae release` writes, which repeats the title, isn't shown;
   - the workflow it followed, linked to that version ("Followed the workflow Add a cake to the order page, version 1");
