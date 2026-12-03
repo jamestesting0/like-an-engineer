@@ -297,11 +297,12 @@ def owners(store: Store) -> dict[str, list[str]]:
     files = gitops.tracked_files(store.p.root)
     best: dict[str, tuple[tuple[int, ...], list[str]]] = {}
     for pid, part in parts.items():
+        level = depth(pid)
         for glob in part.meta.get("paths") or []:
             for f in files:
                 if not claims(glob, f):
                     continue
-                score = (*specificity(glob, f), depth(pid))
+                score = (*specificity(glob, f), level)
                 held = best.get(f)
                 if held is None or score > held[0]:
                     best[f] = (score, [pid])
