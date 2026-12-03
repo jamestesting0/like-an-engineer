@@ -119,7 +119,7 @@ try {
         lanes: [...document.querySelectorAll('#main .fl-lanes [title]')].map(x => x.getAttribute('title')) }; })()`);
     check('a flow is a numbered list of whole steps, with no Map or Steps switch and no swimlane', list && list.steps === 4 && !list.cut && !list.toggle && !list.svg, JSON.stringify(list));
     check('…its inline code shows as code, and a file path aside as the step\'s technical detail', list?.code === 'Price' && list.tech.includes('Technical detail') && list.tech.includes('shop/orders.py'), JSON.stringify(list));
-    check('…a line between steps of different parts names the next part', JSON.stringify(list?.hands) === JSON.stringify(['→ Order server', '→ Email sender']), JSON.stringify(list?.hands));
+    check('…a line between steps of different parts names the next part and the map\'s label for that connection', JSON.stringify(list?.hands) === JSON.stringify(['→ Order server · sends orders to', '→ Email sender · emails each order through']), JSON.stringify(list?.hands));
     check('…a branch says its condition, and a loop where it returns to, marked beside the steps', list?.branch.some(b => b.startsWith('If the price is less than half the old one'))
       && list.loop.includes('If the price is empty') && list.loop.includes('Back to step 1') && list.ret, JSON.stringify(list));
     check('…with a dot per step in its part\'s column beside them, the columns named in full', list?.gutter && list.dots === 4
@@ -127,14 +127,14 @@ try {
     await press('#main .fl-step[data-fstep="3"] .fl-say');
     check('clicking a step marks it and puts it in the address, with Show on map leading to its part', (await run('location.hash')) === `${fhash}/3`
       && await run(`document.querySelector('.fl-step[aria-current="step"]')?.dataset.fstep`) === '3'
-      && await run(`document.querySelector('.fl-step[aria-current="step"] a.fl-show')?.getAttribute('href')`) === '#/map/root/order-server');
+      && await run(`document.querySelector('.fl-step[aria-current="step"] a.fl-show')?.getAttribute('href')`) === '#/map/ordering-online/order-server');
     await run(`document.querySelector('.fl-step[data-fstep="2"]').focus()`); await key('Enter', 'Enter', 13);
     check('Enter on a step selects it', (await run('location.hash')) === `${fhash}/2` && await run(`document.querySelector('.fl-step[aria-current="step"]')?.dataset.fstep`) === '2'
       && await run(`document.activeElement.dataset.fstep`) === '2', await run('location.hash'));
     await reload();
     check('a reload keeps the selected step', await run(`document.querySelector('.fl-step[aria-current="step"]')?.dataset.fstep`) === '2');
     await press('#main .fl-step[data-fstep="2"] a.fl-part');
-    check('a step\'s part opens on the map', (await run('location.hash')) === '#/map/root/order-server', await run('location.hash'));
+    check('a step\'s part opens on the map, inside its area', (await run('location.hash')) === '#/map/ordering-online/order-server', await run('location.hash'));
     await go('#/workflows/the-bakery-packs-the-morning-orders');
     check('a documented procedure reads as the same list', await run(`document.querySelectorAll('#main .flowlist .fl-step').length`) === 3);
     await press('#main .fl-step[data-fstep="2"] .fl-say');
