@@ -181,6 +181,28 @@ try {
     // Drawn lines join parts of the same group only: none runs to the rows from the graph above them.
     check('…and none of the connections into those rows is drawn', await run(`[...document.querySelectorAll('#canvas .medge')].filter(p => getComputedStyle(p).display !== 'none')
       .every(p => { const g = id => document.querySelector('#canvas .mbox[data-part="' + id + '"]').classList; return ['core', 'shared', 'support'].some(k => g(p.dataset.a).contains(k) && g(p.dataset.b).contains(k)); })`));
+    // The whole system can't be drawn at 85 % here: focus mode. It opens on the graph's part with the most connections,
+    // draws that part's lines to the graph's other parts and no others, and says what to do in one short line.
+    check('large map: the whole system is in focus mode, under one short line', await run(`document.getElementById('canvas').classList.contains('focus')`)
+      && await run(`document.querySelector('#canvas .mband-t')?.textContent`) === 'Select a part to see its connections.', await run(`document.querySelector('#canvas .mband-t')?.textContent`));
+    const most = await run(`(() => { const G = scopeGraph('root'), n = id => G.edges.filter(e => !e.out && (e.from === id || e.to === id)).reduce((k, e) => k + e.under.length, 0);
+      return G.core.filter(id => D.comps[id].role !== 'service').sort((a, b) => n(b) - n(a))[0]; })()`);
+    check('…and opens on the part with the most connections', await selected() === most, `${await selected()} ≠ ${most}`);
+    // Each line drawn: one of the selected part's, between the two boxes it joins (its ends on their edges).
+    const fanned = () => run(`(() => { const cv = document.getElementById('canvas'), G = scopeGraph('root'), sel = UI.mapSel.root;
+      const want = G.lines.filter(e => (e.from === sel || e.to === sel) && G.band(e.from) === 'core' && G.band(e.to) === 'core').length;
+      const near = (pt, id) => { const r = document.querySelector('#canvas .mbox[data-part="' + id + '"]').getBoundingClientRect();
+        return pt.x >= r.left - 3 && pt.x <= r.right + 3 && pt.y >= r.top - 3 && pt.y <= r.bottom + 3; };
+      const lines = [...cv.querySelectorAll('.medge')].filter(p => getComputedStyle(p).display !== 'none').map(p => {
+        const m = p.getScreenCTM(), a = p.getPointAtLength(0).matrixTransform(m), b = p.getPointAtLength(p.getTotalLength()).matrixTransform(m);
+        return (p.dataset.a === sel || p.dataset.b === sel) && p.classList.contains('on') && near(a, p.dataset.a) && near(b, p.dataset.b); });
+      return {sel, want, drawn: lines.length, good: lines.filter(Boolean).length}; })()`);
+    let f = await fanned();
+    check('…drawing all its lines to the graph\'s other parts, end to end, and no others', f.want > 0 && f.drawn === f.want && f.good === f.want, JSON.stringify(f));
+    const other = await run(`(() => { const G = scopeGraph('root'); return G.core.find(id => id !== UI.mapSel.root && G.lines.some(e => (e.from === id || e.to === id) && G.band(e.from) === 'core' && G.band(e.to) === 'core')); })()`);
+    await click(`#canvas .mbox[data-part="${other}"]`);
+    f = await fanned();
+    check('…and selecting another part draws its lines instead', f.sel === other && f.drawn === f.want && f.good === f.want, JSON.stringify(f));
     await click('#canvas .mbox[data-part="classes"]');
     check('large map: selecting a part tags the parts it connects to, in words', (await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`) || '').startsWith('→ '),
       await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`));

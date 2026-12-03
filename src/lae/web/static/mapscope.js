@@ -7,7 +7,8 @@
      and doc files) sit in a quiet row, unless the scope is support itself;
    - a part used only by parts in those rows, and using nothing else, joins their row (a database the shared records
      use, a code host the tests use);
-   - parts outside the scope aren't boxes: their connections are counted per outside part, for chips above the canvas.
+   - parts outside the scope aren't boxes: their connections are counted per outside part, for chips above the canvas;
+   - `lead`: the part the level opens on, the graph's part with the most connections here.
    Pure: the page loads it (window.MapScope); the tests run it under node: require('./mapscope.js'). */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -119,8 +120,14 @@
       });
       return [...by.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([id, n]) => ({id, n}));
     };
+    // The part the level opens on: of the graph's parts (services last), the one with the most connections to parts
+    // here, then with lines to the most of the others.
+    const count = m => inner.filter(e => e.from === m || e.to === m).reduce((n, e) => n + e.under.length, 0);
+    const near = m => new Set(inner.filter(e => e.from === m || e.to === m).map(e => e.from === m ? e.to : e.from).filter(x => !quiet(x))).size;
+    const own = core.filter(m => comps[m].role !== 'service'), pool = own.length ? own : core.length ? core : order;
+    const lead = pool.slice().sort((a, b) => count(b) - count(a) || near(b) - near(a) || order.indexOf(a) - order.indexOf(b))[0];
     return {scope, members: order, core, shared: order.filter(m => shared.has(m)), support: order.filter(m => support.has(m)),
-      band, edges, lines, usedBy: m => ins(m).length, outside: {uses: chips('uses'), usedBy: chips('usedBy')}};
+      band, edges, lines, lead, usedBy: m => ins(m).length, outside: {uses: chips('uses'), usedBy: chips('usedBy')}};
   }
 
   return {level, label, tree};
