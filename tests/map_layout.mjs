@@ -165,10 +165,7 @@ function measure(input, out) {
 
 // ----- run -----
 const report = { fixtures: {}, random: {}, failures: [] };
-// `ownMedian`: a fixture must keep its own median at 2 bends or fewer. A random graph counts towards the median over
-// all random edges instead: a few are complete graphs (every pair joined both ways) whose boxes share no height, so
-// some lines can't avoid two jogs; the report counts them.
-function check(name, input, ownMedian) {
+function check(name, input) {
   const t0 = performance.now(), out = layout(input), ms = performance.now() - t0;
   const m = measure(input, out);
   const again = JSON.stringify(layout(input)) === JSON.stringify(out);
@@ -176,16 +173,16 @@ function check(name, input, ownMedian) {
   const baseline = measure(input, layout(input, { dirs: ['LR'], seeds: [0] })).crossings;
   const fail = [...m.problems];
   if (!again) fail.push('a second run drew a different picture');
-  if (ownMedian && m.median > 2) fail.push(`median bends ${m.median}`);
+  if (m.median > 2) fail.push(`median bends ${m.median}`);
   if (m.maxBends > 4) fail.push(`an edge with ${m.maxBends} bends`);
   if (m.crossings > 0.15 * input.edges.length && m.crossings > baseline) fail.push(`${m.crossings} crossings (one plain run: ${baseline})`);
   if (fail.length) report.failures.push({ name, fail: fail.slice(0, 8) });
   return { ...m, problems: m.problems.length, baseline, edges: input.edges.length, ms: Math.round(ms), dir: out.dir, size: [Math.round(out.bounds.w), Math.round(out.bounds.h)],
     bendList: out.edges.map(bends) };
 }
-for (const [name, input] of Object.entries(fixed)) { const { bendList, ...row } = check(name, input, true); report.fixtures[name] = row; }
+for (const [name, input] of Object.entries(fixed)) { const { bendList, ...row } = check(name, input); report.fixtures[name] = row; }
 const rows = [];
-for (let s = 1; s <= 300; s++) rows.push(check(`random #${s}`, randomGraph(s), false));
+for (let s = 1; s <= 300; s++) rows.push(check(`random #${s}`, randomGraph(s)));
 const pooled = rows.flatMap(r => r.bendList).sort((a, b) => a - b), pooledMedian = pooled[Math.floor((pooled.length - 1) / 2)];
 if (pooledMedian > 2) report.failures.push({ name: 'random graphs', fail: [`median bends over all edges ${pooledMedian}`] });
 const mean = k => Math.round(rows.reduce((a, r) => a + r[k], 0) / rows.length * 100) / 100;
