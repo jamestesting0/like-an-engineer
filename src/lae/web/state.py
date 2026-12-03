@@ -576,6 +576,7 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
                                                       else "The code changed since this page was last reviewed."),
                       "planned": m.get("role") == "planned", "building": pid in building,
                       "canDo": part.section("What people can do here").strip() or None,
+                      "does": part.section("What it does").strip() or None,
                       "details": part.section("How it works").strip() or None, "watch": part.section("Watch out for").strip() or None,
                       "more": authored(part)}
     return comps, {"unmapped": unmapped[:500], "unmappedN": len(unmapped)}

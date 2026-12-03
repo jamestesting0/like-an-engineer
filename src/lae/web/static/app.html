@@ -395,6 +395,24 @@ details.under ul{margin:4px 0 0;padding-left:18px}
 .kfiles .mono{font-size:12.5px;overflow-wrap:anywhere}
 /* a part's files, and the Files tab */
 .mfiles{padding:6px 20px 20px;border-top:1px solid var(--line2)}
+/* A part's own words: what it does, and what people can do there as a table (stacked on a phone). */
+.mdoes,.mcando{margin:14px 0 22px}
+.mdoes h3,.mcando h3,.mfiles-h{font-size:15px;font-weight:650;margin:0 0 8px}
+.mdoes .prose p{margin:0 0 8px;line-height:1.5;font-size:15px;max-width:72ch}
+.mfiles-h{margin-top:8px}
+.mstory{margin-top:22px;padding:4px 20px 8px}
+table.ctable{width:100%;border-collapse:collapse;font-size:14px;line-height:1.5}
+table.ctable td{padding:12px 16px 12px 0;border-top:1px solid var(--line2);vertical-align:baseline}
+table.ctable td.cwhat{width:32%}
+table.ctable td.cwho{width:1%;white-space:nowrap;text-align:right;padding-right:0}
+.whotag{display:inline-block;padding:1px 9px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink2);font-size:13px;line-height:20px}
+@media (max-width:599px){table.ctable,table.ctable tbody,table.ctable tr,table.ctable td{display:block;width:auto}
+  table.ctable tr{padding:12px 0;border-top:1px solid var(--line2)}table.ctable td,table.ctable td.cwhat,table.ctable td.cwho{border:0;padding:2px 0;width:auto;text-align:left;white-space:normal}}
+.mcan h3 .n{color:var(--ink2);font-weight:500;margin-left:4px}
+.cchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.cchip{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:13px}
+.mdo{font-size:15.5px;line-height:1.5}
+
 .fsum{margin:8px 0 2px}
 .fgroup{margin-top:16px}
 .fdir{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-size:13.5px;font-weight:600;color:var(--ink);margin:0 0 4px}
@@ -1708,6 +1726,47 @@ function connWords(e, id, link){
   // A connection that comes from parts inside the box opens the same way as several do: "· 1 link ▸".
   return e.under.some(u => u.a !== e.from || u.b !== e.to) ? `<details class="whole"><summary>${head} <span class="n">· 1 link</span></summary>${each}</details>` : head;
 }
+// A part's "What people can do here", one entry point a line: "- `/data reset` — what it does (senior staff)". The
+// trailing "(…)" is who can use it. Null when the section isn't such a list.
+function entryPoints(text){
+  const lines = (text || '').split('\n').map(l => l.trim()).filter(Boolean);
+  if (!lines.length || !lines.every(l => /^[-*] /.test(l))) return null;
+  return lines.map(l => { let t = l.slice(2).trim(), who = null;
+    const w = t.match(/\s*\(([^()`]{2,40})\)\s*\.?$/);
+    if (w) { who = cap(w[1].trim()); t = t.slice(0, w.index).trim(); }
+    const [what, ...rest] = t.split(/\s+[—–]\s+/);
+    return {what, does: rest.join(' — '), who}; });
+}
+// The whole list as a table, for the part's own level: what · what it does · who (a quiet tag); a line that names no
+// one spans the last two columns.
+function entryTable(text){
+  const rows = entryPoints(text);
+  if (!rows) return `<div class="prose">${prose(text)}</div>`;
+  return `<table class="ctable"><tbody>${rows.map(r => `<tr><td class="cwhat">${rich(r.what)}</td>${r.who ? `<td>${rich(r.does)}</td><td class="cwho"><span class="whotag">${esc(r.who)}</span></td>` : `<td colspan="2">${rich(r.does)}</td>`}</tr>`).join('')}</tbody></table>`;
+}
+// The short version, for the details beside a diagram: how many, the first five as chips, and a link to the rest.
+function entryChips(text, id){
+  const rows = entryPoints(text);
+  if (!rows) return `<section class="mcan"><h3>What people can do here</h3>${proseCap(text, id)}</section>`;
+  return `<section class="mcan"><h3>What people can do here <span class="n">${rows.length}</span></h3><div class="cchips">${rows.slice(0, 5).map(r => `<span class="cchip">${rich(r.what)}</span>`).join('')}</div>${rows.length > 5 ? `<a class="btn small quiet" href="${mapHref(id)}">All ${rows.length} →</a>` : ''}</section>`;
+}
+// Authored text in the side panel: a list of more than five items keeps its first five and links to the part's level.
+function proseCap(text, id){
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  if (lines.length > 5 && lines.every(l => /^([-*]|\d+[.)]) /.test(l)))
+    return `<div class="prose">${prose(lines.slice(0, 5).join('\n'))}</div><a class="btn small quiet" href="${mapHref(id)}">All ${lines.length} →</a>`;
+  return `<div class="prose">${prose(text)}</div>`;
+}
+// A part's own words on its level, above its files: what it does, what people can do there, how it works.
+function partStory(c){
+  return `${c.does ? `<section class="mdoes"><h3>What it does</h3><div class="prose">${prose(c.does)}</div></section>` : ''}${c.canDo ? `<section class="mcando" id="cando"><h3>What people can do here</h3>${entryTable(c.canDo)}</section>` : ''}`;
+}
+// How it works, Watch out for and any other section, each a named disclosure; in the side panel (`side`) a long list
+// keeps its first five items and links to the part's level.
+function authoredSections(c, id, side){
+  return [['How it works', c.details], ['Watch out for', c.watch], ...(c.more || [])].filter(([, text]) => text)
+    .map(([head, text]) => `<details class="tech authored"><summary>${esc(head)}</summary>${side ? proseCap(text, id) : `<div class="prose">${prose(text)}</div>`}</details>`).join('');
+}
 // Text a part's page holds under a heading ("How it works"), as paragraphs and lists.
 function prose(text){
   return text.split(/\n\s*\n/).map(block => {
@@ -1729,11 +1788,11 @@ function compDetail(id, scope, here){
   // In one column the details sit below the map, and selecting a part scrolls here: this is the way back.
   return `<p class="narrow-only" style="margin:-6px 0 10px"><button class="linkbtn small" type="button" data-tomap="1" style="display:inline-flex;align-items:center;gap:4px">${icon('up')}Back to the ${UI.mapView === 'list' ? 'list' : 'map'}</button></p>
     <div class="meta"><span>${esc(kindLine(id))}</span></div>
-    <h2 id="ct">${rich(c.title)}</h2><p class="soft" style="font-size:16px">${rich(c.summary)}</p>
-    ${c.canDo ? `<section class="mcan"><h3>What people can do here</h3><div class="prose">${prose(c.canDo)}</div></section>` : ''}
+    <h2 id="ct">${rich(c.title)}</h2><p class="soft mdo">${rich(c.summary)}</p>
+    ${c.canDo && !here ? entryChips(c.canDo, id) : ''}
     ${c.fresh ? '' : `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span><strong style="font-weight:600">May be out of date.</strong> ${esc(c.staleWhy)} Waiting for agent to review it.</span></p>`}
     ${opens ? `<div class="actions" style="margin-top:14px"><a class="btn" href="${mapHref(id)}" data-open="${id}">${icon('explore')}${openLabel(id)}</a></div>` : ''}
-    ${[['How it works', c.details], ['Watch out for', c.watch], ...(c.more || [])].filter(([, text]) => text).map(([head, text]) => `<details class="tech authored"><summary>${esc(head)}</summary><div class="prose">${prose(text)}</div></details>`).join('')}
+    ${here ? '' : authoredSections(c, id, true)}
     ${conns.length ? `<section><h3>Connections</h3><ul class="conns">${conns.map(e => `<li>${connWords(e, id, true)}</li>`).join('')}</ul></section>` : ''}
     ${c.features.length ? `<section><h3>Features that use it</h3><ul class="links">${c.features.slice(0, 8).map(s => `<li><a href="#/features/${s}">${esc(feat(s).title)}</a></li>`).join('')}</ul>${c.features.length > 8 ? `<p class="small soft">and ${c.features.length - 8} more</p>` : ''}</section>` : ''}
     ${decs.length ? `<section><h3>Decisions about it</h3><ul class="links">${decs.slice(0, 6).map(d => `<li><a href="#/decisions/${d.id}">${esc(d.title)}</a></li>`).join('')}</ul>${decs.length > 6 ? `<p class="small soft">and ${decs.length - 6} more</p>` : ''}</section>` : ''}
@@ -1862,7 +1921,7 @@ function vMap(scope, sel, extra, part){
     `<span class="${G.shared.length || G.support.length ? '' : 'mfocus-note'}">→ parts it uses, ← parts that use it, ⇄ both ways</span>`,
     staleLine && `<span><span class="t-warn">${icon('alert')}</span>${staleLine}</span>`].filter(Boolean).join('')}</div><div class="lg2"><span class="muted hint-mouse">Drag to move · Ctrl/⌘ + scroll to zoom · Double-click opens a part</span><span class="muted hint-touch">Drag to move · + and − to zoom · Open is in the details</span><button class="btn small more-cue" id="morecue" type="button" hidden>More parts →</button>${zoomctl}</div></div>`;
   return head + `<div class="mapgrid fullable${UI.fs && !UI.fsDetail ? ' nodetail' : ''}"><section class="panel mappanel" aria-labelledby="map-h"><h2 id="map-h" class="sr">Parts and connections</h2>${tool}${list ? outsideChips(G) + partList(G, named || (UI.mapChosen || {})[scope] ? sel : null) : canvas + legend}</section>
-    <article class="panel detail" id="compdetail" aria-labelledby="ct" aria-live="polite">${compDetail(sel, scope)}</article></div></div>`;
+    <article class="panel detail" id="compdetail" aria-labelledby="ct" aria-live="polite">${compDetail(sel, scope)}</article></div>${scope !== 'root' && (D.comps[scope].does || D.comps[scope].canDo) ? `<section class="panel mstory">${partStory(D.comps[scope])}</section>` : ''}</div>`;
 }
 // Parts outside the level that it uses, or that use it, as chips with how many connections each: links to their place.
 function outsideChips(G){
@@ -1874,7 +1933,7 @@ function partFiles(id){
   const c = D.comps[id], described = c.files.filter(f => c.keyFiles.some(([p, r]) => r && p === f)).length;
   const tool = `<div class="maptool"><span class="scope"><a class="btn small" href="${partHref(id)}" aria-label="Up one level">${icon('up')}Up</a>${crumbs(id)}</span></div>`;
   return `<div class="mapgrid"><section class="panel mappanel" aria-labelledby="files-h"><h2 id="files-h" class="sr">Files of ${esc(c.title)}</h2>${tool}
-    <div class="mfiles" id="mfiles">${c.fileCount ? `<p class="small soft fsum">${plural(c.fileCount, 'file')}${described ? ` · ${described} described by your agent` : ''}${c.files.length < c.fileCount ? ` · ${c.files.length} listed here` : ''}</p>${fileList(c, '', 3)}` : '<p class="soft">No files belong to this part yet.</p>'}</div></section>
+    <div class="mfiles" id="mfiles">${partStory(c)}${c.does || c.canDo ? '<h3 class="mfiles-h">Files</h3>' : ''}${c.fileCount ? `<p class="small soft fsum">${plural(c.fileCount, 'file')}${described ? ` · ${described} described by your agent` : ''}${c.files.length < c.fileCount ? ` · ${c.files.length} listed here` : ''}</p>${fileList(c, '', 3)}` : '<p class="soft">No files belong to this part yet.</p>'}${authoredSections(c, id, false)}</div></section>
     <article class="panel detail" id="compdetail" aria-labelledby="ct">${compDetail(id, parentOf(id), true)}</article></div>`;
 }
 // Files grouped by folder. A folder of more than 15 files shows the described ones and folds the rest away.

@@ -154,11 +154,33 @@ try {
   await key('Escape', 'Escape', 27);
   check('…and Esc leaves it', !await full());
 
+  // --- a leaf part's level leads with what it does and what people can do, as a table; the side panel stays short ---
+  const can = ["- `/orders today` — lists the day's orders (staff)", "- `/orders close` — stops new orders for tomorrow (senior staff)",
+    "- `/orders open` — takes orders again (senior staff)", "- `/cake add` — adds a cake to the shop (staff)", "- `/cake remove` — takes a cake off (staff)",
+    "- `/pickup move` — moves a pickup day (staff)", "- the order page — takes an order"].join('\n');
+  await run(`D.comps['order-server'].canDo = ${JSON.stringify(can)}; D.comps['order-server'].does = ${JSON.stringify('Takes each order from the page. It checks the pickup day, saves the order and asks for the email.')}`);
+  await go('#/map/part/order-server');
+  check('a leaf part\'s level shows what it does and what people can do in the main column, above its files', await run(`(() => { const m = document.getElementById('mfiles');
+    const d = m.querySelector('.mdoes'), t = m.querySelector('table.ctable'), f = m.querySelector('.fgroup');
+    return !!d && d.textContent.includes('Takes each order') && !!t && !!f && (d.compareDocumentPosition(t) & 4) && (t.compareDocumentPosition(f) & 4); })()`));
+  check('…as a table: command, what it does, who (a quiet tag); a line without a "who" spans both', await run(`(() => { const rows = [...document.querySelectorAll('#mfiles table.ctable tr')];
+    return rows.length === 7 && rows[0].querySelector('td code')?.textContent === '/orders today' && rows[0].querySelector('.whotag')?.textContent === 'Staff'
+      && rows[1].querySelector('.whotag')?.textContent === 'Senior staff' && !rows[0].textContent.includes('(staff)') && rows[6].querySelector('td[colspan="2"]') && !rows[6].querySelector('.whotag'); })()`));
+  check('…and the details beside it don\'t repeat the list', await run(`!document.querySelector('#compdetail table.ctable') && !document.querySelector('#compdetail .mcan, #compdetail .mdoes')`));
+  await go('#/map/part/ordering-online/order-server');
+  check('on a drawn level the details say how many things people can do, the first five as chips, and link to the rest', await run(`(() => { const s = document.querySelector('#compdetail .mcan');
+    return !!s && s.querySelectorAll('.cchip').length === 5 && /7/.test(s.textContent) && s.querySelector('a[href="#/map/part/order-server"]')?.textContent.includes('All 7') && !s.querySelector('li'); })()`),
+    await run(`document.querySelector('#compdetail .mcan')?.innerHTML`));
+  await size(390, 844, true);
+  await go('#/map/part/order-server');
+  check('phone: the table stacks, each row one block', await run(`(() => { const r = document.querySelector('#mfiles table.ctable tr'); return getComputedStyle(r).display === 'block' && document.documentElement.scrollWidth <= innerWidth; })()`));
+  await size(1440, 900);
+
   // --- a part's entry points, right under its summary ---
   await run(`D.comps['order-server'].canDo = ${JSON.stringify("- `/orders today` — lists the day's orders\n- The order page — takes an order")}`);
   await go('#/map/part/ordering-online/order-server');
   check('what people can do with a part shows right under its summary, open and rendered', await run(`(() => { const s = document.querySelector('#compdetail .mcan');
-    return !!s && !s.closest('details') && !!s.previousElementSibling?.matches('p.soft') && s.querySelectorAll('li').length === 2 && !!s.querySelector('li code') && !s.textContent.includes('\u0060'); })()`));
+    return !!s && !s.closest('details') && !!s.previousElementSibling?.matches('p.soft') && s.querySelectorAll('.cchip').length === 2 && !!s.querySelector('.cchip code') && !s.textContent.includes('\u0060'); })()`));
   await go('#/map/root');
 
   const fits = `(() => { const p = document.querySelector('.mappanel').getBoundingClientRect(), t = document.querySelector('.maptool');
