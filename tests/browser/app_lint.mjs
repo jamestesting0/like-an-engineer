@@ -81,6 +81,13 @@ const LINT = String.raw`(() => {
       if (Math.max(...hs) - Math.min(...hs) > 1) add('row-height', box, 'controls ' + row.items.map(([k, r]) => name(k).slice(0, 40) + '=' + r.height.toFixed(1)).join(', '));
       else if (Math.max(...ms) - Math.min(...ms) > 1) add('row-centre', box, 'centres ' + ms.map(m => m.toFixed(1)).join(', ')); } }
 
+  // 3b. A segment's label keeps one line on wider screens ("Medium and larger" once wrapped and made its control taller).
+  if (innerWidth >= 600) for (const l of main.querySelectorAll('.segc label')) { if (!vis(l) || !shown(l)) continue;
+    // Only the words count: the hidden radio inside the label has a box of its own.
+    const lines = new Set(); for (const t of [...l.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim())) {
+      const tr = document.createRange(); tr.selectNodeContents(t); for (const r of tr.getClientRects()) if (r.width > 0) lines.add(Math.round(r.top)); }
+    if (lines.size > 1) add('segment-wrap', l, 'the label ' + JSON.stringify(l.textContent.trim()) + ' wraps onto ' + lines.size + ' lines'); }
+
   // 4. An icon beside text sits on the text's centre line.
   for (const svg of main.querySelectorAll('svg')) { if (!vis(svg) || !shown(svg) || svg.closest('.canvas, .flowwrap, .seg') || svg.parentElement.closest('svg')) continue;
     const ir = svg.getBoundingClientRect(); if (ir.height > 24) continue;
