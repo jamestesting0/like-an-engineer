@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import re
 
 from . import gitops, ids
-from .paths import LaeError
+from .paths import LaeError, snapshot_cache
 from .records import Doc
 from .store import Store
 
@@ -99,9 +100,29 @@ def effective_paths(store: Store, part: Doc) -> list[str]:
     return out
 
 
+def claimed(store: Store, glob: str) -> list[str]:
+    """The tracked files one `paths:` glob names. Inside a git snapshot each glob is matched once: building the web
+    app's state asks for every part's files several times (fingerprints, owners, coverage)."""
+    cache = snapshot_cache()
+    key = ("claims", str(store.p.root), glob)
+    if cache is not None and key in cache:
+        return cache[key]
+    files = gitops.tracked_files(store.p.root)
+    wild = re.search(r"[*?\[]", glob)
+    fixed = glob[:wild.start()] if wild else glob
+    if "/" in fixed:  # only paths starting with the fixed part can match
+        start = os.path.normcase(fixed)
+        files = [f for f in files if os.path.normcase(f).startswith(start)]
+    found = [f for f in files if claims(glob, f)]
+    if cache is not None:
+        cache[key] = found
+    return found
+
+
 def files_of(store: Store, globs: list[str]) -> list[str]:
     """The tracked files these `paths:` globs name."""
-    return [f for f in gitops.tracked_files(store.p.root) if any(claims(g, f) for g in globs)]
+    hit = {f for g in globs for f in claimed(store, g)}
+    return [f for f in gitops.tracked_files(store.p.root) if f in hit]
 
 
 def fingerprint(store: Store, part: Doc) -> str:
@@ -294,14 +315,11 @@ def owners(store: Store) -> dict[str, list[str]]:
             seen.append(pid)
             pid = parts[pid].meta.get("parent")
         return len(seen)
-    files = gitops.tracked_files(store.p.root)
     best: dict[str, tuple[tuple[int, ...], list[str]]] = {}
     for pid, part in parts.items():
         level = depth(pid)
         for glob in part.meta.get("paths") or []:
-            for f in files:
-                if not claims(glob, f):
-                    continue
+            for f in claimed(store, glob):
                 score = (*specificity(glob, f), level)
                 held = best.get(f)
                 if held is None or score > held[0]:

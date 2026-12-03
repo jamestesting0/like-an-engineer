@@ -369,7 +369,7 @@
   // that connect are laid out left to right together; the pieces sit side by side, wrapping at `opts.wrap` (by default
   // the width the canvas shows at 85 %). spec: {core: {nodes, edges}, rows: [{key, title, nodes, edges}]}; the result
   // is layout()'s, plus `titles`.
-  const ROW_GAP = 36, PIECE_GAP = 20, LINE_GAP = 18, TITLE = 26;
+  const ROW_GAP = 36, PIECE_GAP = 20, LINE_GAP = 18, TITLE = 32;  // TITLE: room for a title and the tags under it
   function compose(spec, opts) {
     opts = opts || {};
     const view = opts.view || [1000, 620], wrap = opts.wrap || Math.max(480, view[0] / 0.85);
@@ -425,8 +425,8 @@
 
   // A level as the page shows it: the composed drawing when the canvas (`view`, with `pad` around the drawing) shows it
   // whole at 85 % or more; otherwise focus mode, the graph's parts set out in rows like the others, as many to a line
-  // as shows them largest, and no lines drawn (the page tags the selected part's connections instead). `services`:
-  // graph parts listed after the others there.
+  // as shows them largest, under `opts.focusTitle`, and no lines drawn (the page tags the selected part's connections
+  // instead). `services`: graph parts listed after the others there.
   const READABLE = 0.85;
   function readable(spec, opts) {
     opts = opts || {};
@@ -437,7 +437,7 @@
     const later = new Set(opts.services || []), nodes = [...spec.core.nodes.filter(n => !later.has(n.id)), ...spec.core.nodes.filter(n => later.has(n.id))];
     const grid = small => {
       const core = small ? nodes.map(n => ({...n, ...n.small})) : nodes, all = {core: {nodes: [], edges: []},
-        rows: [{key: 'core', title: '', nodes: core, edges: []}, ...spec.rows.map(r => ({...r, edges: []}))]};
+        rows: [{key: 'core', title: opts.focusTitle || '', nodes: core, edges: []}, ...spec.rows.map(r => ({...r, edges: []}))]};
       const widest = Math.max(...all.rows.flatMap(r => r.nodes.map(n => n.w)));
       let best = null;
       for (let columns = 1; columns <= 6; columns++) {

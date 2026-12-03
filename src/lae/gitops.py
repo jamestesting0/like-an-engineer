@@ -99,7 +99,7 @@ def blobs(root: Path, paths: list[str], at: str | None = None) -> dict[str, str 
     if cache is not None:
         found = {p: cache[("blob", str(root), p)] for p in wanted if ("blob", str(root), p) in cache}
         # A file `git status` reports unchanged has the hash the index holds for it; only the others are hashed.
-        dirty = set(unstaged_changes(root))
+        dirty = set(unstaged_changes(root, check=False))  # asked as coverage.report asks it, so git runs it once
         index = {}
         for entry in git(root, "ls-files", "-s", "-z").split("\0"):
             if "\t" in entry:
@@ -154,36 +154,17 @@ def tracked_files(root: Path) -> list[str]:
     return [f for f in git(root, "ls-files").splitlines() if f]
 
 
-def glob_files(root: Path, pattern: str) -> list[str]:
-    """The tracked files one `paths:` pattern matches. Inside a git snapshot each pattern is matched once: a state
-    build asks for every part's files several times (fingerprints, owners, coverage)."""
-    cache = snapshot_cache()
-    key = ("glob", str(root), pattern)
-    if cache is not None and key in cache:
-        return cache[key]
-    files = tracked_files(root)
-    wild = re.search(r"[*?\[]", pattern)
-    fixed = pattern[:wild.start()] if wild else pattern
-    if "/" in fixed:  # only full paths can match, and only those starting with the fixed part
-        start = os.path.normcase(fixed)
-        files = [f for f in files if os.path.normcase(f).startswith(start)]
-    found = [f for f in files if matches(f, [pattern])]
-    if cache is not None:
-        cache[key] = found
-    return found
-
-
 def expand(root: Path, patterns: list[str]) -> list[str]:
-    hit = {f for pat in patterns for f in glob_files(root, pat)}
-    return [f for f in tracked_files(root) if f in hit]
+    files = tracked_files(root)
+    return [f for f in files if matches(f, patterns)]
 
 
 def staged_files(root: Path) -> list[str]:
     return [f for f in git(root, "diff", "--cached", "--name-only", "--no-renames").splitlines() if f]
 
 
-def unstaged_changes(root: Path) -> list[str]:
-    out = git(root, "status", "--porcelain", "--untracked-files=all")
+def unstaged_changes(root: Path, check: bool = True) -> list[str]:
+    out = git(root, "status", "--porcelain", "--untracked-files=all", check=check)
     files = []
     for line in out.splitlines():
         status, path = line[:2], line[3:]

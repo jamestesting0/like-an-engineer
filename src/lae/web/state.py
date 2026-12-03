@@ -474,23 +474,27 @@ SUPPORT_FILE = re.compile(r"(^|/)(tests?|__tests__|spec|specs|docs?|\.github)/|(
 
 def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
     """The map's parts, for the page to lay out itself (web-app.md, How it works): connections with their labels, key
-    files with what each is responsible for, and the files each part holds. A file belongs to the part whose pattern
-    names it most specifically (mapping.owners); between parts that name it equally, to the deepest, so every file is
-    listed once. `unmapped`: the files on no part (coverage.report)."""
-    from ..mapping import connections, fingerprint, key_files, owners
+    files with what each is responsible for, and the files each part holds: each file under its one owner
+    (mapping.owners), so every file is listed once. `unmapped`: the files on no part (coverage.report)."""
+    from ..mapping import connections, effective_paths, files_of, fingerprint, key_files, owners
     comps = {}
+    parts = {p.meta["id"]: p for p in store.parts}
+    # A part renamed with `lae map rename` keeps its old ids as aliases; older records still name it by them.
+    current = {a: pid for pid, p in parts.items() for a in listed(p.meta.get("aliases"))}
+
+    def named(doc: Doc) -> list[str]:
+        return [current.get(x, x) for x in listed(doc.meta.get("parts"))]
     by_feature: dict[str, list[str]] = {}
     for f in store.features:
-        for p in f.doc.meta.get("parts") or []:
+        for p in named(f.doc):
             by_feature.setdefault(p, []).append(f.slug)
     slugs = {f.slug for f in store.features}
     for d in store.log:
-        for p in d.meta.get("parts") or []:
+        for p in named(d):
             for slug in listed(d.meta.get("features")):
                 if slug in slugs and slug not in by_feature.setdefault(p, []):
                     by_feature[p].append(slug)
-    building = {p for d in store.log if d.meta.get("outcome") == "in-progress" for p in d.meta.get("parts") or []}
-    parts = {p.meta["id"]: p for p in store.parts}
+    building = {p for d in store.log if d.meta.get("outcome") == "in-progress" for p in named(d)}
 
     def lineage(pid: str) -> list[str]:
         seen: list[str] = []
@@ -500,10 +504,10 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
         return seen
     owned: dict[str, list[str]] = {pid: [] for pid in parts}
     for f, claim in owners(store).items():
-        owned[max(claim, key=lambda pid: len(lineage(pid)))].append(f)
+        owned[claim[0]].append(f)
     # Every part's fingerprint hashes its files; hashing them all at once asks git once, not once per part.
-    gitops.blobs(store.p.root, gitops.expand(store.p.root, [g for p in parts.values() for g in p.meta.get("paths") or []]))
-    # Support: a part says so (`role: support`), or everything it and the parts inside it hold is tests, docs or images.
+    gitops.blobs(store.p.root, files_of(store, [g for p in parts.values() for g in effective_paths(store, p)]))
+    # Support: a part says so (`role: support`), or everything it and the parts inside it hold is tests or docs.
     held: dict[str, list[str]] = {pid: [] for pid in parts}
     for pid, files in owned.items():
         for up in lineage(pid):
@@ -553,16 +557,12 @@ def flow_drawing(doc: Doc, labels: dict[tuple[str, str], str]) -> dict:
     names one. A branch that goes "back to 3" is a loop (`back`). The lanes are the flow's `parts:` plus any tag it
     leaves out, so every step has its column."""
     from ..mapping import flow_steps
-    from ..workflows import BACK   # a loop is written as in a workflow: "- if … → back to 3"
     raw, branches, _ = flow_steps(doc.section("Steps"))
     steps = []
     for i, x in enumerate(raw):
         after = raw[i + 1]["c"] if i + 1 < len(raw) else x["c"]
         steps.append({"c": x["c"], "t": x["t"], "text": " ".join(TECH_ASIDE.sub("", x["t"]).split()) or x["t"],
                       "tech": TECH_ASIDE.findall(x["t"]), "handoff": labels.get((x["c"], after)) if after != x["c"] else None})
-    for b in branches:
-        back = None if b["c"] else BACK.match(b["t"])
-        b["back"] = int(back.group(1)) if back else None
     tags = [tag for i, x in enumerate(steps) for tag in [x["c"]] + [b["c"] for b in branches if b["after"] == i and b["back"] is None]]
     lanes = list(dict.fromkeys(listed(doc.meta.get("parts")) + tags))
     if "" in lanes:  # steps without a tag share one lane, the last

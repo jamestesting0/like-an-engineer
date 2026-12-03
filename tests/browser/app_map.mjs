@@ -154,7 +154,7 @@ try {
   await go('#/map/ordering-online');
   check('phone: the level is a list of the parts', (await run(`[...document.querySelectorAll('.mcards .mct')].map(a => a.textContent)`)).join() === 'Order pages,Order server,Card payments',
     JSON.stringify(await run(`[...document.querySelectorAll('.mcards .mct')].map(a => a.textContent)`)));
-  check('…with their connections in words', (await run(`document.querySelector('.mcards').innerText`)).includes('sends orders to Order server'));
+  check('…with the parts each uses and is used by', (await run(`document.querySelector('.mcards').innerText`)).includes('Uses Order server'));
   await click('[data-mapview="canvas"]');
   await settle();
   check('phone: Show diagram draws the level inside its frame', await run(`!!document.querySelector('#canvas .mstage.placed') && document.documentElement.scrollWidth <= innerWidth`));
@@ -177,7 +177,7 @@ try {
     const band = key => run(`[...document.querySelectorAll('#canvas .mbox.${key}')].map(b => b.dataset.part)`);
     const shared = await band('shared');
     check('large map: the parts nearly everything uses sit in a row of their own', shared.includes('data-and-settings') && shared.includes('messaging-service'), JSON.stringify(shared));
-    check('…and tests and guides in the support row', JSON.stringify(await band('support')) === JSON.stringify(['testing-and-docs']));
+    check('…and the testing area in the support row', JSON.stringify(await band('support')) === JSON.stringify(['testing-and-docs']));
     // Drawn lines join parts of the same group only: none runs to the rows from the graph above them.
     check('…and none of the connections into those rows is drawn', await run(`[...document.querySelectorAll('#canvas .medge')].filter(p => getComputedStyle(p).display !== 'none')
       .every(p => { const g = id => document.querySelector('#canvas .mbox[data-part="' + id + '"]').classList; return ['core', 'shared', 'support'].some(k => g(p.dataset.a).contains(k) && g(p.dataset.b).contains(k)); })`));
@@ -187,6 +187,18 @@ try {
     await go('#/map/classes');
     check('large map: an area\'s outside parts are chips with how many connections', (await run(`document.querySelector('#canvas .mchip[data-chip="data-and-settings"]')?.textContent`) || '').match(/Data and settings\s*\d+/),
       await run(`document.querySelector('#canvas .mchipband')?.innerText`));
+    // At phone width a row's title can leave no room for a chip beside it: the row once showed only "+4 more".
+    await size(390, 844, true);
+    await load(large);
+    await go('#/map/classes');
+    const chipRows = () => run(`[...document.querySelectorAll('.mappanel .mchips')].map(r => { const all = [...r.querySelectorAll('.mchip')], shown = all.filter(c => !c.hidden),
+      more = r.querySelector('.mchipmore'), tops = new Set(shown.map(c => Math.round(c.getBoundingClientRect().top)));
+      return [shown.length, all.length, more ? +more.textContent.match(/\\d+/)[0] : 0, tops.size, shown.every(c => c.getBoundingClientRect().right <= r.getBoundingClientRect().right + 1)]; })`);
+    const rows = await chipRows();
+    check('phone, large map: each row of outside parts shows one line of them, "+n more" for the rest, none past the edge',
+      rows.length > 0 && rows.some(([, , more]) => more) && rows.every(([shown, all, more, lines, inside]) => shown >= 1 && shown + more === all && lines === 1 && inside), JSON.stringify(rows));
+    await click('.mappanel .mchipmore');
+    check('…and "+n more" shows them all', (await chipRows()).some(([shown, all, more]) => shown === all && all > 1 && !more), JSON.stringify(await chipRows()));
   }
   check('no script errors', !errors.length, errors.join(' | '));
 } finally {
