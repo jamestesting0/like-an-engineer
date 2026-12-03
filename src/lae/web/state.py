@@ -466,12 +466,18 @@ def source_state(doc: Doc, people: People) -> dict:
 FILES_SHOWN = 3000  # files listed in the page's data, across all parts; the rest are only counted
 
 
+# Files that test or document the project rather than run it: a part holding only these is support. (Images are
+# left out: a site's pictures are part of what it does.)
+SUPPORT_FILE = re.compile(r"(^|/)(tests?|__tests__|spec|specs|docs?|\.github)/|(^|/)(test_[^/]*|[^/]*_test\.[a-z]+|[^/]*\.(test|spec)\.[a-z]+"
+                          r"|conftest\.py|[^/]*\.(md|rst))$", re.I)
+
+
 def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
     """The map's parts, for the page to lay out itself (web-app.md, How it works): connections with their labels, key
-    files with what each is responsible for, and the files each part holds. A file several parts match belongs to the
-    deepest of them, then to the one whose pattern is most specific (the most characters that aren't wildcards), so
-    every file is listed once. `unmapped`: the files on no part (coverage.report)."""
-    from ..mapping import connections, fingerprint, key_files
+    files with what each is responsible for, and the files each part holds. A file belongs to the part whose pattern
+    names it most specifically (mapping.owners); between parts that name it equally, to the deepest, so every file is
+    listed once. `unmapped`: the files on no part (coverage.report)."""
+    from ..mapping import connections, fingerprint, key_files, owners
     comps = {}
     by_feature: dict[str, list[str]] = {}
     for f in store.features:
@@ -486,19 +492,24 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
     building = {p for d in store.log if d.meta.get("outcome") == "in-progress" for p in d.meta.get("parts") or []}
     parts = {p.meta["id"]: p for p in store.parts}
 
-    def depth(pid: str) -> int:
+    def lineage(pid: str) -> list[str]:
         seen: list[str] = []
         while pid in parts and pid not in seen:  # a parent loop (`lae check` reports it) still ends
             seen.append(pid)
             pid = parts[pid].meta.get("parent")
-        return len(seen)
-    patterns = [(depth(pid), len(pat) - sum(pat.count(c) for c in "*?["), pid, pat)
-                for pid, p in parts.items() for pat in p.meta.get("paths") or []]
+        return seen
     owned: dict[str, list[str]] = {pid: [] for pid in parts}
-    for f in gitops.tracked_files(store.p.root):
-        hits = [(d, spec, pid) for d, spec, pid, pat in patterns if gitops.matches(f, [pat])]
-        if hits:
-            owned[max(hits, key=lambda h: (h[0], h[1]))[2]].append(f)
+    for f, claim in owners(store).items():
+        owned[max(claim, key=lambda pid: len(lineage(pid)))].append(f)
+    # Every part's fingerprint hashes its files; hashing them all at once asks git once, not once per part.
+    gitops.blobs(store.p.root, gitops.expand(store.p.root, [g for p in parts.values() for g in p.meta.get("paths") or []]))
+    # Support: a part says so (`role: support`), or everything it and the parts inside it hold is tests, docs or images.
+    held: dict[str, list[str]] = {pid: [] for pid in parts}
+    for pid, files in owned.items():
+        for up in lineage(pid):
+            held[up] += files
+    support = {pid for pid, p in parts.items() if p.meta.get("role") == "support"
+               or ((p.meta.get("role") or "internal") == "internal" and held[pid] and all(SUPPORT_FILE.search(f) for f in held[pid]))}
     total = sum(len(v) for v in owned.values())
     for pid, part in parts.items():
         m = part.meta
@@ -510,7 +521,7 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
             described = {k for k, _ in keys}
             files = sorted(sorted(files, key=lambda f: f not in described)[:max(20, FILES_SHOWN * len(files) // total)])
         parent = m.get("parent")
-        comps[pid] = {"title": m.get("title"), "parent": parent, "role": m.get("role") or "internal",
+        comps[pid] = {"title": m.get("title"), "parent": parent, "role": m.get("role") or "internal", "support": pid in support,
                       "kind": {"service": f"Outside service · {m.get('service') or ''}".strip(" ·"), "planned": "Planned"}
                       .get(m.get("role"), f"Inside {parts[parent].meta.get('title')}" if parent in parts else "Part of your project"),
                       "summary": m.get("summary") or first(part.section("What it does")),

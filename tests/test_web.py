@@ -854,15 +854,18 @@ BROWSER_TESTS = Path(__file__).parent / "browser"
 
 
 def busy_map(root):
-    """Five more top-level parts, each using two of the sample's areas, so the whole-system map has more than 8
-    connections."""
+    """Five more top-level parts, two handing work to three that order through Ordering online, so the whole-system
+    graph draws 10 lines: drawn on a large screen, in focus mode at 1440 px. Few enough use Ordering online that it
+    stays in the graph rather than the shared row."""
     import sys
     parts = root / ".lae/map/parts"
-    for i in range(5):
-        subprocess.run([sys.executable, "-m", "lae", "new", "part", f"Extra part {i + 1}"], cwd=root, capture_output=True, check=True)
-        page = parts / f"extra-part-{i + 1}.md"
-        page.write_text(page.read_text(encoding="utf-8").replace("depends_on: []", "depends_on:\n- {id: saved-orders, label: reads}\n"
-                                                                 "- {id: for-the-bakery, label: tells}\n"), encoding="utf-8")
+    uses = {1: [(3, "hands work to"), (4, "hands work to")], 2: [(4, "hands work to"), (5, "hands work to")]}
+    for i in range(1, 6):
+        subprocess.run([sys.executable, "-m", "lae", "new", "part", f"Extra part {i}"], cwd=root, capture_output=True, check=True)
+    for i in range(1, 6):
+        page = parts / f"extra-part-{i}.md"
+        lines = [f"- {{id: extra-part-{j}, label: {label}}}\n" for j, label in uses.get(i, [])] or ["- {id: ordering-online, label: orders through}\n"]
+        page.write_text(page.read_text(encoding="utf-8").replace("depends_on: []", "depends_on:\n" + "".join(lines)), encoding="utf-8")
 
 
 def more_to_do(root):
@@ -1012,12 +1015,20 @@ def test_every_page_renders_in_a_real_browser_at_desktop_and_phone_width(sample_
 
 
 @pytest.mark.browser
-def test_the_map_and_workflow_views_work_in_a_real_browser(sample_app):
-    """The map's levels, files and Files tab work by mouse, keyboard and at phone width; and the Workflows section's
-    views work."""
+def test_the_map_and_workflow_views_work_in_a_real_browser(sample_app, tmp_path):
+    """The map's levels, files and Files tab work by mouse, keyboard and at phone width, and a large map's levels stay
+    readable; and the Workflows section's views work."""
     import sys
     root, url = sample_app
-    map_run = subprocess.run(["node", str(BROWSER_TESTS / "app_map.mjs"), url], capture_output=True, text=True, timeout=300, encoding="utf-8")
+    # The map's levels on the sample, then the floors on a large map (79 parts, about 320 connections).
+    from synthetic_map import build as large_map
+    big = large_map(tmp_path / "large")
+    opened = subprocess.run([sys.executable, "-m", "lae", "open", "--no-browser"], cwd=big, capture_output=True, text=True, encoding="utf-8")
+    try:
+        map_run = subprocess.run(["node", str(BROWSER_TESTS / "app_map.mjs"), url, opened.stdout.split()[-1]], capture_output=True, text=True,
+                                 timeout=300, encoding="utf-8")
+    finally:
+        subprocess.run([sys.executable, "-m", "lae", "open", "--stop"], cwd=big, capture_output=True)
     if "SKIP" in map_run.stdout:
         pytest.skip("Chrome isn't installed")
     assert map_run.returncode == 0, map_run.stdout + map_run.stderr
@@ -1032,8 +1043,8 @@ def test_every_owner_action_and_map_interaction_works_in_a_real_browser(sample_a
     root, url = sample_app
     actions = subprocess.run(["node", str(BROWSER_TESTS / "app_actions.mjs"), url, str(root)], capture_output=True, text=True, timeout=300, encoding="utf-8")
     assert actions.returncode == 0, actions.stdout + actions.stderr
-    # Real mouse input on the map and a flow. A busy map (more than 8 connections) redraws when a part is
-    # selected, which once left dragging, zoom and Fit moving a detached copy.
+    # Real mouse input on the map and a flow. On a busy map (more than 8 lines), selecting a part once redrew the
+    # map, which left dragging, zoom and Fit moving a detached copy.
     busy_map(root)
     moves = subprocess.run(["node", str(BROWSER_TESTS / "app_interact.mjs"), url], capture_output=True, text=True, timeout=300, encoding="utf-8")
     assert moves.returncode == 0, moves.stdout + moves.stderr

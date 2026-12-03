@@ -55,8 +55,10 @@ def app_html() -> bytes:
     return (resources.files("lae") / "web" / "static" / "app.html").read_bytes()
 
 
-# The page's scripts besides its own: the map's layout and the library it builds on (vendor/dagre.min.js.LEGAL.txt).
-SCRIPTS = {"/static/maplayout.js": ("maplayout.js",), "/static/vendor/dagre.min.js": ("vendor", "dagre.min.js")}
+# The page's scripts besides its own: what a map level shows, how it is laid out, and the layout library
+# (vendor/dagre.min.js.LEGAL.txt).
+SCRIPTS = {"/static/maplayout.js": ("maplayout.js",), "/static/mapscope.js": ("mapscope.js",),
+           "/static/vendor/dagre.min.js": ("vendor", "dagre.min.js")}
 
 
 class Handler(BaseHTTPRequestHandler):

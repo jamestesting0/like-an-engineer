@@ -12,7 +12,7 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
-from .paths import LaeError, git
+from .paths import LaeError, git, snapshot_cache
 
 TRAILER = re.compile(r"^(LAE-[A-Za-z]+):\s*(.+?)\s*$", re.M)
 SECRET_NAMES = [".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed25519*", "*.p12", "*.pfx", "credentials.json",
@@ -92,10 +92,24 @@ def blob_hash(root: Path, rel: str) -> str | None:
 def blobs(root: Path, paths: list[str], at: str | None = None) -> dict[str, str | None]:
     """Git's content hash of each file, in the working tree or at commit `at`; None where the file is absent."""
     wanted = sorted(set(paths))
-    found: dict[str, str] = {}
+    found: dict[str, str | None] = {}
+    # Inside a git snapshot each working-tree file is hashed once, so a state build that fingerprints every part
+    # asks git once for all of them (state.map_state hashes them together first).
+    cache = snapshot_cache() if not at else None
+    if cache is not None:
+        found = {p: cache[("blob", str(root), p)] for p in wanted if ("blob", str(root), p) in cache}
+        # A file `git status` reports unchanged has the hash the index holds for it; only the others are hashed.
+        dirty = set(unstaged_changes(root))
+        index = {}
+        for entry in git(root, "ls-files", "-s", "-z").split("\0"):
+            if "\t" in entry:
+                meta, rel = entry.split("\t", 1)
+                index[rel] = meta.split()[1]
+        found.update({p: index[p] for p in wanted if p not in found and p in index and p not in dirty})
+    todo = [p for p in wanted if p not in found]
     # Batched so a long path list stays under Windows' command-line limit.
-    for i in range(0, len(wanted), 200):
-        chunk = wanted[i:i + 200]
+    for i in range(0, len(todo), 200):
+        chunk = todo[i:i + 200]
         if at:
             for entry in git(root, "ls-tree", "-r", "-z", at, "--", *chunk).split("\0"):
                 if "\t" in entry:
@@ -105,6 +119,8 @@ def blobs(root: Path, paths: list[str], at: str | None = None) -> dict[str, str 
             present = [p for p in chunk if (root / p).is_file()]
             if present:
                 found.update(zip(present, git(root, "hash-object", "--stdin-paths", input="\n".join(present) + "\n").split()))
+    if cache is not None:
+        cache.update({("blob", str(root), p): found.get(p) for p in wanted})
     return {p: found.get(p) for p in wanted}
 
 
@@ -129,16 +145,37 @@ def tree_hash(root: Path, paths: list[str], at: str | None = None) -> str:
 
 
 def matches(path: str, patterns: list[str]) -> bool:
-    return any(fnmatch.fnmatch(path, pat) or fnmatch.fnmatch(Path(path).name, pat) for pat in patterns)
+    # A pattern with a "/" can't match a file's bare name, which has none; git's paths always use "/".
+    name = path.rsplit("/", 1)[-1]
+    return any(fnmatch.fnmatch(path, pat) or ("/" not in pat and fnmatch.fnmatch(name, pat)) for pat in patterns)
 
 
 def tracked_files(root: Path) -> list[str]:
     return [f for f in git(root, "ls-files").splitlines() if f]
 
 
-def expand(root: Path, patterns: list[str]) -> list[str]:
+def glob_files(root: Path, pattern: str) -> list[str]:
+    """The tracked files one `paths:` pattern matches. Inside a git snapshot each pattern is matched once: a state
+    build asks for every part's files several times (fingerprints, owners, coverage)."""
+    cache = snapshot_cache()
+    key = ("glob", str(root), pattern)
+    if cache is not None and key in cache:
+        return cache[key]
     files = tracked_files(root)
-    return [f for f in files if matches(f, patterns)]
+    wild = re.search(r"[*?\[]", pattern)
+    fixed = pattern[:wild.start()] if wild else pattern
+    if "/" in fixed:  # only full paths can match, and only those starting with the fixed part
+        start = os.path.normcase(fixed)
+        files = [f for f in files if os.path.normcase(f).startswith(start)]
+    found = [f for f in files if matches(f, [pattern])]
+    if cache is not None:
+        cache[key] = found
+    return found
+
+
+def expand(root: Path, patterns: list[str]) -> list[str]:
+    hit = {f for pat in patterns for f in glob_files(root, pat)}
+    return [f for f in tracked_files(root) if f in hit]
 
 
 def staged_files(root: Path) -> list[str]:

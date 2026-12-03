@@ -1,8 +1,10 @@
 // Measures the map layout (src/lae/web/static/maplayout.js) on fixed graphs and 300 seeded random ones, with its own
 // geometry checks rather than the layout's: no two boxes closer than 12 px, no line through a box it doesn't connect,
 // no two lines running along each other, no label touching a box, another label or another line, a label on its own
-// line, few bends and crossings, and the same picture for the same input. Prints a JSON report; exits 1 on a failure.
-// Usage: node tests/map_layout.mjs
+// line, few bends and crossings, and the same picture for the same input. Then the levels of a large map
+// (tests/synthetic_map.py) as the page builds them (mapscope.js, then readable()): each must be readable whole on the
+// canvas a 1440 × 900 window gives, at 85 % or more, and drawn as cleanly. Prints a JSON report; exits 1 on a failure.
+// Usage: node tests/map_layout.mjs [large-map.json]
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +12,9 @@ import vm from 'node:vm';
 
 const STATIC = new URL('../src/lae/web/static/', import.meta.url);
 vm.runInThisContext(readFileSync(new URL('vendor/dagre.min.js', STATIC), 'utf8'));
-const { layout } = createRequire(import.meta.url)(fileURLToPath(new URL('maplayout.js', STATIC)))(globalThis.dagre);
+const require = createRequire(import.meta.url);
+const { layout, readable } = require(fileURLToPath(new URL('maplayout.js', STATIC)))(globalThis.dagre);
+const { level } = require(fileURLToPath(new URL('mapscope.js', STATIC)));
 
 // ----- fixtures -----
 const label = text => ({ lw: Math.round(text.length * 6.4) + 16, lh: 20 });
@@ -194,5 +198,36 @@ report.random = {
   graphsWithMedianOver2: rows.filter(r => r.median > 2).length, edgesWith4Bends: pooled.filter(b => b === 4).length,
   meanMs: mean('ms'), maxMs: Math.max(...rows.map(r => r.ms)),
 };
+
+// ----- a large map's levels, as the page builds them -----
+// The canvas at 1440 × 900 is about 780 × 650 px; Fit keeps 16 px each side and the chips of outside parts take about
+// 80 px at its top. Boxes are estimated as the page measures them: 256 px wide, 110 px tall in the graph and 64 in the
+// rows below it (no summary there); labels 7 px a character, wrapping at 150 px.
+const LARGE = process.argv[2];
+if (LARGE) {
+  const comps = JSON.parse(readFileSync(LARGE, 'utf8'));
+  report.large = {};
+  for (const scope of ['root', 'classes', 'class-running', 'exams-and-rewards']) {
+    const L = level(comps, scope), chips = L.outside.uses.length || L.outside.usedBy.length ? 80 : 0;
+    const view = [780 - 32, 650 - chips - 32].map(v => Math.floor(v / 20) * 20);
+    const box = (id, h) => ({ id, w: 256, h, small: { w: 256, h: 64 } });
+    const line = e => { const w = Math.min(150, e.label.length * 7 + 16); return { id: e.id, from: e.from, to: e.to, lw: w, lh: e.label.length * 7 + 16 > 150 ? 37 : 20 }; };
+    const within = ids => L.lines.filter(e => ids.includes(e.from) && ids.includes(e.to)).map(line);
+    const spec = { core: { nodes: L.core.map(id => box(id, 110)), edges: within(L.core) },
+      rows: [['shared', L.shared], ['support', L.support]].map(([key, ids]) => ({ key, title: key, nodes: ids.map(id => box(id, 64)), edges: within(ids) })) };
+    const out = readable(spec, { view, pad: 28 });
+    const shown = out.compact ? spec.core.nodes.map(n => ({ ...n, ...n.small })) : spec.core.nodes;
+    const drawn = out.focus ? { nodes: [...shown, ...spec.rows.flatMap(r => r.nodes)], edges: [] }
+      : { nodes: [...spec.core.nodes, ...spec.rows.flatMap(r => r.nodes)], edges: [...spec.core.edges, ...spec.rows.flatMap(r => r.edges)] };
+    const m = measure(drawn, out), fail = [...m.problems];
+    if (out.zoom < 0.85) fail.push(`shown at ${Math.round(out.zoom * 100)} %`);
+    if (m.maxBends > 4) fail.push(`an edge with ${m.maxBends} bends`);
+    if (JSON.stringify(readable(spec, { view, pad: 28 })) !== JSON.stringify(out)) fail.push('a second run drew a different picture');
+    if (fail.length) report.failures.push({ name: `large map · ${scope}`, fail: fail.slice(0, 8) });
+    report.large[scope] = { parts: L.members.length, graph: L.core.length, shared: L.shared.length, support: L.support.length,
+      compact: !!out.compact, lines: drawn.edges.length, connections: L.edges.filter(e => !e.out).reduce((n, e) => n + e.under.length, 0), focus: out.focus,
+      zoom: Math.round(out.zoom * 100) / 100, crossings: m.crossings, maxBends: m.maxBends, problems: m.problems.length };
+  }
+}
 console.log(JSON.stringify(report, null, 1));
 process.exit(report.failures.length ? 1 : 0);

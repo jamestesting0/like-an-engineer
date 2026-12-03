@@ -278,7 +278,7 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .canvas.active{box-shadow:inset 0 0 0 1px var(--ink3)}
 .hint-touch{display:none}
 @media (pointer:coarse){.hint-touch{display:inline}.hint-mouse{display:none}}
-.canvas{position:relative;height:clamp(460px,calc(100vh - 300px),760px);background:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);overflow:hidden;overflow:clip;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.canvas{position:relative;height:clamp(460px,calc(100vh - 250px),800px);background:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);overflow:hidden;overflow:clip;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
 .canvas.dragging{cursor:grabbing}
 .maptool{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px}
 .maptool .scope{display:flex;align-items:center;gap:10px;font-size:14px;margin-right:auto;flex-wrap:wrap}
@@ -291,18 +291,17 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:10px 14px;font-size:12.5px;color:var(--ink2)}
 .legend svg{vertical-align:-1px;margin-right:6px}
 .legend svg.i{width:15px;height:15px;vertical-align:-3px}
-.mswatch{display:inline-block;width:18px;height:11px;border:1px solid var(--line);background:var(--sunk);border-radius:3px;margin-right:6px;vertical-align:-1px}
 /* The stage is drawn at 100 % and moved and scaled as one; boxes and labels are HTML so text wraps and is measured. */
 .mstage{position:absolute;left:0;top:0;transform-origin:0 0;visibility:hidden}
 .mstage.placed{visibility:visible}
 .medges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
-.medge{fill:none;stroke:var(--ink3);stroke-width:1.5;stroke-linejoin:round;transition:opacity .15s}
+.medge{fill:none;stroke:var(--ink3);stroke-width:var(--w,1.5);stroke-linejoin:round;transition:opacity .15s}
 .medge.planned{stroke-dasharray:6 5}
-.medge.on{stroke:var(--ink);stroke-width:2.2}
+.medge.on{stroke:var(--ink);stroke-width:calc(var(--w,1.5) + .7)}
 .medge.dim{opacity:.22}
 .marr{fill:var(--ink3)}
 .marr.on{fill:var(--ink)}
-.mlabel{position:absolute;max-width:128px;padding:1px 8px 2px;border-radius:9px;background:var(--canvas);color:var(--ink2);font:500 12px/16px var(--font);text-align:center;white-space:normal;overflow-wrap:anywhere;pointer-events:none;transition:opacity .15s}
+.mlabel{position:absolute;max-width:150px;padding:1px 8px 2px;border-radius:9px;background:var(--canvas);color:var(--ink2);font:500 13px/17px var(--font);text-align:center;white-space:normal;overflow-wrap:anywhere;pointer-events:none;transition:opacity .15s}
 .mlabel.on{color:var(--ink);font-weight:650}
 .mlabel.dim{opacity:.35}
 .canvas.busy .mlabel:not(.on){visibility:hidden}
@@ -311,15 +310,35 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .mbox:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 .mbox.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:var(--accent-soft)}
 .mbox.planned{border-style:dashed;background:var(--surface)}
-.mbox.out{border-color:var(--line2);background:var(--sunk);box-shadow:none}
-.mbox.out .mt{color:var(--ink2)}
-.mbox.out .ms{color:var(--ink3)}
 .mbox.dim{opacity:.45}
 .mbox.dim:hover,.mbox.dim:focus-visible{opacity:1}
-.mbox .mk{display:flex;align-items:center;gap:4px;font-size:12px;line-height:16px;font-weight:550;color:var(--ink3)}
-.mbox .mchev{width:14px;height:14px;margin-left:auto;color:var(--ink3)}
+.mbox .mk{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;padding-right:14px;font-size:13px;line-height:17px;font-weight:550;color:var(--ink3)}
+.mbox .mchev{position:absolute;top:11px;right:10px;width:14px;height:14px;color:var(--ink3)}
 .mbox .mt{font-size:15.5px;line-height:20px;font-weight:650;letter-spacing:-.005em}
 .mbox .ms{font-size:13px;line-height:18px;color:var(--ink2)}
+.mbox .mused{padding:0 7px;border-radius:9px;background:var(--sunk);color:var(--ink2);font-size:13px;line-height:18px;white-space:nowrap}
+.mbox.support{background:var(--surface);border-color:var(--line2);box-shadow:none}
+.mbox.support .mt{color:var(--ink2)}
+.mtag{position:absolute;left:10px;top:-11px;padding:0 8px;border-radius:9px;background:var(--accent);color:var(--on-accent);font:600 13px/20px var(--font);white-space:nowrap;pointer-events:none}
+.mband-t{position:absolute;margin:0;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3);white-space:nowrap}
+.canvas.focus .medge,.canvas.focus .mlabel{display:none}
+.mfocus-note{display:none}
+.mappanel:has(.canvas.focus) .mfocus-note{display:inline}
+.mappanel:has(.canvas.focus) .mrows-note{display:none}
+.mchips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 14px 10px;font-size:13px}
+.mchipband{position:absolute;z-index:2;top:0;left:0;right:0;padding-top:8px;background:color-mix(in srgb,var(--canvas) 94%,transparent);border-bottom:1px solid var(--line2);cursor:default}
+.mchipband .mchips{padding:0 14px 8px;flex-wrap:nowrap;overflow:hidden}
+.mchipband .mchips.open{flex-wrap:wrap}
+.mchipband .mchip,.mchipband .mchips-t{flex:none}
+.mchipmore{flex:none;border:0;background:none;padding:2px 4px;color:var(--accent-ink);font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.mbox.shared .ms,.mbox.support .ms,.mbox.compact .ms{display:none}
+.mchips-t{color:var(--ink3);font-weight:600;margin-right:4px}
+.mchip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border:1px solid var(--line);border-radius:999px;background:var(--raise);color:var(--ink);text-decoration:none;font-size:13px;line-height:20px}
+.mchip .n{color:var(--ink3);font-size:12px}
+.mchip:hover{border-color:var(--ink3)}
+.mchip.on{border-color:var(--accent);background:var(--accent-soft);font-weight:600}
+.mchip.dim{opacity:.5}
+.mcards-h{font-size:13.5px;color:var(--ink3);font-weight:600;padding:16px 16px 4px;border-top:1px solid var(--line2)}
 .conns{list-style:none;margin:0;padding:0}
 .conns>li{padding:5px 0;line-height:1.4}
 .conns .cw{color:var(--ink3);margin-right:2px}
@@ -775,6 +794,7 @@ table.cmp .sel{background:var(--accent-soft)}
 
 <script src="static/vendor/dagre.min.js"></script>
 <script src="static/maplayout.js"></script>
+<script src="static/mapscope.js"></script>
 <script>
 'use strict';
 /* ===== State: one document from the local server (D33) ===== */
@@ -1569,11 +1589,11 @@ const partHref = id => `#/map/${parentOf(id)}/${id}`;
 function allFiles(id, seen = new Set()){ if (seen.has(id)) return 0; seen.add(id); return D.comps[id].fileCount + children(id).reduce((n, k) => n + allFiles(k, seen), 0); }
 const canOpen = id => children(id).length > 0 || D.comps[id].fileCount > 0;
 const openLabel = id => { const n = children(id).length; return n ? `Open · ${plural(n, 'part')}` : `Open · ${plural(D.comps[id].fileCount, 'file')}`; };
-function kindLine(id, outside){
-  const c = D.comps[id], n = children(id).length;
-  if (outside) return 'Outside this part';
-  if (c.role === 'service' || c.planned) return c.kind;
-  return n ? `Part · ${plural(n, 'part')} inside` : c.fileCount ? `Part · ${plural(c.fileCount, 'file')}` : 'Part · no files yet';
+// A box's kind line. It may wrap at its " · ", never inside "20 files".
+function kindLine(id){
+  const c = D.comps[id], n = children(id).length, keep = x => x.replace(/ (?!· )(?<! ·)/g, '\u00a0');
+  if (c.role === 'service' || c.planned) return c.kind.split(' · ').map(keep).join(' · ');
+  return n ? `Part · ${keep(plural(n, 'part') + ' inside')}` : c.fileCount ? `Part · ${keep(plural(c.fileCount, 'file'))}` : 'Part · no\u00a0files\u00a0yet';
 }
 function rounded(pts, r = 8){
   let d = `M${pts[0][0]} ${pts[0][1]}`;
@@ -1586,53 +1606,20 @@ function rounded(pts, r = 8){
   return d + ` L${pts.at(-1)[0]} ${pts.at(-1)[1]}`;
 }
 const said = l => l || 'uses';
-// A rolled-up connection says what its one connection says, "saves and reads" for two different verbs, or how many.
-function edgeLabel(under){
-  const words = [...new Set(under.map(u => said(u.label)))];
-  if (words.length === 1) return words[0];
-  const verbs = words.map(w => w.split(' ')[0]);
-  return words.length === 2 && verbs[0] !== verbs[1] ? `${verbs[0]} and ${verbs[1]}` : plural(under.length, 'connection');
-}
-// What one level shows: the scope's parts, and every connection between parts inside them rolled up to the boxes they
-// sit in. A part outside the scope that connects in shows as the part around it nearest the top that isn't around the
-// scope too, so the reader sees where it is.
-function scopeGraph(scope){
-  const members = children(scope), inside = new Set(members), around = new Set(scope === 'root' ? [] : lineage(scope));
-  const rep = id => {
-    if (around.has(id)) return null;
-    const line = lineage(id), m = line.find(x => inside.has(x));
-    if (m) return {id: m, out: false};
-    const o = line.find(x => !around.has(x) && (parentOf(x) === 'root' || around.has(parentOf(x))));
-    return o ? {id: o, out: true} : null;
-  };
-  const byPair = new Map(), outside = [];
-  Object.entries(D.comps).forEach(([a, c]) => c.deps.forEach(([b, label]) => {
-    const ra = rep(a), rb = rep(b);
-    if (!ra || !rb || ra.id === rb.id || (ra.out && rb.out)) return;
-    const key = ra.id + '>' + rb.id;
-    if (!byPair.has(key)) byPair.set(key, {id: key, from: ra.id, to: rb.id, under: []});
-    byPair.get(key).under.push({a, b, label});
-    [ra, rb].forEach(r => { if (r.out && !outside.includes(r.id)) outside.push(r.id); });
-  }));
-  const edges = [...byPair.values()].map(e => ({...e, label: edgeLabel(e.under), planned: !!(D.comps[e.from].planned || D.comps[e.to].planned)}));
-  // The parts in the order their connections run, what uses before what it's used by (a loop keeps the records' order),
-  // so the list reads that way and the layout starts from it.
-  const waiting = new Map(members.map(m => [m, edges.filter(e => e.to === m && inside.has(e.from)).length])), ordered = [];
-  while (ordered.length < members.length) {
-    const next = members.find(m => !ordered.includes(m) && !waiting.get(m)) || members.find(m => !ordered.includes(m));
-    ordered.push(next);
-    edges.forEach(e => { if (e.from === next && waiting.has(e.to)) waiting.set(e.to, waiting.get(e.to) - 1); });
-  }
-  return {scope, members: ordered, outside, edges};
-}
+// What one level shows (mapscope.js): its parts in the graph or in the rows under it, the connections between them,
+// and the parts outside it that connect in, counted per part for the chips above the canvas.
+const scopeGraph = scope => MapScope.level(D.comps, scope);
 const crumbs = scope => `<nav class="crumbs" aria-label="Where you are on the map">${scope === 'root' ? '<strong aria-current="page">Whole system</strong>' : `<a href="#/map/root">Whole system</a>`}${lineage(scope).map((x, i, all) => ` <span class="muted" aria-hidden="true">/</span> ${i === all.length - 1 ? `<strong aria-current="page">${esc(D.comps[x].title)}</strong>` : `<a href="#/map/${x}">${esc(D.comps[x].title)}</a>`}`).join('')}</nav>`;
-// A connection in words, from the point of view of `id`: "→ saves orders in Saved orders", "← Order pages sends orders to it".
+// A connection in words, from the point of view of `id`: "→ saves orders in Saved orders", "← Order pages sends orders to
+// it", or for many connections between two boxes "→ Rules and records · 35 connections", each listed under it.
 function connWords(e, id, link){
   const name = x => link ? `<a href="${partHref(x)}">${esc(D.comps[x].title)}</a>` : `<strong>${esc(D.comps[x].title)}</strong>`;
-  const own = e.from === id;
-  const head = own ? `<span class="cw" aria-hidden="true">→</span> ${esc(e.label)} ${name(e.to)}` : `<span class="cw" aria-hidden="true">←</span> ${name(e.from)} ${esc(e.label)} it`;
+  const own = e.from === id, other = own ? e.to : e.from, arrow = `<span class="cw" aria-hidden="true">${own ? '→' : '←'}</span>`;
+  const one = e.under.length === 1 ? said(e.under[0].label) : null;
+  const head = one ? (own ? `${arrow} ${esc(one)} ${name(other)}` : `${arrow} ${name(other)} ${esc(one)} it`)
+    : `${arrow} ${name(other)} · ${plural(e.under.length, 'connection')}`;
   const inner = e.under.filter(u => u.a !== e.from || u.b !== e.to);
-  return inner.length || e.under.length > 1 ? `${head}<details class="under"><summary>${plural(e.under.length, 'connection')} inside</summary><ul>${e.under.map(u => `<li>${esc(D.comps[u.a].title)} ${esc(said(u.label))} ${esc(D.comps[u.b].title)}</li>`).join('')}</ul></details>` : head;
+  return inner.length || !one ? `${head}<details class="under"><summary>${one ? '1 connection inside' : 'Show them'}</summary><ul>${e.under.map(u => `<li>${esc(D.comps[u.a].title)} ${esc(said(u.label))} ${esc(D.comps[u.b].title)}</li>`).join('')}</ul></details>` : head;
 }
 function keyFilesList(c){
   const keys = c.keyFiles.filter(([, r]) => r);
@@ -1759,17 +1746,22 @@ function vMap(scope, sel, extra){
   const tool = `<div class="maptool"><span class="scope">${scope === 'root' ? '' : `<a class="btn small" href="#/map/${parentOf(scope)}/${scope}" aria-label="Up one level">${icon('up')}Up</a>`}${crumbs(scope)}</span>${Object.keys(D.comps).length > 12 ? findPart() : ''}
     <button class="btn small" type="button" data-mapview="${list ? 'canvas' : 'list'}">${list ? 'Show diagram' : 'Show list'}</button>
     ${list ? '' : `<span class="zoomctl"><button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out">${icon('minus')}</button><span class="zoom" id="zoomlbl">100%</span><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in">${icon('plus')}</button><button class="btn small" type="button" data-fit="1">${icon('fit')}Fit</button></span>`}</div>`;
-  const box = id => { const c = D.comps[id], out = G.outside.includes(id), open = !out && canOpen(id), kind = kindLine(id, out);
-    return `<button type="button" class="mbox${id === sel ? ' sel' : ''}${out ? ' out' : ''}${c.planned ? ' planned' : ''}" data-part="${esc(id)}"${out ? ' data-out="1"' : ''} aria-pressed="${id === sel}" aria-label="${esc(c.title)}. ${esc(kind)}${out ? '. Goes to its place on the map' : open ? '. Enter opens it' : ''}"><span class="mk">${esc(kind)}${open ? icon('chev', 'i mchev') : ''}</span><span class="mt">${esc(c.title)}</span><span class="ms">${rich(c.summary)}</span></button>`; };
-  // On a busy level the labels show on the selected part's connections only; the details list them all in words.
-  const canvas = `<div class="canvas${G.edges.length > 14 ? ' busy' : ''}" id="canvas" data-scope="${esc(scope)}" data-named="${named ? 1 : ''}" tabindex="-1" role="group" aria-label="${esc(scope === 'root' ? 'Whole system' : D.comps[scope].title)}: ${plural(all, 'part')}, ${plural(G.edges.length, 'connection')}"><div class="mstage" id="cam"><svg class="medges" aria-hidden="true"></svg>${[...G.members, ...G.outside].map(box).join('')}${G.edges.map((e, i) => `<span class="mlabel${e.planned ? ' planned' : ''}" data-edge="${i}" data-a="${esc(e.from)}" data-b="${esc(e.to)}" aria-hidden="true">${esc(e.label)}</span>`).join('')}</div></div>`;
+  const box = id => { const c = D.comps[id], band = G.band(id), open = canOpen(id), kind = kindLine(id), used = band === 'shared' && G.usedBy(id) >= 3 ? G.usedBy(id) : 0;
+    return `<button type="button" class="mbox ${band}${id === sel ? ' sel' : ''}${c.planned ? ' planned' : ''}" data-part="${esc(id)}"${band === 'core' ? '' : ` title="${esc(c.summary)}"`} aria-pressed="${id === sel}" aria-label="${esc(c.title)}. ${esc(kind)}${used ? `. Used by ${used} parts here` : ''}${open ? '. Enter opens it' : ''}"><span class="mk"><span class="mkt">${esc(kind)}</span>${used ? `<span class="mused">Used by ${used}</span>` : ''}</span>${open ? icon('chev', 'i mchev') : ''}<span class="mt">${esc(c.title)}</span><span class="ms">${rich(c.summary)}</span></button>`; };
+  const canvas = `<div class="canvas${G.lines.length > 14 ? ' busy' : ''}" id="canvas" data-scope="${esc(scope)}" data-named="${named ? 1 : ''}" tabindex="-1" role="group" aria-label="${esc(scope === 'root' ? 'Whole system' : D.comps[scope].title)}: ${plural(all, 'part')}, ${plural(G.edges.filter(e => !e.out).length, 'connection')} between them">${G.outside.uses.length || G.outside.usedBy.length ? `<div class="mchipband">${outsideChips(G)}</div>` : ''}<div class="mstage" id="cam"><svg class="medges" aria-hidden="true"></svg>${G.members.map(box).join('')}${G.lines.map((e, i) => `<span class="mlabel${e.planned ? ' planned' : ''}" data-edge="${i}" data-a="${esc(e.from)}" data-b="${esc(e.to)}" aria-hidden="true">${esc(e.label)}</span>`).join('')}</div></div>`;
   const legend = `<div class="legend">${[
-    '<span><svg width="30" height="10" aria-hidden="true"><path d="M1 5h20" stroke="var(--ink3)" stroke-width="1.5"/><path d="M20 1.6 28 5 20 8.4z" fill="var(--ink3)"/></svg>Connection</span>',
-    G.edges.some(e => e.planned) && '<span><svg width="30" height="10" aria-hidden="true"><path d="M1 5h26" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="5 4"/></svg>Planned</span>',
-    G.outside.length && '<span><span class="mswatch" aria-hidden="true"></span>Outside this part</span>',
+    '<span><svg width="30" height="10" aria-hidden="true"><path d="M1 5h20" stroke="var(--ink3)" stroke-width="1.5"/><path d="M20 1.6 28 5 20 8.4z" fill="var(--ink3)"/></svg>Connection, thicker for more</span>',
+    G.lines.some(e => e.planned) && '<span><svg width="30" height="10" aria-hidden="true"><path d="M1 5h26" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="5 4"/></svg>Planned</span>',
+    (G.shared.length || G.support.length) && '<span class="mrows-note">Select a part to see its connections to the rows below: → what it uses, ← what uses it</span>',
+    '<span class="mfocus-note">Too many connections to draw at once. Select a part: → marks what it uses, ← what uses it</span>',
     staleLine && `<span><span class="t-warn">${icon('alert')}</span>${staleLine}</span>`].filter(Boolean).join('')}<span class="muted hint-mouse">Drag to move · Ctrl/⌘ + scroll to zoom · Double-click opens a part</span><span class="muted hint-touch">Drag to move · + and − to zoom · Open is in the details</span><button class="btn small more-cue" id="morecue" type="button" hidden>More parts →</button></div>`;
-  return head + `<div class="mapgrid"><section class="panel mappanel" aria-labelledby="map-h"><h2 id="map-h" class="sr">Parts and connections</h2>${tool}${list ? partList(G, named || (UI.mapChosen || {})[scope] ? sel : null) : canvas + legend}</section>
+  return head + `<div class="mapgrid"><section class="panel mappanel" aria-labelledby="map-h"><h2 id="map-h" class="sr">Parts and connections</h2>${tool}${list ? outsideChips(G) + partList(G, named || (UI.mapChosen || {})[scope] ? sel : null) : canvas + legend}</section>
     <article class="panel detail" id="compdetail" aria-labelledby="ct" aria-live="polite">${compDetail(sel, scope)}</article></div></div>`;
+}
+// Parts outside the level that it uses, or that use it, as chips with how many connections each: links to their place.
+function outsideChips(G){
+  const row = (title, list) => list.length ? `<div class="mchips"><span class="mchips-t">${title}</span>${list.map(c => `<a class="mchip" href="${partHref(c.id)}" data-chip="${esc(c.id)}">${esc(D.comps[c.id].title)}<span class="n">${c.n}</span></a>`).join('')}</div>` : '';
+  return row('Uses outside', G.outside.uses) + row('Used from outside by', G.outside.usedBy);
 }
 // A part with no parts inside opens to its files: grouped by folder, each with what it's responsible for.
 function partFiles(id){
@@ -1837,27 +1829,44 @@ function initFiles(){
   const part = location.hash.split('/')[3];
   if (part) setTimeout(() => document.getElementById('files-' + part)?.scrollIntoView({block: 'start'}));
 }
-// The list alternative to the diagram, and the first view on a phone: the same parts with their connections in words.
+// The list alternative to the diagram, and the first view on a phone: the same parts with their connections in words,
+// in the same groups as the diagram.
 function partList(G, sel){
   const card = id => { const c = D.comps[id], conns = G.edges.filter(e => e.from === id || e.to === id);
     return `<li class="mcard${id === sel ? ' sel' : ''}"><a class="mct" href="#/map/${G.scope}/${id}" ${id === sel ? 'aria-current="true"' : ''}>${esc(c.title)}</a><span class="mk">${esc(kindLine(id))}</span><p class="small soft">${rich(c.summary)}</p>${conns.length ? `<ul class="conns small">${conns.map(e => `<li>${connWords(e, id, true)}</li>`).join('')}</ul>` : ''}${canOpen(id) ? `<p style="margin-top:10px"><a class="btn small" href="#/map/${id}">${icon('explore')}${openLabel(id)}</a></p>` : ''}</li>`; };
-  return `<ul class="mcards">${G.members.map(card).join('')}</ul>${G.outside.length ? `<p class="small soft mouts">Outside this part and connected to it: ${G.outside.map(x => `<a href="${partHref(x)}">${esc(D.comps[x].title)}</a>`).join(', ')}</p>` : ''}`;
+  const group = (title, ids) => ids.length ? `${title ? `<h3 class="mcards-h">${title}</h3>` : ''}<ul class="mcards">${ids.map(card).join('')}</ul>` : '';
+  return group('', G.core) + group(BAND.shared, G.shared) + group(BAND.support, G.support);
 }
+const BAND = {shared: 'Used across', support: 'Support: tests, checks and guides'};
 // Where the box that was opened sat on the canvas, so the next level grows out of it.
 function drillFrom(b){ const c = document.getElementById('canvas').getBoundingClientRect(), r = b.getBoundingClientRect();
   UI.drill = {to: b.dataset.part, x: r.left - c.left, y: r.top - c.top, w: r.width, h: r.height}; }
 document.addEventListener('click', e => { const a = e.target.closest?.('[data-open]'), b = a && document.querySelector(`#canvas .mbox[data-part="${CSS.escape(a.dataset.open)}"]`); if (b) drillFrom(b); }, true);
 const LAYOUTS = new Map();
 const PAD = 28;  // around the drawing
-// The selected part's connections and neighbours stand out when it was picked; the rest fade. Only classes change, so a
-// double-click's second click lands on the box it started on.
+// The selected part's connections and neighbours stand out when it was picked; the rest fade. A connection the level
+// doesn't draw (to a row below, or any in focus mode) shows as a tag on the box at its other end, and the chips of
+// the outside parts it connects to light up. Only classes and tags change, so a double-click's second click lands on
+// the box it started on.
 function highlight(cv, id, strong){
-  const near = new Set([id]), svg = cv.querySelector('.medges');
+  const G = scopeGraph(cv.dataset.scope), focus = cv.classList.contains('focus'), near = new Set([id]), svg = cv.querySelector('.medges');
+  cv.querySelectorAll('.mtag').forEach(t => t.remove());
   cv.querySelectorAll('.medge, .mlabel').forEach(el => { const lit = el.dataset.a === id || el.dataset.b === id;
     if (lit) { near.add(el.dataset.a); near.add(el.dataset.b); }
     el.classList.toggle('on', strong && lit); el.classList.toggle('dim', strong && !lit);
-    if (el.matches('.medge')) { el.setAttribute('marker-end', `url(#${strong && lit ? 'marr-on' : el.classList.contains('planned') ? 'marr-pl' : 'marr'})`); if (lit) svg.append(el); } });
+    if (el.matches('.medge')) { el.setAttribute('marker-end', `url(#${strong && lit ? 'marr-on' : 'marr'})`); if (el.hasAttribute('marker-start')) el.setAttribute('marker-start', `url(#${strong && lit ? 'marr-on' : 'marr'})`); if (lit) svg.append(el); } });
+  // One tag per part, for all its undrawn connections with the selected one: → it's used, ← it uses the selected
+  // part, ⇄ both.
+  const tags = new Map();
+  if (strong) G.edges.filter(e => !e.out && (focus || !e.drawn) && (e.from === id || e.to === id)).forEach(e => {
+    const other = e.from === id ? e.to : e.from, t = tags.get(other) || {out: false, in: false, under: []};
+    t[e.from === id ? 'out' : 'in'] = true; t.under.push(...e.under); tags.set(other, t); });
+  tags.forEach((t, other) => { const box = cv.querySelector(`.mbox[data-part="${CSS.escape(other)}"]`);
+    near.add(other);
+    if (box) box.insertAdjacentHTML('beforeend', `<span class="mtag" aria-hidden="true">${t.out && t.in ? '⇄' : t.out ? '→' : '←'} ${esc(MapScope.label(t.under))}</span>`); });
   cv.querySelectorAll('.mbox').forEach(b => { const on = b.dataset.part === id; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.classList.toggle('dim', strong && !near.has(b.dataset.part)); });
+  const out = new Set(G.edges.filter(e => e.out && (e.from === id || e.to === id)).map(e => e.from === id ? e.to : e.from));
+  document.querySelectorAll('.mchip').forEach(c => { c.classList.toggle('on', strong && out.has(c.dataset.chip)); c.classList.toggle('dim', strong && !out.has(c.dataset.chip)); });
 }
 function initCanvas(){
   initFiles();
@@ -1876,28 +1885,51 @@ function initCanvas(){
     if (boxes.every(b => lines(b.querySelector('.mt')) <= 2 && lines(b.querySelector('.ms')) <= 3)) break;
   }
   const size = el => [Math.ceil(el.offsetWidth), Math.ceil(el.offsetHeight)];
-  const input = {nodes: boxes.map(b => { const [w, h] = size(b); return {id: b.dataset.part, w, h}; }),
-    edges: G.edges.map((e, i) => { const [lw, lh] = size(pills[i]); return {id: e.id, from: e.from, to: e.to, lw, lh}; })};
+  // Each box's size, and its size without the summary for when even focus mode needs the room (maplayout readable()).
+  const node = id => { const b = boxes.find(x => x.dataset.part === id), [w, h] = size(b);
+    b.classList.add('compact'); const [sw, sh] = size(b); b.classList.remove('compact');
+    return {id, w, h, small: {w: sw, h: sh}}; };
+  const line = (e, i) => { const [lw, lh] = size(pills[i]); return {id: e.id, from: e.from, to: e.to, lw, lh}; };
+  const within = ids => G.lines.map(line).filter(e => ids.includes(e.from) && ids.includes(e.to));
   // The layout favours a picture the canvas shows near full size. Its size is rounded, so a small resize keeps the picture.
-  const view = [cv.clientWidth, cv.clientHeight].map(v => Math.max(200, Math.round(v / 100) * 100) - 2 * PAD), key = JSON.stringify([input, view]);
-  if (!LAYOUTS.has(key)) LAYOUTS.set(key, MapLayout.layout(input, {view}));
-  const L = LAYOUTS.get(key), W = L.bounds.w + 2 * PAD, H = L.bounds.h + 2 * PAD;
+  // Each row of chips keeps to one line; the chips that don't fit fold into "+n more", which shows them all.
+  cv.querySelectorAll('.mchipband .mchips').forEach(row => {
+    const chips = [...row.querySelectorAll('.mchip')], limit = row.getBoundingClientRect().right - 90;
+    const cut = chips.findIndex(c => c.getBoundingClientRect().right > limit);
+    if (cut < 0) return;
+    chips.slice(cut).forEach(c => { c.hidden = true; });
+    row.insertAdjacentHTML('beforeend', `<button class="mchipmore" type="button">+${chips.length - cut} more</button>`);
+    row.querySelector('.mchipmore').onclick = e => { e.stopPropagation(); chips.forEach(c => { c.hidden = false; }); row.classList.add('open'); e.target.remove(); };
+  });
+  const chipband = cv.querySelector('.mchipband')?.offsetHeight || 0;
+  // The room Fit has (the canvas less its margins and the chips' band), rounded down so a small resize keeps the
+  // picture. The layout favours a picture shown near full size; one that can't be read whole at 85 % is focus mode
+  // (maplayout.js readable()), its parts in rows and the selected part's connections as tags.
+  const view = [cv.clientWidth - 32, cv.clientHeight - chipband - 32].map(v => Math.max(200, Math.floor(v / 20) * 20));
+  const rows = [['shared', G.shared], ['support', G.support]].map(([key, ids]) => ({key, title: BAND[key], nodes: ids.map(node), edges: within(ids)}));
+  const spec = {core: {nodes: G.core.map(node), edges: within(G.core)}, rows}, key = JSON.stringify([spec, view]);
+  if (!LAYOUTS.has(key)) LAYOUTS.set(key, MapLayout.readable(spec, {view, pad: PAD, services: G.core.filter(id => D.comps[id].role === 'service')}));
+  const L = LAYOUTS.get(key);
+  cv.classList.toggle('focus', L.focus);
+  if (L.compact) G.core.forEach(id => { const b = boxes.find(x => x.dataset.part === id); b.classList.add('compact'); b.title = D.comps[id].summary; });
+  const W = L.bounds.w + 2 * PAD, H = L.bounds.h + 2 * PAD, byId = new Map(L.edges.map(e => [e.id, e]));
   const at = (el, r) => { el.style.left = r.x + PAD + 'px'; el.style.top = r.y + PAD + 'px'; };
   boxes.forEach(b => at(b, L.boxes[b.dataset.part]));
-  L.edges.forEach((e, i) => { if (e.label) at(pills[i], e.label); });
-  const svg = stage.querySelector('.medges'), arrow = (id, cls) => `<marker id="${id}" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 10 5 0 9z" class="${cls}"/></marker>`;
+  G.lines.forEach((e, i) => { const placed = byId.get(e.id); if (placed && placed.label) at(pills[i], placed.label); else pills[i].hidden = true; });
+  stage.querySelectorAll('.mband-t').forEach(t => t.remove());
+  L.titles.filter(t => t.title).forEach(t => stage.insertAdjacentHTML('beforeend', `<p class="mband-t" style="left:${t.x + PAD}px;top:${t.y + PAD}px">${esc(t.title)}</p>`));
+  const svg = stage.querySelector('.medges'), arrow = (id, cls) => `<marker id="${id}" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 1 10 5 0 9z" class="${cls}"/></marker>`;
   svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.innerHTML = `<defs>${arrow('marr', 'marr')}${arrow('marr-pl', 'marr')}${arrow('marr-on', 'marr on')}</defs>` + L.edges.map((e, i) => `<path class="medge${G.edges[i].planned ? ' planned' : ''}" data-a="${esc(e.from)}" data-b="${esc(e.to)}" d="${rounded(e.points.map(([x, y]) => [x + PAD, y + PAD]))}" marker-end="url(#marr)"/>`).join('');
+  // A line is thicker the more connections it stands for.
+  svg.innerHTML = `<defs>${arrow('marr', 'marr')}${arrow('marr-on', 'marr on')}</defs>` + G.lines.filter(e => byId.has(e.id)).map(e => `<path class="medge${e.planned ? ' planned' : ''}" style="--w:${(1.5 + Math.min(2, Math.log2(e.weight)) * 0.7).toFixed(2)}" data-a="${esc(e.from)}" data-b="${esc(e.to)}" d="${rounded(byId.get(e.id).points.map(([x, y]) => [x + PAD, y + PAD]))}" marker-end="url(#marr)"${e.both ? ' marker-start="url(#marr)"' : ''}/>`).join('');
   stage.style.width = W + 'px'; stage.style.height = H + 'px';
-  // Until a part is chosen, the details show the first one in reading order; on a level too big to read whole, the
-  // part with the most connections, whose neighbourhood the first view then shows.
+  // Until a part is chosen, the details show the first one in reading order.
   if (!cv.dataset.named && !(UI.mapChosen || {})[scope]) {
-    const [u, v] = L.dir === 'TB' ? ['y', 'x'] : ['x', 'y'], links = id => G.edges.filter(e => e.from === id || e.to === id).length;
-    const whole = Math.min(1, (cv.clientWidth - 32) / W, (cv.clientHeight - 32) / H) >= 0.6;
-    const first = G.members.slice().sort((a, b) => (whole ? 0 : links(b) - links(a)) || L.boxes[a][u] - L.boxes[b][u] || L.boxes[a][v] - L.boxes[b][v])[0];
+    const [u, v] = L.dir === 'TB' ? ['y', 'x'] : ['x', 'y'];
+    const first = G.members.slice().sort((a, b) => L.boxes[a][u] - L.boxes[b][u] || L.boxes[a][v] - L.boxes[b][v])[0];
     if (first !== UI.mapSel[scope]) { UI.mapSel[scope] = first; document.getElementById('compdetail').innerHTML = compDetail(first, scope); }
   }
-  highlight(cv, UI.mapSel[scope], !!cv.dataset.named || cv.classList.contains('busy'));
+  highlight(cv, UI.mapSel[scope], !!cv.dataset.named || cv.classList.contains('busy') || cv.classList.contains('focus'));
   stage.classList.add('placed');
 
   const cue = document.getElementById('morecue'), zl = document.getElementById('zoomlbl');
@@ -1915,19 +1947,21 @@ function initCanvas(){
     if (next) { k.x = c.width / 2 - (next.x + PAD + next.w / 2) * k.k; k.y = c.height / 2 - (next.y + PAD + next.h / 2) * k.k; apply(); } };
   UI.mapActive = false;
   cv.addEventListener('pointerdown', e => { UI.mapActive = true; UI.pointer = e.pointerType; cv.classList.add('active'); });
-  // Fit shows everything when it's readable (60 % or more); otherwise the selected part and its neighbours, with
-  // More parts to reach the rest.
-  const fit = () => { const c = cv.getBoundingClientRect(), pad = 16;
-    const k = Math.min(1, (c.width - 2 * pad) / W, (c.height - 2 * pad) / H);
-    if (k >= 0.6) UI.cam[scope] = {k, x: (c.width - W * k) / 2, y: (c.height - H * k) / 2};
+  // Fit shows everything when it's readable (85 % or more); otherwise the top of the level at 85 %, with More parts
+  // to reach the rest.
+  // The chips' band covers the canvas's top edge, so the drawing fits in the room under it.
+  const fit = () => { const c = cv.getBoundingClientRect(), pad = 16, top = cv.querySelector('.mchipband')?.offsetHeight || 0, room = c.height - top;
+    const k = Math.min(1, (c.width - 2 * pad) / W, (room - 2 * pad) / H);
+    if (k >= 0.85) UI.cam[scope] = {k, x: (c.width - W * k) / 2, y: top + (room - H * k) / 2};
+    else if (cv.classList.contains('focus')) UI.cam[scope] = {k: 0.85, x: Math.max(pad, (c.width - W * 0.85) / 2), y: top + pad};
     else {
       const sel = UI.mapSel[scope], near = new Set([sel]);
       G.edges.forEach(e => { if (e.from === sel) near.add(e.to); if (e.to === sel) near.add(e.from); });
       const bs = [...near].map(id => L.boxes[id]), x0 = Math.min(...bs.map(b => b.x)) + PAD, y0 = Math.min(...bs.map(b => b.y)) + PAD;
       const x1 = Math.max(...bs.map(b => b.x + b.w)) + PAD, y1 = Math.max(...bs.map(b => b.y + b.h)) + PAD;
-      const want = Math.min(1, (c.width - 2 * pad) / (x1 - x0), (c.height - 2 * pad) / (y1 - y0)), kn = Math.max(0.6, want);
+      const want = Math.min(1, (c.width - 2 * pad) / (x1 - x0), (c.height - 2 * pad) / (y1 - y0)), kn = Math.max(0.85, want);
       // When even the neighbours don't fit, the selected part itself is what's centred.
-      const b = L.boxes[sel], [mx, my] = want >= 0.6 ? [(x0 + x1) / 2, (y0 + y1) / 2] : [b.x + PAD + b.w / 2, b.y + PAD + b.h / 2];
+      const b = L.boxes[sel], [mx, my] = want >= 0.85 ? [(x0 + x1) / 2, (y0 + y1) / 2] : [b.x + PAD + b.w / 2, b.y + PAD + b.h / 2];
       UI.cam[scope] = {k: kn, x: c.width / 2 - mx * kn, y: c.height / 2 - my * kn};
     }
     apply(); };
@@ -1964,12 +1998,11 @@ function initCanvas(){
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .0025), e.clientX - r.left, e.clientY - r.top); }
     else if (UI.mapActive) { e.preventDefault(); UI.cam[scope].x -= e.deltaX; UI.cam[scope].y -= e.deltaY; apply(); } }, {passive:false});
   const open = b => { clearTimeout(detailScroll); drillFrom(b); location.hash = '#/map/' + b.dataset.part; };
-  cv.addEventListener('click', e => { const b = e.target.closest('.mbox'); if (!b || UI.dragged) return;
-    if (b.dataset.out) location.hash = partHref(b.dataset.part); else selectNode(b.dataset.part, UI.pointer !== 'touch'); });
-  cv.addEventListener('dblclick', e => { const b = e.target.closest('.mbox'); if (b && !b.dataset.out && canOpen(b.dataset.part)) open(b); });
-  // Enter opens a part (or goes to an outside one); Space selects it, as a click does.
+  cv.addEventListener('click', e => { const b = e.target.closest('.mbox'); if (b && !UI.dragged) selectNode(b.dataset.part, UI.pointer !== 'touch'); });
+  cv.addEventListener('dblclick', e => { const b = e.target.closest('.mbox'); if (b && canOpen(b.dataset.part)) open(b); });
+  // Enter opens a part; Space selects it, as a click does.
   cv.addEventListener('keydown', e => { const b = e.target.closest?.('.mbox'); if (!b || e.key !== 'Enter') return; e.preventDefault();
-    if (b.dataset.out) location.hash = partHref(b.dataset.part); else if (canOpen(b.dataset.part)) open(b); else selectNode(b.dataset.part); });
+    if (canOpen(b.dataset.part)) open(b); else selectNode(b.dataset.part); });
   document.querySelector('[data-fit]').onclick = fit;
   document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => { const r = cv.getBoundingClientRect(); zoomAt(b.dataset.zoom > 0 ? 1.2 : 1/1.2, r.width/2, r.height/2); });
 }

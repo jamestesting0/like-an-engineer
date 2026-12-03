@@ -1,12 +1,14 @@
 // How it works, levels and files, in real Chrome on the sample project (web-app.md, How it works): the whole system
-// shows its areas and Fit shows every box at 60 % or more; no box text or label is cut; drilling root → area → part's
-// files works by double-click, the Open button and Enter, with the breadcrumb and Back restoring the level, the
-// selection and the camera; the Files tab filters; and at phone width the level is a list with Show diagram.
-// Chrome and its profile are removed however the script ends.
-// Usage: node app_map.mjs <login-url>
+// shows its areas and Fit shows every box at 85 % or more with no text under 11 px; no box text or label is cut;
+// parts outside a level are chips; drilling root → area → part's files works by double-click, the Open button and
+// Enter, with the breadcrumb and Back restoring the level, the selection and the camera; the Files tab filters; and at
+// phone width the level is a list with Show diagram. With a second link, the same floors on a large map
+// (tests/synthetic_map.py): its shared and support rows, focus mode and the chips. Chrome and its profile are
+// removed however the script ends.
+// Usage: node app_map.mjs <login-url> [large-map-login-url]
 import { launchChrome } from './chrome.mjs';
 
-const [login] = process.argv.slice(2);
+const [login, large] = process.argv.slice(2);
 process.on('uncaughtException', e => { console.log('FAIL the script stopped: ' + (e.stack || e)); process.exit(1); });
 process.on('unhandledRejection', e => { console.log('FAIL the script stopped: ' + (e?.stack || e)); process.exit(1); });
 
@@ -25,8 +27,8 @@ const run = async expr => (await send('Runtime.evaluate', { expression: expr, aw
 let fail = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) fail++; };
 const size = async (width, height, mobile = false) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
-const load = async () => {
-  await send('Page.navigate', { url: login });
+const load = async (url = login) => {
+  await send('Page.navigate', { url });
   for (let i = 0; i < 300; i++) { await sleep(100); if (await run(`typeof D !== 'undefined' && D !== null && !!document.querySelector('#main h1')`)) break; }
 };
 // A level is ready once its boxes are placed (or, for a part's files, once the list is there).
@@ -57,6 +59,11 @@ const allInView = `(() => { const c = document.getElementById('canvas').getBound
 const cut = `[...document.querySelectorAll('#canvas .mbox .mt, #canvas .mbox .ms, #canvas .mbox .mk, #canvas .mlabel')]
   .filter(el => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1).map(el => el.textContent)
   .concat([...document.querySelectorAll('#canvas .mbox')].filter(b => b.querySelector('.mt').textContent !== D.comps[b.dataset.part].title).map(b => b.dataset.part))`;
+// The smallest text on the canvas as rendered, in px: its font size at the camera's zoom.
+const smallest = `(() => { const k = UI.cam[document.getElementById('canvas').dataset.scope].k;
+  const els = [...document.querySelectorAll('#canvas .mstage .mk, #canvas .mstage .mt, #canvas .mstage .ms, #canvas .mstage .mused, #canvas .mstage .mlabel, #canvas .mstage .mband-t, #canvas .mstage .mtag')].filter(el => el.offsetParent && getComputedStyle(el).visibility !== 'hidden');
+  return Math.min(...els.map(el => parseFloat(getComputedStyle(el).fontSize) * k)); })()`;
+const zoom = () => run(`UI.cam[document.getElementById('canvas').dataset.scope].k`);
 // Drawn geometry, checked as rendered: no two boxes overlap and no label sits on a box.
 const overlaps = `(() => { const R = el => el.getBoundingClientRect(), hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
   const boxes = [...document.querySelectorAll('#canvas .mbox')], labels = [...document.querySelectorAll('#canvas .mlabel')].filter(l => getComputedStyle(l).visibility !== 'hidden'), out = [];
@@ -79,7 +86,7 @@ try {
   check('connections are labelled with what one part does with the other', (await run(`[...document.querySelectorAll('#canvas .mlabel')].map(l => l.textContent)`)).includes('saves orders in'));
   await click('[data-fit]');
   check('Fit shows every box at 1440×900', (await run(allInView)).length === 0, JSON.stringify(await run(allInView)));
-  check('…at 60 % or more', await run(`UI.cam.root.k`) >= 0.6, String(await run(`UI.cam.root.k`)));
+  check('…at 85 % or more, no text under 11 px', await zoom() >= 0.85 && await run(smallest) >= 11, `${await zoom()} · ${await run(smallest)} px`);
   check('no box text or label is cut', (await run(cut)).length === 0, JSON.stringify(await run(cut)));
   check('no boxes overlap and no label sits on a box', (await run(overlaps)).length === 0, JSON.stringify(await run(overlaps)));
 
@@ -87,10 +94,11 @@ try {
   await dblclick('#canvas .mbox[data-part="ordering-online"]');
   check('double-click opens a part', await hash() === '#/map/ordering-online', await hash());
   check('…and the breadcrumb follows', await crumbs() === 'Whole system / Ordering online', await crumbs());
-  check('parts outside it that connect to it show, faded', JSON.stringify(await run(`[...document.querySelectorAll('#canvas .mbox.out')].map(b => b.dataset.part).sort()`)) === JSON.stringify(['for-the-bakery', 'saved-orders']));
+  check('parts outside it that connect to it are chips, not boxes', JSON.stringify(await run(`[...document.querySelectorAll('#canvas .mchip')].map(c => c.dataset.chip).sort()`)) === JSON.stringify(['for-the-bakery', 'saved-orders'])
+    && await run(`document.querySelectorAll('#canvas .mbox').length`) === 3, await run(`document.querySelector('#canvas .mchipband')?.innerText`));
   check('a planned part shows as planned', await run(`document.querySelector('#canvas .mbox[data-part="card-payments"]')?.classList.contains('planned')`) === true);
   await click('[data-fit]');
-  check('Fit shows every box of the area at 60 % or more', (await run(allInView)).length === 0 && await run(`UI.cam['ordering-online'].k`) >= 0.6, `${await run(allInView)} at ${await run(`UI.cam['ordering-online'].k`)}`);
+  check('Fit shows every box of the area at 85 % or more, no text under 11 px', (await run(allInView)).length === 0 && await zoom() >= 0.85 && await run(smallest) >= 11, `${await run(allInView)} at ${await zoom()} · ${await run(smallest)} px`);
   check('…with nothing cut or overlapping', !(await run(cut)).length && !(await run(overlaps)).length, JSON.stringify([await run(cut), await run(overlaps)]));
 
   // --- select, then open by the button ---
@@ -99,7 +107,8 @@ try {
   check('a click selects a part without moving the map', await selected() === 'order-server' && await transform() === before, `${await selected()} ${before} → ${await transform()}`);
   check('…and its details say its connections in words', (await run(`document.querySelector('#compdetail .conns').innerText`)).includes('saves orders in Saved orders'), await run(`document.querySelector('#compdetail .conns')?.innerText`));
   check('…marking it and its neighbours, fading the rest', await run(`document.querySelector('#canvas .mbox[data-part="order-pages"]').classList.contains('dim')`) === false
-    && await run(`[...document.querySelectorAll('#canvas .medge.on')].length`) === 4, String(await run(`[...document.querySelectorAll('#canvas .medge.on')].length`)));
+    && await run(`[...document.querySelectorAll('#canvas .medge.on')].length`) === 2, String(await run(`[...document.querySelectorAll('#canvas .medge.on')].length`)));
+  check('…and lighting the chips of the outside parts it connects to', JSON.stringify(await run(`[...document.querySelectorAll('#canvas .mchip.on')].map(c => c.dataset.chip).sort()`)) === JSON.stringify(['for-the-bakery', 'saved-orders']));
   const cam = await transform();
   await click('#compdetail [data-open]');
   await settle();
@@ -122,7 +131,7 @@ try {
   await click('.crumbs a[href="#/map/root"]');
   await settle();
   check('the breadcrumb goes back to the whole system', await hash() === '#/map/root', await hash());
-  check('a part outside the level goes to its place on the map', await (async () => { await go('#/map/for-the-bakery'); await click('#canvas .mbox.out[data-part="ordering-online"]'); await settle(); return await hash() === '#/map/root/ordering-online'; })(), await hash());
+  check('a part outside the level goes to its place on the map', await (async () => { await go('#/map/for-the-bakery'); await click('#canvas .mchip[data-chip="ordering-online"]'); await settle(); return await hash() === '#/map/root/ordering-online'; })(), await hash());
 
   // --- Files tab ---
   await go('#/map/files');
@@ -150,6 +159,35 @@ try {
   await settle();
   check('phone: Show diagram draws the level inside its frame', await run(`!!document.querySelector('#canvas .mstage.placed') && document.documentElement.scrollWidth <= innerWidth`));
   check('phone: nothing is cut', (await run(cut)).length === 0, JSON.stringify(await run(cut)));
+
+  // --- a large map: 79 parts, about 320 connections ---
+  if (large) {
+    await size(1440, 900);
+    const t0 = Date.now();
+    await load(large);
+    console.log(`INFO the large map's page was ready in ${Date.now() - t0} ms`);
+    for (const [scope, what] of [['root', 'the whole system'], ['classes', 'a busy area'], ['class-running', 'a dense part']]) {
+      await go(`#/map/${scope}`);
+      await click('[data-fit]');
+      const z = await zoom(), small = await run(smallest);
+      check(`large map, ${what}: every box shows at 85 % or more, no text under 11 px`, (await run(allInView)).length === 0 && z >= 0.85 && small >= 11, `${await run(allInView)} at ${z} · ${small} px`);
+      check(`large map, ${what}: nothing is cut or overlapping`, !(await run(cut)).length && !(await run(overlaps)).length, JSON.stringify([await run(cut), await run(overlaps)]));
+    }
+    await go('#/map/root');
+    const band = key => run(`[...document.querySelectorAll('#canvas .mbox.${key}')].map(b => b.dataset.part)`);
+    const shared = await band('shared');
+    check('large map: the parts nearly everything uses sit in a row of their own', shared.includes('data-and-settings') && shared.includes('messaging-service'), JSON.stringify(shared));
+    check('…and tests and guides in the support row', JSON.stringify(await band('support')) === JSON.stringify(['testing-and-docs']));
+    // Drawn lines join parts of the same group only: none runs to the rows from the graph above them.
+    check('…and none of the connections into those rows is drawn', await run(`[...document.querySelectorAll('#canvas .medge')].filter(p => getComputedStyle(p).display !== 'none')
+      .every(p => { const g = id => document.querySelector('#canvas .mbox[data-part="' + id + '"]').classList; return ['core', 'shared', 'support'].some(k => g(p.dataset.a).contains(k) && g(p.dataset.b).contains(k)); })`));
+    await click('#canvas .mbox[data-part="classes"]');
+    check('large map: selecting a part tags the parts it connects to, in words', (await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`) || '').startsWith('→ '),
+      await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`));
+    await go('#/map/classes');
+    check('large map: an area\'s outside parts are chips with how many connections', (await run(`document.querySelector('#canvas .mchip[data-chip="data-and-settings"]')?.textContent`) || '').match(/Data and settings\s*\d+/),
+      await run(`document.querySelector('#canvas .mchipband')?.innerText`));
+  }
   check('no script errors', !errors.length, errors.join(' | '));
 } finally {
   ws.close();

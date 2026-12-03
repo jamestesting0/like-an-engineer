@@ -53,9 +53,13 @@ let fail = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) fail++; };
 
 // --- the parts map ---
+// A level with this many lines can't be drawn at 85 % in the canvas of a 1440 px window, so there it shows in focus
+// mode (app_map.mjs checks that on a large map). On a large screen it's drawn, lines and all: that's checked here.
+await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1200, deviceScaleFactor: 1, mobile: false });
 await go('#/map/root');
-const edges = await run(`scopeGraph('root').edges.length`);
-check('the test map is busy enough to redraw on selection', edges > 8, `only ${edges} connections`);
+const edges = await run(`scopeGraph('root').lines.length`);
+check('the test map is busy: more than 8 lines', edges > 8, `only ${edges} lines`);
+check('…and on a large screen it\'s drawn, not in focus mode', !await run(`document.getElementById('canvas').classList.contains('focus')`));
 const cv = await rect('#canvas');
 let before = await cam();
 await drag(cv[0] + 24, cv[1] + cv[3] - 24, 140, -60);   // empty canvas near the bottom-left corner
@@ -105,7 +109,7 @@ check('Fit resets the view', after && (after[0] !== before[0] || after[2] !== be
 // double-click's second click landed on a new copy and no double-click happened.
 const sel = await run(`document.querySelector('#canvas .mbox.sel').dataset.part`);
 const lines = await run(`[...document.querySelectorAll('#canvas .medge')].map(p => [p.dataset.a, p.dataset.b, p.classList.contains('dim')])`);
-check('a busy map draws every connection', lines.length === edges, `${lines.length} of ${edges}`);
+check('a busy map draws every line of its graph', lines.length === edges, `${lines.length} of ${edges}`);
 check('…the selected part\'s in full and the others faintly', lines.every(([a, b, dim]) => dim === (a !== sel && b !== sel)), JSON.stringify(lines));
 // Lines can run above the top row of parts, so Fit must leave room above the parts for them.
 const lineTop = await run(`(() => Math.min(...[...document.querySelectorAll('#canvas .medge')].map(p => p.getBoundingClientRect().top)) - document.getElementById('canvas').getBoundingClientRect().top)()`);

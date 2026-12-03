@@ -364,5 +364,92 @@
     return best;
   }
 
-  return {layout};
+  // One level as the page draws it: the graph on top, then each row of parts set apart from it (mapscope.js: the
+  // parts most of the others use, then support), each under its title; two short rows share a line. A row's parts
+  // that connect are laid out left to right together; the pieces sit side by side, wrapping at `opts.wrap` (by default
+  // the width the canvas shows at 85 %). spec: {core: {nodes, edges}, rows: [{key, title, nodes, edges}]}; the result
+  // is layout()'s, plus `titles`.
+  const ROW_GAP = 36, PIECE_GAP = 20, LINE_GAP = 18, TITLE = 26;
+  function compose(spec, opts) {
+    opts = opts || {};
+    const view = opts.view || [1000, 620], wrap = opts.wrap || Math.max(480, view[0] / 0.85);
+    const rows = spec.rows.filter(r => r.nodes.length).map(r => {
+      const ids = new Set(r.nodes.map(n => n.id)), group = new Map(r.nodes.map(n => [n.id, n.id]));
+      const find = x => group.get(x) === x ? x : find(group.get(x));
+      r.edges.forEach(e => { if (ids.has(e.from) && ids.has(e.to)) group.set(find(e.from), find(e.to)); });
+      const pieces = [...new Set(r.nodes.map(n => find(n.id)))].map(g => {
+        const nodes = r.nodes.filter(n => find(n.id) === g), edges = r.edges.filter(e => find(e.from) === g && find(e.to) === g);
+        return nodes.length === 1 ? {boxes: {[nodes[0].id]: {x: 0, y: 0, w: nodes[0].w, h: nodes[0].h}}, edges: [], bounds: {w: nodes[0].w, h: nodes[0].h}}
+          : layout({nodes, edges}, {dirs: ['LR'], view});
+      });
+      let x = 0, y = 0, lineH = 0, w = 0;
+      const placed = pieces.map(p => {
+        if (x > 0 && x + p.bounds.w > wrap) { x = 0; y += lineH + LINE_GAP; lineH = 0; }
+        const at = {p, x, y};
+        x += p.bounds.w + PIECE_GAP; lineH = Math.max(lineH, p.bounds.h); w = Math.max(w, x - PIECE_GAP);
+        return at;
+      });
+      return {r, placed, w, h: y + lineH + (r.title ? TITLE : 0)};
+    });
+    // Rows set on lines: a row joins the line before it when both fit the wrap width.
+    const lines = [];
+    rows.forEach(row => {
+      const last = lines.at(-1);
+      if (last && last.w + ROW_GAP + row.w <= wrap) { last.rows.push(row); last.w += ROW_GAP + row.w; last.h = Math.max(last.h, row.h); }
+      else lines.push({rows: [row], w: row.w, h: row.h});
+    });
+    const below = lines.reduce((h, l) => h + ROW_GAP + l.h, 0);
+    const core = spec.core.nodes.length ? layout(spec.core, {...opts, view: [view[0], Math.max(160, view[1] - below)]})
+      : {boxes: {}, edges: [], bounds: {w: 0, h: 0}, dir: 'LR'};
+    const W = Math.max(core.bounds.w, ...lines.map(l => l.w)), out = {boxes: {}, edges: [], titles: [], dir: core.dir};
+    const put = (src, dx, dy) => {
+      Object.entries(src.boxes).forEach(([id, b]) => { out.boxes[id] = {...b, x: b.x + dx, y: b.y + dy}; });
+      src.edges.forEach(e => out.edges.push({...e, points: e.points.map(([px, py]) => [px + dx, py + dy]),
+        label: e.label && {...e.label, x: e.label.x + dx, y: e.label.y + dy}}));
+    };
+    put(core, (W - core.bounds.w) / 2, 0);
+    let y = core.bounds.h;
+    lines.forEach(l => {
+      y += core.bounds.h || y ? ROW_GAP : 0;
+      let x = (W - l.w) / 2;
+      l.rows.forEach(({r, placed, w}) => {
+        if (r.title) out.titles.push({key: r.key, title: r.title, x, y, w});
+        placed.forEach(({p, x: px, y: py}) => put(p, x + px, y + (r.title ? TITLE : 0) + py));
+        x += w + ROW_GAP;
+      });
+      y += l.h;
+    });
+    out.bounds = {x: 0, y: 0, w: W, h: y};
+    return out;
+  }
+
+  // A level as the page shows it: the composed drawing when the canvas (`view`, with `pad` around the drawing) shows it
+  // whole at 85 % or more; otherwise focus mode, the graph's parts set out in rows like the others, as many to a line
+  // as shows them largest, and no lines drawn (the page tags the selected part's connections instead). `services`:
+  // graph parts listed after the others there.
+  const READABLE = 0.85;
+  function readable(spec, opts) {
+    opts = opts || {};
+    const view = opts.view || [1000, 620], pad = opts.pad || 0;
+    const zoom = L => Math.min(1, view[0] / (L.bounds.w + 2 * pad), view[1] / (L.bounds.h + 2 * pad));
+    const drawn = compose(spec, opts);
+    if (zoom(drawn) >= READABLE) return {...drawn, focus: false, zoom: zoom(drawn)};
+    const later = new Set(opts.services || []), nodes = [...spec.core.nodes.filter(n => !later.has(n.id)), ...spec.core.nodes.filter(n => later.has(n.id))];
+    const grid = small => {
+      const core = small ? nodes.map(n => ({...n, ...n.small})) : nodes, all = {core: {nodes: [], edges: []},
+        rows: [{key: 'core', title: '', nodes: core, edges: []}, ...spec.rows.map(r => ({...r, edges: []}))]};
+      const widest = Math.max(...all.rows.flatMap(r => r.nodes.map(n => n.w)));
+      let best = null;
+      for (let columns = 1; columns <= 6; columns++) {
+        const L = compose(all, {...opts, wrap: columns * widest + (columns - 1) * PIECE_GAP});
+        if (!best || zoom(L) > zoom(best) + 1e-9) best = L;
+      }
+      return {...best, focus: true, compact: small, zoom: zoom(best)};
+    };
+    // Still too big: the parts' boxes lose their summaries (`small`: each node's size without it), as in the rows.
+    const full = grid(false);
+    return full.zoom >= READABLE || !nodes.every(n => n.small) ? full : grid(true);
+  }
+
+  return {layout, compose, readable};
 });

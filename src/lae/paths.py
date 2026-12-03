@@ -35,6 +35,11 @@ def git_snapshot():
         _SNAPSHOT.reset(token)
 
 
+def snapshot_cache() -> dict | None:
+    """The open snapshot's answers, for other reads of git's state that are worth computing once (gitops)."""
+    return _SNAPSHOT.get()
+
+
 def git(root: Path, *args: str, input: str | None = None, env: dict | None = None, check: bool = True) -> str:
     cache = _SNAPSHOT.get()
     key = (str(root), args, input, check) if cache is not None and env is None else None
