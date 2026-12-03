@@ -68,18 +68,27 @@ def _args(text: str, open_paren: int) -> tuple[str, int]:
     return text[open_paren + 1:], len(text)
 
 
-def _kw(args: str, *names: str) -> str | None:
-    for name in names:
-        m = re.search(rf"\b{name}\s*=\s*[rf]?[\"']([^\"']+)[\"']", args)
-        if m:
-            return m.group(1)
-    return None
-
-
 def _first(args: str) -> str | None:
     """The call's first argument when it is a string, or the string inside a first `re.compile(…)`."""
     m = re.match(r"\s*(?:re\.compile\(\s*)?[rf]?[\"']([^\"']+)[\"']", args)
     return m.group(1) if m else None
+
+
+def _value(args: str, consts: dict[str, str], *names: str, first: bool = False) -> tuple[str | None, bool]:
+    """A keyword argument's text (or the first argument's, with `first`): a string, or a constant this file defines or
+    imports (`name=OPEN_DAY`). Anything else is (its name, True): LAE can't read it, so it isn't asked for."""
+    for name in names:
+        if m := re.search(rf"\b{name}\s*=\s*(?:[rf]?[\"']([^\"']+)[\"']|([A-Za-z_][\w.]*))", args):
+            if m.group(1):
+                return m.group(1), False
+            ident = m.group(2).rsplit(".", 1)[-1]
+            return (consts[ident], False) if ident in consts else (ident, True)
+    if first:
+        if text := _first(args):
+            return text, False
+        if m := re.match(r"\s*([A-Z_][A-Z0-9_]*)\s*[,)]?", args):
+            return (consts[m.group(1)], False) if m.group(1) in consts else (m.group(1), True)
+    return None, False
 
 
 def _def_after(text: str, index: int) -> str | None:
@@ -87,28 +96,36 @@ def _def_after(text: str, index: int) -> str | None:
     return m.group(1) if m else None
 
 
-def _groups(text: str) -> dict[str, tuple[str, str | None, int]]:
+def _constants(text: str) -> dict[str, str]:
+    """Module-level string constants (`OPEN_DAY = "open-day"`), which commands are often named by."""
+    return {m.group(1): m.group(2) for m in
+            re.finditer(r"^([A-Z_][A-Z0-9_]*)\s*(?::[^=\n]+)?=\s*[\"']([^\"'\n]+)[\"']\s*$", text, re.M)}
+
+
+def _groups(text: str, consts: dict[str, str]) -> dict[str, list[tuple[int, str, str | None]]]:
     """Command groups held in variables: `base = SlashCommand(name="data")`, `edit = base.group(name="edit")`,
-    `stock = app_commands.Group(name="stock")`, `deliveries = SlashCommandGroup("deliveries")`: each variable's
-    command path, the variable it hangs from, and where."""
-    groups: dict[str, tuple[str, str | None, int]] = {}
+    `stock = app_commands.Group(name="stock")`, `deliveries = SlashCommandGroup("deliveries")`. A variable can be
+    reused for the next group (`g = base.group(name="delete")`, later `g = base.group(name="export")`), so each keeps
+    every definition: (where, command path, the variable it hangs from)."""
+    groups: dict[str, list[tuple[int, str, str | None]]] = {}
     for m in re.finditer(r"^[ \t]*(\w+)\s*=\s*(?:([\w.]+)\.)?(SlashCommand|Group|SlashCommandGroup|group|create_group)\(",
                          text, re.M):
         var, owner, call = m.group(1), m.group(2) or "", m.group(3)
         args, _end = _args(text, m.end() - 1)
-        name = _kw(args, "name") or _first(args)
+        name, _unread = _value(args, consts, "name", first=True)
         if not name:
             continue
         if call == "group" and owner in groups:
-            groups[var] = (f"{groups[owner][0]} {name}", owner, m.start(1))
+            above = [d for d in groups[owner] if d[0] < m.start()] or groups[owner]
+            groups.setdefault(var, []).append((m.start(), f"{above[-1][1]} {name}", owner))
         elif call != "group":
-            groups[var] = (f"/{name}", None, m.start(1))
+            groups.setdefault(var, []).append((m.start(), f"/{name}", None))
     return groups
 
 
-def _imported(rel: str, text: str, groups_of: dict[str, dict]) -> dict[str, tuple[str, str]]:
-    """The command groups this file imports from another file (`from shop.commands.groups import base, admin_group`):
-    each local name → (the defining file, its name there). A group defined once and used across files is common."""
+def _imported(rel: str, text: str, known: dict[str, dict]) -> dict[str, tuple[str, str]]:
+    """What this file imports from another file whose names `known` holds (command groups, constants): each local
+    name → (the defining file, its name there). Groups and names are often defined once and used across files."""
     package = rel.rsplit("/", 1)[0].split("/") if "/" in rel else []
     out = {}
     for m in re.finditer(r"^[ \t]*from\s+(\.*)([\w.]*)\s+import\s+(\([^)]*\)|[^\n]+)", text, re.M):
@@ -116,45 +133,61 @@ def _imported(rel: str, text: str, groups_of: dict[str, dict]) -> dict[str, tupl
         base = package[:len(package) - dots + 1] if dots else []
         stem = "/".join(base + (module.split(".") if module else []))
         # An absolute import may start below the repository's top (`src/shop/…` imported as `shop.…`).
-        source = next((c for c in groups_of for end in (f"{stem}.py", f"{stem}/__init__.py")
+        source = next((c for c in known for end in (f"{stem}.py", f"{stem}/__init__.py")
                        if c == end or (not dots and c.endswith("/" + end))), None)
         if not source:
             continue
         for item in names.split(","):
             words = item.split("#")[0].split()
-            if words and words[0] in groups_of[source]:
+            if words and words[0] in known[source]:
                 out[words[-1] if len(words) == 3 and words[1] == "as" else words[0]] = (source, words[0])
     # `import shop.commands.groups as groups`, then `@groups.base.subcommand(…)` or `base = groups.base`.
     for m in re.finditer(r"^[ \t]*import\s+([\w.]+)\s+as\s+(\w+)", text, re.M):
         stem = m.group(1).replace(".", "/")
-        source = next((c for c in groups_of if c in (f"{stem}.py", f"{stem}/__init__.py")
+        source = next((c for c in known if c in (f"{stem}.py", f"{stem}/__init__.py")
                        or c.endswith((f"/{stem}.py", f"/{stem}/__init__.py"))), None)
         if source:
-            out |= {f"{m.group(2)}.{var}": (source, var) for var in groups_of[source]}
+            out |= {f"{m.group(2)}.{var}": (source, var) for var in known[source]}
     for m in re.finditer(r"^[ \t]*(\w+)\s*=\s*(\w+\.\w+)\s*$", text, re.M):
         if m.group(2) in out:
             out[m.group(1)] = out[m.group(2)]
     return out
 
 
-def _python(rel: str, text: str, groups_of: dict[str, dict], used: set[tuple[str, str]]) -> list[dict]:
-    found: list[dict] = []
+def _event(name: str) -> str:
+    """`on_member_add` or `MemberAdd` as words: "member add"."""
+    name = re.sub(r"^on_", "", name.rsplit(".", 1)[-1])
+    return " ".join(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).replace("_", " ").lower().split())
 
-    def add(kind: str, name: str, at: int) -> None:
-        found.append({"kind": kind, "name": name, "file": rel, "line": _line(text, at)})
+
+def _python(rel: str, text: str, groups_of: dict[str, dict], consts_of: dict[str, dict],
+            used: set[tuple[str, str]]) -> list[dict]:
+    found: list[dict] = []
+    consts = dict(consts_of.get(rel, {}))
+    consts |= {local: consts_of[source][name] for local, (source, name) in _imported(rel, text, consts_of).items()}
+
+    def add(kind: str, name: str, at: int, unread: bool = False, **extra) -> None:
+        found.append({"kind": kind, "name": name, "file": rel, "line": _line(text, at), **extra,
+                      **({"unresolved": True} if unread else {})})
+
+    def value(args: str, *names: str, first: bool = False) -> tuple[str | None, bool]:
+        return _value(args, consts, *names, first=first)
 
     # Each name a decorator can hang from: this file's groups, and those it imports. (file, name) marks one used.
     groups = {var: (rel, var) for var in groups_of.get(rel, {})} | _imported(rel, text, groups_of)
 
-    def path_of(var: str) -> str:
+    def path_of(var: str, at: int) -> str:
         source, name = groups[var]
-        return groups_of[source][name][0]
+        defs = groups_of[source][name]
+        if source == rel:  # the definition above this line: a reused variable names the latest group
+            defs = [d for d in defs if d[0] < at] or defs
+        return defs[-1][1]
 
     def mark(var: str) -> None:
         source, name = groups[var]
         while name:
             used.add((source, name))
-            name = groups_of[source][name][1]
+            name = groups_of[source][name][-1][2]
 
     typer_apps = {m.group(1) for m in re.finditer(r"^[ \t]*(\w+)\s*=\s*typer\.Typer\(", text, re.M)}
     # A click group is the function under `@click.group()`; its commands are `@<that function>.command()`.
@@ -165,22 +198,35 @@ def _python(rel: str, text: str, groups_of: dict[str, dict], used: set[tuple[str
         args, end = _args(text, m.end() - 1)
         head, _, last = deco.rpartition(".")
         if last == "subcommand" and head in groups:
-            group = _kw(args, "group_name")
-            sub = _kw(args, "sub_cmd_name", "name") or _first(args) or _def_after(text, end)
-            add("command", " ".join(x for x in (path_of(head), group, sub) if x), m.start())
+            group, unread_group = value(args, "group_name")
+            sub, unread_sub = value(args, "sub_cmd_name", "name", first=True)
+            add("command", " ".join(x for x in (path_of(head, m.start()), group, sub or _def_after(text, end)) if x),
+                m.start(), unread_group or unread_sub)
             mark(head)
         elif last == "command" and head in groups:
-            add("command", f"{path_of(head)} {_kw(args, 'name') or _first(args) or _def_after(text, end)}", m.start())
+            name, unread = value(args, "name", first=True)
+            add("command", f"{path_of(head, m.start())} {name or _def_after(text, end)}", m.start(), unread)
             mark(head)
         elif last == "slash_command" or deco.endswith("app_commands.command") or deco.endswith("tree.command"):
-            name = _kw(args, "name") or _first(args) or _def_after(text, end)
-            add("command", " ".join(x for x in (f"/{name}", _kw(args, "group_name"), _kw(args, "sub_cmd_name")) if x), m.start())
+            name, unread = value(args, "name", first=True)
+            group, unread_group = value(args, "group_name")
+            sub, unread_sub = value(args, "sub_cmd_name")
+            add("command", " ".join(x for x in (f"/{name or _def_after(text, end)}", group, sub) if x), m.start(),
+                unread or unread_group or unread_sub)
+        elif last in ("message_context_menu", "user_context_menu", "context_menu", "message_command", "user_command"):
+            name, unread = value(args, "name", first=True)
+            add("menu", name or _def_after(text, end) or last, m.start(), unread)
         elif last in ("command", "hybrid_command") and head in ("commands", "bot", "client"):
-            add("command", _kw(args, "name") or _first(args) or _def_after(text, end), m.start())
+            name, unread = value(args, "name", first=True)
+            add("command", name or _def_after(text, end), m.start(), unread)
         elif (deco == "click.command" or (last == "command" and (head in click_groups or head in typer_apps))):
-            add("cli", _kw(args, "name") or _first(args) or (_def_after(text, end) or "").replace("_", "-"), m.start())
+            name, unread = value(args, "name", first=True)
+            add("cli", name or (_def_after(text, end) or "").replace("_", "-"), m.start(), unread)
         elif last in ("component_callback", "modal_callback") and _first(args):
             add("button", _first(args), m.start())
+        elif last == "listen" or deco.endswith("Cog.listener"):
+            what = re.match(r"\s*[\"']?([A-Za-z_][\w.]*)", args)
+            add("event", _event(what.group(1) if what else _def_after(text, end) or "event"), m.start())
         elif deco.endswith("Task.create") or deco == "tasks.loop" or last in ("scheduled_job",) or \
                 (last == "task" and head.endswith("scheduler")):
             add("job", _def_after(text, end) or deco, m.start())
@@ -192,11 +238,17 @@ def _python(rel: str, text: str, groups_of: dict[str, dict], used: set[tuple[str
             else:
                 method = "WEBSOCKET" if last == "websocket" else "GET" if last == "api_route" else last.upper()
             add("route", f"{method} {path}", m.start())
+    for m in re.finditer(r"^[ \t]*@(\w+)\.event\s*$", text, re.M):  # discord.py: `@bot.event` over `async def on_…`
+        add("event", _event(_def_after(text, m.end()) or "event"), m.start())
     if rel.rsplit("/", 1)[-1] == "urls.py":
         for m in re.finditer(r"\b(?:re_)?path\(\s*r?[\"']([^\"']*)[\"']", text):
             add("route", "/" + m.group(1).lstrip("^").rstrip("$"), m.start())
-    for m in re.finditer(r"\.add_parser\(\s*[\"']([^\"']+)[\"']", text):
+    parsers = list(re.finditer(r"\.add_parser\(\s*[\"']([^\"']+)[\"']", text))
+    for m in parsers:
         add("cli", m.group(1), m.start())
+    if not parsers and (m := re.search(r"\bArgumentParser\(", text)):
+        # A script with options and no subcommands is one command itself; pages name it by its path.
+        add("cli", f"python {rel}", m.start(), key=rel)
     for m in re.finditer(r"\.add_job\(\s*([A-Za-z_][\w.]*)", text):
         add("job", m.group(1).rsplit(".", 1)[-1], m.start())
     return found
@@ -231,11 +283,15 @@ def _files_as_routes(rel: str) -> dict | None:
 
 def find_entry_points(texts: dict[str, str], files: list[str]) -> list[dict]:
     found: list[dict] = []
-    groups_of = {rel: _groups(text) for rel, text in texts.items() if rel.endswith(".py")}
+    python = {rel: text for rel, text in texts.items() if rel.endswith(".py")}
+    consts_of = {rel: _constants(text) for rel, text in python.items()}
+    groups_of = {rel: _groups(text, consts_of[rel] | {local: consts_of[source][name] for local, (source, name)
+                                                       in _imported(rel, text, consts_of).items()})
+                 for rel, text in python.items()}
     used: set[tuple[str, str]] = set()
     for rel, text in texts.items():
         if rel.endswith(".py"):
-            found += _python(rel, text, groups_of, used)
+            found += _python(rel, text, groups_of, consts_of, used)
         elif rel.endswith(CODE):
             found += _javascript(rel, text)
         elif rel.rsplit("/", 1)[-1] == "package.json":
@@ -248,9 +304,10 @@ def find_entry_points(texts: dict[str, str], files: list[str]) -> list[dict]:
                               "line": _line(text, max(text.find(f'"{key}"'), 0))})
     # A command nothing hangs a subcommand from is a command itself.
     for rel, groups in groups_of.items():
-        for var, (path, parent, at) in groups.items():
-            if parent is None and (rel, var) not in used:
-                found.append({"kind": "command", "name": path, "file": rel, "line": _line(texts[rel], at)})
+        for var, defs in groups.items():
+            for at, path, parent in defs:
+                if parent is None and (rel, var) not in used:
+                    found.append({"kind": "command", "name": path, "file": rel, "line": _line(texts[rel], at)})
     for rel in files:
         if not SKIP.search(rel) and (entry := _files_as_routes(rel)):
             found.append(entry)
@@ -259,7 +316,9 @@ def find_entry_points(texts: dict[str, str], files: list[str]) -> list[dict]:
 
 
 def _key(entry: dict) -> str:
-    """What a part page's line names an entry point by: its command, path, script, job or button id."""
+    """What a part page's line names an entry point by: its command, path, script, job or menu name."""
+    if entry.get("key"):
+        return entry["key"]
     return entry["name"].split(" ", 1)[1] if entry["kind"] == "route" and " " in entry["name"] else entry["name"]
 
 
@@ -271,9 +330,16 @@ def is_named(entry: dict, text: str) -> bool:
     return bool(re.search(rf"(?<![\w/-]){re.escape(_normal(_key(entry)))}(?![\w-])", text))
 
 
+def counted(entry: dict) -> bool:
+    """Whether a part page must name it: what people run. A button or form goes with the command that shows it, the
+    software's own reactions to events are described in words, and a name LAE couldn't read isn't asked for."""
+    return entry["kind"] not in ("button", "event") and not entry.get("unresolved")
+
+
 def entry_points(store, texts: dict[str, str] | None = None) -> list[dict]:
-    """Every entry point found in the code, each with the part that owns its file and whether any part page's
-    "What people can do here" names it."""
+    """Every entry point found in the code, each with the part that owns its file and whether that part's page names
+    it under "What people can do here" (`elsewhere`: the other pages that do). A button or form counts as named when
+    a command in its file is, or, in a file with no command, when the owner's page lists what people can do."""
     from .mapping import owners
     root = store.p.root
     files = gitops.tracked_files(root)
@@ -281,12 +347,50 @@ def entry_points(store, texts: dict[str, str] | None = None) -> list[dict]:
     files = [f for f in files if not gitops.matches(f, ignore)]
     texts = sources(root, files) if texts is None else {k: v for k, v in texts.items() if k in set(files)}
     owner = {f: claim[0] for f, claim in owners(store).items()}
-    named = _normal(" ".join(p.section("What people can do here") for p in store.parts))
+    pages = {p.meta.get("id"): _normal(p.section("What people can do here")) for p in store.parts}
     found = find_entry_points(texts, files)
     for e in found:
         e["part"] = owner.get(e["file"])
-        e["named"] = is_named(e, named)
+        e["named"] = bool(e["part"]) and is_named(e, pages.get(e["part"], ""))
+        e["elsewhere"] = [pid for pid, text in pages.items() if pid != e["part"] and is_named(e, text)]
+    for e in found:
+        if e["kind"] == "button":
+            beside = [x for x in found if x["file"] == e["file"] and counted(x)]
+            e["with"] = [x["name"] for x in beside]
+            e["named"] = any(x["named"] for x in beside) if beside else bool(pages.get(e["part"]))
+            e["elsewhere"] = []
     return found
+
+
+def entry_points_text(found: list[dict], titles: dict) -> str:
+    """`lae map entrypoints`: each thing people run with whether its part's page names it; buttons and forms counted
+    per file under the commands they go with; reactions to events and unreadable names listed apart."""
+    shown = [e for e in found if counted(e)]
+    lines = [f"{len(shown)} entry point(s) people run; {sum(e['named'] for e in shown)} named on their part's page "
+             f"(“What people can do here”), {sum(not e['named'] for e in shown)} not."]
+    for e in shown:
+        where = titles.get(e["part"], e["part"]) if e["part"] else "no part"
+        other = f"; on {', '.join(e['elsewhere'])}'s page instead" if not e["named"] and e["elsewhere"] else ""
+        lines.append(f"  {'named' if e['named'] else 'NOT NAMED'}  {e['kind']:<7} {e['name']}  "
+                     f"({e['file']}:{e['line']} · {where}{other})")
+    buttons: dict[str, list[dict]] = {}
+    for e in found:
+        if e["kind"] == "button":
+            buttons.setdefault(e["file"], []).append(e)
+    for rel, group in buttons.items():
+        with_ = group[0]["with"]
+        lines.append(f"  {'covered' if group[0]['named'] else 'NOT COVERED'}  {len(group)} buttons and forms in {rel}: "
+                     + (f"they go with {', '.join(with_[:3])}{' …' if len(with_) > 3 else ''}" if with_ else
+                        "say what they do on the part's page"))
+    unread = [e for e in found if e.get("unresolved")]
+    if unread:
+        lines.append(f"Named by something LAE can't read ({len(unread)}; check the code, not counted):")
+        lines += [f"  {e['kind']:<7} {e['name']}  ({e['file']}:{e['line']})" for e in unread]
+    events = [e for e in found if e["kind"] == "event"]
+    if events:
+        lines.append(f"What the software does on its own ({len(events)}; describe the ones people notice, not counted):")
+        lines += [f"  reacts to {e['name']}  ({e['file']}:{e['line']})" for e in events]
+    return "\n".join(lines)
 
 
 # ----- environment -----
@@ -295,7 +399,8 @@ ENV_FILES = re.compile(r"^(setup\.py|setup\.cfg)$|(^|/)(pyproject\.toml|Pipfile(
                        r"|requirements[^/]*\.txt|package\.json|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|\.python-version"
                        r"|\.nvmrc|\.node-version|\.tool-versions|runtime\.txt|Procfile|fly\.toml|render\.yaml|vercel\.json"
                        r"|netlify\.toml|app\.yaml|go\.mod|Cargo\.toml|Gemfile|Dockerfile[^/]*|(docker-)?compose[^/]*\.ya?ml"
-                       r"|\.gitlab-ci\.yml|\.env\.(example|sample|template))$|^\.github/(workflows/[^/]+|actions/.+/action)\.ya?ml$")
+                       r"|\.gitlab-ci\.yml|\.env\.(example|sample|template)|[^/]*(setup|install|bootstrap)[^/]*\.(sh|ps1|bat)"
+                       r"|Makefile|justfile)$|^\.github/(workflows/[^/]+|actions/.+/action)\.ya?ml$")
 # Libraries that talk to an outside service, by the service's name.
 SERVICES = {"pymongo": "MongoDB", "motor": "MongoDB", "beanie": "MongoDB", "mongoengine": "MongoDB", "mongoose": "MongoDB",
             "mongodb": "MongoDB", "psycopg": "PostgreSQL", "psycopg2": "PostgreSQL", "psycopg2-binary": "PostgreSQL",
@@ -304,7 +409,10 @@ SERVICES = {"pymongo": "MongoDB", "motor": "MongoDB", "beanie": "MongoDB", "mong
             "anthropic": "Anthropic", "@anthropic-ai/sdk": "Anthropic", "sendgrid": "SendGrid", "@sendgrid/mail": "SendGrid",
             "twilio": "Twilio", "resend": "Resend", "supabase": "Supabase", "@supabase/supabase-js": "Supabase",
             "firebase-admin": "Firebase", "firebase": "Firebase", "sentry-sdk": "Sentry", "@sentry/node": "Sentry",
-            "discord.py": "Discord", "py-cord": "Discord", "discord-py-interactions": "Discord", "nextcord": "Discord",
+            "discord.py": "Discord", "py-cord": "Discord", "discord-py-interactions": "Discord", "interactions.py": "Discord",
+            "discord.py-self": "Discord", "hikari": "Discord", "aiogram": "Telegram", "twitchio": "Twitch",
+            "tweepy": "X (Twitter)", "praw": "Reddit", "google-api-python-client": "Google APIs", "gspread": "Google Sheets",
+            "elasticsearch": "Elasticsearch", "pika": "RabbitMQ", "kafka-python": "Kafka", "celery": "a task queue", "nextcord": "Discord",
             "disnake": "Discord", "discord.js": "Discord", "python-telegram-bot": "Telegram", "slack-sdk": "Slack",
             "slack_bolt": "Slack", "google-cloud-storage": "Google Cloud"}
 HINTS = [("MONGO", "MongoDB"), ("POSTGRES", "PostgreSQL"), ("REDIS", "Redis"), ("DATABASE_URL", "a database"),
@@ -314,6 +422,20 @@ HINTS = [("MONGO", "MongoDB"), ("POSTGRES", "PostgreSQL"), ("REDIS", "Redis"), (
 # Set by the system or the CI service, not by whoever runs the project.
 SYSTEM = {"PATH", "HOME", "USER", "USERNAME", "USERPROFILE", "PWD", "SHELL", "TERM", "LANG", "TMPDIR", "TEMP", "TMP",
           "CI", "GITHUB_ACTIONS", "PYTHONPATH", "APPDATA", "LOCALAPPDATA"}
+DATABASES = {"MongoDB", "PostgreSQL", "MySQL", "Redis", "Supabase", "Firebase", "Elasticsearch"}
+
+
+def _service_setting(name: str) -> str | None:
+    """A setting that points to an outside service LAE has no name for: `LABELS_API_KEY` and `LABELS_API_BASE_URL`
+    are "a service set by LABELS_API_*"; `SHOP_TOKEN` and `SHOP_SECRET` "… by SHOP_*"."""
+    upper = name.upper().rstrip("*")
+    if "_API" in upper:
+        return f"a service set by {upper[:upper.index('_API') + 4]}_*"
+    if upper.endswith(("_BASE_URL", "_TOKEN", "_SECRET")):
+        return f"a service set by {upper.split('_')[0]}_*"
+    return None
+
+
 READS = [re.compile(r"\b(?:os\.)?getenv\(\s*(f?)[\"']([A-Za-z_][A-Za-z0-9_]*)(\{?)"),
          re.compile(r"\benviron\.get\(\s*(f?)[\"']([A-Za-z_][A-Za-z0-9_]*)(\{?)"),
          re.compile(r"\benviron\[\s*(f?)[\"']([A-Za-z_][A-Za-z0-9_]*)(\{?)[^\]]*\](?!\s*=[^=])"),
@@ -348,6 +470,10 @@ def environment(root: Path, texts: dict[str, str] | None = None) -> dict:
         if rel.startswith(".github/") or name == ".gitlab-ci.yml":
             runtime += [f"{rel}: {m.group(1)} {m.group(2).strip()}" for m in
                         re.finditer(r"\b(python|node)-version:\s*([^\n#]+)", read(rel))]
+        elif re.search(r"\.(sh|ps1|bat)$|^(Makefile|justfile)$", name):
+            # A setup script installs a version: `uv python install 3.12`, `pyenv install 3.12.4`, `python3.12 -m venv`.
+            versions = re.findall(r"(?:python\s+install|pyenv\s+install|python=|python)\s*(\d+\.\d+(?:\.\d+)?)", read(rel))
+            runtime += [f"{rel}: python {v}" for v in dict.fromkeys(versions)]
         elif name in (".python-version", ".nvmrc", ".node-version", "runtime.txt"):
             runtime.append(f"{rel}: {read(rel).strip().splitlines()[0] if read(rel).strip() else '(empty)'}")
         elif name.startswith("Dockerfile"):
@@ -390,7 +516,11 @@ def environment(root: Path, texts: dict[str, str] | None = None) -> dict:
                     variables.setdefault(name, []).append(f"{rel}:{_line(text, m.start())}")
     libraries = list(dict.fromkeys(libraries))
     services = {SERVICES[lib] for lib in libraries if lib in SERVICES}
-    services |= {service for name in variables for hint, service in HINTS if hint in name.upper()}
+    for name in variables:
+        hinted = {service for hint, service in HINTS if hint in name.upper()}
+        services |= hinted or ({generic} if (generic := _service_setting(name)) else set())
+    if services & DATABASES:  # the database the libraries name is the one the settings point to
+        services.discard("a database")
     return {"files": found, "runtime": runtime, "libraries": libraries,
             "variables": [{"name": n, "places": p} for n, p in sorted(variables.items())], "services": sorted(services)}
 

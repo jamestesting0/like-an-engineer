@@ -132,6 +132,58 @@ def update_cake(cake_id: int):
 urlpatterns = [path("pickups/", views.pickups), path("", views.home)]
 '''}, {("route", "POST /orders"), ("route", "GET /menu"), ("route", "POST /cakes/{cake_id}"), ("route", "/pickups/"),
        ("route", "/")}),
+    "interactions.py, the harder cases": ({"bot/shop.py": '''import interactions as ipy
+from bot.names import PICKUP
+
+OPEN_DAY = "open-day"
+
+
+class Shop(ipy.Extension):
+    base = ipy.SlashCommand(name="shop", description="")
+    group = base.group(name="delete", description="")
+
+    @group.subcommand(sub_cmd_name="order")
+    async def delete_order(self, ctx):
+        ...
+
+    group = base.group(name="export", description="")
+
+    @group.subcommand(sub_cmd_name="order")
+    async def export_order(self, ctx):
+        ...
+
+    @ipy.slash_command(name=OPEN_DAY, description="Open a day for orders")
+    async def open_day(self, ctx):
+        ...
+
+    @ipy.slash_command(name=PICKUP, description="Book a pickup")
+    async def pickup(self, ctx):
+        ...
+
+    @ipy.slash_command(name=SPECIAL_NAME, description="?")
+    async def special(self, ctx):
+        ...
+
+    @ipy.message_context_menu(name="Report order")
+    async def report(self, ctx):
+        ...
+
+    @ipy.user_context_menu(name="Customer orders")
+    async def customer(self, ctx):
+        ...
+
+    @ipy.listen()
+    async def on_member_add(self, event):
+        ...
+''', "bot/names.py": 'PICKUP = "pickup"\n', "tools/report.py": '''import argparse
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Print the day's orders")
+    parser.add_argument("--day")
+'''}, {("command", "/shop delete order"), ("command", "/shop export order"), ("command", "/open-day"),
+       ("command", "/pickup"), ("command", "/SPECIAL_NAME"), ("menu", "Report order"), ("menu", "Customer orders"),
+       ("event", "member add"), ("cli", "python tools/report.py")}),
     "click, typer and argparse": ({"tools/cli.py": '''import argparse
 import click
 import typer
@@ -195,8 +247,9 @@ def test_entry_points_are_found_in_each_common_stack(repo, stack):
     assert all(e["file"] in files and e["line"] >= 1 for e in found)
 
 
-def part_page(repo, pid, paths, can_do="", does="Takes the day's orders and keeps them until pickup. Staff clear them."):
-    meta = {"kind": "part", "id": pid, "title": pid.title(), "parent": None, "role": "internal", "summary": "Orders.",
+def part_page(repo, pid, paths, can_do="", does="Takes the day's orders and keeps them until pickup. Staff clear them.",
+              role="internal", parent=None):
+    meta = {"kind": "part", "id": pid, "title": pid.title(), "parent": parent, "role": role, "summary": "Orders.",
             "paths": paths, "depends_on": [], "reviewed": {}}
     repo.write(f".lae/map/parts/{pid}.md", "---\n" + yaml.safe_dump(meta, sort_keys=False) + "---\n## What it does\n"
                + does + "\n\n## What people can do here\n" + can_do + "\n## How it works\n\n## Key files\n"
@@ -272,3 +325,111 @@ def test_check_asks_the_brief_for_what_the_project_needs_to_run(repo):
     from lae.web.state import build
     assert build(repo.store())["guide"]["needs"].startswith("Python 3.12"), "the Project guide shows the section"
     assert "## What it needs to run\n\nPython 3.12" in guide_markdown(repo.store())
+
+
+def test_buttons_go_with_the_command_that_shows_them(repo):
+    """`lae check` left buttons out, while `lae map entrypoints` listed every one as NOT NAMED, by an id that is often a
+    pattern no owner should read (`^orders_page\\|\\d+$`)."""
+    files = dict(STACKS["interactions.py"][0])
+    files["bot/orders.py"] = files["bot/orders.py"].replace(
+        '    @ipy.component_callback("menu_next")',
+        '    @ipy.component_callback(re.compile(r"^orders_page\\|\\d+$"))\n    async def page(self, ctx):\n        ...\n\n'
+        '    @ipy.component_callback("menu_next")')
+    add(repo, files)
+    part_page(repo, "orders", ["bot/**"], can_do="- `/orders list` — shows today's orders (staff)\n")
+    found = [e for e in json.loads(repo.lae("map", "entrypoints", "--json"))["entrypoints"] if e["kind"] == "button"]
+    assert len(found) == 2 and all(e["named"] for e in found), "covered by the named command beside them"
+    text = repo.lae("map", "entrypoints")
+    assert not [line for line in text.splitlines() if "NOT NAMED" in line and "button" in line]
+    assert "orders_page" not in text and "2 buttons and forms" in text
+
+
+def test_the_harder_cases_count_what_people_run_and_not_what_they_can_t_name(repo):
+    """An unresolved name (a constant from elsewhere) and the software's own reactions to events are listed, but a
+    page isn't asked to name them; a context menu is something people run, so it is."""
+    add(repo, STACKS["interactions.py, the harder cases"][0])
+    part_page(repo, "shop", ["bot/**", "tools/**"], can_do="- `/shop delete order` — deletes an order (staff)\n")
+    found = {e["name"]: e for e in json.loads(repo.lae("map", "entrypoints", "--json"))["entrypoints"]}
+    assert found["/SPECIAL_NAME"]["unresolved"]
+    out = repo.lae("check")
+    # /shop export order, /open-day, /pickup, the two menus, python tools/report.py
+    assert "6 entry points in the code are not named on their own part's page" in out
+    assert "reacts to member add" in repo.lae("map", "entrypoints")
+
+
+def test_an_entry_point_is_named_on_the_page_of_the_part_that_owns_it(repo):
+    """Naming a command on any page counted, so a command left off its own part's page passed."""
+    add(repo, STACKS["interactions.py"][0])
+    part_page(repo, "orders", ["bot/orders.py"], can_do="- `/menu` — shows the menu\n")
+    part_page(repo, "kitchen", ["bot/kitchen/**"], can_do="- `/orders list` — the kitchen's view of the orders\n")
+    found = {e["name"]: e for e in json.loads(repo.lae("map", "entrypoints", "--json"))["entrypoints"]}
+    assert found["/menu"]["named"] and not found["/orders list"]["named"]
+    assert "on kitchen's page" in repo.lae("map", "entrypoints")
+
+
+def test_support_and_service_pages_say_what_they_do_and_tests_go_no_deeper_than_one_part_per_area(repo):
+    """The map reference asks for a sentence on every part and one test part per area with nothing inside it; `lae
+    check` asked neither of support and service parts."""
+    add(repo, {"tests_shop/test_orders.py": "def test_x():\n    pass\n"})
+    part_page(repo, "tests", [], does="", role="support")
+    part_page(repo, "order-tests", ["tests_shop/**"], does="Checks taking orders.", role="support", parent="tests")
+    part_page(repo, "mailer", [], does="", role="service")
+    out = repo.lae("check")
+    assert "tests.md: “What it does” is empty" in out and "mailer.md: “What it does” is empty" in out
+    assert "order-tests.md: “What it does”" not in out, "one sentence is enough for a support part"
+    assert "deeper" not in out
+    part_page(repo, "email-tests", [], does="Checks the emails.", role="support", parent="order-tests")
+    assert "email-tests.md: it sits 3 levels deep among the tests" in repo.lae("check")
+
+
+def test_the_brief_says_once_where_needs_commands_and_going_live_go():
+    """adopt.md put "where it runs live" under What it needs to run, the setup step put commands there too, and the
+    check asked for where it runs: one decision now, said the same way in each."""
+    from importlib import resources
+    from pathlib import Path
+    root = Path(__file__).parents[1]
+    skills = Path(str(resources.files("lae") / "skills"))
+    texts = {"adopt.md": (skills / "lae-init/references/adopt.md").read_text(encoding="utf-8"),
+             "lae-init": (skills / "lae-init/SKILL.md").read_text(encoding="utf-8"),
+             "model.md": (root / "docs/model.md").read_text(encoding="utf-8")}
+    for name, text in texts.items():
+        needs = text[text.index("What it needs to run"):][:900]
+        assert "How to run it" in needs and "Going live" in needs, name
+    from lae import check
+    import inspect
+    assert "where it runs" not in inspect.getsource(check.check_coverage_of_what_it_does)
+
+
+def test_services_are_named_once_and_by_the_settings_that_set_them(repo):
+    """The environment listed "MongoDB, a database" for one database, and missed the chat library's service and a
+    service known only by its settings (`HELPER_API_BASE_URL`, `HELPER_API_KEY`)."""
+    add(repo, {"requirements.txt": "discord-py-interactions\npymongo\n",
+               "shop/settings.py": 'import os\nDB = os.getenv("SHOP_DB_URL")\nA = os.getenv("LABELS_API_BASE_URL")\n'
+                                   'B = os.getenv("LABELS_API_KEY")\n',
+               "scripts/setup.sh": "uv python install 3.11\nuv sync\n"})
+    env = json.loads(repo.lae("survey", "--environment", "--json"))
+    assert env["services"] == ["Discord", "MongoDB", "a service set by LABELS_API_*"]
+    assert "scripts/setup.sh: python 3.11" in env["runtime"]
+
+
+def test_a_section_is_added_to_an_existing_page_in_its_place(repo, tmp_path):
+    """A page written before "What people can do here" existed had no way to get it but hand-editing."""
+    from lae.records import load
+    repo.write(".lae/map/parts/orders.md", "---\nkind: part\nid: orders\ntitle: Orders\n---\n## What it does\nTakes orders.\n\n"
+               "## How it works\nA queue.\n\n## Key files\n")
+    repo.lae("map", "section", "orders", "What people can do here", "--text", "- `/orders list` — shows today's orders")
+    page = load(repo.root / ".lae/map/parts/orders.md")
+    headings = [line for line in page.lines if line.startswith("## ")]
+    assert headings == ["## What it does", "## What people can do here", "## How it works", "## Key files"]
+    assert page.section("What people can do here") == "- `/orders list` — shows today's orders"
+    assert page.section("How it works") == "A queue."
+    text = tmp_path / "needs.md"
+    text.write_text("Python 3.12; `SHOP_DB_URL`: the database.\n", encoding="utf-8")
+    brief = repo.root / ".lae/project.md"
+    brief.write_text(brief.read_text(encoding="utf-8").replace("## What it needs to run\n", ""), encoding="utf-8")
+    repo.lae("map", "section", "--brief", "What it needs to run", "--file", str(text))
+    brief_doc = load(brief)
+    headings = [line for line in brief_doc.lines if line.startswith("## ")]
+    assert headings.index("## What it needs to run") + 1 == headings.index("## How to run it")
+    assert brief_doc.section("What it needs to run") == "Python 3.12; `SHOP_DB_URL`: the database."
+    assert "No part `nowhere`" in repo.lae("map", "section", "nowhere", "What it does", "--text", "x", ok=False)

@@ -772,15 +772,10 @@ def cmd_map(args):
         files = mapping.coverage(store)
         print("\n".join(files[:200]) if files else "Every file belongs to a part.")
     elif args.action == "entrypoints":
-        from .detect import NOTE, entry_points
+        from .detect import NOTE, entry_points, entry_points_text
         found = entry_points(store)
         titles = {p.meta.get("id"): p.meta.get("title") for p in store.parts}
-        lines = [f"{len(found)} entry point(s) found; {sum(e['named'] for e in found)} named on a part page's "
-                 f"“What people can do here”, {sum(not e['named'] for e in found)} not."]
-        for e in found:
-            where = titles.get(e["part"], e["part"]) if e["part"] else "no part"
-            lines.append(f"  {'named' if e['named'] else 'NOT NAMED'}  {e['kind']:<7} {e['name']}  ({e['file']}:{e['line']} · {where})")
-        out(args, {"entrypoints": found, "note": NOTE}, "\n".join(lines + ["", NOTE]))
+        out(args, {"entrypoints": found, "note": NOTE}, entry_points_text(found, titles) + "\n\n" + NOTE)
     elif args.action == "stamp":
         print("Stamped: " + ", ".join(mapping.stamp(store, None if args.target == "--all" or args.all else args.target)))
     elif args.action == "rename":
@@ -789,6 +784,14 @@ def cmd_map(args):
         changed = mapping.rename(store, args.target, args.new, args.title)
         print(f"Renamed `{args.target}` to `{args.new}`; changed {', '.join(changed)}. Log entries keep `{args.target}`, "
               "which the part keeps as an alias. Run `lae check`.")
+    elif args.action == "section":
+        title = args.target if args.brief else args.new
+        if not title or (not args.brief and not args.target) or (args.text is None) == (args.file is None):
+            raise LaeError('Name the page, the section and its text once: `lae map section <part-id> "<Section>" '
+                           '--text "…"` (or --file <path>); `lae map section --brief "<Section>" …` for the project brief.')
+        from pathlib import Path
+        text = args.text if args.text is not None else Path(args.file).read_text(encoding="utf-8")
+        print(f"Wrote {mapping.put_section(store, None if args.brief else args.target, title, text)}.")
     elif args.action == "remove":
         if not args.target:
             raise LaeError("Name the part: `lae map remove <id>`.")
@@ -1443,11 +1446,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("kind", choices=["session-start", "prompt", "session-end"])
     s.add_argument("--host", required=True)
     s = p("map", cmd_map, help="map freshness and coverage, the entry points pages name; rename or remove a part")
-    s.add_argument("action", choices=["status", "coverage", "stamp", "rename", "remove", "entrypoints"])
-    s.add_argument("target", nargs="?", help="a part's id (stamp also takes --all)")
-    s.add_argument("new", nargs="?", help="rename: the part's new id")
+    s.add_argument("action", choices=["status", "coverage", "stamp", "rename", "remove", "entrypoints", "section"])
+    s.add_argument("target", nargs="?", help="a part's id (stamp also takes --all; section with --brief: the section)")
+    s.add_argument("new", nargs="?", help="rename: the part's new id; section: the section's title")
     s.add_argument("--title", help="rename: the part's new name")
     s.add_argument("--all", action="store_true")
+    s.add_argument("--brief", action="store_true", help="section: a section of the project brief, not of a part")
+    s.add_argument("--text", help="section: its new text")
+    s.add_argument("--file", help="section: a file holding its new text")
     s = p("check", cmd_check, help="validate the records")
     s.add_argument("--fix", action="store_true")
     p("index", cmd_index, help="rebuild the local index")

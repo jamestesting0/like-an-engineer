@@ -37,7 +37,7 @@ def write_part(repo, pid, title, parent, role, paths, depends_on, key_files, sum
     meta = {"kind": "part", "id": pid, "title": title, "parent": parent, "role": role, "service": "",
             "summary": summary, "paths": paths, "depends_on": depends_on, "reviewed": {}}
     repo.write(f".lae/map/parts/{pid}.md", "---\n" + yaml.safe_dump(meta, sort_keys=False, allow_unicode=True) + "---\n"
-               "## What it does\n\n## How it works\n\n## Key files\n" + key_files + "\n## Watch out for\n")
+               "## What it does\nIts one job for the shop.\n\n## How it works\n\n## Key files\n" + key_files + "\n## Watch out for\n")
 
 
 def write_flow(repo, steps, fid="someone-orders-a-cake", kind="system"):

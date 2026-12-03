@@ -299,6 +299,11 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
             warnings.append(f"{store.p.rel(d.path)}: `parts:` names " + ", ".join(f"`{x}`" for x in unknown)
                             + f", which {'are not parts' if len(unknown) > 1 else 'is not a part'} on the map (`lae list "
                             "parts`); correct the id, or create the part first (`--role planned` for one not built yet).")
+    for pid, p in parts.items():
+        if p.meta.get("role") == "support" and level[pid] > 2 and parts[chain(pid)[1]].meta.get("role") == "support":
+            warnings.append(f"{where[pid]}: it sits {level[pid]} levels deep among the tests and other support parts; "
+                            "they go one support area at the top with one part inside it per area they check, and no "
+                            "deeper: fold it into its parent part.")
     areas = [pid for pid in children.get(None, []) if parts[pid].meta.get("role") not in BESIDE_AREAS]
     if len(areas) > 7:
         warnings.append(f"The map has {len(areas)} parts at the top; group them into 3–7 areas named by what they do for "
@@ -445,18 +450,21 @@ def check_coverage_of_what_it_does(store: Store) -> list[str]:
     """Whether the map says what the software lets people do and the brief what it needs to run (model.md §11, §3):
     a map can give every file a part and still name no command. Entry points and settings come from `detect`, so
     these are warnings: the agent reads the code for what the patterns miss."""
-    from .detect import entry_points, environment, sources
+    from .detect import counted, entry_points, environment, sources
     from .mapping import is_source, owners
     warnings: list[str] = []
     texts = sources(store.p.root)
     if store.parts:
-        found = [e for e in entry_points(store, texts) if e["kind"] != "button"]  # buttons go with their command's line
+        found = [e for e in entry_points(store, texts) if counted(e)]
         missing = [e for e in found if not e["named"]]
         if missing:
+            astray = sum(bool(e["elsewhere"]) for e in missing)
             warnings.append(f"{len(missing)} entry point{'s' if len(missing) > 1 else ''} in the code {'are' if len(missing) > 1 else 'is'} "
-                            "named on no part page's “What people can do here” (such as "
-                            f"`{missing[0]['name']}` in {missing[0]['file']}); `lae map entrypoints` lists them. Give each "
-                            "one line on the page of the part that owns its file.")
+                            f"not named on {'their' if len(missing) > 1 else 'its'} own part's page under “What people can do here” (such as "
+                            f"`{missing[0]['name']}` in {missing[0]['file']})"
+                            + (f"; {astray} of them on another part's page instead" if astray else "")
+                            + "; `lae map entrypoints` lists them. Give each one line on the page of the part that owns "
+                            "its file.")
         inside = {p.meta.get("parent") for p in store.parts}
         owned: dict[str, list[str]] = {}
         for f, claim in owners(store).items():
@@ -464,6 +472,9 @@ def check_coverage_of_what_it_does(store: Store) -> list[str]:
         for p in store.parts:
             pid, where = p.meta.get("id"), store.p.rel(p.path)
             source = [f for f in owned.get(pid, []) if is_source(f)]
+            if p.meta.get("role") in ("support", "service") and not p.section("What it does").strip():
+                warnings.append(f"{where}: “What it does” is empty; one plain sentence on what it is for is enough for a "
+                                f"{p.meta.get('role')} part.")
             if pid in inside or not source:
                 continue
             here = sum(e["part"] == pid for e in found)
@@ -482,10 +493,11 @@ def check_coverage_of_what_it_does(store: Store) -> list[str]:
     needs = brief.section("What it needs to run")
     where = store.p.rel(brief.path)
     if not needs.strip() and (env["files"] or env["variables"]):
-        warnings.append(f"{where}: it doesn't say what the project needs to run (`## What it needs to run`): the runtime "
-                        "and its version, how its libraries are installed, each setting by name with what it's for and "
-                        "where it's set, outside services, and where it runs; `lae survey --environment` lists what the "
-                        "files show.")
+        warnings.append(f"{where}: it doesn't say what the project needs to run (`## What it needs to run`): what must "
+                        "exist for it to run, that is the runtime and its version, the libraries and how they're "
+                        "installed, each setting by name with what it's for and where it's set, outside services and "
+                        "accounts, and model or data files; `lae survey --environment` lists what the files show. "
+                        "Commands go under How to run it, and the live place under Going live.")
     elif needs.strip():
         unnamed = [v["name"] for v in env["variables"] if v["name"].rstrip("*") not in needs]
         if unnamed:

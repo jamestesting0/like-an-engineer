@@ -301,6 +301,26 @@ def rename(store: Store, old: str, new: str, title: str | None = None) -> list[s
     return [store.p.rel(target)] + changed
 
 
+def put_section(store: Store, pid: str | None, title: str, text: str) -> str:
+    """Create or replace one section of a part's page (or, with no part, of the project brief) in its place in the
+    template, through the record reader and writer; returns the page written."""
+    from .store import PART_SECTIONS, PROJECT_SECTIONS
+    order = PROJECT_SECTIONS if pid is None else PART_SECTIONS
+    heading = next((s for s in order if s.lower() == title.strip().lower()), None)
+    if not heading:
+        raise LaeError(f"`{title}` isn't a section of {'the brief' if pid is None else 'a part page'}: "
+                       + ", ".join(order) + ".")
+    if pid is None:
+        doc = store.project_doc
+    else:
+        doc = next((p for p in store.parts if p.meta.get("id") == pid), None)
+        if not doc:
+            raise LaeError(f"No part `{pid}` (`lae list parts`).")
+    doc.set_section(heading, text, order=order)
+    doc.save()
+    return store.p.rel(doc.path)
+
+
 def remove(store: Store, pid: str) -> str:
     """Delete a part's page once no live record names it; returns the page removed."""
     part = next((p for p in store.parts if p.meta.get("id") == pid), None)

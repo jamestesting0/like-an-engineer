@@ -71,7 +71,7 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 ### Project guide
 The page to read first, and the one to hand to anyone new (`adoption.md` §5). It is built from the records, never written separately. Sections:
 - **In one sentence** and **who it's for**; the live line.
-- **What it needs to run** (the state's `guide.needs`): the brief's section as written: runtime, libraries, settings by name, services, where it runs.
+- **What it needs to run** (the state's `guide.needs`): the brief's section as written: what must exist for it to run (runtime, libraries, settings by name, services, model or data files).
 - **How to run it:** plain steps ("Ask your agent: 'Start the site on my computer'"), then the exact commands behind a disclosure.
 - **Accounts and costs:** each outside service, what it's for, whose account, monthly cost, and when it renews or expires (shown amber 30 days before). Never a key.
 - **Going live** and **If something breaks:** where it runs, how a release is made and undone, where the data is and how it's restored; what to tell the agent when something breaks.

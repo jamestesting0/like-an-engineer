@@ -78,11 +78,19 @@ class Doc:
             return ""
         return "\n".join(self.lines[span[0] + 1:span[1]]).strip()
 
-    def set_section(self, name: str, text: str, heading: str | None = None) -> None:
+    def set_section(self, name: str, text: str, heading: str | None = None, order: list[str] | tuple = ()) -> None:
+        """Create or replace a section. A new one goes before the first section that `order` (the record's template)
+        puts after it, else at the end."""
         span = self._section_span(name)
         body = ([""] + safe_body(text.strip().splitlines()) + [""]) if text.strip() else [""]
         if span:
             self.lines[span[0] + 1:span[1]] = body
+            return
+        names = [s.lower() for s in order]
+        later = order[names.index(name.lower()) + 1:] if name.lower() in names else []
+        before = next((span for s in later if (span := self._section_span(s))), None)
+        if before:
+            self.lines[before[0]:before[0]] = [f"## {heading or name}"] + body
         else:
             if self.lines and self.lines[-1].strip():
                 self.lines.append("")

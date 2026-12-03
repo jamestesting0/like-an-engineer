@@ -129,12 +129,14 @@ status: active
 ## What success looks like
 ## Must-haves and limits          (budget, deadline, devices, hosting, languages)
 ## Not doing
-## What it needs to run          (the runtime and its version; how the libraries are installed, and the main
-                                  ones; every setting and secret by NAME, what it's for and where it's set, never
-                                  a value; the outside accounts and services; where it runs live and how it gets
-                                  there. `lae survey --environment` lists what the files show)
-## How to run it                  (plain steps for the owner, then the exact commands)
-## Going live                     (where it runs; how a release is made and rolled back; where the data lives,
+## What it needs to run          (what must exist for it to run: the runtime and its version; the libraries and
+                                  how they're installed; every setting and secret by NAME, what it's for and where
+                                  it's set, never a value; outside services and accounts; model or data files.
+                                  `lae survey --environment` lists what the files show. Commands: How to run it;
+                                  the live place: Going live)
+## How to run it                  (the commands to start it and run the tests on this computer: plain steps for
+                                  the owner, then the exact commands. What they need: What it needs to run)
+## Going live                     (where it runs live and how a change gets there; how a release is made and rolled back; where the data lives,
                                   how it's backed up and how a backup is restored; the checklist before a release)
 ## If something breaks            (what the owner tells the agent, what the agent does first, who to tell)
 ## Accounts and costs             (one line per outside service: what it's for, whose account, where its keys live,
