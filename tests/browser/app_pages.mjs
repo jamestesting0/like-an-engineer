@@ -257,6 +257,43 @@ try {
       return [...row.querySelectorAll('.meta span')].map(s => { const a = lum(getComputedStyle(s).color), b = lum(bg); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); }); })()`);
     check('light theme: the selected row\'s quieter text keeps a contrast of at least 4.5:1', contrast.length > 0 && contrast.every(c => c >= 4.5), JSON.stringify(contrast));
   });
+  // A built feature's Activity once said "Nothing built yet"; a tab with nothing in it is left out instead, and a
+  // feature left with What it does alone has no tab bar.
+  await section('a feature shows only the tabs that have something in them', async () => {
+    const slugs = await run('D.features.map(f => f.slug)');
+    for (const slug of slugs) {
+      await go(`#/features/${slug}`);
+      const tabs = await run(`[...document.querySelectorAll('#main nav.tabs a')].map(a => a.getAttribute('href').split('/').pop())`);
+      const empty = [];
+      for (const t of tabs.slice(1)) { await go(`#/features/${slug}/${t}`); if (await run(`!!document.querySelector('#main :is(.panel.empty, p.empty, li.empty)')`)) empty.push(t); }
+      check(`${slug}: no tab that only says there's nothing`, !empty.length && (!tabs.length || tabs[0] === 'reqs'), JSON.stringify({tabs, empty}));
+    }
+    await go('#/features/pickup-reminders/plan');
+    check('a link to a tab a feature doesn’t have opens What it should do', await run(`document.querySelector('#main nav.tabs [aria-current=page]')?.getAttribute('href')`) === '#/features/pickup-reminders/reqs'
+      && !await run(`!!document.querySelector('#main nav.tabs a[href$="/plan"]')`), await run('location.hash'));
+  });
+
+  // An agent's whole "Not checked" note printed in every list row (up to five lines); a row says it in one line now.
+  await section('a list row says what wasn’t checked in one line; the whole note is on the entry', async () => {
+    for (const page of ['#/history', '#/history/work']) {
+      await go(page);
+      const nc = await run(`[...document.querySelectorAll('#main .entry .nc')].map(x => [x.textContent, x.getClientRects().length, x.getBoundingClientRect().height])`);
+      const long = nc.find(([t]) => t.startsWith('Not checked: the order page'));
+      check(`${page}: the long note is one short line`, !!long && long[0] === 'Not checked: the order page was not opened on a phone and nobody…' && long[2] < 24, JSON.stringify(nc));
+    }
+    const id = await run(`D.log.find(l => (l.notChecked || '').includes('the order page was not opened')).id`);
+    await go(`#/activity/${id}`);
+    check('the entry’s page says the whole note', (await text('#main')).includes('Lena has not seen the new layout yet'));
+  });
+
+  await section('the guide lays out What it needs to run as labelled rows', async () => {
+    await go('#/guide');
+    const rows = await run(`[...document.querySelectorAll('#g-needs .lrow')].map(r => [r.querySelector('dt').textContent, r.querySelector('dd').textContent.slice(0, 30), !!r.querySelector('dd ul code')])`);
+    check('a row per label, with the label beside what follows it', rows.map(r => r[0]).join() === 'Runtime,Settings,Outside services,Where it runs'
+      && rows[1][1].startsWith('In a .env file') && rows[1][2], JSON.stringify(rows));
+    const [dt, dd] = await run(`[...[...document.querySelectorAll('#g-needs .lrow')][1].children].map(x => Math.round(x.getBoundingClientRect().left))`);
+    check('the label sits in a column of its own', dd - dt >= 100, `${dt} ${dd}`);
+  });
   check('no script errors', !errors.length, errors.join(' | '));
   ws.close();
 } catch (e) {

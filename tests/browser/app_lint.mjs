@@ -136,7 +136,7 @@ const LINT = String.raw`(() => {
   const rowLink = el => { const row = el.closest('li, .entry, tr'); return !!row && !!row.querySelector('a[href]'); };
   for (const el of main.querySelectorAll('*')) { if (diagram(el) || !vis(el)) continue; const s = getComputedStyle(el);
     if (s.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1 && !rowLink(el)) add('truncated', el, 'cut with … in a reading pane'); }
-  for (const n of texts) if (/[A-Za-z]…/.test(n.textContent) && !diagram(n.parentElement) && !/Saving…/.test(n.textContent)) add('truncated', n.parentElement, 'text cut mid-word: ' + JSON.stringify(n.textContent.trim().slice(-40)));
+  for (const n of texts) if (/[A-Za-z]…/.test(n.textContent) && !diagram(n.parentElement) && !rowLink(n.parentElement) && !/Saving…/.test(n.textContent)) add('truncated', n.parentElement, 'text cut mid-word: ' + JSON.stringify(n.textContent.trim().slice(-40)));
   closed.forEach(d => { d.open = false; });
   return out;
 })()`;

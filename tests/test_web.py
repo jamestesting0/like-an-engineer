@@ -1065,6 +1065,8 @@ def test_the_reworked_pages_work_in_a_real_browser(sample_app):
     """History, client notes inside Features, a flow as a numbered list, and the gate review's page findings."""
     root, url = sample_app
     pages_extras(root)
+    needs_to_run(root)
+    long_not_checked(root)
     pages = subprocess.run(["node", str(BROWSER_TESTS / "app_pages.mjs"), url], capture_output=True, text=True, timeout=300, encoding="utf-8")
     if "SKIP" in pages.stdout:
         pytest.skip("Chrome isn't installed")
@@ -1163,7 +1165,10 @@ def needs_to_run(root):
     """The brief's What it needs to run, as an agent writes it: bold labels, a list with a nested list, settings by
     name with and without backticks."""
     from sample_project import edit
-    edit(root / ".lae/project.md", "## How to run it\n", "## What it needs to run\n"
+    brief = root / ".lae/project.md"
+    # A new project's brief has the heading already, empty.
+    brief.write_text(brief.read_text(encoding="utf-8").replace("## What it needs to run\n\n", ""), encoding="utf-8")
+    edit(brief, "## How to run it\n", "## What it needs to run\n"
          "- **Runtime:** Python 3.12, with the libraries in `requirements.txt` (Flask and SQLAlchemy).\n"
          "- **Settings**, in a `.env` file on this computer and on the server, never in git:\n"
          "  - RESEND_API_KEY: lets the order server send emails through Resend.\n"
@@ -1172,6 +1177,18 @@ def needs_to_run(root):
          "- **Where it runs:** a small rented server; a release copies the code there and restarts it.\n\n## How to run it\n")
     # An account whose key is named as code.
     edit(root / ".lae/project.md", "| Domain |", "| Email sending | order emails | Lena's account (`RESEND_API_KEY`) | Free | |\n| Domain |")
+
+
+LONG_NOT_CHECKED = ("Not checked: the order page was not opened on a phone and nobody placed a real order; the emails "
+                    "were not sent, so a change to their wording would go unnoticed until a customer orders. Lena has "
+                    "not seen the new layout yet.")
+
+
+def long_not_checked(root):
+    """A piece of work whose note on what wasn't checked runs to several lines, as an agent writes it."""
+    log = next((root / ".lae/log").rglob("*order-page.md"))
+    text = log.read_text(encoding="utf-8")
+    log.write_text(text.replace("## How it was checked\n", f"## How it was checked\n{LONG_NOT_CHECKED}\n", 1), encoding="utf-8")
 
 
 def lint(url):
@@ -1188,6 +1205,7 @@ def test_every_route_of_the_sample_meets_the_detail_standard(sample_app):
     breathing room, no silent truncation."""
     root, url = sample_app
     pages_extras(root)
+    long_not_checked(root)
     needs_to_run(root)
     out = lint(url)
     assert out.returncode == 0, out.stdout[-20000:] + out.stderr

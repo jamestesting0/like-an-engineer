@@ -71,7 +71,7 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 ### Project guide
 The page to read first, and the one to hand to anyone new (`adoption.md` §5). It is built from the records, never written separately. Sections:
 - **In one sentence** and **who it's for**; the live line.
-- **What it needs to run** (the state's `guide.needs`), first after the summary and in its row of jump links: the brief's section as written, rendered (bold labels, lists, a nested list under its item): what must exist for it to run (runtime, libraries, settings by name, services, model or data files). A setting's name shows as code even where the agent wrote it bare (`DISCORD_TOKEN`); a value never appears, because the brief never holds one.
+- **What it needs to run** (the state's `guide.needs`), first after the summary and in its row of jump links: the brief's section as written, rendered (bold labels, lists, a nested list under its item); written as labelled paragraphs or items ("**Runtime.** …", "- **Settings:** …"), it is a row per label, the label in a narrow column beside what follows it (stacked on a phone), and so are How to run it, Going live and If something breaks: what must exist for it to run (runtime, libraries, settings by name, services, model or data files). A setting's name shows as code even where the agent wrote it bare (`DISCORD_TOKEN`); a value never appears, because the brief never holds one.
 - **How to run it:** plain steps ("Ask your agent: 'Start the site on my computer'"), with commands written inline shown as code; each block of commands sits behind an **Exact command** disclosure under the step it belongs to.
 - **Accounts and costs:** each outside service, what it's for, whose account, monthly cost, and when it renews or expires (shown amber 30 days before). Never a key.
 - **Going live** and **If something breaks:** where it runs, how a release is made and undone, where the data is and how it's restored; what to tell the agent when something breaks.
@@ -126,7 +126,7 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
   - status, agreed version (date, by whom), plan status;
   - **"Why and how people will use it"** disclosure;
   - progress bar with a legend ("1 confirmed · 2 checked with evidence · 1 reported working · 1 built, not checked · 1 being built").
-- **Tabs:** What it should do · From the client · Questions · Plan · Activity · Decisions · Versions. Counts appear only when they're non-zero; From the client only when a note is behind the feature's requirements.
+- **Tabs:** What it should do · From the client · Questions · Plan · Activity · Decisions · Versions. Counts appear only when they're non-zero. A tab with nothing in it is left out (From the client without a note behind the requirements, Questions, Plan, Activity, Decisions, Studies, and Versions while nothing is agreed or waiting to be); What it should do is always there, a link to a missing tab opens it, and a feature left with only that has no tab bar.
 - **From the client:** each client note behind the feature's requirements (kind, date, who was there, linked to the note's page), with its exact quotes, each followed by the requirement it became and that requirement's status.
 - **Requirement row** (collapsed): ID, plain requirement, delivery status. A second line appears only when something is unusual: not agreed (beside agreed ones; a feature with nothing agreed yet says "Not agreed yet" once, in its header), changed and agreed again, or an agent assumption.
 - **Requirement row** (expanded):
@@ -183,7 +183,7 @@ A piece of work keeps its page at `#/activity/<LOG>`, and a decision its place a
   - time; type with icon and label (New feature, Bug fix, Setup & operations, Release, … per `model.md` §10); feature link;
   - title and plain summary;
   - **proof lines in plain words:** "Evidence attached: 5 automated tests passed" (command, output and code state behind **Evidence**); work checked in several runs counts every run ("3 test runs passed: 22, 4 and 18 automated tests", the state's `evidencePlain`), and separately "Reported: tried a class 11 hours ahead by hand". A by-hand report is never folded into an evidence line;
-  - "Not checked" lines;
+  - "Not checked" lines: on the entry's page the agent's whole note; in a list row one line, "Not checked: " and the note's first clause, cut after a whole word with "…" when it's longer than a row (a decision's reason in a row likewise);
   - for releases, where and since when, by the place's address: "Live at orders.cornerbakery.example since 2 Dec" (an earlier release: "Released to … on …"); the summary `lae release` writes, which repeats the title, isn't shown;
   - the workflow it followed, linked to that version ("Followed the workflow Add a cake to the order page, version 1");
   - **Checkpoint** with **Undo this change** (only on entries with a checkpoint; never on history entries). It shows what the undo would change, including anything it can't undo (data already changed, a live site, emails sent), then **Ask your agent to undo this**, which queues the request ("Waiting for agent"). The agent runs `lae undo`, which reverts the code and keeps the records (`harness.md` §4).
