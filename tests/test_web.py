@@ -317,6 +317,32 @@ def test_approving_a_workflow_on_its_page_is_bound_to_what_the_page_showed(serve
     assert (repo.root / ".claude/skills" / WF / "SKILL.md").is_file()
 
 
+def test_a_click_in_the_app_commits_only_what_it_wrote(server):
+    """Every action committed the whole `.lae` folder: approving a workflow swept an unsaved sentence in an unrelated
+    study into the app's commit. Someone else's unsaved and staged edits stay as they were, outside the commit."""
+    from test_studies import SLUG, ready_study
+    from test_workflows import WF, new_workflow
+    repo, port, token = server
+    ready_study(repo)
+    new_workflow(repo)
+    repo.lae("workflows", "propose", WF)
+    study = f".lae/studies/{SLUG}/study.md"
+    assert (repo.root / study).is_file()
+    (repo.root / study).write_text((repo.root / study).read_text(encoding="utf-8") + "\nAn unsaved sentence.\n", encoding="utf-8")
+    brief = repo.root / ".lae/project.md"
+    brief.write_text(brief.read_text(encoding="utf-8") + "\nA staged line.\n", encoding="utf-8")
+    repo.git("add", ".lae/project.md")
+    before = repo.git("rev-parse", "HEAD").strip()
+    assert post_act(port, token, action="workflow-changes", id=WF, text="Say which tests run")[0] == 200
+    assert post_act(port, token, action="workflow-approve", id=WF, binding=workflow_of(port, token, WF)["binding"])[0] == 200
+    committed = repo.git("diff", "--name-only", before, "HEAD").split()
+    assert study not in committed and ".lae/project.md" not in committed, committed
+    assert any(f.startswith(".lae/inbox/") for f in committed) and any(f.startswith(".claude/skills/") for f in committed)
+    assert "An unsaved sentence." in (repo.root / study).read_text(encoding="utf-8")
+    assert repo.git("diff", "--name-only").split() == [study]
+    assert repo.git("diff", "--cached", "--name-only").split() == [".lae/project.md"]
+
+
 def test_a_workflows_page_data_reads_the_way_the_owner_sees_it(repo):
     """The sentence reads on from "when" ("when you ask…", not "when: You ask…"); the check against real runs
     survives the page's ID cleaning (as `checked` it became "invalid-id"); and each approved version keeps its own

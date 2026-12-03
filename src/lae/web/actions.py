@@ -45,6 +45,7 @@ def unchanged(path, seen: str | None) -> None:
 def run(store: Store, data: dict) -> str:
     """Do one action and return the plain message for the page. Raises LaeError with a plain reason."""
     a = data.get("action")
+    before = record_files(store)
     if data.get("rev"):
         unchanged(target_file(store, data), data["rev"])
     msg = "Saved"
@@ -215,8 +216,24 @@ def run(store: Store, data: dict) -> str:
         return "Marked as seen"
     else:
         raise LaeError(f"Unknown action `{a}`.")
-    record_commit(store, [store.lae], f"web app: {a} {data.get('id') or data.get('key') or ''}".strip())
+    after = record_files(store)
+    written = [store.p.root / rel for rel in before.keys() | after.keys() if before.get(rel) != after.get(rel)]
+    record_commit(store, written, f"web app: {a} {data.get('id') or data.get('key') or ''}".strip())
     return msg
+
+
+def record_files(store: Store) -> dict[str, tuple[int, int] | None]:
+    """Each record file git would see, with its modification time and size, so the action's commit holds only the
+    files the action wrote: someone's unsaved edit to another record stays theirs to save."""
+    out = git(store.p.root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", store.p.rel(store.lae))
+    found = {}
+    for rel in filter(None, out.split("\0")):
+        try:
+            stat = (store.p.root / rel).stat()
+            found[rel] = (stat.st_mtime_ns, stat.st_size)
+        except FileNotFoundError:
+            found[rel] = None
+    return found
 
 
 def workflow_action(store: Store, a: str, data: dict) -> str:

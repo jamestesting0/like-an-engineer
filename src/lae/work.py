@@ -37,6 +37,8 @@ def record_commit(store: Store, paths: list[Path], action: str) -> str | None:
     pending_file = store.p.local / "pending-records.json"
     pending = read_json(pending_file, [])
     rels = sorted({store.p.rel(p) for p in paths} | set(pending))
+    if not rels:  # `git add -A` without paths would take in everything
+        return None
     if gitops.in_progress_operation(root):
         write_json(pending_file, rels)
         return None
