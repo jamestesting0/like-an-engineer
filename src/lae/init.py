@@ -48,9 +48,9 @@ def instruction_block(command: str = "lae", workflows: list[str] | tuple = ()) -
 The owner may not read code. Work like a professional engineer on their behalf and keep `.lae/`
 current. Plain language; explain any technical word you can't avoid. LAE command: `{command}` (if it
 isn't found, use the full path the session digest shows).
-- Something a client asked for or sent (a forwarded email, notes, a message), a new request or a
-  saved idea → before doing any of it, save the client's exact words as a client note and draft
-  requirements (lae-draft), even when you could answer straight away. Ask only what/why, all
+- Something a client asked for or sent (a forwarded email, notes, a message), a new request (one
+  made in this chat too) or a saved idea → before doing any of it, save the exact words as a note and
+  draft requirements (lae-draft), even when you could answer straight away. Ask only what/why, all
   open questions in one message, each with your recommendation. Decide how yourself and record
   it as a decision.
 - Writing or changing code → work as lae-engineer says: follow the architecture and house rules, keep the

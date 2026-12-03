@@ -12,7 +12,7 @@ This file specifies what LAE stores and how. Everything lives as plain text in a
 | **Question** | Something only the owner, the client or the team can answer | A block in `feature.md` or a `plan.md` |
 | **Plan** | How a feature will be built (feature plan), or how the system will change (system plan) | `features/<slug>/plan.md` or `.lae/plans/<slug>/plan.md` |
 | **Agreed version** | A frozen copy of an agreed spec, an approved plan or an approved flow | `versions/…-vN.md` |
-| **Client note** | A call, meeting, email or document that requirements came from | `.lae/sources/SRC-….md` |
+| **Client note** | A call, meeting, email, document or request made in chat that requirements came from (the owner's own requests too) | `.lae/sources/SRC-….md` |
 | **Decision** | An important choice, who made it, and the reason (or that it's unknown) | `.lae/decisions/DEC-….md` |
 | **Preference** / **house rule** | A standing instruction from the owner / a convention the project already follows | Blocks in `project.md` |
 | **Log entry** ("activity") | One piece of work: what changed, what was checked, how to try it | `.lae/log/LOG-….md` |

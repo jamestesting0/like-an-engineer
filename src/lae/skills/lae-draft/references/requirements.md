@@ -1,7 +1,7 @@
 # Requirements
 
 ## 1. Capture
-- **Input from outside the chat** (a call, an email, a document): `lae new source "<what it is>" --type email|call|document|meeting --summary "<one line>"`. In the file, write a short **Summary** and the **direct quotes** under **What was said**, each with who said it. Keep private material short; never paste whole emails.
+- **Save the request as a note first**, wherever it came from: a call, an email, a document, or a request made in this chat, the owner's own included: `lae new source "<what it is>" --type chat|email|call|document|meeting --summary "<one line>"`. In the file, write a short **Summary** and the **direct quotes** under **What was said**, each with who said it. The requirements cite it (`note <SRC-ID> …` below), which is what shows those words on the feature under *From the client*. Keep private material short; never paste whole emails.
 - **Find or create the feature:** `lae list features`; or `lae new feature "<name>" --key XX --summary "<one sentence>"` (2–4 capital letters).
 - **Write each requirement** in the feature's `feature.md` under `## What it should do`, with an ID from `lae next XX`:
 
@@ -16,7 +16,7 @@
     3. See "Your order is cancelled" and the order gone from the list.
 ```
 
-  `source:` is one of: `note <SRC-ID> "<quote>" <person>` (a client note), `chat <host:session> "<quote>" <person>`, `code <path>`, `doc <path>`, or `agent` (your own inference). One behaviour each, in the source's words where possible. Check steps are things a non-coder can do and see. Anything you inferred has `source: agent` and shows as *Agent assumption*. Also fill in **Why**, **How people will use it** and **Not included** in plain sentences.
+  `source:` is one of: `note <SRC-ID> "<quote>" <person>` (a client note), `chat <host:session> "<quote>" <person>` (later words from the chat that no note holds), `code <path>`, `doc <path>`, or `agent` (your own inference). One behaviour each, in the source's words where possible. Check steps are things a non-coder can do and see. Anything you inferred has `source: agent` and shows as *Agent assumption*. Also fill in **Why**, **How people will use it** and **Not included** in plain sentences.
 
 - **A request to confirm, measure or find out something** ("confirm the order page loads in under a second") becomes a requirement about the answer itself, checked by the measurement (time the real page), not by tests of a tool that estimates it. Until it's measured it stays *Built, not checked* with how to measure it; when the answer is "no", say so and record it.
 - **Agreement and approval come only from a yes to a direct question** that names what is agreed (and, for a plan, its cost: "Shall I go ahead with the order-reminders plan, about two days of work and €5 a month?"). "Whatever you recommend" answers a question about options; it doesn't approve a plan. Ask once more, plainly.

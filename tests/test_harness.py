@@ -278,6 +278,18 @@ def test_the_plans_list_in_the_spec_has_the_apps_groups():
     assert re.search(r"\*\*List,\*\* grouped into (.+?)\. ", plans).group(1).split(" · ") == in_app
 
 
+def test_the_working_agreement_and_lae_draft_save_a_request_made_in_chat_the_same_way():
+    """requirements.md kept notes for input from outside the chat, while the working agreement said to save a new
+    request as a client note; only a note puts the person's words under From the client on the feature."""
+    from importlib import resources
+    from lae.init import instruction_block
+    capture = (Path(str(resources.files("lae") / "skills" / "lae-draft" / "references" / "requirements.md"))
+               .read_text(encoding="utf-8").split("## 1. Capture", 1)[1].split("\n## 2.", 1)[0])
+    request = next(rule for rule in instruction_block().split("\n- ") if "new request" in rule)
+    assert "outside the chat" not in capture and "--type chat" in capture
+    assert "chat" in request and "note" in request, request
+
+
 def test_the_skills_only_add_to_the_projects_environment():
     """A check-up sent a missing tool to `uv sync --dev` or `npm ci`, which uninstall what the owner added by hand
     (a CUDA build of torch, a local package). `uv sync --inexact` and `npm install` can still replace or remove a
