@@ -138,11 +138,12 @@ class Engine:
         paths = req.items("paths")
         if paths:
             return paths
+        from .mapping import effective_paths, files_of
         part_globs = []
         for part in self.store.parts:
             if part.meta.get("id") in (feature.doc.meta.get("parts") or []) or part.meta.get("id") in req.items("parts"):
-                part_globs += part.meta.get("paths") or []
-        return gitops.expand(self.root, part_globs) if part_globs else []
+                part_globs += effective_paths(self.store, part)
+        return files_of(self.store, part_globs) if part_globs else []
 
     def later_changes(self, paths: list[str], since: datetime, include_global: bool,
                       after: gitops.Commit | None = None) -> list[gitops.Commit]:

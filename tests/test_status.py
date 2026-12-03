@@ -441,3 +441,27 @@ def test_status_says_an_unfinished_plan_is_being_written_not_waiting_for_the_own
                     encoding="utf-8")
     out = repo.lae("status")
     assert "1 plan waiting for your go-ahead" in out and "Being written" not in out
+
+
+def test_a_feature_on_an_area_follows_the_code_of_the_parts_inside_it(repo):
+    """A feature linked to an area (`parts: [ordering]`) whose own `paths:` are empty didn't notice its code changing."""
+    from conftest import built, owner_confirms
+    write_code(repo)
+    for pid, parent, paths in (("ordering", None, []), ("order-server", "ordering", ["shop/orders.py"]),
+                               ("order-page", "ordering", ["shop/__init__.py"])):
+        repo.write(f".lae/map/parts/{pid}.md", f"---\nkind: part\nid: {pid}\ntitle: {pid}\nparent: {parent or ''}\n"
+                   f"role: internal\npaths: {paths}\ndepends_on: []\n---\n## What it does\n")
+    feature = repo.root / ".lae/features/order-a-cake/feature.md"
+    feature.write_text(feature.read_text(encoding="utf-8").replace("parts: []", "parts: [ordering]"), encoding="utf-8")
+    repo.git("add", "-A")
+    repo.git("commit", "-qm", "the shop and its map")
+    built(repo, "ORD-2")
+    repo.git("add", ".lae")
+    repo.git("commit", "-qm", "the record of the work")  # so the work's own commit names no code
+    owner_confirms(repo, "ORD-2")
+    assert repo.status("ORD-2") == "confirmed"
+    repo.write("shop/orders.py", "def summary(cake):\n    return 'changed'\n")
+    log = new_log(repo, "Change the wording", outcome="done", type=["refactor"])
+    repo.git("add", "shop/orders.py")
+    repo.lae("checkpoint", log)
+    assert repo.status("ORD-2") == "stale"

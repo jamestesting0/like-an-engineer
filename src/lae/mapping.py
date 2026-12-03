@@ -68,9 +68,40 @@ def key_files(part: Doc) -> list[tuple[str, str]]:
     return out
 
 
+def claims(glob: str, path: str) -> bool:
+    """Whether a part's `paths:` glob names `path` (model.md §11). `*` and `**` both cross folders (`server/*` is
+    everything under server/). A name with no folder and no wildcard (`main.py`) is that file at the top of the project
+    only; a name pattern with no folder (`*.png`, `test_*.py`) matches in every folder."""
+    if "/" not in glob and not re.search(r"[*?\[]", glob):
+        return path == glob
+    return gitops.matches(path, [glob])
+
+
+def effective_paths(store: Store, part: Doc) -> list[str]:
+    """A part's `paths:` and those of every part inside it: an area that has none of its own still covers the code
+    of its parts, for freshness and for the features linked to it."""
+    children: dict[str, list[Doc]] = {}
+    for p in store.parts:
+        if p.meta.get("parent"):
+            children.setdefault(p.meta["parent"], []).append(p)
+    out, seen, todo = [], set(), [part]
+    while todo:
+        p = todo.pop(0)
+        if p.meta.get("id") in seen:  # a parent loop (`lae check` reports it) still ends
+            continue
+        seen.add(p.meta.get("id"))
+        out += [g for g in p.meta.get("paths") or [] if g not in out]
+        todo += children.get(p.meta.get("id"), [])
+    return out
+
+
+def files_of(store: Store, globs: list[str]) -> list[str]:
+    """The tracked files these `paths:` globs name."""
+    return [f for f in gitops.tracked_files(store.p.root) if any(claims(g, f) for g in globs)]
+
+
 def fingerprint(store: Store, part: Doc) -> str:
-    files = gitops.expand(store.p.root, part.meta.get("paths") or [])
-    return gitops.tree_hash(store.p.root, files)
+    return gitops.tree_hash(store.p.root, files_of(store, effective_paths(store, part)))
 
 
 def stale(store: Store) -> list[tuple[Doc, str]]:
@@ -136,22 +167,31 @@ def specificity(glob: str, path: str) -> tuple[int, int, int]:
 
 
 def owners(store: Store) -> dict[str, list[str]]:
-    """Each tracked file a part's `paths:` claim, with the part whose most specific glob matches it (model.md §11);
-    two parts only when their globs are equally specific."""
+    """Which part owns each tracked file the map's `paths:` claim (model.md §11): the part whose glob names it most
+    specifically, and of two equally specific globs, the part further inside the map. The owner is the first in each
+    list; there's more than one only when two parts tie on both, which `lae check` reports."""
+    parts = {p.meta.get("id"): p for p in store.parts}
+
+    def depth(pid: str) -> int:
+        seen: list[str] = []
+        while pid in parts and pid not in seen:  # a parent loop (`lae check` reports it) still ends
+            seen.append(pid)
+            pid = parts[pid].meta.get("parent")
+        return len(seen)
     files = gitops.tracked_files(store.p.root)
-    best: dict[str, tuple[tuple[int, int, int], list[str]]] = {}
-    for part in store.parts:
+    best: dict[str, tuple[tuple[int, ...], list[str]]] = {}
+    for pid, part in parts.items():
         for glob in part.meta.get("paths") or []:
             for f in files:
-                if not gitops.matches(f, [glob]):
+                if not claims(glob, f):
                     continue
-                score = specificity(glob, f)
+                score = (*specificity(glob, f), depth(pid))
                 held = best.get(f)
                 if held is None or score > held[0]:
-                    best[f] = (score, [part.meta["id"]])
-                elif score == held[0] and part.meta["id"] not in held[1]:
-                    held[1].append(part.meta["id"])
-    return {f: claim for f, (_score, claim) in best.items()}
+                    best[f] = (score, [pid])
+                elif score == held[0] and pid not in held[1]:
+                    held[1].append(pid)
+    return {f: sorted(claim) for f, (_score, claim) in best.items()}
 
 
 def coverage(store: Store) -> list[str]:

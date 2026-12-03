@@ -248,3 +248,40 @@ def test_new_part_refuses_a_role_lae_doesnt_know_and_takes_an_id(repo):
     repo.lae("new", "part", "Order page", "--id", "web-order-page")
     assert (repo.root / ".lae/map/parts/web-order-page.md").is_file()
     assert "lowercase" in repo.lae("new", "part", "Another", "--id", "Bad Id", ok=False)
+
+
+def test_a_bare_file_name_claims_the_file_at_the_top_only(mapped):
+    """`main.py` in one part's `paths:` claimed every main.py in the project, so files no part owns looked covered.
+    A name pattern without a folder (`*.png`) still matches in every folder, and `*` crosses folders."""
+    from lae.mapping import coverage, owners
+    add_files(mapped, "main.py", "kitchen/oven/main.py", "assets/cake.png", "kitchen/oven/deep/fire.py")
+    write_part(mapped, "start", "Start", "ordering", "internal", ["main.py", "*.png"], [], "- main.py — starts the shop\n")
+    part(mapped, "packing", paths=["kitchen/pack.py", "kitchen/oven/*"])
+    claimed = owners(mapped.store())
+    assert claimed["main.py"] == ["start"] and claimed["assets/cake.png"] == ["start"]
+    assert claimed["kitchen/oven/main.py"] == ["packing"] and claimed["kitchen/oven/deep/fire.py"] == ["packing"]
+    part(mapped, "packing")
+    assert "kitchen/oven/main.py" in coverage(mapped.store())
+
+
+def test_of_two_equally_specific_globs_the_part_further_inside_owns_the_file(mapped):
+    """An area and a part inside it both writing `kitchen/**` was reported as a tie; the part inside is more specific."""
+    from lae.mapping import owners
+    part(mapped, "kitchen", paths=["kitchen/**"])
+    part(mapped, "baking-list", paths=["kitchen/**"])
+    part(mapped, "packing", paths=["kitchen/pack.py"])
+    claimed = owners(mapped.store())
+    assert claimed["kitchen/list.py"] == ["baking-list"] and claimed["kitchen/pack.py"] == ["packing"]
+    assert not [line for line in map_lines(mapped) if "claimed equally" in line]
+
+
+def test_an_area_is_out_of_date_when_the_code_inside_it_changes(mapped):
+    """A part that became an area has no `paths:` of its own, so nothing it holds could make its page out of date."""
+    mapped.git("add", "-A")
+    mapped.git("commit", "-qm", "the map")
+    mapped.lae("map", "stamp", "--all")
+    assert "ordering" not in mapped.lae("map", "status")
+    mapped.write("shop/orders.py", "# changed\n")
+    mapped.git("commit", "-qam", "change the order code")
+    status = mapped.lae("map", "status")
+    assert "ordering: may be out of date" in status and "kitchen" not in status
