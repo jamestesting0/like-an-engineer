@@ -449,7 +449,7 @@ def add_workflows(root: Path, verified_run: str) -> None:
 
     # Requested by the owner and never tried here: a consequential upload, a branch, and a loop back to the build.
     lae(root, "workflows", "new", "Put a new version live", "--when", "You ask to release, publish or put the latest version live",
-        "--skill", "put-it-live")
+        "--skill", "put-it-live", "--asked")
     write_workflow(
         root, "put-it-live",
         steps="1. [You] Say which version to put live, or the latest.\n"
@@ -519,7 +519,7 @@ def add_workflows(root: Path, verified_run: str) -> None:
 
     # Only when the owner asks for it, approved in a chat (so the owner checks that approval in Needs you).
     lae(root, "workflows", "new", "Prepare the weekly order summary", "--when", "You ask for the weekly order summary",
-        "--skill", "weekly-order-summary", "--on-request")
+        "--skill", "weekly-order-summary", "--on-request", "--asked")
     write_workflow(
         root, "weekly-order-summary", on_request=True,
         steps="1. [You] Ask for the weekly order summary.\n"

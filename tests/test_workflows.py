@@ -76,8 +76,11 @@ def write_workflow(repo, steps: str = STEPS, skill: str | None = None, on_reques
 
 
 def new_workflow(repo, *flags: str, on_request: bool = False) -> None:
+    """The release workflow, which the owner asked for (its `learned_from` says so), unless it's learned `--from` runs
+    or a job: the owner's request is what lets a workflow with no run behind it be proposed (workflows.md §2)."""
+    asked = [] if "--from" in flags or "--asked" in flags else ["--asked"]
     repo.lae("workflows", "new", "Put a new version live", "--when", "You ask to release or put the latest version live",
-             "--skill", WF, *(["--on-request"] if on_request else []), *flags)
+             "--skill", WF, *(["--on-request"] if on_request else []), *flags, *asked)
     write_workflow(repo, on_request=on_request)
 
 
@@ -216,10 +219,40 @@ def test_check_warns_when_the_instructions_run_tests_differently_from_the_runs_t
     def warnings_for(command: str) -> list[str]:
         write_workflow(repo, skill=broken(GOOD, "Run `git status --short`", f"Run `{command} -q tests_shop`"))
         return [w for w in check(repo.store(), WF)[1] if "runs the tests" in w]
-    assert warnings_for("python3 -m pytest") == [
-        f"SKILL.md runs the tests with `python3 -m pytest`, but the runs it was learned from ran them with `{worked}`, "
-        "which worked; write that, so the tests run the same way."]
+    found = warnings_for("python3 -m pytest")
+    assert len(found) == 1 and found[0].startswith("SKILL.md runs the tests with `python3 -m pytest`, but the runs")
     assert warnings_for(worked) == []
+
+
+@pytest.mark.parametrize("ran_with, advice", [
+    ("{root}/.venv/bin/python3 -m pytest -q tests_shop", "ran them with `.venv/bin/python3 -m pytest`, which worked; write that"),
+    ("/Users/sam/.venv/bin/python3 -m pytest -q tests_shop", "from a folder outside the project"),
+])
+def test_check_never_advises_writing_a_path_only_this_computer_has(repo, ran_with, advice):
+    """Gate review: the runs started the tests with a program at an absolute home-folder path, and the check advised
+    writing that path into the workflow, which the privacy check then refused."""
+    from lae.workflows import check
+    log = deliver(repo)
+    receipt = next((repo.root / ".lae/evidence").rglob("EV-*.json"))
+    data = json.loads(receipt.read_text(encoding="utf-8"))
+    data["command"] = ran_with.format(root=repo.root)
+    receipt.write_text(json.dumps(data), encoding="utf-8")
+    new_workflow(repo, "--from", log)
+    write_workflow(repo, skill=broken(GOOD, "Run `git status --short`", "Run `python3 -m pytest -q tests_shop`"))
+    found = [w for w in check(repo.store(), WF)[1] if "runs the tests" in w]
+    assert len(found) == 1 and advice in found[0], found
+    assert "/Users/sam" not in found[0] and str(repo.root) not in found[0]
+    if "write that" in advice:
+        write_workflow(repo, skill=broken(GOOD, "Run `git status --short`", "Run `.venv/bin/python3 -m pytest -q tests_shop`"))
+        assert not [w for w in check(repo.store(), WF)[1] if "runs the tests" in w], "the advice followed is enough"
+
+
+def test_a_command_that_deletes_is_called_deleting_not_leaving_this_computer(repo):
+    """Gate review: `rm -rf build` in a step was reported as a command that leaves this computer."""
+    new_workflow(repo)
+    write_workflow(repo, skill=broken(GOOD, "stop if anything is wrong.", "stop if anything is wrong. Then `rm -rf build`."))
+    found = [e for e in errors_of(repo) if "rm -rf build" in e]
+    assert found and "deletes" in found[0] and "leaves this computer" not in found[0], found
 
 
 @pytest.mark.parametrize("steps, expected", [
@@ -324,7 +357,7 @@ def test_a_project_skill_with_the_same_name_collides(repo):
 def test_at_most_three_wait_for_the_owner(repo):
     """A fourth waiting workflow would be hidden from the owner's Needs-you cards."""
     for i in range(3):
-        repo.lae("workflows", "new", f"Job {i}", "--when", "You ask", "--skill", WF)
+        repo.lae("workflows", "new", f"Job {i}", "--when", "You ask", "--skill", WF, "--asked")
         write_workflow(repo)
         lae_dir(repo).rename(lae_dir(repo).parent / f"job-{i}")
         for name in ("workflow.md", "SKILL.md"):
@@ -677,6 +710,63 @@ def test_a_requested_workflow_without_a_verified_run_says_so(repo):
     assert next(r for r in overview(repo.store())["drafts"] if r["id"] == WF)["not_tried"] is False
 
 
+def cite(repo, *logs: str) -> None:
+    from lae.records import load
+    doc = load(lae_dir(repo) / "workflow.md")
+    doc.meta["evidence"] = list(logs)
+    doc.save()
+
+
+def test_a_workflow_nobody_asked_for_is_proposed_only_after_a_run_that_worked_here(repo):
+    """Gate review: a workflow citing no run, `learned_from: General practice for backups`, passed check and propose,
+    and the owner read "Learned from" as fact. An offer needs one run that verifiably worked here (workflows.md §2);
+    without one it says *Not tried here yet*, and only the owner's request puts it in front of them."""
+    repo.lae("workflows", "new", "Put a new version live", "--when", "You ask to release", "--skill", WF)
+    write_workflow(repo)
+    assert "Not tried here yet" in repo.lae("workflows")
+    assert "no run that worked here" in repo.lae("workflows", "propose", WF, ok=False)
+    unchecked = new_log(repo, "Released the site", outcome="done")
+    cite(repo, unchecked)
+    assert "no run that worked here" in repo.lae("workflows", "propose", WF, ok=False), "a run nothing checked"
+    from lae.workflows import find
+    assert find(repo.store(), WF).status == "draft" and not find(repo.store(), WF).meta.get("proposed")
+    cite(repo, deliver(repo))
+    assert "Not tried here yet" not in repo.lae("workflows")
+    repo.lae("workflows", "propose", WF)
+    assert find(repo.store(), WF).status == "proposed"
+
+
+def test_a_workflow_the_owner_asked_for_is_proposed_untried_and_says_so(repo):
+    new_workflow(repo)
+    repo.lae("workflows", "propose", WF, "--asked")
+    assert "Requested by you · not tried here yet" in repo.lae("workflows")
+
+
+@pytest.mark.parametrize("title, same_runs", [("Put the new version live again", False),
+                                              ("Release the site to the hosting service", True)])
+def test_a_declined_job_is_not_started_again_under_a_new_title(repo, title, same_runs):
+    """Gate review: after the owner declined a workflow, the same job started again under a new title from the same
+    log entry was accepted, so the owner's no held only for the same id."""
+    log = deliver(repo)
+    new_workflow(repo, "--from", log)
+    repo.lae("workflows", "propose", WF)
+    repo.lae("workflows", "decline", WF, "--by", "owner", *SESSION)
+    again = ["workflows", "new", title, "--when", "You ask to release", "--skill", "ship-it",
+             *(["--from", log] if same_runs else [])]
+    out = repo.lae(*again, ok=False)
+    assert "The owner declined" in out and "--asked" in out
+    assert not (repo.root / ".lae/workflows/ship-it").exists()
+    repo.lae(*again, "--asked")
+    assert (repo.root / ".lae/workflows/ship-it").is_dir()
+
+
+def test_a_different_job_after_a_decline_starts_as_usual(repo):
+    new_workflow(repo)
+    repo.lae("workflows", "propose", WF, "--asked")
+    repo.lae("workflows", "decline", WF, "--by", "owner", *SESSION)
+    repo.lae("workflows", "new", "Send the weekly order summary", "--when", "You ask for the summary")
+
+
 def test_retire_removes_the_copies_and_index_and_keeps_the_record(repo):
     """A retired workflow left installed would still be used; its history must stay."""
     approved(repo, on_request=True)
@@ -789,6 +879,29 @@ def test_disputing_the_only_approval_removes_the_installed_copies(repo):
     assert wf.installed() is None and wf.approvals()[0]["withdrawn"]
     inbox = [d for d in repo.store().inbox if d.meta.get("request") == "wrong-statement"]
     assert inbox and log in "\n".join(inbox[-1].lines), "the agent hears which recorded uses came in between"
+    assert "Approval taken back" in repo.lae("workflows"), "the CLI said Being written while the app said this"
+
+
+def test_the_list_shows_a_workflow_with_a_version_waiting_once(repo):
+    """Gate review: a workflow in use with version 2 waiting was listed under both Waiting for you and In use."""
+    approved(repo)
+    write_workflow(repo, skill=GOOD.replace("Clear the build cache", "Wipe the build cache"))
+    repo.lae("workflows", "propose", WF)
+    rows = [line for line in repo.lae("workflows").splitlines() if line.strip().startswith(WF)]
+    assert len(rows) == 1 and "version 2 waiting for you" in rows[0], rows
+
+
+def test_status_stops_suggesting_take_edit_once_the_edit_is_the_draft(repo):
+    """Gate review: after `take-edit`, `lae workflows status` still told the agent to run `take-edit`."""
+    approved(repo)
+    copy = repo.root / f".claude/skills/{WF}/SKILL.md"
+    copy.write_text(copy.read_text(encoding="utf-8").replace("Clear the build cache", "Wipe the build cache"), encoding="utf-8")
+    assert "take-edit" in repo.lae("workflows", "status")
+    repo.lae("workflows", "take-edit", WF)
+    status = repo.lae("workflows", "status")
+    assert "take-edit" not in status and f"lae workflows propose {WF}" in status
+    repo.lae("workflows", "propose", WF)
+    assert "waiting for the owner" in repo.lae("workflows", "status")
 
 
 def test_disputing_a_later_approval_puts_the_earlier_version_back_and_keeps_a_hand_edit(repo):
@@ -1206,7 +1319,7 @@ def test_a_declined_job_is_not_suggested_again_until_clearly_new_evidence(repo):
     data = json.loads(repo.lae("workflows", "candidates", "--json"))
     job = next(c["key"] for c in data["candidates"] if c["kind"] == "request")
     new_workflow(repo, "--from", job)
-    repo.lae("workflows", "propose", WF)
+    repo.lae("workflows", "propose", WF, "--asked")  # the sessions show no check passing
     repo.lae("workflows", "decline", WF, "--by", "owner", *SESSION)
     again = json.loads(repo.lae("workflows", "candidates", "--json"))
     assert job not in {c["key"] for c in again["candidates"]} and again["declined_hidden"] >= 1

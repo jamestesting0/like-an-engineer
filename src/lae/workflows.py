@@ -8,6 +8,7 @@ instruction block's index, and commits only that change. LAE never writes into a
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import re
 import shutil
@@ -58,6 +59,9 @@ COMMAND_FORMS = (r"\b(git\s+push|lae\s+push|docker\s+push|npm\s+publish|cargo\s+
                  r"|aws\s+s3\s+(cp|sync|rm|mv)|gsutil\s+(cp|rsync|rm)|git\s+clean\s+-\w*f|git\s+branch\s+-D|git\s+reset\s+--hard)\b"
                  r"|\brm\s+(-\w*[rR]\w*|--recursive)\b|\bcurl\b[^\n]*?(\s-X\s*(POST|PUT|PATCH|DELETE)|--request\s+(POST|PUT|PATCH|DELETE))\b"
                  r"|(?-i:\b(DROP\s+(TABLE|DATABASE)|DELETE\s+FROM|TRUNCATE\s+TABLE)\b)")
+# Of those, the ones that delete here, rather than send something away from this computer.
+DELETES = re.compile(r"\brm\s+(-\w*[rR]\w*|--recursive)\b|\bgit\s+(clean\s+-\w*f|branch\s+-D|reset\s+--hard)\b"
+                     r"|\b(DROP\s+(TABLE|DATABASE)|DELETE\s+FROM|TRUNCATE\s+TABLE)\b", re.I)
 CONSEQUENTIAL = re.compile(
     COMMAND_FORMS + r"|\b(vercel|heroku|rsync|scp|sftp|sendmail)\b|\bdeploy\b|\bpublish\b|\bupload\b"
     r"|\bcurl\b.*\s(-d|--data\S*|-F|--form|-T|--upload-file)\s"
@@ -782,7 +786,8 @@ def check(store: Store, ref: str) -> tuple[list[str], list[str]]:
                               f"must say so (`… go back to step {b['back_to']}`).")
         for command in [c for c in run_commands(item) if CONSEQUENTIAL.search(c)]:
             if not s["does"]:
-                errors.append(f"SKILL.md's step {s['n']} runs `{command[:60]}`, which leaves this computer; "
+                effect = "deletes things for good" if DELETES.search(command) else "leaves this computer"
+                errors.append(f"SKILL.md's step {s['n']} runs `{command[:60]}`, which {effect}; "
                               f"workflow.md's step {s['n']} must say so with `- does:` and `- stop:`.")
             elif not stops or low.index("stop and ask") > low.find(command.lower()) >= 0:
                 errors.append(f"SKILL.md's step {s['n']} runs `{command[:60]}` before its stop-and-ask point.")
@@ -827,10 +832,35 @@ def _tests_run_differently(store: Store, wf: Workflow, body: str) -> list[str]:
             except ValueError:
                 continue
             ran = worked.get(detect_runner(words, store.p.root) or "")
-            if ran and launch(words) not in ran:
+            if not ran or _portable(store, launch(words)) in {_portable(store, r) for r in ran}:
+                continue
+            first = next(iter(ran))
+            if _portable(store, first):
                 out.append(f"SKILL.md runs the tests with `{launch(words)}`, but the runs it was learned from ran them "
-                           f"with `{next(iter(ran))}`, which worked; write that, so the tests run the same way.")
+                           f"with `{_portable(store, first)}`, which worked; write that, so the tests run the same way.")
+            else:
+                named = shlex.join(Path(w).name if HOME_PATH.search(w) else w for w in shlex.split(first))
+                out.append(f"SKILL.md runs the tests with `{launch(words)}`, but the runs it was learned from started "
+                           f"them with `{named}` from a folder outside the project, which worked; a workflow can't name "
+                           "that folder, so make the tests run the same way from inside the project (the brief's How to "
+                           "run it) and write that.")
     return list(dict.fromkeys(out))
+
+
+def _portable(store: Store, command: str) -> str | None:
+    """`command` as a workflow can write it: a path inside the project relative to it. None when it names a home folder
+    outside the project, which a workflow mustn't name (only this computer has it)."""
+    import os
+    import shlex
+    root = os.path.realpath(store.p.root)
+    words = []
+    for word in shlex.split(command):
+        if os.path.isabs(word) and os.path.realpath(word).startswith(root + os.sep):
+            word = Path(os.path.relpath(os.path.realpath(word), root)).as_posix()
+        elif HOME_PATH.search(word):
+            return None
+        words.append(word)
+    return shlex.join(words)
 
 
 def missing_names(root: Path, body: str) -> list[str]:
@@ -908,6 +938,11 @@ def create(store: Store, title: str, when: str, skill: str = "", on_request: boo
         raise LaeError(f"The owner declined {', '.join(held_back)} and there's no clearly new evidence since "
                        "(`lae workflows candidates` lists a job again once there is). Start it only if they ask for it "
                        "again: add `--asked`.")
+    same = None if asked else _declined_like(store, title, evidence)
+    if same:
+        wf, why = same
+        raise LaeError(f"The owner declined “{wf.title}” (`{wf.id}`) on {_declined_on(wf)}, and {why}, so it isn't "
+                       "started again under a new name. Start it only if they ask for it again: add `--asked`.")
     steps = ""
     if from_flow:
         flow_path = store.lae / "map" / "flows" / f"{from_flow}.md"
@@ -951,6 +986,32 @@ def _declined_jobs(store: Store) -> set[str]:
             for key in entry.get("jobs") or {}}
 
 
+# Words that don't change which job a title names: "Put the new version live again" is "Put a new version live".
+TITLE_FILLER = {"a", "an", "the", "again", "please"}
+
+
+def _title_words(title: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", title.lower()) if w not in TITLE_FILLER]
+
+
+def _declined_like(store: Store, title: str, evidence: list[str]) -> tuple[Workflow, str] | None:
+    """A workflow the owner declined that names the same job as a new one: it was learned from one of the same runs,
+    or its title is nearly the same."""
+    words = _title_words(title)
+    for wf in all_workflows(store.lae):
+        if wf.status != "declined":
+            continue
+        if set(evidence) & set(listed(wf.meta.get("evidence"))):
+            return wf, "this one is learned from the same runs"
+        if difflib.SequenceMatcher(None, words, _title_words(wf.title)).ratio() >= 0.85:
+            return wf, "this one's title names the same job"
+    return None
+
+
+def _declined_on(wf: Workflow) -> str:
+    return str(((wf.meta.get("declined") or [{}])[-1]).get("at") or "")[:10]
+
+
 def _declined_without_new_evidence(store: Store, jobs: list[str]) -> list[str]:
     """Of these job keys, the ones the owner declined that the history report doesn't list again: it lists a declined
     job only once there is clearly new evidence."""
@@ -973,6 +1034,11 @@ def propose(store: Store, ref: str, asked: bool = False) -> dict:
             raise LaeError(f"The owner declined this workflow on {str(last.get('at') or '')[:10]}, so it isn't put in "
                            "front of them again unless they ask for it (then add `--asked`) or `lae workflows "
                            "candidates` shows clearly new evidence for its job.")
+    if not (asked or wf.started == "asked" or proven(store, wf)):
+        raise LaeError("There's no run that worked here behind this workflow, so it isn't put in front of the owner: a "
+                       "workflow is learned from this project's own runs. List one under `evidence:` in workflow.md (a "
+                       "finished log entry with a passing `lae verify` receipt, saved as a checkpoint that wasn't undone), "
+                       "or, if the owner asked for this workflow, propose it with `--asked`.")
     errors, warnings = check(store, ref)
     if errors:
         raise LaeError("Fix these first (`lae workflows check " + wf.id + "`):\n" + "\n".join(f"- {e}" for e in errors))
@@ -1538,6 +1604,18 @@ def tried(store: Store, wf: Workflow) -> bool:
     return False
 
 
+def proven(store: Store, wf: Workflow) -> bool:
+    """A run of its job verifiably worked here (workflows.md §2): a run it cites, or a recorded use, passes the
+    verified-run check, or the history report it was started from saw one of the job's runs checked."""
+    if tried(store, wf):
+        return True
+    jobs = set(listed(wf.meta.get("jobs")))
+    if not jobs:
+        return False
+    from .candidates import saved_report
+    return any(c["key"] in jobs and c.get("runs_verified") for c in (saved_report(store) or {}).get("candidates", []))
+
+
 def requested_not_tried(store: Store, wf: Workflow) -> bool:
     """*Requested by you · not tried here yet*: the owner asked for it, and no run of it has verifiably worked here.
     A workflow the agent offered, adopted or took from the history report never says the owner requested it."""
@@ -1546,6 +1624,9 @@ def requested_not_tried(store: Store, wf: Workflow) -> bool:
 
 def status_words(wf: Workflow) -> str:
     inst = wf.installed()
+    if not inst and not wf.meta.get("proposed") and wf.status not in ("retired", "declined") \
+            and any(a.get("withdrawn") for a in wf.approvals()):
+        return "Approval taken back"  # until the agent proposes a new version, as the page says
     if wf.status == "in-use" and inst:
         waiting_v = (wf.meta.get("proposed") or {}).get("version")
         return f"In use · version {inst['version']}" + (f" · version {waiting_v} waiting for you" if waiting_v else "")
@@ -1570,7 +1651,7 @@ def _row(store: Store, wf: Workflow) -> dict:
             "status_words": status_words(wf), "people": people_in(wf), "uses": n_uses, "uses_words": uses_words(n_uses),
             "only_when_asked": wf.on_request, "installed_version": int(inst["version"]) if inst else None,
             "waiting_version": (wf.meta.get("proposed") or {}).get("version"), "aside": bool(wf.meta.get("aside")),
-            "started": wf.started, "not_tried": requested_not_tried(store, wf)}
+            "started": wf.started, "not_tried": requested_not_tried(store, wf), "untried": not proven(store, wf)}
 
 
 def overview(store: Store) -> dict:
@@ -1581,7 +1662,7 @@ def overview(store: Store) -> dict:
     rows = [_row(store, wf) for wf in all_workflows(store.lae)]
     procedures = [{"id": f.meta.get("id"), "title": f.meta.get("title"), "path": store.p.rel(f.path)}
                   for f in store.flows if f.meta.get("type") == "procedure"]
-    return {"waiting": [r for r in rows if r["waiting_version"]],
+    return {"waiting": [r for r in rows if r["waiting_version"] and r["status"] != "in-use"],
             "in_use": [r for r in rows if r["status"] == "in-use"],
             "drafts": [r for r in rows if r["status"] in ("draft", "proposed") and not r["waiting_version"]],
             "procedures": procedures,
@@ -1656,7 +1737,7 @@ def page(store: Store, ref: str) -> dict:
     in_use = workflow_steps(load(wf.version_dir(int(inst["version"])) / "workflow.md").section("Steps"))[0] if inst else []
     return {"id": wf.id, "title": wf.title, "when": wf.meta.get("when") or "", "skill": wf.skill, "sentence": sentence,
             "run": wf.meta.get("run"), "status": wf.status, "status_words": status_words(wf),
-            "started": wf.started, "not_tried": requested_not_tried(store, wf),
+            "started": wf.started, "not_tried": requested_not_tried(store, wf), "untried": not proven(store, wf),
             "learned_from": wf.meta.get("learned_from") or "", "checked": checked,
             "installed": ({**inst, **{k: approvals.get(int(inst["version"]), {}).get(k) for k in ("by", "via")}}
                           if inst else None),
@@ -1740,9 +1821,15 @@ def status_report(store: Store) -> dict:
         notes = []
         copies = installed_state(store, wf)
         changed = [c["path"] for c in copies if c["state"] == "changed" and not c["path"].endswith("openai.yaml")]
-        if changed:
-            notes.append(f"Changed outside LAE: {', '.join(changed)} (never overwritten; `lae workflows take-edit {wf.id}` "
-                         "makes the edit a draft)")
+        taken = (wf.meta.get("edit_taken") or {}).get("sha256")
+        taken_in = [rel for rel in changed if taken and fingerprint(read_text(root / rel)) == taken]
+        if set(changed) - set(taken_in):
+            notes.append(f"Changed outside LAE: {', '.join(c for c in changed if c not in taken_in)} (never overwritten; "
+                         f"`lae workflows take-edit {wf.id}` makes the edit a draft)")
+        if taken_in:
+            notes.append(f"Changed outside LAE: {', '.join(taken_in)}, taken in as the next version, which "
+                         + ("is waiting for the owner" if wf.meta.get("proposed")
+                            else f"`lae workflows propose {wf.id}` puts in front of the owner"))
         differ = [c for c in copies if c["state"] in ("missing", "unexpected") or
                   (c["state"] == "changed" and c["path"].endswith("openai.yaml"))]
         skill_copies = [read_text(root / c["path"]) for c in copies if c["path"].endswith("SKILL.md") and (root / c["path"]).is_file()]
@@ -1827,14 +1914,15 @@ def status_text(report: dict) -> str:
 
 def overview_text(data: dict) -> str:
     out = []
-    groups = (("Waiting for you", data["waiting"]), ("In use", data["in_use"]), ("Being written", data["drafts"]))
+    groups = (("Waiting for you", data["waiting"]), ("In use", data["in_use"]), ("Not in use yet", data["drafts"]))
     for heading, rows in groups:
         if rows:
             out.append(heading)
             for r in rows:
                 bits = [r["status_words"], "When " + r["when"][0].lower() + r["when"][1:] if r["when"] else "",
                         " · ".join(r["people"]), r["uses_words"], "Only when you ask" if r["only_when_asked"] else "",
-                        "Requested by you · not tried here yet" if r["not_tried"] else ""]
+                        "Requested by you · not tried here yet" if r["not_tried"]
+                        else "Not tried here yet" if r["untried"] else ""]
                 out.append(f"  {r['id']:<24} {r['title']} · " + " · ".join(b for b in bits if b))
     if data["procedures"]:
         out.append("Documented procedures (steps only; `lae workflows new --from-flow <id>` makes one a workflow)")
