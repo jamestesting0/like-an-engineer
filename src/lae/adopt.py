@@ -19,12 +19,12 @@ STEP_HELP = {
            "what they do for people, 2–8 parts inside each, at most 3 levels, created top-down (`lae new part \"<name>\" "
            "--parent <area-id>`), every file in exactly one part, labelled connections; plus flows for the 3–5 main "
            "actions; `lae map stamp --all`.",
-    "history": "`lae history git --episodes`: one history log entry per meaningful episode (origin: history). Then past sessions, newest first, in batches (`lae session list`, `lae session show <id> --condensed`), skipping this conversation and every session `lae coverage --json` lists: those went on after LAE joined.",
+    "history": "`lae history git`: one history log entry per meaningful episode (origin: history). Then past sessions, newest first, in batches (`lae session list`, `lae session show <id> --condensed`), skipping this conversation and every session `lae coverage --json` lists: those went on after LAE joined.",
     "features": "Write features and requirements from what the code does and what the owner asked for; inferred ones have `source: agent`, agreement draft.",
     "decisions": "Record visible choices as decisions (reason only from a stated source, otherwise unknown) and repeated conventions as proposed house rules.",
     "works": "Ask once before running the project's tests; run them through `lae verify` so passing requirements get evidence.",
     "health": "List risks as HEALTH items in adoption.md, each with a proposed system plan where it matters.",
-    "review": "One question batch for the owner, plus the LEARN items to confirm (`lae learned right|corrected`).",
+    "review": "One question batch for the owner, plus the LEARN items to confirm; record each answer with `lae learned right|corrected <LEARN-n> --by owner --via chat --session <id> --quote \"<words>\"`.",
     "playbook": "Draft the project playbook from the adopted rules, decisions and map (`lae playbook draft`) for approval.",
     "baseline": "Commit everything with `lae checkpoint <LOG-ID> --adopt` (a log entry titled “LAE learned this project”).",
 }

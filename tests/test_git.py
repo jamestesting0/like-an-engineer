@@ -648,6 +648,22 @@ def test_the_adoption_plans_map_step_gives_the_skills_shape(repo):
     assert "4–12" not in out
 
 
+def test_every_command_the_adoption_steps_suggest_is_one_the_cli_accepts(capsys):
+    """`lae adopt next` suggested `lae history git --episodes`, which the CLI refuses ("expected one argument")."""
+    import shlex
+    from lae.adopt import STEP_HELP
+    from lae.cli import build_parser
+    parser = build_parser()
+    for step, text in STEP_HELP.items():
+        for cmd in re.findall(r"`lae ([^`]+)`", text):
+            # A placeholder stands for a value; of alternatives (`right|corrected`) the first is tried.
+            args = [re.sub(r"<[^>]+>", "X", word.split("|")[0]) for word in shlex.split(cmd)]
+            try:
+                parser.parse_args(args)
+            except SystemExit:
+                pytest.fail(f"the {step} step suggests `lae {cmd}`: {capsys.readouterr().err.strip()}")
+
+
 def test_the_spec_says_what_happens_to_the_hook_errors_log(repo):
     """model.md said hook-errors.log is "rotated", but nothing rotates it: hooks only add to it, and `lae doctor`
     warns while it holds errors and says how to clear it."""
