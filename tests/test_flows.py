@@ -56,11 +56,13 @@ def test_a_parts_connections_and_key_files_are_read_in_every_form_agents_write_t
     page = tmp_path / "part.md"
     page.write_text("---\nid: order-server\ndepends_on:\n- database\n- {id: email-sender, label: sends emails through}\n---\n"
                     "## Key files\n- `shop/orders.py` — takes an order and checks the slot\n- shop/templates/ – the order pages\n"
-                    "shop/app.py: starts the server\nshop/old-api.py - the retired endpoints\n", encoding="utf-8")
+                    "shop/app.py: starts the server\nshop/old-api.py - the retired endpoints\n"
+                    "- `rates/holiday rate.py` — holiday prices\n", encoding="utf-8")
     doc = parse(page, page.read_text(encoding="utf-8"))
     assert connections(doc) == [("database", None), ("email-sender", "sends emails through")]
     assert key_files(doc) == [("shop/orders.py", "takes an order and checks the slot"), ("shop/templates/", "the order pages"),
-                              ("shop/app.py", "starts the server"), ("shop/old-api.py", "the retired endpoints")]
+                              ("shop/app.py", "starts the server"), ("shop/old-api.py", "the retired endpoints"),
+                              ("rates/holiday rate.py", "holiday prices")]  # in backticks, a path may have a space
     # Pages written before roles were asked for list paths on one line.
     page.write_text("---\nid: checkout\n---\n## Key files\nshop/checkout/cards/, shop/basket/AGENTS.md\n", encoding="utf-8")
     assert key_files(parse(page, page.read_text(encoding="utf-8"))) == [("shop/checkout/cards/", ""), ("shop/basket/AGENTS.md", "")]

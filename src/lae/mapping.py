@@ -55,7 +55,8 @@ def connections(part: Doc) -> list[tuple[str, str | None]]:
     return out
 
 
-KEY_FILE = re.compile(r"^\s*(?:[-*]\s+)?`?([^`\s]+?)`?\s*(?:—|–|-|:)\s+(.+)$")
+# A path in backticks is taken whole first, since it may contain spaces (`rates/holiday rate.py`).
+KEY_FILE = re.compile(r"^\s*(?:[-*]\s+)?(?:`([^`]+)`|([^`\s]+?))\s*(?:—|–|-|:)\s+(.+)$")
 
 
 def key_files(part: Doc) -> list[tuple[str, str]]:
@@ -67,7 +68,7 @@ def key_files(part: Doc) -> list[tuple[str, str]]:
         if not line.strip():
             continue
         if m := KEY_FILE.match(line):
-            out.append((m.group(1), m.group(2).strip()))
+            out.append((m.group(1) or m.group(2), m.group(3).strip()))
         else:
             out += [(x.strip(" `-*"), "") for x in line.split(",") if x.strip(" `-*")]
     return out
