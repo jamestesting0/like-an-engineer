@@ -152,6 +152,118 @@ def is_source(path: str) -> bool:
     return "." not in name or name.rsplit(".", 1)[-1].lower() not in ASSETS
 
 
+def _renamed(value, old: str, new: str):
+    """A list of part ids (or a comma-separated one) with `old` replaced; None when it doesn't name `old`."""
+    from .store import listed
+    ids_ = listed(value)
+    if old not in ids_:
+        return None
+    swapped = [new if x == old else x for x in ids_]
+    return swapped if isinstance(value, list) else ", ".join(swapped)
+
+
+def _tag(pid: str) -> re.Pattern:
+    return re.compile(rf"\[\s*{re.escape(pid)}\s*\]")
+
+
+def references(store: Store, pid: str) -> list[str]:
+    """The live records that name a part: parts inside it or connecting to it, flows, features (and their
+    requirements), plans and decisions. Log entries are history and keep the id they had."""
+    from .store import listed
+    out = []
+    for p in store.parts:
+        if p.meta.get("parent") == pid:
+            out.append(f"{store.p.rel(p.path)} (sits inside it)")
+        if any(target == pid for target, _label in connections(p)):
+            out.append(f"{store.p.rel(p.path)} (connects to it)")
+    for flow in store.flows:
+        if pid in listed(flow.meta.get("parts")) or _tag(pid).search(flow.section("Steps")):
+            out.append(store.p.rel(flow.path))
+    for f in store.features:
+        if pid in listed(f.doc.meta.get("parts")) or any(pid in b.items("parts") for b in f.reqs()):
+            out.append(store.p.rel(f.doc.path))
+    for d in [*store.plans(), *store.decisions]:
+        if pid in listed(d.meta.get("parts")):
+            out.append(store.p.rel(d.path))
+    return out
+
+
+def rename(store: Store, old: str, new: str, title: str | None = None) -> list[str]:
+    """Give a part a new id and update every live record that names it (see `references`). The part keeps the old id
+    as an alias, so log entries, which are history, still find it. Approved versions never change. Returns the
+    records changed."""
+    parts = {p.meta.get("id"): p for p in store.parts}
+    if old not in parts:
+        raise LaeError(f"No part `{old}` (`lae list parts`).")
+    if not PART_ID.match(new):
+        raise LaeError(f"`{new}` can't be an id: lowercase letters and digits joined by single hyphens.")
+    if new in parts:
+        raise LaeError(f"There's already a part `{new}`.")
+    changed = []
+    for p in store.parts:
+        touched = False
+        if p.meta.get("parent") == old:
+            p.meta["parent"], touched = new, True
+        deps = p.meta.get("depends_on") or []
+        for i, dep in enumerate(deps):
+            if isinstance(dep, dict) and dep.get("id") == old:
+                dep["id"], touched = new, True
+            elif dep == old:
+                deps[i], touched = new, True
+        if touched:
+            p.save()
+            changed.append(store.p.rel(p.path))
+    for flow in store.flows:
+        parts_ = _renamed(flow.meta.get("parts"), old, new)
+        steps = flow.section("Steps")
+        if parts_ is None and not _tag(old).search(steps):
+            continue
+        if parts_ is not None:
+            flow.meta["parts"] = parts_
+        flow.set_section("Steps", _tag(old).sub(f"[{new}]", steps))
+        flow.save()
+        changed.append(store.p.rel(flow.path))
+    for f in store.features:
+        doc, touched = f.doc, False
+        if (parts_ := _renamed(doc.meta.get("parts"), old, new)) is not None:
+            doc.meta["parts"], touched = parts_, True
+        for block in doc.blocks():
+            if old in block.items("parts"):
+                block.fields["parts"] = ", ".join(new if x == old else x for x in block.items("parts"))
+                doc.put_block(block)
+                touched = True
+        if touched:
+            doc.save()
+            changed.append(store.p.rel(doc.path))
+    for d in [*store.plans(), *store.decisions]:
+        if (parts_ := _renamed(d.meta.get("parts"), old, new)) is not None:
+            d.meta["parts"] = parts_
+            d.save()
+            changed.append(store.p.rel(d.path))
+    part = parts[old]
+    part.meta["id"] = new
+    part.meta["aliases"] = [a for a in [*(part.meta.get("aliases") or []), old] if a != new]
+    if title:
+        part.meta["title"] = title
+    part.save()
+    target = part.path.with_name(f"{new}.md")
+    part.path.rename(target)
+    return [store.p.rel(target)] + changed
+
+
+def remove(store: Store, pid: str) -> str:
+    """Delete a part's page once no live record names it; returns the page removed."""
+    part = next((p for p in store.parts if p.meta.get("id") == pid), None)
+    if not part:
+        raise LaeError(f"No part `{pid}` (`lae list parts`).")
+    named = references(store, pid)
+    if named:
+        raise LaeError(f"`{pid}` is still named by: " + "; ".join(named) + ". Change those first (or give it another id "
+                       "with `lae map rename`), then remove it.")
+    part.path.unlink()
+    return store.p.rel(part.path)
+
+
 # Files about the project rather than parts of it: they belong on no part of the map.
 PROJECT_FILES = ["README*", "AGENTS.md", "**/AGENTS.md", "CLAUDE.md", "**/CLAUDE.md", "LICENSE*", "CHANGELOG*",
                  ".gitignore", "**/.gitignore", ".gitattributes", "**/.gitkeep"]

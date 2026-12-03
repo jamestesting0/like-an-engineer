@@ -285,3 +285,46 @@ def test_an_area_is_out_of_date_when_the_code_inside_it_changes(mapped):
     mapped.git("commit", "-qam", "change the order code")
     status = mapped.lae("map", "status")
     assert "ordering: may be out of date" in status and "kitchen" not in status
+
+
+def test_renaming_a_part_updates_every_record_that_names_it_and_leaves_history(mapped):
+    """Splitting and promoting parts while keeping ids stable meant hand-editing every page, flow and feature that
+    named the old id. `lae map rename` updates the live records; log entries keep the old id, which the part keeps as
+    an alias, and an approved flow version stays as it was approved."""
+    from conftest import SESSION, new_log, set_log
+    from lae.records import load
+    feature = mapped.root / ".lae/features/order-a-cake/feature.md"
+    feature.write_text(feature.read_text(encoding="utf-8").replace("parts: []", "parts: [order-server]")
+                       .replace("- source: agent\n- check:\n    1. Place",
+                                "- source: agent\n- parts: order-server, order-page\n- check:\n    1. Place"),
+                       encoding="utf-8")
+    log = new_log(mapped, "Order emails")
+    set_log(mapped, log, parts=["order-server"])
+    mapped.lae("freeze", "someone-orders-a-cake", "flow", "--by", "owner", *SESSION)
+    version = next((mapped.root / ".lae/map/flows/versions").glob("*.md")).read_text(encoding="utf-8")
+    out = mapped.lae("map", "rename", "order-server", "orders-api", "--title", "Orders API")
+    store = mapped.store()
+    new = load(mapped.root / ".lae/map/parts/orders-api.md")
+    assert not (mapped.root / ".lae/map/parts/order-server.md").exists()
+    assert new.meta["id"] == "orders-api" and new.meta["title"] == "Orders API" and new.meta["aliases"] == ["order-server"]
+    page = load(mapped.root / ".lae/map/parts/order-page.md")
+    assert page.meta["depends_on"] == [{"id": "orders-api", "label": "sends orders to"}]
+    flow = load(mapped.root / ".lae/map/flows/someone-orders-a-cake.md").section("Steps")
+    assert "[orders-api] Checks the pickup day" in flow and "[order-server]" not in flow
+    f = next(x for x in store.features if x.key == "ORD")
+    assert f.doc.meta["parts"] == ["orders-api"]
+    assert next(b for b in f.reqs() if b.id == "ORD-2").items("parts") == ["orders-api", "order-page"]
+    assert store.find_doc(log).meta["parts"] == ["order-server"], "a log entry is history"
+    assert next((mapped.root / ".lae/map/flows/versions").glob("*.md")).read_text(encoding="utf-8") == version
+    assert "order-server" in out and map_lines(mapped) == []
+    assert "already" in mapped.lae("map", "rename", "orders-api", "order-page", ok=False)
+
+
+def test_a_part_is_removed_only_once_nothing_names_it(mapped):
+    out = mapped.lae("map", "remove", "baking-list", ok=False)
+    assert "packing.md" in out and "order-server.md" in out and "someone-orders-a-cake.md" in out
+    assert (mapped.root / ".lae/map/parts/baking-list.md").is_file()
+    mapped.lae("map", "remove", "email-sender", ok=False)
+    write_part(mapped, "spare", "Spare", "kitchen", "planned", [], [], "")
+    mapped.lae("map", "remove", "spare")
+    assert not (mapped.root / ".lae/map/parts/spare.md").exists()

@@ -739,6 +739,7 @@ def cmd_hook(args):
 
 def cmd_map(args):
     from . import mapping
+    from .paths import LaeError
     store = store_here()
     if args.action == "status":
         rows = mapping.stale(store)
@@ -750,6 +751,17 @@ def cmd_map(args):
         print("\n".join(files[:200]) if files else "Every file belongs to a part.")
     elif args.action == "stamp":
         print("Stamped: " + ", ".join(mapping.stamp(store, None if args.target == "--all" or args.all else args.target)))
+    elif args.action == "rename":
+        if not args.target or not args.new:
+            raise LaeError("Name the part and its new id: `lae map rename <old-id> <new-id> [--title \"<name>\"]`.")
+        changed = mapping.rename(store, args.target, args.new, args.title)
+        print(f"Renamed `{args.target}` to `{args.new}`; changed {', '.join(changed)}. Log entries keep `{args.target}`, "
+              "which the part keeps as an alias. Run `lae check`.")
+    elif args.action == "remove":
+        if not args.target:
+            raise LaeError("Name the part: `lae map remove <id>`.")
+        print(f"Removed {mapping.remove(store, args.target)}. Its files belong to no part now unless another part's "
+              "`paths:` name them (`lae map coverage`).")
 
 
 def cmd_check(args):
@@ -1346,9 +1358,11 @@ def build_parser() -> argparse.ArgumentParser:
     s = p("hook", cmd_hook, help="internal: called by host hooks")
     s.add_argument("kind", choices=["session-start", "prompt", "session-end"])
     s.add_argument("--host", required=True)
-    s = p("map", cmd_map, help="map freshness and coverage")
-    s.add_argument("action", choices=["status", "coverage", "stamp"])
-    s.add_argument("target", nargs="?")
+    s = p("map", cmd_map, help="map freshness and coverage; rename or remove a part")
+    s.add_argument("action", choices=["status", "coverage", "stamp", "rename", "remove"])
+    s.add_argument("target", nargs="?", help="a part's id (stamp also takes --all)")
+    s.add_argument("new", nargs="?", help="rename: the part's new id")
+    s.add_argument("--title", help="rename: the part's new name")
     s.add_argument("--all", action="store_true")
     s = p("check", cmd_check, help="validate the records")
     s.add_argument("--fix", action="store_true")
