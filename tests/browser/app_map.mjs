@@ -4,34 +4,14 @@
 // selection and the camera; the Files tab filters; and at phone width the level is a list with Show diagram.
 // Chrome and its profile are removed however the script ends.
 // Usage: node app_map.mjs <login-url>
-import { spawn } from 'node:child_process';
-import { mkdtempSync, existsSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { launchChrome } from './chrome.mjs';
 
 const [login] = process.argv.slice(2);
-const CHROME = process.env.CHROME || [
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium',
-  'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
-if (!CHROME) { console.log('SKIP no Chrome'); process.exit(0); }
-const port = 9100 + Math.floor(Math.random() * 150);
-const profile = mkdtempSync(join(tmpdir(), 'lae-chrome-'));
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run',
-  ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--no-default-browser-check', '--window-size=1440,900', 'about:blank'], { stdio: 'ignore' });
-const cleanup = () => {
-  try { chrome.kill('SIGKILL'); } catch {}
-  for (let i = 0; i < 5; i++) { try { rmSync(profile, { recursive: true, force: true }); break; } catch {} }  // Windows may hold files a moment
-};
-process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(1));
 process.on('uncaughtException', e => { console.log('FAIL the script stopped: ' + (e.stack || e)); process.exit(1); });
 process.on('unhandledRejection', e => { console.log('FAIL the script stopped: ' + (e?.stack || e)); process.exit(1); });
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-let target;
-for (let i = 0; i < 300 && !target; i++) {
-  try { target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page'); } catch { await sleep(100); }
-}
+const target = await launchChrome(9100 + Math.floor(Math.random() * 150), ['--window-size=1440,900']);
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise(r => ws.addEventListener('open', r));
 let seq = 0; const pending = new Map(); const errors = [];
