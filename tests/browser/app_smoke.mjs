@@ -33,7 +33,8 @@ for (const route of routes) {
   await sleep(150);
   const r = await evaluate(`(() => { const m = document.getElementById('main'), t = m.innerText + ' ' + (document.getElementById('side')?.innerText || '');
     return { h1: !!m.querySelector('h1'), len: t.trim().length, bad: (t.match(/\\b(undefined|NaN|null|invalid-id|\\[object Object\\])\\b/) || [])[0] || '',
-      notFound: t.includes('Page not found'), overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      // Against the width asked for: under phone emulation a page that scrolls sideways widens innerWidth with it.
+      notFound: t.includes('Page not found'), overflow: document.documentElement.scrollWidth > ${Number(width)} + 1,
       // "Take back" takes back what someone said, so the proof beside it shows that statement.
       takeBack: [...m.querySelectorAll('[data-takeback]')].filter(b => !/said it works|Confirmed by/.test(b.closest('dd').textContent)).map(b => b.dataset.takeback),
       diagram: [...m.querySelectorAll('.flowwrap svg')].flatMap(svg => {

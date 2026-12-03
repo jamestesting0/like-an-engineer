@@ -53,16 +53,16 @@ def test_a_parts_connections_and_key_files_are_read_in_every_form_agents_write_t
     assert key_files(parse(page, page.read_text(encoding="utf-8"))) == [("bot/hosting/war/", ""), ("bot/base_store/AGENTS.md", "")]
 
 
-@pytest.mark.parametrize("step, label", [
-    ("`record_match` (src/results/recording.py) reads the stars.", "record_match reads the stars"),
-    ("Checks e.g. the pickup date.", "Checks e.g. the pickup date"),
-    ("Saves (to the database (SQLite)) the order.", "Saves the order"),
-    ("Ships version 1.5.", "Ships version 1.5"),
-    ("Loads...", "Loads..."),
+@pytest.mark.parametrize("step, text, tech", [
+    ("`record_match` (src/results/recording.py) reads the stars.", "`record_match` reads the stars.", ["src/results/recording.py"]),
+    ("Saves (to the database (SQLite)) the order.", "Saves (to the database (SQLite)) the order.", []),
 ])
-def test_a_box_shows_the_step_without_code_marks_or_asides(step, label):
-    from lae.web.state import box_label
-    assert box_label(step) == label
+def test_a_step_reads_whole_with_a_file_path_aside_as_its_technical_detail(repo, step, text, tech):
+    """The diagram cut every aside and the code marks; the step list keeps the sentence whole and moves only a file
+    path out of it."""
+    write_flow(repo, "Someone orders", f"1. [order-page] {step}\n")
+    s = flow_of(repo, "Someone orders")["steps"][0]
+    assert (s["text"], s["tech"]) == (text, tech)
 
 
 def test_every_tag_gets_a_lane_even_when_parts_leaves_it_out(repo):
@@ -71,7 +71,7 @@ def test_every_tag_gets_a_lane_even_when_parts_leaves_it_out(repo):
                parts=["order-page"])
     flow = flow_of(repo, "Someone orders")
     assert flow["lanes"] == ["order-page", "notice", ""]
-    assert flow["branch"]["c"] == "notice" and [s["c"] for s in flow["steps"]] == ["order-page", ""]
+    assert flow["branches"][0]["c"] == "notice" and [s["c"] for s in flow["steps"]] == ["order-page", ""]
 
 
 def test_parts_written_without_brackets_are_still_a_list(repo):

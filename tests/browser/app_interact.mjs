@@ -1,8 +1,8 @@
 // Real mouse, touch and key input, the way a person uses the app (Chrome DevTools protocol): on the map, drag to move
 // from empty canvas and from on top of a part, click a part, zoom buttons, Fit, Ctrl + wheel, moving the map again
 // after selecting a part on a busy map, double-click and Tab on a busy map, double-click and click in one column; a
-// flow step opens its part; checking what the agent recorded; a study being written. Then at phone width: the menu, a
-// decision, a map part, a flow scrolled sideways, tap target sizes.
+// flow step's part opens it on the map; checking what the agent recorded; a study being written. Then at phone width:
+// the menu, a decision, a map part, tap target sizes.
 // Usage: node app_interact.mjs <login-url>
 import { launchChrome } from './chrome.mjs';
 
@@ -147,16 +147,13 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, de
 const flow = await run(`D.flows.find(f => f.steps.some(s => D.comps[s.c]))?.id`);
 if (flow) {
   await go(`#/map/flows/${flow}`);
-  await run(`UI.flowView = 'map'; render(true)`); await sleep(300);
-  // The first step whose box is in view (a long flow scrolls sideways), and the part its link opens.
-  const [step, part] = await run(`(() => { const w = document.querySelector('.flowwrap').getBoundingClientRect();
-    for (const a of document.querySelectorAll('.flowwrap a')) { const box = a.querySelector('.fstep rect'); if (!box) continue;
-      const r = box.getBoundingClientRect(); if (r.left >= w.left && r.right <= w.right) return [[r.left, r.top, r.width, r.height], a.getAttribute('href').split('/').pop()]; }
-    return [null, null]; })()`);
-  check('a flow step is in view', !!step);
+  // A step's part, named beside its words, opens that part on the map.
+  const [step, part] = await run(`(() => { const a = document.querySelector('.flowlist .fl-step a.fl-part'), r = a?.getBoundingClientRect();
+    return a ? [[r.left, r.top, r.width, r.height], a.getAttribute('href').split('/').pop()] : [null, null]; })()`);
+  check('a flow step names its part', !!step);
   if (step) {
     await click(step[0] + step[2] / 2, step[1] + step[3] / 2); await sleep(400);
-    check('click on a flow step opens its part', (await run(`location.hash`)).endsWith('/' + part), await run(`location.hash`));
+    check('click on a flow step\'s part opens it', (await run(`location.hash`)).endsWith('/' + part), await run(`location.hash`));
     check('…with that part selected on the map', await run(`document.querySelector('#canvas g.node.sel')?.dataset.node`) === part);
   }
 }
@@ -203,7 +200,7 @@ await tap(...row);
 check('phone: tapping a decision shows it at the top of the screen', await run(`(() => { const h = document.querySelector('#main h1'), r = h.getBoundingClientRect(); return h.textContent === ${JSON.stringify(first)} && r.top >= 0 && r.bottom <= innerHeight; })()`), await run(`location.hash + ' ' + document.querySelector('#main h1')?.textContent`));
 const back = await center('#main .crumb');
 if (back) await tap(...back);
-check('…with a way back to the list', !!back && await run(`location.hash`) === '#/decisions' && await run(`document.querySelectorAll('.ld .list a').length`) > 0);
+check('…with a way back to the list', !!back && await run(`location.hash`) === '#/history/decisions' && await run(`document.querySelectorAll('.ld .list a').length`) > 0);
 
 await go('#/map/root');
 await tap(...await center('[data-mapview="canvas"]'));
@@ -216,15 +213,6 @@ check('phone: a part is on the canvas to tap', !!part);
 if (part) await tap(part[0], part[1]);
 check('phone: tapping a map part brings its details into view', await run(`(() => { const t = document.getElementById('ct'), r = t.getBoundingClientRect(); return t.textContent === D.comps[${JSON.stringify(part[2])}].title && r.top >= 64 && r.bottom <= innerHeight; })()`),
   await run(`Math.round(document.getElementById('ct').getBoundingClientRect().top) + ' ' + document.getElementById('ct').textContent`));
-
-if (flow) {
-  await go(`#/map/flows/${flow}`);
-  await tap(...await center('[data-flowview="map"]'));
-  const fw = await rect('.flowwrap');
-  await drag(fw[0] + fw[2] - 20, fw[1] + 50, -200, 0);
-  check('phone: a flow scrolled sideways keeps its lane names in view', await run(`(() => { const w = document.querySelector('.flowwrap'), t = w.querySelector('.lanelab text').getBoundingClientRect();
-    return w.scrollLeft > 0 && t.left >= w.getBoundingClientRect().left; })()`), await run(`document.querySelector('.flowwrap').scrollLeft`));
-}
 
 // The options compare by row on a phone: each row (Money, What could go wrong, …) is named once and lists every
 // option by name, one below the other. (This once looked for the old table's rows, found none and passed.)
@@ -239,8 +227,8 @@ check('phone: the options compare row by row, each row naming every option', cmp
 
 // Links and disclosures, not only link-styled buttons: crumbs, "See all", rows, "Files" were 20 to 23 px tall. (A
 // screenshot's link is the picture, and the sample's pictures are 1-pixel stand-ins, so the entry has none.)
-const small = [], decision = await run('D.decisions[0].id'), entryId = await run('D.log.find(l => !l.image).id');
-for (const page of ['#/home', '#/needs', '#/guide', '#/features/order-a-cake/req/ORD-1', '#/plans/ORD', '#/notes', `#/decisions/${decision}`,
+const small = [], decision = await run('D.decisions[0].id'), entryId = await run('D.log.find(l => !l.image).id'), note = await run('D.sources[0].id');
+for (const page of ['#/home', '#/needs', '#/guide', '#/features/order-a-cake/req/ORD-1', '#/plans/ORD', `#/notes/${note}`, `#/decisions/${decision}`,
   '#/map/root', `#/activity/${entryId}`, '#/studies/how-should-the-bakery-get-new-orders/evidence']) {
   await go(page);
   small.push(...(await run(`[...document.querySelectorAll('#main .btn, #menu')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).map(b => b.textContent.trim() || b.getAttribute('aria-label'))

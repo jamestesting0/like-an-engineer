@@ -1,0 +1,228 @@
+// The reworked pages with real mouse, keyboard and reloads (Chrome DevTools protocol): the sidebar; History (work and
+// decisions in one place, with the old addresses still working); client notes inside Features; a flow as a numbered
+// list (whole steps, inline code, hand-offs, a loop, selecting a step, the phone layout); and the gate review's page
+// findings (a study waiting on the owner's priority, "Choose this if", Decline, toasts, tab bars, contrast, Needs you's order, a
+// study's step after a reload, a log entry's workflow). Built for the sample project with test_web.more_to_do,
+// more_studies and pages_extras. Usage: node app_pages.mjs <login-url>
+import { spawn } from 'node:child_process';
+import { mkdtempSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const [login] = process.argv.slice(2);
+const CHROME = process.env.CHROME || [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+if (!CHROME) { console.log('SKIP no Chrome'); process.exit(0); }
+const profile = mkdtempSync(join(tmpdir(), 'lae-chrome-'));
+const port = 9100 + Math.floor(Math.random() * 190);
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run',
+  ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--no-default-browser-check', '--window-size=1440,1000', 'about:blank'], { stdio: 'ignore' });
+// Chrome and its profile go however this ends: a pass, a failed check, an exception or a signal.
+const cleanup = () => { try { chrome.kill('SIGKILL'); } catch {} try { rmSync(profile, { recursive: true, force: true }); } catch {} };
+process.on('exit', cleanup);
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(1));
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let fail = 0;
+const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) fail++; };
+try {
+  let target;
+  for (let i = 0; i < 300 && !target; i++) {  // CI machines can take many seconds to start Chrome
+    try { target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page'); } catch { await sleep(100); }
+  }
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise(r => ws.addEventListener('open', r));
+  let seq = 0; const pending = new Map(); const errors = [];
+  ws.addEventListener('message', ev => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+  });
+  const send = (method, params = {}) => new Promise(r => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const run = async expr => {
+    const res = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+    if (res.result?.exceptionDetails) throw new Error(res.result.exceptionDetails.exception?.description || 'evaluate failed');
+    return res.result?.result?.value;
+  };
+  const q = sel => JSON.stringify(sel);
+  const loaded = async () => { for (let i = 0; i < 300; i++) { await sleep(100); if (await run(`typeof D !== 'undefined' && D !== null && !!document.querySelector('#main h1')`)) return; } };
+  const wide = () => send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  const phone = () => send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  const theme = value => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+  await send('Runtime.enable'); await send('Page.enable');
+  await wide(); await theme('light');
+  await send('Page.navigate', { url: login });
+  await loaded();
+
+  const go = async hash => { await run(`location.hash = ${q(hash)}`); await sleep(350); };
+  const reload = async () => { await send('Page.reload'); await loaded(); await sleep(300); };
+  const text = sel => run(`document.querySelector(${q(sel)})?.textContent ?? null`);
+  const rect = sel => run(`(() => { const r = document.querySelector(${q(sel)})?.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height] : null; })()`);
+  const mouse = (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+  async function press(sel) {
+    for (let i = 0; i < 50 && !await run(`!!document.querySelector(${q(sel)})`); i++) await sleep(100);
+    await run(`document.querySelector(${q(sel)}).scrollIntoView({block:'center'})`); await sleep(150);
+    const [x, y, w, h] = await rect(sel);
+    await mouse('mousePressed', x + w / 2, y + h / 2); await mouse('mouseReleased', x + w / 2, y + h / 2); await sleep(250);
+  }
+  const key = async (k, code, vk) => { for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk }); await sleep(250); };
+  const settle = async () => { await sleep(300); for (let i = 0; i < 100; i++) { if (!await run(`document.getElementById('main').hasAttribute('aria-busy')`)) break; await sleep(100); } await sleep(300); };
+  // A section that throws counts as one failure; the next section still runs.
+  const section = async (name, fn) => { try { await fn(); } catch (e) { fail++; console.log(`FAIL ${name} :: ${e.stack || e}`); } finally { await wide(); } };
+  const navCurrent = () => text('#nav [aria-current="page"] span');
+  const tabCurrent = () => run(`document.querySelector('#main .tabs [aria-current="page"]')?.firstChild.textContent ?? null`);   // without its count
+
+  // --- the sidebar ---
+  await section('the sidebar', async () => {
+    check('the sidebar: Home, Project guide, Needs you · Features, Plans, Studies · History, How it works, Workflows · Settings',
+      (await run(`[...document.querySelectorAll('#nav > li')].map(li => li.classList.contains('sep') ? '·' : li.querySelector('span').textContent).join(', ')`))
+        === 'Home, Project guide, Needs you, ·, Features, Plans, Studies, ·, History, How it works, Workflows, ·, Settings',
+      await run(`[...document.querySelectorAll('#nav > li')].map(li => li.textContent).join(', ')`));
+  });
+  // --- History: work and decisions in one place ---
+  await section('History: work and decisions in one place', async () => {
+    await go('#/history');
+    const all = await run(`({ tab: document.querySelector('#main .tabs [aria-current="page"]')?.textContent, work: document.querySelectorAll('#main .entry').length,
+      decisions: [...document.querySelectorAll('#main [data-kind="decision"]')].map(r => ({ icon: !!r.querySelector('use[href="#i-decision"]'), why: r.querySelector('.why')?.textContent || '' })) })`);
+    check('History opens on All: a timeline of work with decisions at their date, each marked and with its reason line',
+      all.tab === 'All' && all.work > 0 && all.decisions.length > 0 && all.decisions.every(d => d.icon && d.why.length > 3), JSON.stringify(all));
+    await go('#/activity');
+    check('#/activity opens History at Work', await run('location.hash') === '#/history/work' && await tabCurrent() === 'Work'
+      && await run(`document.querySelectorAll('#main .entry').length > 0 && !document.querySelector('#main [data-kind="decision"]')`) && await navCurrent() === 'History', await run('location.hash'));
+    await go('#/decisions');
+    check('#/decisions opens History at Decisions, the ledger with its reading pane', await run('location.hash') === '#/history/decisions' && await tabCurrent() === 'Decisions'
+      && await run(`!!document.querySelector('#main .ld .list a')`) && await navCurrent() === 'History', await run('location.hash'));
+    const coded = await run(`D.decisions.find(d => d.title === 'Keep the orders in one file').id`);
+    await go(`#/decisions/${coded}`);
+    check('a decision keeps its address, selected in History', await navCurrent() === 'History' && await run(`document.querySelector('.ld .list a[aria-current="true"]')?.getAttribute('href')`) === `#/decisions/${coded}`);
+    check('…and its record text shows inline code as code, its title without backticks', await text('.detail code') === 'orders.db'
+      && !(await text('#dt')).includes('`'), await text('.detail'));
+    const entry = await run(`D.log.find(l => l.workflow)?.id`);
+    await go(`#/activity/${entry}`);
+    check('a piece of work keeps its address; its crumb says History', (await text('#main .crumb'))?.trim() === 'History' && await navCurrent() === 'History');
+    check('…and it links to the workflow version it used', await run(`[...document.querySelectorAll('#main a')].some(a => a.getAttribute('href') === '#/workflows/add-a-cake/versions/1' && a.textContent.includes('Add a cake to the order page'))`),
+      await text('#main .entry'));
+    await go('#/home');
+    check('Home\'s latest work leads to History', await run(`document.querySelector('[aria-labelledby="h-latest"] .panel-h a')?.getAttribute('href')`) === '#/history');
+    await go('#/search/order');
+    const groups = await run(`[...document.querySelectorAll('#main section[aria-label]')].map(s => s.getAttribute('aria-label'))`);
+    check('search names its groups as the pages do: From the client, Work, Decisions', groups.includes('From the client') && !groups.includes('Client notes') && !groups.includes('Activity'), groups.join(', '));
+  });
+  // --- client notes inside Features ---
+  await section('client notes inside Features', async () => {
+    const note = await run(`D.sources.find(s => s.title === 'Lena’s email about birthday cakes').id`), kickoff = await run(`D.sources.find(s => s.title === 'Kick-off call with Lena').id`);
+    await go('#/notes');
+    check('#/notes opens Features', await run('location.hash') === '#/features' && await navCurrent() === 'Features');
+    check('Features shows a note nothing came from yet under "New from the client", and not one that became requirements',
+      await run(`(() => { const s = document.querySelector('[aria-labelledby="h-fromclient"]'); return !!s && s.querySelector('h2').textContent === 'New from the client'
+        && !!s.querySelector('a[href="#/notes/${note}"]') && !s.querySelector('a[href="#/notes/${kickoff}"]'); })()`));
+    await go('#/features/order-a-cake/client');
+    check('a feature\'s "From the client" quotes each note and says what each quote became', await tabCurrent() === 'From the client'
+      && (await text('#main .quote')).includes('People should pick a cake') && await run(`!!document.querySelector('#main a[href="#/features/order-a-cake/req/ORD-1"]') && !!document.querySelector('#main a[href="#/notes/${kickoff}"]')`));
+    await go(`#/notes/${kickoff}`);
+    check('a note keeps its address; its crumb says Features', (await text('#main .crumb'))?.trim() === 'Features' && await navCurrent() === 'Features'
+      && await text('#main h1') === 'Kick-off call with Lena');
+  });
+  // --- a flow as a numbered list ---
+  await section('a flow as a numbered list', async () => {
+    const flow = await run(`D.flows.find(f => f.title === 'Lena changes a cake’s price').id`), fhash = `#/map/flows/${flow}`;
+    await go(fhash);
+    const list = await run(`(() => { const l = document.querySelector('#main .flowlist'); if (!l) return null;
+      return { steps: l.querySelectorAll('.fl-step').length, cut: [...l.querySelectorAll('.fl-text')].filter(t => t.scrollHeight > t.clientHeight + 1).length,
+        code: l.querySelector('[data-fstep="1"] .fl-text code')?.textContent, tech: l.querySelector('[data-fstep="2"] details')?.textContent || '',
+        hands: [...l.querySelectorAll('.fl-hand')].map(h => h.textContent.trim()), loop: l.querySelector('.fl-branch.loop')?.textContent || '',
+        ret: !!l.querySelector('.fl-branch.loop .fl-ret'), branch: [...l.querySelectorAll('.fl-branch:not(.loop) .fl-if')].map(b => b.textContent),
+        toggle: !!document.querySelector('#main [data-flowview]'), svg: !!document.querySelector('#main .flowwrap'),
+        dots: l.querySelectorAll('.fl-step .fl-gut .fl-dot').length, gutter: getComputedStyle(l.querySelector('.fl-gut')).display !== 'none',
+        lanes: [...document.querySelectorAll('#main .fl-lanes [title]')].map(x => x.getAttribute('title')) }; })()`);
+    check('a flow is a numbered list of whole steps, with no Map or Steps switch and no swimlane', list && list.steps === 4 && !list.cut && !list.toggle && !list.svg, JSON.stringify(list));
+    check('…its inline code shows as code, and a file path aside as the step\'s technical detail', list?.code === 'Price' && list.tech.includes('Technical detail') && list.tech.includes('shop/orders.py'), JSON.stringify(list));
+    check('…a line between steps of different parts names the next part', JSON.stringify(list?.hands) === JSON.stringify(['→ Order server', '→ Email sender']), JSON.stringify(list?.hands));
+    check('…a branch says its condition, and a loop where it returns to, marked beside the steps', list?.branch.some(b => b.startsWith('If the price is less than half the old one'))
+      && list.loop.includes('If the price is empty') && list.loop.includes('Back to step 1') && list.ret, JSON.stringify(list));
+    check('…with a dot per step in its part\'s column beside them, the columns named in full', list?.gutter && list.dots === 4
+      && JSON.stringify(list.lanes) === JSON.stringify(['Order pages', 'Order server', 'Email sender']), JSON.stringify(list));
+    await press('#main .fl-step[data-fstep="3"] .fl-say');
+    check('clicking a step marks it and puts it in the address, with Show on map leading to its part', (await run('location.hash')) === `${fhash}/3`
+      && await run(`document.querySelector('.fl-step[aria-current="step"]')?.dataset.fstep`) === '3'
+      && await run(`document.querySelector('.fl-step[aria-current="step"] a.fl-show')?.getAttribute('href')`) === '#/map/root/order-server');
+    await run(`document.querySelector('.fl-step[data-fstep="2"]').focus()`); await key('Enter', 'Enter', 13);
+    check('Enter on a step selects it', (await run('location.hash')) === `${fhash}/2` && await run(`document.querySelector('.fl-step[aria-current="step"]')?.dataset.fstep`) === '2'
+      && await run(`document.activeElement.dataset.fstep`) === '2', await run('location.hash'));
+    await reload();
+    check('a reload keeps the selected step', await run(`document.querySelector('.fl-step[aria-current="step"]')?.dataset.fstep`) === '2');
+    await press('#main .fl-step[data-fstep="2"] a.fl-part');
+    check('a step\'s part opens on the map', (await run('location.hash')) === '#/map/root/order-server', await run('location.hash'));
+    await go('#/workflows/the-bakery-packs-the-morning-orders');
+    check('a documented procedure reads as the same list', await run(`document.querySelectorAll('#main .flowlist .fl-step').length`) === 3);
+    await press('#main .fl-step[data-fstep="2"] .fl-say');
+    check('…and selecting its step keeps it under Workflows', await run('location.hash') === '#/workflows/the-bakery-packs-the-morning-orders/2', await run('location.hash'));
+    await phone(); await go(fhash);
+    const small = await run(`(() => { const s = document.querySelector('.fl-step[data-fstep="1"]'), chip = s.querySelector('.fl-part').getBoundingClientRect(), say = s.querySelector('.fl-say').getClientRects()[0];
+      return { gutter: getComputedStyle(s.querySelector('.fl-gut')).display, above: chip.bottom <= say.top + 1, over: document.documentElement.scrollWidth - 390 }; })()`);
+    check('phone: no lane columns, each step\'s part above its words, nothing wider than the screen', small.gutter === 'none' && small.above && small.over <= 1, JSON.stringify(small));
+    await wide();
+  });
+  // --- studies ---
+  await section('studies', async () => {
+    // A study waiting for evidence offers no option to adopt (app_actions.mjs); one waiting on the owner's priority does.
+    const depends = await run(`D.studies.find(s => s.question === 'How should Lena hear about orders on her day off?').slug`);
+    await go(`#/studies/${depends}`);
+    check('a study that depends on a priority says which answer points to each option, and keeps each option\'s Adopt',
+      await run(`[...document.querySelectorAll('table.cmp tbody th')].map(th => th.textContent).includes('Choose this if')`)
+      && (await text('table.cmp tbody')).includes('Lena wants to hear about every order at once.') && await run(`document.querySelectorAll('[data-study-pick]').length`) > 0);
+    const orders = 'how-should-the-bakery-get-new-orders';
+    await go(`#/studies/${orders}`);
+    await press(`[data-study-step="${orders}:1"]`);
+    await reload();
+    check('a study\'s chosen step is still chosen after a reload', await run(`document.querySelector('[data-study-step="${orders}:1"]')?.getAttribute('aria-current')`) === 'step');
+    await go('#/studies/where-should-lena-see-new-orders');
+    await press('.rec-act [data-study-adopt]'); await settle();
+    check('adopting says Adopted', await text('#toast') === 'Adopted', await text('#toast'));
+  });
+  // --- Needs you ---
+  await section('Needs you', async () => {
+    await go('#/needs');
+    const firstAck = await run(`document.querySelector('[data-ackyes]')?.dataset.ackyes`);
+    check('what the agent recorded lists an approval that installed something first', await run(`D.acks.find(a => a.id === ${q(firstAck)})?.kind`) === 'workflow-approve',
+      await run(`D.acks.map(a => a.kind).join()`));
+    await phone();
+    const recs = await run(`[...document.querySelectorAll('#main .opt .rec')].map(r => { const b = [...r.parentElement.querySelector('b').getClientRects()].at(-1), s = r.getClientRects();
+      return s.length === 1 && Math.abs(s[0].top - b.top) < 4; })`);
+    check('phone: "· recommended" stays beside its answer', recs.length > 0 && recs.every(Boolean), JSON.stringify(recs));
+    await wide();
+  });
+  // --- workflows ---
+  await section('workflows', async () => {
+    await go('#/workflows/put-it-live');
+    await press('[data-wf-decline="put-it-live"]'); await settle();
+    check('a declined workflow says when, and how to get it back', /Declined \d{1,2} \w{3}\. Ask your agent if you want it after all\./.test(await text('#main .verrow')), await text('#main .verrow'));
+    await go('#/workflows/weekly-order-summary');
+    await press('[data-wf-retire="weekly-order-summary"]');
+    await run(`(() => { const t = document.getElementById('wf-retire'); t.value = 'Lena reads the orders on the tablet now'; t.dispatchEvent(new Event('input', {bubbles: true})); })()`);
+    await press('[data-wf-form="retire:weekly-order-summary"] button[type=submit]'); await settle();
+    check('retiring says Retired, and the page says the agent no longer uses it', await text('#toast') === 'Retired'
+      && await text('#main .head .lede') === 'Your agent no longer uses this, even when you ask for it by name.', `${await text('#toast')} | ${await text('#main .head .lede')}`);
+  });
+  // --- tab bars and contrast ---
+  await section('tab bars and contrast', async () => {
+    for (const page of ['#/features/order-a-cake', '#/map/flows', '#/history', '#/workflows/add-a-cake']) {
+      await go(page);
+      // The links' borders stand 1 px below the bar, which made it scroll up and down with a scrollbar beside the tabs.
+    const scrolls = await run(`[...document.querySelectorAll('#main .tabs')].filter(t => t.scrollHeight > t.clientHeight && getComputedStyle(t).overflowY !== 'hidden').length`);
+      check(`${page}: its tab bar doesn't scroll up and down`, scrolls === 0, String(scrolls));
+    }
+    await go('#/history/decisions');
+    const contrast = await run(`(() => { const rgb = c => c.match(/[\\d.]+/g).slice(0, 3).map(Number), lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+      const row = document.querySelector('.ld .list a[aria-current="true"]'), bg = getComputedStyle(row).backgroundColor;
+      return [...row.querySelectorAll('.meta span')].map(s => { const a = lum(getComputedStyle(s).color), b = lum(bg); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); }); })()`);
+    check('light theme: the selected row\'s quieter text keeps a contrast of at least 4.5:1', contrast.length > 0 && contrast.every(c => c >= 4.5), JSON.stringify(contrast));
+  });
+  check('no script errors', !errors.length, errors.join(' | '));
+  ws.close();
+} catch (e) {
+  fail++; console.log(`FAIL ${e.stack || e}`);
+}
+console.log(fail ? `DONE ${fail} failed` : 'DONE all passed');
+process.exit(fail ? 1 : 0);

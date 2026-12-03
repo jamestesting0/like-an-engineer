@@ -375,14 +375,16 @@ def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str]
     # `withdrawn: <time> <person> "<why>"`, as `studies.withdraw_decision` writes it.
     gone = re.match(r"^(\S+)\s+(\S+)\s*(.*)$", str(m.get("withdrawn") or ""))
     why_gone = unquote_all(gone.group(3)) if gone else []
-    return {"id": m["id"], "iso": (local(when) or "")[:10], "date": short(when) + (", before LAE" if learned and "history" in str(learned) else ""),
+    return {"id": m["id"], "iso": (local(when) or "")[:10], "at": local(when), "date": short(when) + (", before LAE" if learned and "history" in str(learned) else ""),
             "learned": learned, "title": m.get("title"), "by": who, "decided": decided,
             "reason": origin, "reasonBy": people.who(reason.get("by")) if origin == "study" else None,
             "withdrawn": {"date": short(gone.group(1)), "by": people.who(gone.group(2)), "why": why_gone[0] if why_gone else gone.group(3)}
             if gone and m.get("status") == "withdrawn" else None,
             "feature": known_feature(m, slugs), "comp": (m.get("parts") or [None])[0],
             "status": m.get("status") or "accepted", "summary": m.get("summary") or "", "forYou": m.get("for_you") or "",
-            "options": bullets(doc.section("Options we considered")), "why": first(doc.section("Why")) or stated or reason.get("text") or None,
+            # A decision adopted from a study lists every option, the chosen one tagged; it is the decision itself.
+            "options": [o for o in bullets(doc.section("Options we considered")) if not o.startswith(f"{m.get('title')} (chosen")],
+            "why": first(doc.section("Why")) or stated or reason.get("text") or None,
             "revisit": bullets(doc.section("Revisit if")), "must": bool(m.get("must")),
             "replaces": m.get("replaces") or [], "replacedBy": m.get("replaced_by") or [],
             "study": learned.split(" ", 1)[1] if learned and str(learned).startswith("study ") else None,
@@ -440,6 +442,8 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str]) -> dict:
         out["release"] = {"where": rel.get("place"), "tag": rel.get("tag"), "verified": bool(rel.get("verified"))}
     if m.get("reverts"):
         out["reverts"] = m["reverts"]
+    if used := re.match(r"^(.+)@v(\d+)$", str(m.get("workflow") or "")):
+        out["workflow"] = {"id": used.group(1), "version": int(used.group(2))}
     if m["id"] in engine.reverted:
         out["undone"] = True
     return out
@@ -538,32 +542,38 @@ def map_state(store: Store, engine: Engine) -> tuple[dict, dict]:
     return comps, scopes
 
 
-def box_label(step: str) -> str:
-    """A flow step's text for its diagram box, which shows two lines and ends with "…" if there's more; the whole
-    step shows on hover and in the Steps view. Backticks are code formatting, and asides in brackets (usually file
-    paths) wouldn't fit. The text isn't cut at the first sentence: "e.g." or "Dr." would end it early."""
-    text = step.replace("`", "")
-    while (shorter := re.sub(r"\s*\([^()]*\)", "", text)) != text:  # innermost brackets first, so nested ones go too
-        text = shorter
-    label = re.sub(r"(?<!\.)\.$", "", " ".join(text.split()))
-    return label or " ".join(step.replace("`", "").split())
+# A file path in brackets ("(shop/orders.py)") is technical detail; other asides are part of the sentence.
+TECH_ASIDE = re.compile(r"\s*\(([^()]*/[^()]*)\)")
 
 
-def flow_drawing(doc: Doc) -> dict:
-    """What the diagram needs from a flow page or one of its approved versions: steps, the branch, and the lanes.
-    The lanes are the flow's `parts:` plus any tag it leaves out, so no step is drawn outside the diagram. The
-    diagram draws one branch; `lae check` warns about more."""
+def connection_labels(store: Store) -> dict[tuple[str, str], str]:
+    """The map's label for each connection that has one: (from part, to part) → "saves matches in"."""
+    from ..mapping import connections
+    return {(p.meta["id"], to): label for p in store.parts for to, label in connections(p) if label}
+
+
+def flow_drawing(doc: Doc, labels: dict[tuple[str, str], str]) -> dict:
+    """What the page shows of a flow page or one of its approved versions: its steps, every branch, and the lanes.
+    A step's `text` is the whole step with its inline code, less a file path in brackets, which is its `tech`;
+    `handoff` is the map's label for the connection to the next step's part, when that part differs and the map
+    names one. A branch that goes "back to 3" is a loop (`back`). The lanes are the flow's `parts:` plus any tag it
+    leaves out, so every step has its column."""
     from ..mapping import flow_steps
-    steps, branches, _ = flow_steps(doc.section("Steps"))
-    steps = [{"c": x["c"], "s": box_label(x["t"]), "t": x["t"]} for x in steps]
-    branch = {**branches[0], "s": box_label(branches[0]["t"])} if branches else None
-    tags = [x["c"] for x in steps]
-    if branch:
-        tags.insert(branch["after"] + 1, branch["c"])
+    from ..workflows import BACK   # a loop is written as in a workflow: "- if … → back to 3"
+    raw, branches, _ = flow_steps(doc.section("Steps"))
+    steps = []
+    for i, x in enumerate(raw):
+        after = raw[i + 1]["c"] if i + 1 < len(raw) else x["c"]
+        steps.append({"c": x["c"], "t": x["t"], "text": " ".join(TECH_ASIDE.sub("", x["t"]).split()) or x["t"],
+                      "tech": TECH_ASIDE.findall(x["t"]), "handoff": labels.get((x["c"], after)) if after != x["c"] else None})
+    for b in branches:
+        back = None if b["c"] else BACK.match(b["t"])
+        b["back"] = int(back.group(1)) if back else None
+    tags = [tag for i, x in enumerate(steps) for tag in [x["c"]] + [b["c"] for b in branches if b["after"] == i and b["back"] is None]]
     lanes = list(dict.fromkeys(listed(doc.meta.get("parts")) + tags))
-    if "" in lanes:  # steps without a tag share one row, at the bottom
+    if "" in lanes:  # steps without a tag share one lane, the last
         lanes = [c for c in lanes if c] + [""]
-    return {"steps": steps, "branch": branch, "lanes": lanes}
+    return {"steps": steps, "branches": branches, "lanes": lanes}
 
 
 def flow_state(store: Store, doc: Doc, baseline: Baseline) -> dict:
@@ -577,17 +587,18 @@ def flow_state(store: Store, doc: Doc, baseline: Baseline) -> dict:
     if not learned and (not current or current.lines != doc.lines):
         draft = {"v": next_version(every), "written": short(m.get("updated") or m.get("created")),
                  "writtenAt": local(m.get("updated") or m.get("created")), "note": m.get("summary") or ""}
-    now = flow_drawing(doc)
+    labels = connection_labels(store)
+    now = flow_drawing(doc, labels)
     # "New in this version": steps the shown version (the draft, else the latest) adds to the version before it.
     before = current if draft else (vs[-2] if len(vs) > 1 else None)
     if before:
-        known = {x["t"] for x in flow_drawing(before)["steps"]}
+        known = {x["t"] for x in flow_drawing(before, labels)["steps"]}
         for step in now["steps"]:
             if step["t"] not in known:
                 step["added"] = draft["v"] if draft else current.meta["version"]
     used = [d.meta["id"] for d in store.log if str(d.meta.get("flow") or "").startswith(m["id"] + "@")]
     return {"id": m["id"], "title": m.get("title"), "rev": rev(doc.path), "kind": "Work procedure" if m.get("type") == "procedure" else "System flow",
-            "versions": [{"v": v.meta["version"], **flow_drawing(v),
+            "versions": [{"v": v.meta["version"], **flow_drawing(v, labels),
                           "approved": f"{short(v.meta.get('frozen_at'))} by {'you' if v.meta.get('frozen_by') == 'owner' else v.meta.get('frozen_by')}"}
                          for v in reversed(vs)], "usedBy": used, **now, "draft": draft,
             "justApproved": withdrawable(store, m["id"], "flow", vs), "learned": (baseline.when or "now") if learned else None}
@@ -643,7 +654,7 @@ def study_state(store: Store, doc: Doc, flows: dict) -> dict:
         if legacy:  # older studies said `for_you` and `cost`
             rows.update(get=rows["get"] or str(blocks[o.id].get("for_you") or ""), money=rows["money"] or str(blocks[o.id].get("cost") or ""))
         # What the owner accepts with it, from its own rows: only the recommendation has the study's `give_up`.
-        options.append({"id": o.id, "name": o.title, "rows": rows, "rec": o.recommended, "baseline": o.baseline,
+        options.append({"id": o.id, "name": o.title, "rows": rows, "chooseIf": o.choose_if, "rec": o.recommended, "baseline": o.baseline,
                         "ruledOut": o.ruled_out, "evidence": o.evidence, "revisit": studies.signs(study, o),
                         "givesUp": studies.gives_up(study, o) if o.recommended else rows["risk"]})
     evidence = []
@@ -651,6 +662,8 @@ def study_state(store: Store, doc: Doc, flows: dict) -> dict:
         label = studies.evidence_label(store, ev)
         # Only a web address becomes a link: an older study's `url:` was never checked for one.
         link = next((u for u in (ev.url, ev.source) if re.match(r"^https?://", u, re.I)), "")
+        if ev.kind == "docs" and not link and not ev.legacy:  # a file in the project (studies.md §4)
+            label = label.replace("From the docs", "From the project's files", 1)
         evidence.append({"id": ev.id, "claim": ev.title, "label": label, "strength": evidence_strength(ev.kind, label),
                          "url": link, "source": "" if ev.source == link else ev.source, "log": ev.log or None,
                          "detail": " ".join(line.strip() for line in b.notes if line.strip())})
@@ -771,7 +784,10 @@ def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict
         when = uses_when(str(frozen.get("when") or p["when"])) if inst else when
         uses = "only when you ask for it by name" if run == "on-request" else f"when {when}"
         sentence = (f"Your agent uses this {uses}." if inst else f"Your agent would use this {uses}." if p["waiting"]
+                    else ("Your agent no longer uses this, even when you ask for it by name." if run == "on-request"
+                          else f"Your agent no longer uses this {uses}.") if p["status"] == "retired"
                     else "For when you ask for it by name." if run == "on-request" else f"For when {when}.")
+        declined = (wf.meta.get("declined") or [{}])[-1] if p["status"] == "declined" else None
         trigger = wording = None
         if inst and p["waiting"]:
             proposed = "only when you ask for it by name" if p["run"] == "on-request" else f"when {uses_when(p['when'])}"
@@ -790,6 +806,7 @@ def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict
             "changes": p["changes"], "versions": versions, "people": p["people"],
             "notes": [x for x in (re.sub(r"^\s*[-*]\s+", "", line).strip() for line in p["notes"].splitlines())
                       if x and not x.lower().startswith("checked against")],
+            "declined": {"date": short(declined.get("at"))} if declined else None,
             "retired": {"at": short(p["retired"].get("at")), "why": p["retired"].get("why") or "",
                         "version": p["retired"].get("version")} if p["retired"] else None,
             "activity": [{"id": u["id"], "title": u["title"], "version": u["version"], "date": local(u["started"]),

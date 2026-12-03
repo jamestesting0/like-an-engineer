@@ -294,7 +294,7 @@ const topPanel = () => text('#main section.rec');
 const stepPicture = () => run(`(() => { const body = document.querySelector('#study-walkthrough .stepbody'), img = body?.querySelector('img.stepfig'),
   h = body?.querySelector('h3').getBoundingClientRect(), p = body?.querySelector(':scope > p').getBoundingClientRect(), r = img?.getBoundingClientRect();
   return img && { alt: img.alt, loaded: img.complete && img.naturalWidth === 560, src: img.getAttribute('src'), between: r.top >= h.bottom && r.bottom <= p.top,
-    fits: r.right <= body.getBoundingClientRect().right + 1, flows: document.querySelectorAll('#study-walkthrough .flowwrap, #study-walkthrough .flowline').length }; })()`);
+    fits: r.right <= body.getBoundingClientRect().right + 1, flows: document.querySelectorAll('#study-walkthrough .flowlist, #study-walkthrough .flowline').length }; })()`);
 let pictured, phonePicture;
 await step('a step’s picture from the study’s figures shows in that step, described by its title, on a phone too', async () => {
   await go(`#/studies/${ORDERS}`);
@@ -414,11 +414,12 @@ await step('a study whose decision was replaced says so at the top, with the dec
 }, async s => { const top = await topPanel(), now = decision(s, MAILBOX);
   return top.trim() === `Replaced by a later decision: ${MAILBOX}` && await run(`!!document.querySelector('#main section.rec a[href="#/decisions/${now.id}"]')`) || console.log(top); });
 
-// What a study waits for was shown as the agent's bare phrase ("the price list from …").
-await step('a study that waits says what for in plain words, and its options can still be adopted', async () => {
+// What a study waits for was shown as the agent's bare phrase ("the price list from …"); and while it waited for
+// evidence, every option offered "Adopt this", a decision the study never recommended (gate review, finding 3).
+await step('a study that waits for evidence says what for in plain words, and offers no option to adopt until then', async () => {
   await go(`#/studies/${TABLET}`);
 }, async () => (await text('.waits')).trim() === 'Waiting for: the price list from the tablet supplier, which arrives on Friday'
-  && await run(`document.querySelectorAll('[data-study-pick^="${TABLET}:"]').length`) === 3);
+  && await run(`!document.querySelector('[data-study-pick], [data-study-adopt]')`));
 
 const inView = sel => run(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`);
 let hidden;

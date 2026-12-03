@@ -421,6 +421,17 @@ def test_setting_aside_declining_and_retiring_from_the_page(repo):
     assert "workflow-retired" in {d.meta.get("request") for d in repo.store().inbox}
 
 
+@pytest.mark.parametrize("on_request, said", [
+    (True, "Your agent no longer uses this, even when you ask for it by name."),
+    (False, "Your agent no longer uses this when you ask to release or put the latest version live.")])
+def test_a_retired_workflow_says_the_agent_no_longer_uses_it(repo, on_request, said):
+    """A retired on-request workflow read "For when you ask for it by name.", as if it still worked (gate review, item 9)."""
+    from test_workflows import WF, approved
+    approved(repo, on_request=on_request)
+    act(repo, action="workflow-retire", id=WF, why="We release from the hosting dashboard now")
+    assert wf_page(repo, WF)["sentence"] == said
+
+
 def test_retiring_over_a_copy_edited_by_hand_is_refused_in_the_owners_words(repo):
     """LAE never removes an edited copy. The owner is told so without file paths or a terminal command, and what
     to do instead."""
@@ -519,9 +530,37 @@ def test_a_workflow_retired_or_declined_after_not_now_says_so_and_offers_nothing
         act(repo, action="workflow-decline", id=WF)
     w = wf_page(repo, WF)
     assert w["aside"] is None and w["statusWords"] == ("Retired" if end == "retire" else "Declined")
-    assert w["sentence"] == "For when you ask to release or put the latest version live."
+    assert w["sentence"] == ("Your agent no longer uses this" if end == "retire" else "For") + " when you ask to release or put the latest version live."
     if end == "retire":
         assert w["retired"]["version"] == 1, "the page shows the steps of the version it retired, not the draft set aside"
+
+
+def test_a_flow_reads_as_whole_steps_with_their_hand_offs_and_every_branch(repo):
+    """The swimlane cut steps to three lines and drew one branch. The list shows each step whole, a file path aside
+    as its technical detail, the hand-off to the next step's part named by the map's label for that connection, and
+    every branch, a "back to n" one as a loop."""
+    from lae.web.state import Baseline, flow_state
+    from test_flows import write_flow
+    for title in ("Order pages", "Order server", "Email sender"):
+        repo.lae("new", "part", title)
+    page = repo.root / ".lae/map/parts/order-pages.md"
+    page.write_text(page.read_text(encoding="utf-8").replace("depends_on: []", "depends_on:\n- {id: order-server, label: sends the order to}"),
+                    encoding="utf-8")
+    page = repo.root / ".lae/map/parts/order-server.md"
+    page.write_text(page.read_text(encoding="utf-8").replace("depends_on: []", "depends_on: [email-sender]"), encoding="utf-8")
+    write_flow(repo, "Someone orders", "1. [order-pages] Picks a cake by its `cake_id`.\n"
+               "2. [order-server] Saves the order (shop/orders.py) in one go.\n"
+               "   - if the shop is closed → [order-pages] Shows \"We're closed\".\n   - if the day is full → back to 1\n"
+               "3. [email-sender] Emails the bakery.\n4. [order-pages] Shows the summary.\n")
+    store = repo.store()
+    flow = flow_state(store, next(d for d in store.flows if d.meta["id"] == "someone-orders"), Baseline(store))
+    assert [(s["text"], s["tech"], s["handoff"]) for s in flow["steps"]] == [
+        ("Picks a cake by its `cake_id`.", [], "sends the order to"),
+        ("Saves the order in one go.", ["shop/orders.py"], None),   # a connection without a label: just the part
+        ("Emails the bakery.", [], None),   # the map has no connection this way
+        ("Shows the summary.", [], None)]
+    assert [(b["after"], b["c"], b["t"], b["back"]) for b in flow["branches"]] == [
+        (1, "order-pages", "Shows \"We're closed\".", None), (1, "", "back to 1", 1)]
 
 
 def test_two_screenshots_in_the_same_second_keep_their_own_files(repo, monkeypatch):
@@ -696,6 +735,34 @@ def test_the_owner_adopts_any_option_as_the_page_showed_it(server):
     chosen = next(o for o in page["options"] if o["id"] == "O3")
     assert page["adopted"] == "O3" and chosen["givesUp"] == "Orders still aren't paid ahead."
     assert chosen["revisit"] == decision["revisit"] == ["Customers ask to pay ahead.", "Card fees pass €40 a month."]
+    # The decision is the chosen option: listed again under "Other options considered", it read as passed over.
+    assert [o.split(" (")[0].split(":")[0] for o in decision["options"]] == ["Stripe", "Keep cash on pickup", "PayPal only"]
+
+
+def test_a_study_that_depends_on_a_priority_says_which_answer_points_to_each_option(shop_study):
+    """The page said "Depends on what matters more to you" and then gave no help choosing (gate review, finding 4)."""
+    from test_studies import CHOOSE_IF
+    page = study_page(shop_study)
+    assert page["strength"] == "depends"
+    assert {o["id"]: o["chooseIf"] for o in page["options"] if not o["ruledOut"]} == CHOOSE_IF
+
+
+@pytest.fixture
+def shop_study(repo):
+    """A ready study that waits on the owner's priority."""
+    from test_studies import ready, waiting_on_priority, with_budget, write_study
+    with_budget(repo)
+    write_study(repo, waiting_on_priority())
+    ready(repo)
+    return repo
+
+
+def test_evidence_from_a_file_in_the_project_is_not_called_the_docs(repo):
+    """"From the docs" labelled a file in the project (gate review, item 9)."""
+    from test_studies import TODAY, parts, ready, write_study
+    write_study(repo, parts("explain"), "explain")
+    ready(repo)
+    assert study_page(repo)["evidence"][0]["label"] == f"From the project's files · opened {TODAY}"
 
 
 def test_setting_a_study_aside_sends_the_reason_and_asks_about_its_decision(server):
@@ -831,6 +898,52 @@ def more_studies(root):
         subprocess.run([sys.executable, "-m", "lae", "study", "ready", path.parent.name], cwd=root, capture_output=True, check=True)
 
 
+def pages_extras(root):
+    """For the reworked pages: a client note nothing came from yet, a decision whose summary has inline code, a flow
+    with inline code, a file path aside, a long step, a loop and a branch, and a study that depends on the owner's
+    priority, each option saying which answer points to it."""
+    import re
+    import sys
+    from sample_project import edit, set_meta
+    lae = lambda *args: subprocess.run([sys.executable, "-m", "lae", *args], cwd=root, capture_output=True, text=True, check=True, encoding="utf-8").stdout
+    src = json.loads(lae("new", "source", "Lena’s email about birthday cakes", "--type", "email",
+                         "--summary", "Lena asks whether customers can have a name written on the cake.", "--json"))["id"]
+    edit(next((root / ".lae/sources").rglob(f"{src}*.md")), "## What was said\n", "## What was said\n- \"Can people ask for a name on the cake?\" (Lena)\n")
+    lae("new", "decision", "Keep the orders in one file", "--summary", "Orders are kept in `orders.db`, one file next to the code.",
+        "--why", "One file is easy to back up.")
+    lae("new", "flow", "Lena changes a cake’s price")
+    flow = next((root / ".lae/map/flows").glob("lena-changes-a-cake*.md"))
+    set_meta(flow, parts=["order-pages", "order-server", "email-sender"])
+    edit(flow, "## Steps\n", "## Steps\n1. [order-pages] Lena types the new price into the `Price` box on the cake's page and presses Save, which "
+         "sends the price, the cake and the day it starts from to the order server, so nobody pays the old price by mistake after that day.\n"
+         "2. [order-server] Checks the price with `parse_price` (shop/orders.py).\n   - if the price is empty → back to 1\n"
+         "   - if the price is less than half the old one → [order-pages] Asks Lena to confirm the new price.\n"
+         "3. [order-server] Saves the new price.\n4. [email-sender] Emails Lena a copy of the new price list.\n")
+    sample = (root / ".lae/studies/how-should-the-bakery-get-new-orders/study.md").read_text(encoding="utf-8")
+    path = Path(json.loads(lae("new", "study", "How should Lena hear about orders on her day off?", "--size", "standard", "--feature", "ORD", "--json"))["path"])
+    fresh = path.read_text(encoding="utf-8")
+    for key in ("id", "title"):
+        sample = re.sub(rf"^{key}: .*$", re.search(rf"^{key}: .*$", fresh, re.M).group(0).replace("\\", "\\\\"), sample, count=1, flags=re.M)
+    for oid, answer in (("O1", "Lena wants to hear about every order at once."), ("O2", "Lena would rather keep her day off free."),
+                        ("O3", "Lena only looks at orders in the shop.")):
+        sample = re.sub(rf"(### {oid} · [^\n]*\n)", rf"\1- choose_if: {answer}\n", sample)
+    path.write_text(sample, encoding="utf-8")
+    shutil.copytree(root / ".lae/studies/how-should-the-bakery-get-new-orders/figures", path.parent / "figures")
+    set_meta(path, strength="depends", turns_on="whether Lena wants to hear about orders on her day off")
+    lae("study", "ready", path.parent.name)
+
+
+@pytest.mark.browser
+def test_the_reworked_pages_work_in_a_real_browser(sample_app):
+    """History, client notes inside Features, a flow as a numbered list, and the gate review's page findings."""
+    root, url = sample_app
+    pages_extras(root)
+    pages = subprocess.run(["node", str(BROWSER_TESTS / "app_pages.mjs"), url], capture_output=True, text=True, timeout=300, encoding="utf-8")
+    if "SKIP" in pages.stdout:
+        pytest.skip("Chrome isn't installed")
+    assert pages.returncode == 0, pages.stdout + pages.stderr
+
+
 @pytest.fixture
 def sample_app(tmp_path, monkeypatch):
     """A fresh sample project served by `lae open`: (root, url). Each browser test gets its own, so the two run in
@@ -861,9 +974,10 @@ def test_every_page_renders_and_the_workflow_views_work_in_a_real_browser(sample
     log = next((root / ".lae/log").rglob("LOG-*.md")).name[:15]
     f = "#/features/order-a-cake"
     routes = ["#/home", "#/guide", "#/needs", "#/features", "#/features/all", "#/features/new", f, f + "/questions",
-          f + "/plan", f + "/activity", f + "/versions", f + "/req/ORD-1", "#/plans", "#/plans/ORD", "#/notes",
-          f"#/notes/{source}", "#/activity", f"#/activity/{log}", "#/decisions", "#/decisions/review",
-          "#/map/root", "#/map/flows", "#/map/flows/someone-orders-a-cake", "#/map/flows/the-bakery-packs-the-morning-orders", "#/map/flows/the-bakery-cancels-an-order", "#/map/flows/the-bakery-moves-a-pickup-day",
+          f + "/plan", f + "/activity", f + "/versions", f + "/req/ORD-1", f + "/client", "#/plans", "#/plans/ORD", "#/notes",
+          f"#/notes/{source}", "#/history", "#/history/work", "#/history/decisions", "#/activity", f"#/activity/{log}", "#/decisions",
+          "#/decisions/review", "#/decisions/preferences",
+          "#/map/root", "#/map/flows", "#/map/flows/someone-orders-a-cake", "#/map/flows/someone-orders-a-cake/2", "#/map/flows/the-bakery-packs-the-morning-orders", "#/map/flows/the-bakery-cancels-an-order", "#/map/flows/the-bakery-moves-a-pickup-day",
           "#/workflows", "#/workflows/put-it-live", "#/workflows/add-a-cake", "#/workflows/add-a-cake/activity",
           "#/workflows/add-a-cake/versions", "#/workflows/add-a-cake/versions/1", "#/workflows/weekly-order-summary",
           "#/workflows/the-bakery-packs-the-morning-orders",
@@ -872,11 +986,13 @@ def test_every_page_renders_and_the_workflow_views_work_in_a_real_browser(sample
           "#/studies/how-does-an-order-get-saved", "#/studies/which-service-should-send-the-order-emails",
           "#/studies/which-tablet-should-the-shop-buy", "#/problem", "#/guide/playbook", "#/search/order"]
     (tmp_path / "routes.json").write_text(json.dumps(routes), encoding="utf-8")
-    smoke = subprocess.run(["node", str(BROWSER_TESTS / "app_smoke.mjs"), url, str(tmp_path / "routes.json")],
-                           capture_output=True, text=True, timeout=300, encoding="utf-8")
-    if "SKIP" in smoke.stdout:
-        pytest.skip("Chrome isn't installed")
-    assert smoke.returncode == 0, smoke.stdout + smoke.stderr
+    # Also at phone width: the Studies list once scrolled sideways there, and only there.
+    for width in ("1440", "390"):
+        smoke = subprocess.run(["node", str(BROWSER_TESTS / "app_smoke.mjs"), url, str(tmp_path / "routes.json"), "", width],
+                               capture_output=True, text=True, timeout=300, encoding="utf-8")
+        if "SKIP" in smoke.stdout:
+            pytest.skip("Chrome isn't installed")
+        assert smoke.returncode == 0, smoke.stdout + smoke.stderr
     flows = subprocess.run(["node", str(BROWSER_TESTS / "app_workflows.mjs"), url, str(root), sys.executable],
                            capture_output=True, text=True, timeout=300, encoding="utf-8")
     assert flows.returncode == 0, flows.stdout + flows.stderr
