@@ -148,6 +148,11 @@ CASES = [
      "`kitchen/list.py`, which isn't among this part's files"),
     ("a key file that doesn't exist", "warn", lambda r: part(r, "packing", key_files="- kitchen/gone.py — old code\n"),
      "`kitchen/gone.py`, which isn't in the project"),
+    ("a key file git doesn't track yet", "warn",
+     lambda r: (r.write("kitchen/boxes.py", "# code\n"),
+                part(r, "packing", paths=["kitchen/pack.py", "kitchen/boxes.py"],
+                     key_files="- kitchen/pack.py — packs each order\n- kitchen/boxes.py — the box sizes\n")),
+     "`kitchen/boxes.py`, which git doesn't track yet"),
     ("files in no part", "warn", lambda r: add_files(r, "kitchen/oven.py", "kitchen/timer.py"),
      "2 tracked file(s) belong to no part (`lae map coverage`"),
     ("files a parent claims that none of its parts do", "warn", lambda r: part(r, "kitchen", paths=["kitchen/**"])
@@ -176,6 +181,15 @@ def test_each_map_rule_says_what_is_wrong_and_how_to_fix_it(mapped, severity, br
     lines = map_lines(mapped, ok=severity != "ERROR")
     hits = [line for line in lines if expected in line]
     assert hits and all(line.startswith(severity) for line in hits), lines
+
+
+def test_a_plan_naming_a_part_not_on_the_map_is_flagged(mapped):
+    """A plan whose `parts:` named a part that didn't exist passed `lae check`, so it was linked to nothing."""
+    mapped.lae("new", "plan", "--feature", "ORD")
+    plan = mapped.root / ".lae/features/order-a-cake/plan.md"
+    plan.write_text(plan.read_text(encoding="utf-8").replace("parts: []", "parts: [order-server, gift-wrapping]"), encoding="utf-8")
+    lines = [line for line in mapped.lae("check").splitlines() if "plan.md" in line]
+    assert len(lines) == 1 and lines[0].startswith("warn") and "`gift-wrapping`" in lines[0] and "order-server" not in lines[0]
 
 
 def test_the_most_specific_glob_owns_a_file_two_parts_claim(mapped):

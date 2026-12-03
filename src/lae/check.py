@@ -273,6 +273,7 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
     files_of: dict[str, list[str]] = {}
     claimed = owners(store)
     tracked = gitops.tracked_files(store.p.root)
+    tracked_set = set(tracked)
     for f, claim in claimed.items():
         for pid in claim:
             files_of.setdefault(pid, []).append(f)
@@ -287,6 +288,16 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
                 todo += children.get(x, [])
         return out
 
+    # A plan, decision or feature that names a part the map doesn't have is linked to nothing. (An old id still leads
+    # to the part renamed from it; log entries are history and keep the ids they had.)
+    known = set(parts) | {a for p in parts.values() for a in listed(p.meta.get("aliases"))}
+    for d in [*store.plans(), *store.decisions, *(f.doc for f in store.features)]:
+        named = listed(d.meta.get("parts")) + [x for b in (d.blocks() if d.meta.get("kind") == "feature" else []) for x in b.items("parts")]
+        unknown = [x for x in dict.fromkeys(named) if x not in known]
+        if unknown:
+            warnings.append(f"{store.p.rel(d.path)}: `parts:` names " + ", ".join(f"`{x}`" for x in unknown)
+                            + f", which {'are not parts' if len(unknown) > 1 else 'is not a part'} on the map (`lae list "
+                            "parts`); correct the id, or create the part first (`--role planned` for one not built yet).")
     areas = [pid for pid in children.get(None, []) if parts[pid].meta.get("role") not in BESIDE_AREAS]
     if len(areas) > 7:
         warnings.append(f"The map has {len(areas)} parts at the top; group them into 3–7 areas named by what they do for "
@@ -365,6 +376,10 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
             exists = (store.p.root / path).is_dir() if folder else (store.p.root / path).is_file()
             if not exists:
                 warnings.append(f"{where[pid]}: Key files names `{path}`, which isn't in the project; correct the path.")
+            elif not (any(f.startswith(path) for f in tracked) if folder else path in tracked_set):
+                # Only files git tracks belong to parts: a new file isn't among anyone's until it's added.
+                warnings.append(f"{where[pid]}: Key files names `{path}`, which git doesn't track yet; add it to git "
+                                f"(`git add {path}`), and it belongs to the part whose `paths:` name it.")
             elif not (any(f.startswith(path) for f in subtree) if folder else path in subtree):
                 warnings.append(f"{where[pid]}: Key files names `{path}`, which isn't among this part's files; move it to "
                                 "the part that owns it, or widen `paths:`.")

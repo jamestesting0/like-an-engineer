@@ -178,6 +178,17 @@ def test_the_study_and_new_commands_the_skills_name_have_those_actions_and_flags
         assert not unknown, (span, unknown)
 
 
+@pytest.mark.parametrize("kind, own, other", [("part", "--parent", "--size"), ("flow", "--procedure", "--parent"),
+                                              ("feature", "--key", "--procedure"), ("log", "--session", "--found")])
+def test_each_kind_of_new_record_has_its_own_help(repo, kind, own, other):
+    """`lae new part --help` showed one help for every kind of record: all its flags, most of them for other kinds."""
+    from lae.cli import build_parser
+    out = repo.lae("new", kind, "--help")
+    accepted = build_parser()._subparsers._group_actions[0].choices["new"]._option_string_actions
+    assert f"lae new {kind}" in out and own in out and other not in out, out
+    assert set(re.findall(r"--[a-z][a-z-]*", out)) <= set(accepted), out
+
+
 def test_each_study_action_says_what_it_does_in_its_help():
     """`lae study --help` listed `ready, adopt, set-aside, ask, answer` without a word on what each one does."""
     from lae.cli import build_parser

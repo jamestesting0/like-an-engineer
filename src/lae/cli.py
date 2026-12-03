@@ -1155,6 +1155,55 @@ def add_said(p, by_required=True):
     p.add_argument("--quote", help="their exact words (required unless --via app)")
 
 
+# `lae new <kind> --help`. One parser takes every kind of record, so its own help lists every kind's flags at once;
+# each kind's help names only what that kind takes: (what it creates, its title, {flag: what it means}).
+NEW_KINDS = {
+    "feature": ("Create a feature with its requirements file.", "<name>", {
+        "--key": "2–4 capital letters that start its requirement IDs (ORD-1)", "--summary": "one plain sentence",
+        "--stage": "idea, defining (the default), agreed, planned or building"}),
+    "source": ("Save a client note: the exact words of a request, from a call, email, document, meeting or this chat.",
+               "<what it is>", {"--type": "chat, email, call, document, meeting or other", "--summary": "one line"}),
+    "plan": ("Start a plan: a feature's (--feature), or a system plan with its own key.", "[<title>]", {
+        "--feature": "the key of the feature it plans", "--key": "a system plan's own key (2–4 capital letters)",
+        "--scope": "a system plan's scope: project (the default) or part", "--summary": "one plain sentence"}),
+    "decision": ("Record an important choice and why it was made.", "<the choice>", {
+        "--why": "the reason, as stated at the time", "--reason": "unknown, when nobody knows the reason",
+        "--by": "who made it (default: agent)", "--found": "a choice already made in the code or docs, not one you made",
+        "--status": "proposed (waiting for the owner) or accepted (the default)",
+        "--feature": "the key of the feature it belongs to", "--summary": "one plain sentence",
+        "--session": "the conversation it was made in (host:id)"}),
+    "log": ("Start a log entry for a piece of work.", "<what the work is>", {
+        "--type": "comma-separated: feature (the default), bug-fix, refactor, research, … or x-<your own>",
+        "--feature": "the key of the feature it works on", "--summary": "one plain sentence",
+        "--session": "this conversation (host:id), when LAE can't tell"}),
+    "part": ("Create the map page of a part of the project.", "<name>", {
+        "--parent": "the part it sits inside (create parts top-down)",
+        "--role": "internal (the default), service, planned or support",
+        "--id": "its id, instead of one made from the name", "--summary": "one plain sentence of at most 100 characters"}),
+    "flow": ("Create the map page of a flow: how an action moves through the system, step by step.", "<action>", {
+        "--procedure": "a job people do instead, whose steps name people and tools rather than parts",
+        "--id": "its id, instead of one made from the name", "--summary": "one plain sentence"}),
+    "study": ("Start a study: research a solution and present it so the owner can decide.", "<question>", {
+        "--size": "light, standard or deep (required)", "--shape": "choice (the default), explain, method or rewrite",
+        "--feature": "the key of the feature it serves"}),
+    "learned": ("Record something learned while adopting the project, for the owner to confirm.", "<fact>", {
+        "--type": "requirement, decision, rule, map or history", "--origin": "code, history, session or docs",
+        "--summary": "where it came from"}),
+    "health": ("Record a risk found in the project.", "<the risk, in plain words>", {
+        "--level": "warn (the default) or risk", "--plan": "the proposed fix"}),
+}
+
+
+def new_kind_help(kind: str) -> str:
+    what, title, flags = NEW_KINDS[kind]
+    ap = argparse.ArgumentParser(prog=f"lae new {kind}", description=what, add_help=False)
+    ap.add_argument("title", metavar=title)
+    for flag, means in flags.items():
+        ap.add_argument(flag, help=means, **({"action": "store_true"} if flag in ("--procedure", "--found") else {}))
+    ap.add_argument("--json", action="store_true", help="structured output")
+    return ap.format_help()
+
+
 def build_parser() -> argparse.ArgumentParser:
     # No abbreviated flags: permission rules match the exact words, so `--ou` must not mean `--out`.
     ap = argparse.ArgumentParser(prog="lae", description="Like an Engineer: engineering records your AI agent keeps for you.",
@@ -1540,6 +1589,9 @@ def main(argv: list[str] | None = None) -> int:
     if argv in ([], ["-h"], ["--help"]):
         # A person sees the few commands they run; the agent's commands are one `lae help all` away.
         print_short_help()
+        return 0
+    if argv[:1] == ["new"] and argv[1:2] and argv[1] in NEW_KINDS and ("-h" in argv or "--help" in argv):
+        print(new_kind_help(argv[1]), end="")
         return 0
     if argv[:1] == ["hook"] and "--host" in argv:
         from .hooks import run

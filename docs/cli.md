@@ -6,6 +6,7 @@ Every command:
 - prints plain text by default and supports `--json` for structured output;
 - returns exit code 0 on success and non-zero on errors (hooks excepted: they always exit 0);
 - with `--dry-run` (where it writes), shows what would change without writing;
+- explains itself with `--help`; `lae new <kind> --help` names only what that kind of record takes;
 - runs in another folder with `-C <folder>` before the command, like git (`lae -C ../shop status`), for a coding app whose shell doesn't keep a `cd`. The allow rule doesn't cover that form (it would let any command through), so it asks each time.
 
 **Conventions.**

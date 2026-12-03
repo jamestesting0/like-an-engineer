@@ -659,6 +659,8 @@ The owner and client often answer in chat rather than in the web app. These comm
 - dangling links
 - unmatched `replaces` / `replaced_by`
 - part paths matching nothing
+- a plan, decision, feature or requirement whose `parts:` names a part that isn't on the map (an old id of a renamed part still counts)
+- a Key file git doesn't track yet (said as such: it belongs to no part until it's added)
 - secret-like strings
 - questions without options or a recommendation
 - finished entries with `checked` but no stamp, or without a checkpoint
