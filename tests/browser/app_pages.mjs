@@ -173,9 +173,11 @@ try {
     await press(`[data-study-step="${orders}:1"]`);
     await reload();
     // The demonstration's frame left about 250 px blank and squared off the panel's lower corners (final review, item 17).
+    // The re-check still found about 170 px blank: the frame now takes the height the demonstration says it needs.
+    for (let i = 0; i < 30 && !(await run(`document.querySelector('#study-try iframe').style.height`)); i++) await sleep(100);
     const frame = await run(`(() => { const f = document.querySelector('#study-try iframe'), s = f.closest('section').getBoundingClientRect(), r = f.getBoundingClientRect();
-      return { height: r.height, radius: parseFloat(getComputedStyle(f).borderBottomLeftRadius), inside: r.bottom <= s.bottom }; })()`);
-    check('a study\'s demonstration sits in a shorter frame that keeps the panel\'s rounded corners', frame.height <= 260 && frame.radius >= 10 && frame.inside, JSON.stringify(frame));
+      return { height: r.height, radius: parseFloat(getComputedStyle(f).borderBottomLeftRadius), inside: r.bottom <= s.bottom, fitted: f.style.height }; })()`);
+    check('a study\'s demonstration sits in a frame fitted to it that keeps the panel\'s rounded corners', !!frame.fitted && frame.height <= 260 && frame.radius >= 10 && frame.inside, JSON.stringify(frame));
     check('a study\'s chosen step is still chosen after a reload', await run(`document.querySelector('[data-study-step="${orders}:1"]')?.getAttribute('aria-current')`) === 'step');
     await go('#/studies/where-should-lena-see-new-orders');
     await press('.rec-act [data-study-adopt]'); await settle();

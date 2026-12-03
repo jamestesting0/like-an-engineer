@@ -1040,7 +1040,7 @@ def sample_app(tmp_path, monkeypatch):
 
 @pytest.mark.browser
 def test_every_page_renders_in_a_real_browser_at_desktop_and_phone_width(sample_app, tmp_path):
-    """Every route renders without script errors, leaked placeholders or sideways scrolling, at 1440 and 390 px."""
+    """Every route renders without script errors, leaked placeholders or sideways scrolling, at 1440, 720 and 390 px."""
     root, url = sample_app
     study = "how-should-the-bakery-get-new-orders"
     source = next((root / ".lae/sources").rglob("SRC-*.md")).name[:15]
@@ -1059,8 +1059,9 @@ def test_every_page_renders_in_a_real_browser_at_desktop_and_phone_width(sample_
           "#/studies/how-does-an-order-get-saved", "#/studies/which-service-should-send-the-order-emails",
           "#/studies/which-tablet-should-the-shop-buy", "#/problem", "#/guide/playbook", "#/search/order"]
     (tmp_path / "routes.json").write_text(json.dumps(routes), encoding="utf-8")
-    # Also at phone width: the Studies list once scrolled sideways there, and only there.
-    for width in ("1440", "390"):
+    # Also at phone width (the Studies list once scrolled sideways there, and only there), and at 720: a 1440 window
+    # at 200 % browser zoom, which the page must reflow to without losing anything.
+    for width in ("1440", "720", "390"):
         smoke = subprocess.run(["node", str(BROWSER_TESTS / "app_smoke.mjs"), url, str(tmp_path / "routes.json"), "", width],
                                capture_output=True, text=True, timeout=300, encoding="utf-8")
         if "SKIP" in smoke.stdout:

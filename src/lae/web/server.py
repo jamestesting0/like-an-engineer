@@ -39,7 +39,10 @@ DEMO_BASE = (b"<meta name='color-scheme' content='light dark'><style>"
              b"button,select,input{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--raise);"
              b"border-radius:9px;padding:7px 13px;cursor:pointer}input[type=range]{accent-color:var(--ink)}"
              b"select,input:not([type]),input[type=text],input[type=number]{border:1px solid var(--line);background:var(--raise);"
-             b"border-radius:8px;padding:6px 10px}</style>")
+             b"border-radius:8px;padding:6px 10px}</style>"
+             # The frame can't see into the sandbox, so the demonstration says how tall it is, and the page fits it.
+             b"<script>(()=>{const say=()=>parent.postMessage({laeDemoHeight:document.documentElement.scrollHeight},'*');"
+             b"addEventListener('load',say);new ResizeObserver(say).observe(document.documentElement)})()</script>")
 # Scripts run only with this page load's nonce: record text that slipped into the page as markup (an `onerror=`
 # attribute, a `javascript:` link) can't run, even if a value somewhere was left unescaped.
 APP_CSP = ("default-src 'self'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "

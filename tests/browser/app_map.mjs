@@ -173,6 +173,22 @@ try {
   await settle();
   check('phone: Show diagram draws the level inside its frame', await run(`!!document.querySelector('#canvas .mstage.placed') && document.documentElement.scrollWidth <= innerWidth`));
   check('phone: nothing is cut', (await run(cut)).length === 0, JSON.stringify(await run(cut)));
+  // Touch, as on a phone: one finger drags the map, a tap selects a part (not proven by mouse events alone).
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  const touch = async (type, x, y) => send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const empty = await run(`(() => { const c = document.getElementById('canvas').getBoundingClientRect(), boxes = [...document.querySelectorAll('#canvas .mbox')].map(b => b.getBoundingClientRect());
+    for (let y = c.top + 20; y < c.bottom - 20; y += 16) for (let x = c.left + 20; x < c.right - 20; x += 16)
+      if (!boxes.some(r => x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && y <= r.bottom + 8) && document.elementFromPoint(x, y)?.closest('#canvas')) return [x, y];
+    return null; })()`);
+  const camBefore = await transform();
+  if (empty) { await touch('touchStart', ...empty); for (let i = 1; i <= 6; i++) await touch('touchMove', empty[0] + i * 10, empty[1] + i * 4); await touch('touchEnd'); await settle(); }
+  check('phone: one finger drags the map', !!empty && await transform() !== camBefore, `${JSON.stringify(empty)} ${camBefore} → ${await transform()}`);
+  const target = await run(`(() => { const c = document.getElementById('canvas').getBoundingClientRect();
+    const b = [...document.querySelectorAll('#canvas .mbox:not(.sel)')].find(b => { const r = b.getBoundingClientRect(); return r.left > c.left && r.right < c.right && r.top > c.top && r.bottom < c.bottom; });
+    if (!b) return null; const r = b.getBoundingClientRect(); return { id: b.dataset.part, x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  if (target) { await touch('touchStart', target.x, target.y); await touch('touchEnd'); await settle(); }
+  check('phone: a tap selects a part', !!target && await selected() === target.id, `${JSON.stringify(target)} → ${await selected()}`);
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false });
 
   // --- a large map: 79 parts, about 320 connections ---
   if (large) {

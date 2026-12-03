@@ -2823,6 +2823,13 @@ function render(keep){
 
 /* ===== Actions ===== */
 let toastTimer;
+// A study's demonstration says how tall it is (server.py, DEMO_BASE); only its own frame is listened to, and only for a
+// height, kept between a short frame and most of a screen.
+addEventListener('message', e => {
+  const f = document.querySelector('#study-try iframe'), h = e.data && e.data.laeDemoHeight;
+  if (!f || e.source !== f.contentWindow || typeof h !== 'number' || !isFinite(h)) return;
+  f.style.height = Math.round(Math.min(900, Math.max(120, h))) + 'px';
+});
 function toast(msg){ const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600); }
 async function act(payload, okMsg, btn, quiet){
   // While a change is being saved the page says so (for screen readers, and for anything waiting on the result), and
