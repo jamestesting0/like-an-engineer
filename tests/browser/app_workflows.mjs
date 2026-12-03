@@ -5,24 +5,14 @@
 // installed, a copy edited outside LAE, Retire with a reason, taking back an approval the agent recorded, and the
 // phone layout, where the Map or Steps choice, the step and the diagram's position survive a refresh.
 // Built for the sample project in tests/sample_project.py. Usage: node app_workflows.mjs <login-url> <project-folder> <python>
-import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { launchChrome } from './chrome.mjs';
 import { join } from 'node:path';
 
 const [login, root, python] = process.argv.slice(2);
-const CHROME = process.env.CHROME || [
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium',
-  'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
-if (!CHROME) { console.log('SKIP no Chrome'); process.exit(0); }
-const port = 9950 + Math.floor(Math.random() * 40);
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'lae-chrome-'))}`,
-  '--no-first-run', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--no-default-browser-check', '--window-size=1440,1000', 'about:blank'], { stdio: 'ignore' });
+const target = await launchChrome(9950 + Math.floor(Math.random() * 40), ['--window-size=1440,1000']);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-let target;
-for (let i = 0; i < 300 && !target; i++) {
-  try { target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page'); } catch { await sleep(100); }
-}
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise(r => ws.addEventListener('open', r));
 let seq = 0; const pending = new Map(); const errors = [];
@@ -329,6 +319,6 @@ await go(`#/decisions/${await run(`D.decisions.find(d => d.status === 'proposed'
 const decide = await run(`['.decide-st', '[data-dec-accept]', '[data-dec-not]'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().top))`);
 check('phone: Accept and Not this sit together, below “Waiting for your decision”', decide[1] === decide[2] && decide[0] < decide[1], JSON.stringify(decide));
 check('no script errors', !errors.length, errors.join(' | '));
-ws.close(); chrome.kill();
+ws.close();
 console.log(fail ? `DONE ${fail} failed` : 'DONE all passed');
 process.exit(fail ? 1 : 0);

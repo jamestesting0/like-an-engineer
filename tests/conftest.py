@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -71,6 +72,28 @@ REQS = """### ORD-1 · A customer can pick a cake
 - check:
     1. Place an order.
 """
+
+
+@pytest.fixture(autouse=True)
+def chrome_left_behind(request, tmp_path_factory, monkeypatch):
+    """A browser test's script stops its Chrome and removes the profile however it ends (tests/browser/chrome.mjs),
+    unless it is killed outright, as a test's timeout does. Its profiles go into this test's own folder, and after the
+    test any Chrome still running from there is stopped and the folder removed: leaked profiles once filled 42 GB."""
+    if not request.node.get_closest_marker("browser"):
+        yield
+        return
+    folder = tmp_path_factory.mktemp("chrome")
+    monkeypatch.setenv("LAE_CHROME_PROFILES", str(folder))
+    yield
+    if sys.platform == "win32":
+        pattern = str(folder).replace("'", "''")
+        subprocess.run(["powershell", "-NoProfile", "-Command",
+                        f"Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -like '*{pattern}*' }} | "
+                        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"],
+                       capture_output=True)
+    else:
+        subprocess.run(["pkill", "-KILL", "-f", str(folder)], capture_output=True)
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 @pytest.fixture

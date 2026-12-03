@@ -1,25 +1,14 @@
 // Drives the real web app in headless Chrome over the DevTools protocol: every route renders, without script
 // errors, leaked "undefined" or a "Take back" with nothing beside it to take back; optional screenshots. Usage:
 //   node app_smoke.mjs <login-url> <routes.json> [screenshot-dir] [width] [theme]
-import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { launchChrome } from './chrome.mjs';
 import { join } from 'node:path';
 
 const [login, routesFile, shots, width = '1440', theme = 'light'] = process.argv.slice(2);
 const routes = JSON.parse(readFileSync(routesFile, 'utf8'));
-const CHROME = process.env.CHROME || [
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium',
-  'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
-if (!CHROME) { console.log('SKIP no Chrome'); process.exit(0); }
-const port = 9300 + Math.floor(Math.random() * 500);
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'lae-chrome-'))}`,
-  '--no-first-run', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--no-default-browser-check', `--window-size=${width},1100`, 'about:blank'], { stdio: 'ignore' });
+const target = await launchChrome(9300 + Math.floor(Math.random() * 500), [`--window-size=${width},1100`]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-let target;
-for (let i = 0; i < 300 && !target; i++) {  // CI machines can take many seconds to start Chrome
-  try { target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page'); } catch { await sleep(100); }
-}
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise(r => ws.addEventListener('open', r));
 let seq = 0; const pending = new Map(); const errors = [];
@@ -89,5 +78,5 @@ for (const route of routes) {
   }
 }
 console.log(`DONE ${routes.length - fail} pass, ${fail} fail`);
-ws.close(); chrome.kill();
+ws.close();
 process.exit(fail ? 1 : 0);

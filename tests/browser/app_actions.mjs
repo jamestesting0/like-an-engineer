@@ -1,7 +1,7 @@
 // Uses the real web app like the owner would - clicks, forms and typing - then checks the records through /api/state.
 // Built for the sample project in tests/sample_project.py, with test_web.more_to_do's additions.
 // Usage: node app_actions.mjs <login-url> <project-folder>
-import { spawn } from 'node:child_process';
+import { launchChrome } from './chrome.mjs';
 import { mkdtempSync, existsSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,17 +9,8 @@ import { join } from 'node:path';
 const [login, root] = process.argv.slice(2);
 // A record's text with \n line endings: LAE writes \r\n on Windows, and the steps below edit records by their text.
 const readRecord = path => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
-const CHROME = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome',
-  '/usr/bin/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
-if (!CHROME) { console.log('SKIP no Chrome'); process.exit(0); }
-const port = 9800 + Math.floor(Math.random() * 150);
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'lae-chrome-'))}`,
-  '--no-first-run', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--window-size=1280,1000', 'about:blank'], { stdio: 'ignore' });
+const target = await launchChrome(9800 + Math.floor(Math.random() * 150), ['--window-size=1280,1000']);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-let target;
-for (let i = 0; i < 300 && !target; i++) {  // CI machines can take many seconds to start Chrome
-  try { target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page'); } catch { await sleep(100); }
-}
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise(r => ws.addEventListener('open', r));
 let seq = 0; const pending = new Map(); const errors = [];
@@ -481,5 +472,5 @@ await step('Mark as sent keeps the text that was copied and saved, though the up
   return noted && posted?.action === 'report-sent' && posted.text === copied && s.report.text !== copied && s.reports.length === 1; });
 
 console.log(`DONE ${fail ? fail + ' fail' : 'all pass'}`);
-ws.close(); chrome.kill();
+ws.close();
 process.exit(fail ? 1 : 0);

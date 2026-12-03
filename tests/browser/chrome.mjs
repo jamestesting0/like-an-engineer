@@ -1,0 +1,44 @@
+// Headless Chrome for one browser test script. However the script ends (normally, with an error, or on Ctrl-C or a
+// kill signal), Chrome and every process it started are stopped and its throwaway profile folder is removed: each
+// profile is tens of megabytes, and a Chrome left running keeps its memory and port. Only a script killed outright
+// (SIGKILL, such as a test's timeout) skips this; the pytest side (conftest.py) cleans up after that.
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const CHROME = process.env.CHROME || [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Starts Chrome with DevTools on `port`, plus `args` (such as the window size), and returns its first page's DevTools
+// target. Without Chrome, the script prints SKIP and ends.
+export async function launchChrome(port, args) {
+  if (!CHROME) { console.log('SKIP no Chrome'); process.exit(0); }
+  // LAE_CHROME_PROFILES: set by conftest.py, so its own cleanup finds a profile this script couldn't remove.
+  const profile = mkdtempSync(join(process.env.LAE_CHROME_PROFILES || tmpdir(), 'lae-chrome-'));
+  const flags = ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run',
+    '--no-default-browser-check', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), ...args, 'about:blank'];
+  // On Linux and macOS Chrome gets a process group of its own, so stopping the group stops its helper processes too.
+  const chrome = spawn(CHROME, flags, { stdio: 'ignore', detached: process.platform !== 'win32' });
+  let cleaned = false;
+  const cleanUp = () => {
+    if (cleaned) return;
+    cleaned = true;
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(chrome.pid), '/t', '/f'], { stdio: 'ignore' });
+    else try { process.kill(-chrome.pid, 'SIGKILL'); } catch { /* the group already ended */ }
+    // Chrome's files can stay locked for a moment after it is killed.
+    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  };
+  process.on('exit', cleanUp);  // also runs after an uncaught error
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(1));
+  for (let i = 0; i < 300; i++) {  // CI machines can take many seconds to start Chrome
+    try {
+      const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page');
+      if (target) return target;
+    } catch { /* not listening yet */ }
+    await sleep(100);
+  }
+  throw new Error(`Chrome didn't open DevTools on port ${port} within 30 seconds.`);
+}

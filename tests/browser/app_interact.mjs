@@ -4,24 +4,11 @@
 // flow step opens its part; checking what the agent recorded; a study being written. Then at phone width: the menu, a
 // decision, a map part, a flow scrolled sideways, tap target sizes.
 // Usage: node app_interact.mjs <login-url>
-import { spawn } from 'node:child_process';
-import { mkdtempSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { launchChrome } from './chrome.mjs';
 
 const [login] = process.argv.slice(2);
-const CHROME = process.env.CHROME || [
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium',
-  'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
-if (!CHROME) { console.log('SKIP no Chrome'); process.exit(0); }
-const port = 9800 + Math.floor(Math.random() * 150);
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'lae-chrome-'))}`,
-  '--no-first-run', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--no-default-browser-check', '--window-size=1440,1000', 'about:blank'], { stdio: 'ignore' });
+const target = await launchChrome(9800 + Math.floor(Math.random() * 150), ['--window-size=1440,1000']);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-let target;
-for (let i = 0; i < 300 && !target; i++) {
-  try { target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page'); } catch { await sleep(100); }
-}
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise(r => ws.addEventListener('open', r));
 let seq = 0; const pending = new Map(); const errors = [];
@@ -284,6 +271,6 @@ for (let i = 0; i < ids.length; i++) {
 }
 check('Tab brings each part it reaches into view', !unseen.length, unseen.join(', '));
 check('no script errors', !errors.length, errors.join(' | '));
-ws.close(); chrome.kill();
+ws.close();
 console.log(fail ? `DONE ${fail} failed` : 'DONE all passed');
 process.exit(fail ? 1 : 0);
