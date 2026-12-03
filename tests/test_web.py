@@ -1170,6 +1170,8 @@ def needs_to_run(root):
          "  - `SHOP_SECRET_KEY`: signs the order pages' sessions.\n"
          "- **Outside services:** Resend for emails.\n"
          "- **Where it runs:** a small rented server; a release copies the code there and restarts it.\n\n## How to run it\n")
+    # An account whose key is named as code.
+    edit(root / ".lae/project.md", "| Domain |", "| Email sending | order emails | Lena's account (`RESEND_API_KEY`) | Free | |\n| Domain |")
 
 
 def lint(url):

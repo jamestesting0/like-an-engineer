@@ -907,7 +907,6 @@ def adoption_state(store: Store) -> dict | None:
 def guide_state(store: Store, engine: Engine, health_items: list) -> dict:
     p = store.project_doc
     run = p.section("How to run it").strip()
-    cmd = re.search(r"`([^`]+)`", run)
     accounts = []
     # An agent may bold an account's name ("- **Shop email account** (owned by …): …"); the page shows names bold anyway.
     for line in re.sub(r"\*\*(.+?)\*\*", r"\1", p.section("Accounts and costs")).splitlines():
@@ -916,17 +915,17 @@ def guide_state(store: Store, engine: Engine, health_items: list) -> dict:
             if cells and cells[0].lower() not in ("what", "service", "account"):
                 accounts.append(cells + [""] * (5 - len(cells)))
         elif line.startswith("- "):
-            accounts.append([line[2:].split(":")[0], line[2:].split(":", 1)[-1].strip(), "", "", ""])
+            # "- Name: what it's for"; a line without a colon is all name.
+            name, _, what = line[2:].partition(":")
+            accounts.append([name.strip(), what.strip(), "", "", ""])
     words = []
     for line in p.section("Words we use").splitlines():
         mm = re.match(r"^-\s*\*{0,2}([^*:]+?)\*{0,2}\s*[:—-]\s*(.+)$", line)
         if mm:
             words.append([mm.group(1).strip(), mm.group(2).strip()])
-    # Everything the agent wrote about running the project, not just its first paragraph: a research project has
-    # several commands (train, evaluate), and the owner should see all of them.
-    prose = [x.strip() for x in re.sub(r"```.*?```", "", run, flags=re.S).split("\n\n") if x.strip()]
-    commands = [line.strip() for block in re.findall(r"```[^\n]*\n(.*?)```", run, flags=re.S) for line in block.splitlines() if line.strip()]
-    return {"run": prose[0] if prose else None, "runMore": prose[1:], "cmd": cmd.group(1) if cmd else None, "cmds": commands,
+    # Everything the agent wrote about running the project, its commands in place under the step each belongs to: a
+    # research project has several (train, evaluate), and the owner should see all of them.
+    return {"run": run or None,
             "needs": p.section("What it needs to run").strip() or None,
             "live": p.section("Going live").strip() or None, "breaks": p.section("If something breaks").strip() or None,
             "accounts": accounts, "words": words, "health": health_items, "branch": branch_state(store),

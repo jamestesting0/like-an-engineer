@@ -72,7 +72,7 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 The page to read first, and the one to hand to anyone new (`adoption.md` §5). It is built from the records, never written separately. Sections:
 - **In one sentence** and **who it's for**; the live line.
 - **What it needs to run** (the state's `guide.needs`), first after the summary and in its row of jump links: the brief's section as written, rendered (bold labels, lists, a nested list under its item): what must exist for it to run (runtime, libraries, settings by name, services, model or data files). A setting's name shows as code even where the agent wrote it bare (`DISCORD_TOKEN`); a value never appears, because the brief never holds one.
-- **How to run it:** plain steps ("Ask your agent: 'Start the site on my computer'"), with commands written inline shown as code; the commands the agent wrote as a block sit behind an **Exact commands** disclosure.
+- **How to run it:** plain steps ("Ask your agent: 'Start the site on my computer'"), with commands written inline shown as code; each block of commands sits behind an **Exact command** disclosure under the step it belongs to.
 - **Accounts and costs:** each outside service, what it's for, whose account, monthly cost, and when it renews or expires (shown amber 30 days before). Never a key.
 - **Going live** and **If something breaks:** where it runs, how a release is made and undone, where the data is and how it's restored; what to tell the agent when something breaks.
 - **How your agent works here:** the project playbook in plain words (*Where things go*, *Always*, *Never*, *Checks before saving*), each with why; proposals open the review page `#/guide/playbook` (`playbook.md` §5).
