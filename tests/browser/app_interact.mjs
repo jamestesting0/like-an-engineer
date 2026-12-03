@@ -141,9 +141,16 @@ if (one) {
   check('one column: double-click on a part reaches that part', await run('window.dblOn') === one[2], `${await run('window.dblOn')} ≠ ${one[2]}`);
   await run(`window.scrollTo(0, 0)`); await sleep(150);
   const other = await run(inView);
-  if (other) { await click(other[0], other[1]); await sleep(700); }
-  check('one column: a click on a part still brings its details into view', !!other && await run(`(() => { const t = document.getElementById('ct'), r = t.getBoundingClientRect();
-    return t.textContent === D.comps[${JSON.stringify(other?.[2])}].title && r.top >= 0 && r.bottom <= innerHeight; })()`));
+  if (other) await click(other[0], other[1]);
+  // The details scroll into view 500 ms after the click: wait up to 3 s for them, and say where they were if they never come.
+  const detailsShown = `(() => { const t = document.getElementById('ct'), r = t?.getBoundingClientRect();
+    return !!t && t.textContent === D.comps[${JSON.stringify(other?.[2])}]?.title && r.top >= 0 && r.bottom <= innerHeight; })()`;
+  let shown = false;
+  for (let i = 0; other && i < 30 && !(shown = await run(detailsShown)); i++) await sleep(100);
+  check('one column: a click on a part still brings its details into view', shown, other ? JSON.stringify(await run(`(() => {
+    const t = document.getElementById('ct'), r = t?.getBoundingClientRect();
+    return { clicked: ${JSON.stringify(other[2])}, selected: document.querySelector('#canvas .mbox.sel')?.dataset.part ?? null,
+      heading: t?.textContent ?? null, top: r?.top ?? null, bottom: r?.bottom ?? null, scrollY, innerHeight }; })()`)) : 'no other part in view');
 }
 await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
 
