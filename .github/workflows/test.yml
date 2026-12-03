@@ -54,13 +54,17 @@ jobs:
 
   # Every page and every owner action in headless Chrome, on the sample project.
   browser:
-    name: ${{ matrix.os }} · browser
+    name: ${{ matrix.os }} · browser · ${{ matrix.part.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        # Two halves in parallel: each starts its own sample projects and Chrome, so neither waits for the other.
+        part:
+          - {name: pages, tests: "renders or reworked_pages"}
+          - {name: actions, tests: "map_and_workflow or owner_action"}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -75,7 +79,7 @@ jobs:
           git config --global user.email "ci@example.com"
           git config --global init.defaultBranch main
       - run: uv sync --python 3.13
-      - run: uv run pytest -m browser -n 4
+      - run: uv run pytest -m browser -n 2 -k "${{ matrix.part.tests }}"
 
   # The install command INSTALL.md gives agents, pointed at this commit: a package that can't be installed from git
   # fails here, not on someone's computer.
