@@ -1922,9 +1922,13 @@ function criteriaPanel(st){
   return `<section class="panel study-sec" id="study-criteria" aria-labelledby="h-crit"><div class="panel-h"><h2 id="h-crit">What matters here</h2></div><ul class="list">
     ${st.criteria.map(c => `<li><span style="font-weight:600">${esc(c.title)}</span>${c.must ? ' <span class="small muted">· a must</span>' : ''}<p class="small soft">${from(c.source)}</p></li>`).join('')}</ul></section>`;
 }
-/* Every step title is listed; one step shows at a time with its picture, or all of them with Show all steps. */
+/* Every step title is listed; one step shows at a time with its picture, or all of them with Show all steps. A picture
+   from the study's figures sits in its step, so on a phone it stays with the step's words. The walkthrough describes
+   the recommendation, so once the owner adopted another option it says so. */
 function walkPanel(st){
   if (!st.steps.length) return '';
+  const rec = st.options.find(o => o.rec), title = st.adopted && rec && st.adopted !== rec.id ? 'How the recommendation would have worked'
+    : st.explain || ['adopted', 'read'].includes(st.status) ? 'How it works' : 'How it would work';
   const slug = st.slug, all = !!UI.studyAll[slug], i = Math.max(0, Math.min(UI.studyStep[slug] || 0, st.steps.length - 1)), phone = matchMedia('(max-width: 700px)').matches;
   const picture = s => { if (s && s.image) return '';
     const fl = (s && s.flowId && D.flows.find(x => x.id === s.flowId)) || st.flow; if (!fl) return '';
@@ -1936,7 +1940,7 @@ function walkPanel(st){
       ${s.tech ? `<details class="more"><summary>Technical detail</summary><p class="soft">${esc(s.tech)}</p></details>` : ''}
       ${qa.map(x => `<div class="qa"><p class="small"><strong>You asked:</strong> ${esc(x.q)}</p><p class="small soft">${x.a ? esc(x.a) : 'Waiting for agent'}</p></div>`).join('')}
       <form id="study-ask-${n + 1}" data-study-ask="${slug}" data-step="${n + 1}" class="actions"><label class="sr" for="sq-${n + 1}">Ask about step ${n + 1}</label><input type="text" id="sq-${n + 1}" placeholder="Ask about this step"><button class="btn small" type="submit">Ask</button></form></div>`; };
-  return `<section class="panel study-sec" id="study-walkthrough" aria-labelledby="h-walk"><div class="panel-h"><h2 id="h-walk">${st.explain || ['adopted', 'read'].includes(st.status) ? 'How it works' : 'How it would work'}</h2>
+  return `<section class="panel study-sec" id="study-walkthrough" aria-labelledby="h-walk"><div class="panel-h"><h2 id="h-walk">${title}</h2>
     ${st.steps.length > 1 ? `<button class="linkbtn small" type="button" data-steps-all="${slug}">${all ? 'Show one step at a time' : 'Show all steps'}</button>` : ''}</div>
     ${all ? `${picture(null)}<div>${st.steps.map((_, n) => body(n)).join('')}</div>`
       : `${picture(st.steps[i])}<div class="walk"><ol class="steplist">${st.steps.map((s, n) => `<li><button type="button" data-study-step="${slug}:${n}" ${n === i ? 'aria-current="step"' : ''}><span class="stepn">${n + 1}</span><span>${esc(s.title)}</span></button></li>`).join('')}</ol>${body(i)}</div>`}</section>`;

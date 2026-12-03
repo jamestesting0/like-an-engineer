@@ -340,6 +340,9 @@ await step('adopt another option: the decision is that option, and the top shows
     && top.includes('Nobody sees orders while the shop is closed.') && top.includes('Lena misses an order while the shop is closed.')
     && !top.includes('Orders arrive among Lena') && !top.includes('Lena misses an order that was in her inbox.')
     && focus.id === 'study-state' && focus.text.includes('Adopted as An order screen in the shop') && focus.seen || console.log(top, focus); });
+// The walkthrough describes the recommendation; under "Adopted as An order screen" it was still called "How it works".
+await step('after adopting another option, the walkthrough says it describes the recommendation', async () => {},
+  async () => await text('#h-walk') === 'How the recommendation would have worked' || console.log(await text('#h-walk')));
 
 // A study set aside with its decision kept lost its link to that decision.
 await step('set aside an adopted study: it asks why, then whether its decision stays; kept, it still stands and the study links to it', async () => {
@@ -360,7 +363,7 @@ await step('adopt the recommended option: Adopt names it and what you accept; th
   await press(`.rec-act [data-study-adopt="${LENA}"]`);
 }, async s => { const dec = studyDecision(s, LENA), top = await topPanel();
   return study(s, LENA).status === 'adopted' && study(s, LENA).adopted === 'O1' && dec?.reason === 'study' && dec.reasonBy === 'you'
-    && top.includes('You give up') && top.includes('Orders arrive among Lena') || console.log(top); });
+    && top.includes('You give up') && top.includes('Orders arrive among Lena') && await text('#h-walk') === 'How it works' || console.log(top, await text('#h-walk')); });
 
 // Revisit if showed the record's list dash ("- Lena misses …") and only its first sign.
 await step('…then set it aside and withdraw its decision: the decision says so, reads its signs without dashes and links back', async () => {
