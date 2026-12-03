@@ -181,6 +181,24 @@ def comps() -> dict:
                       "fileCount": 0 if p["kids"] or p["role"] == "service" else len(files(p))} for p in ps}
 
 
+# What people can do in a few parts, written the way agents write it: commands, buttons on a card with prose around
+# them, a job on a timer, and who may use each in a trailing "(…)", short or long.
+CAN_DO = {
+    "class-commands": "- `/class join` — joins the waiting list for a class\n"
+                      "- `Accept`, `Decline` and `Find similar` buttons on a class invitation card — answer an invitation, or "
+                      "look for a class like it (students on the waiting list)\n"
+                      "- `/class switch` — moves to another class of the same course (staff)\n"
+                      "- any command, button, form or autocomplete error — is reported to the admins with what was typed\n"
+                      "- every 20 minutes — reminds teachers of a class that still has no room\n"
+                      "- `/class leave` — leaves a class and frees the seat (students and teachers of the class)\n",
+    "live-classes": "- `/live start` — starts the live class now, in a chosen room (staff)\n"
+                    "- `/live schedule` — schedules the live class for a time and posts a start message with buttons (staff)\n"
+                    "- `/self host live` — asks the grading service to run your live class; your partner gets `Accept` and "
+                    "`Reject` buttons (staff and members of the class's discussion)\n"
+                    "- `/live end` — ends the class and saves its recording\n",
+}
+
+
 def write(root: Path) -> None:
     """The parts as part pages, and their files, in an LAE project at `root` (after `lae init`)."""
     import yaml
@@ -194,7 +212,8 @@ def write(root: Path) -> None:
                 "depends_on": [{"id": to, "label": label} for to, label in p["deps"]], "reviewed": {}}
         keys = "".join(f"- `{f}` — {p['summary'][0].lower()}{p['summary'][1:-1]}\n" for f in mine[:2])
         (pages / f"{p['id']}.md").write_text("---\n" + yaml.safe_dump(meta, sort_keys=False, allow_unicode=True) + "---\n"
-                                             f"## What it does\n{p['summary']}\n\n## How it works\n\n## Key files\n{keys}\n## Watch out for\n",
+                                             f"## What it does\n{p['summary']}\n\n## What people can do here\n{CAN_DO.get(p['id'], '')}\n"
+                                             f"## How it works\n\n## Key files\n{keys}\n## Watch out for\n",
                                              encoding="utf-8")
         for f in mine:
             path = root / f

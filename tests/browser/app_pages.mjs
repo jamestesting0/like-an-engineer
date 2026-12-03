@@ -116,28 +116,28 @@ try {
     const list = await run(`(() => { const l = document.querySelector('#main .flowlist'); if (!l) return null;
       return { steps: l.querySelectorAll('.fl-step').length, cut: [...l.querySelectorAll('.fl-text')].filter(t => t.scrollHeight > t.clientHeight + 1).length,
         code: l.querySelector('[data-fstep="1"] .fl-text code')?.textContent, tech: l.querySelector('[data-fstep="2"] details')?.textContent || '',
-        hands: l.querySelectorAll('.fl-hand').length, bends: l.querySelectorAll('.fl-turn.r1, .fl-turn.l1').length, loop: l.querySelector('.fl-branch.loop')?.textContent || '',
-        ret: !!l.querySelector('.fl-branch.loop .fl-ret'), branch: [...l.querySelectorAll('.fl-branch:not(.loop) .fl-if')].map(b => b.textContent),
+        hands: l.querySelectorAll('.fl-hand').length, loop: l.querySelector('.fl-branch.loop')?.textContent || '',
+        ret: !!l.querySelector('.fl-branch.loop .fl-cond svg'), branch: [...l.querySelectorAll('.fl-branch:not(.loop) .fl-if')].map(b => b.textContent),
         toggle: !!document.querySelector('#main [data-flowview]'), svg: !!document.querySelector('#main .flowwrap'),
-        dots: l.querySelectorAll('.fl-step .fl-gut .fl-dot').length, gutter: getComputedStyle(l.querySelector('.fl-gut')).display !== 'none',
-        header: !!document.querySelector('#main .fl-lanes'), dotNames: [...l.querySelectorAll('.fl-step .fl-dot')].map(d => d.getAttribute('title')) }; })()`);
+        rail: !!l.querySelector('.fl-gut, .fl-dot'), header: !!document.querySelector('#main .fl-lanes'),
+        chips: [...l.querySelectorAll('.fl-step .fl-part')].map(c => c.textContent) }; })()`);
     check('a flow is a numbered list of whole steps, with no Map or Steps switch and no swimlane', list && list.steps === 4 && !list.cut && !list.toggle && !list.svg, JSON.stringify(list));
     check('…its inline code shows as code, and a file path aside as the step\'s technical detail', list?.code === 'Price' && list.tech.includes('Technical detail') && list.tech.includes('shop/orders.py'), JSON.stringify(list));
     // A hand-off line named the next part a third time and pasted the map's label after it, sometimes untrue for the
     // flow ("→ Email sender · emails each order through"; final review, item 8): the next step's chip names the part.
-    check('…no line between steps repeats the next part: the gutter bends where the part changes', list?.hands === 0 && list.bends === 2, JSON.stringify(list));
+    check('…no line between steps repeats the next part: the next step\'s chip names it', list?.hands === 0, JSON.stringify(list));
     check('…a branch says its condition, and a loop where it returns to, marked beside the steps', list?.branch.some(b => b.startsWith('If the price is less than half the old one'))
       && list.loop.includes('If the price is empty') && list.loop.includes('Back to step 1') && list.ret, JSON.stringify(list));
-    // Six names turned on their side at 11 px were hard to read (final review, item 9): a dot is named on hover, and
-    // the chip beside it names it for everyone.
-    check('…with a dot per step in its part\'s column beside them, each named, and no sideways header', list?.gutter && list.dots === 4 && !list.header
-      && JSON.stringify(list.dotNames) === JSON.stringify(['Order pages', 'Order server', 'Order server', 'Email sender']), JSON.stringify(list));
-    // The flow's title showed twice, as the chosen chip and as the card's heading, and its summary ran on in the
-    // version row (final review, item 14).
+    // Six names turned on their side at 11 px were hard to read (final review, item 9), and then a rail of unnamed
+    // dots beside the steps couldn't be read either (owner-project review, item 6): each step names its part in a chip.
+    check('…each step naming its part in a chip, with no rail of dots and no sideways header', !list?.rail && !list.header
+      && JSON.stringify(list.chips) === JSON.stringify(['Order pages', 'Order server', 'Order server', 'Email sender']), JSON.stringify(list));
+    // The flow's summary ran on in the version row (final review, item 14). The card's header names the flow, with its
+    // version, Approve and full screen (owner-project review, item 14); the picker above names it once more.
     const head = await run(`(() => { const title = 'Lena changes a cake’s price', seen = [], w = document.createTreeWalker(document.getElementById('main'), NodeFilter.SHOW_TEXT);
       while (w.nextNode()) if (w.currentNode.nodeValue.trim() === title && w.currentNode.parentElement.getBoundingClientRect().width > 2) seen.push(w.currentNode.parentElement.tagName);
       return { seen, rows: [...document.querySelectorAll('#main .verrow')].map(r => r.textContent).join(' | '), summary: document.querySelector('#main .fl-summary')?.textContent }; })()`);
-    check('…its title shows once, and its summary on its own line, not in the version row', head.seen.length === 1
+    check('…its title heads its card (and is the chosen one above), its summary on its own line, not in the version row', head.seen.length === 2 && head.seen.includes('H2')
       && head.summary === 'How a new price reaches the order page and the bakery.' && !head.rows.includes('How a new price'), JSON.stringify(head));
     await press('#main .fl-step[data-fstep="3"] .fl-say');
     check('clicking a step marks it and puts it in the address, with Show on map leading to its part', (await run('location.hash')) === `${fhash}/3`
@@ -156,8 +156,8 @@ try {
     check('…and selecting its step keeps it under Workflows', await run('location.hash') === '#/workflows/the-bakery-packs-the-morning-orders/2', await run('location.hash'));
     await phone(); await go(fhash);
     const small = await run(`(() => { const s = document.querySelector('.fl-step[data-fstep="1"]'), chip = s.querySelector('.fl-part').getBoundingClientRect(), say = s.querySelector('.fl-say').getClientRects()[0];
-      return { gutter: getComputedStyle(s.querySelector('.fl-gut')).display, above: chip.bottom <= say.top + 1, over: document.documentElement.scrollWidth - 390 }; })()`);
-    check('phone: no lane columns, each step\'s part above its words, nothing wider than the screen', small.gutter === 'none' && small.above && small.over <= 1, JSON.stringify(small));
+      return { rail: !!document.querySelector('.fl-gut, .fl-dot'), above: chip.bottom <= say.top + 1, over: document.documentElement.scrollWidth - 390 }; })()`);
+    check('phone: no lane columns, each step\'s part above its words, nothing wider than the screen', !small.rail && small.above && small.over <= 1, JSON.stringify(small));
     await wide();
   });
   // --- studies ---

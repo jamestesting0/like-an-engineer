@@ -39,15 +39,6 @@
     const top = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(e => e[0]);
     return `${top.join(' and ')}\u00a0·\u00a0${under.length}`;
   }
-  // A tag's words, on a part the selected one connects to: the connection's words when short, else its verb; for
-  // several, the most common verb and how many ("reads · 7"); the details say every connection in full.
-  function brief(under) {
-    if (under.length === 1) { const w = under[0].label || 'uses'; return w.length <= SHORT ? w : verb(w); }
-    const count = new Map();
-    under.forEach(u => { const v = verb(u.label); count.set(v, (count.get(v) || 0) + 1); });
-    return `${[...count.entries()].sort((a, b) => b[1] - a[1])[0][0]}\u00a0·\u00a0${under.length}`;
-  }
-
   function tree(comps) {
     const parentOf = id => { const p = comps[id] && comps[id].parent; return p && comps[p] ? p : 'root'; };
     const kids = new Map();
@@ -141,5 +132,5 @@
       band, edges, lines, lead, usedBy: m => ins(m).length, outside: {uses: chips('uses'), usedBy: chips('usedBy')}};
   }
 
-  return {level, label, brief, tree};
+  return {level, label, tree};
 });

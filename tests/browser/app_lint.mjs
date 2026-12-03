@@ -154,6 +154,25 @@ const LINT = String.raw`(() => {
   for (const el of main.querySelectorAll('*')) { if (diagram(el) || !vis(el)) continue; const s = getComputedStyle(el);
     if (s.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1 && !rowLink(el)) add('truncated', el, 'cut with … in a reading pane'); }
   for (const n of texts) if (/[A-Za-z]…/.test(n.textContent) && !diagram(n.parentElement) && !rowLink(n.parentElement) && !/Saving…/.test(n.textContent)) add('truncated', n.parentElement, 'text cut mid-word: ' + JSON.stringify(n.textContent.trim().slice(-40)));
+
+  // 8. Nothing sticks out of what holds it: a chip, pill or row wider than its panel is cut or spills past the edge.
+  // Text cut by a box that hides what overflows it (a breadcrumb in a toolbar) is cut silently. A box that scrolls is fine.
+  const holder = el => { for (let x = el.parentElement; x && x !== main; x = x.parentElement) { const s = getComputedStyle(x);
+    if (s.overflowX !== 'visible' || x.matches('.panel')) return [x, s.overflowX]; } return [null]; };
+  for (const el of main.querySelectorAll('*')) { if (diagram(el) || !vis(el) || !shown(el) || el.closest('.sr, svg')) continue;
+    const [box, how] = holder(el); if (!box || how === 'auto' || how === 'scroll') continue;
+    const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(), past = Math.max(r.right - b.right, b.left - r.left);
+    if (past > 1.5) add(how === 'visible' ? 'overflow' : 'clipped', el, (how === 'visible' ? 'reaches ' : 'cut by its box, ') + past.toFixed(0) + 'px past ' + name(box).slice(0, 50)); }
+  for (const el of main.querySelectorAll('.crumbs, .crumbs *')) if (vis(el) && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') add('truncated', el, 'a breadcrumb is cut');
+
+  // 9. The app's own suggestion lists, never the browser's (a datalist's arrow and popup are browser chrome).
+  for (const el of main.querySelectorAll('input[list], datalist')) add('native-control', el, 'a browser suggestion list (datalist)');
+
+  // 10. No coloured side stripe for emphasis (DESIGN.md): a left or right border 2 px or wider in a colour, not a grey.
+  for (const el of main.querySelectorAll('*')) { if (!vis(el) || !shown(el)) continue; const s = getComputedStyle(el);
+    for (const side of ['Left', 'Right']) { const w = parseFloat(s['border' + side + 'Width']), c = rgba(s['border' + side + 'Color']);
+      if (w >= 2 && s['border' + side + 'Style'] !== 'none' && c && c[3] > 0.3 && Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) > 40 && parseFloat(s.borderTopWidth) < w)
+        add('side-stripe', el, 'a ' + w + 'px coloured ' + side.toLowerCase() + ' stripe'); } }
   closed.forEach(d => { d.open = false; });
   return out;
 })()`;
@@ -186,6 +205,15 @@ async function focusChecks(tested) {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   }
+  // A click on a part of the map selects it; neither the part nor the map around it gains a box.
+  const box = await run(`(() => { const b = document.querySelector('#canvas .mbox:not(.sel)'); if (!b) return null; document.activeElement?.blur(); const f = ${ring}, cv = document.getElementById('canvas');
+    window.__before = [f(cv), f(b)]; const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + Math.min(r.height / 2, 20), b.dataset.part]; })()`);
+  if (box && !tested.has('canvas-click')) { tested.add('canvas-click');
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: box[0], y: box[1], button: 'left', clickCount: 1 });
+    await sleep(150);
+    const bad = await run(`(() => { const f = ${ring}, cv = document.getElementById('canvas'), b = document.querySelector('#canvas .mbox[data-part="${box[2]}"]'); if (!cv || !b) return null;
+      const now = [f(cv), b.matches(':focus-visible') ? window.__before[1] : f(b)]; return now[0] !== window.__before[0] ? 'the map :: ' + now[0] : null; })()`);
+    if (bad) found.push({ rule: 'focus-after-click', el: 'DIV.canvas', msg: 'a box around the map after a click on a part: ' + bad }); }
   return found;
 }
 

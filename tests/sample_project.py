@@ -298,6 +298,8 @@ def build(root: Path) -> Path:
     for pid, keys in (
             ("order-pages", "- `shop/templates/order.html` — the order form: a cake, a pickup day and how to reach the customer\n"
                             "- `shop/templates/summary.html` — the summary customers check before they confirm\n"
+                            "- `shop/static/site.css` — how every page looks: its fonts, colours and spacing\n"
+                            "- `shop/static/print.css` — leaves the menus off a printed page\n"
                             "- `shop/static/cakes/` — a picture of each cake on the menu\n"),
             ("order-server", "- `shop/app.py` — starts the site and sends each page address to its code\n"
                              "- `shop/orders.py` — refuses closed days and builds the order summary\n"),
