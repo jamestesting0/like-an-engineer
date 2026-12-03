@@ -137,6 +137,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, safe_build(store))
         elif url.path == "/api/version":
             self._json(200, {"v": fingerprint(store)})
+        elif url.path == "/api/served":
+            self._json(200, {"root": checkout(self.root)})
         elif url.path.startswith("/api/demo/"):
             slug = url.path.rsplit("/", 1)[-1]
             demo = store.lae / "studies" / slug / "demo.html"
@@ -246,22 +248,32 @@ def serve(root: Path, port: int, token: str) -> None:
         httpd.server_close()
 
 
-def _ping(port: int, token: str) -> bool:
-    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/version", headers={"Cookie": f"lae{port}={token}",
-                                                                                   "Host": f"127.0.0.1:{port}"})
+def checkout(root: Path) -> str:
+    """The project folder as the file system names it, so the same folder reached by another path compares equal."""
+    return os.path.normcase(os.path.realpath(root))
+
+
+def _ping(port: int, token: str, root: Path) -> bool:
+    """Whether the app running at `port` with this token serves this project folder."""
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/served", headers={"Cookie": f"lae{port}={token}",
+                                                                                  "Host": f"127.0.0.1:{port}"})
     try:
         with urllib.request.urlopen(req, timeout=1.5) as r:
-            return r.status == 200
-    except OSError:
+            return json.loads(r.read()).get("root") == checkout(root)
+    except (OSError, ValueError):
         return False
 
 
 def open_app(store: Store, route: str, no_browser: bool, new_token: bool, stop: bool) -> str | None:
     local = store.p.local
     web = read_json(local / "web.json", {})
+    if web.get("root") not in (None, checkout(store.p.root)):
+        # Copied with the project folder (local state lives in .git): the address and sign-in of another copy's app.
+        web = {k: v for k, v in web.items() if k not in ("port", "token")}
+    web["root"] = checkout(store.p.root)
     port = web.get("port") or port_for(store.p.root)
     token = web.get("token")
-    running = bool(token) and _ping(port, token)
+    running = bool(token) and _ping(port, token, store.p.root)
     if stop:
         if running:
             req = urllib.request.Request(f"http://127.0.0.1:{port}/api/stop", data=b"{}", method="POST",
@@ -289,7 +301,7 @@ def open_app(store: Store, route: str, no_browser: bool, new_token: bool, stop: 
                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, env={**os.environ, "LAE_WEB_TOKEN": token},
                          **DETACHED)
         for _ in range(50):
-            if _ping(port, token):
+            if _ping(port, token, store.p.root):
                 break
             time.sleep(0.1)
         else:

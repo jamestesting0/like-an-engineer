@@ -66,6 +66,31 @@ def test_login_sets_an_http_only_cookie(server):
     assert request(port, "GET", "/login?t=wrong")[0] == 401
 
 
+def test_a_copied_project_opens_its_own_app_not_the_originals(repo, tmp_path):
+    """Copying a project folder copies its local state in `.git/lae`, the running app's address and sign-in included:
+    `lae open` in the copy reused the original's running app, so the copy's page showed the original's records."""
+    from urllib.parse import parse_qs, urlparse
+
+    def opened(root) -> tuple[int, str]:
+        url = urlparse(repo.lae("-C", str(root), "open", "--no-browser").split()[-1])
+        return url.port, parse_qs(url.query)["t"][0]
+
+    def shown_name(port, token) -> str:
+        return json.loads(request(port, "GET", "/api/state", headers=auth(port, token))[1])["project"]["name"]
+    copy = tmp_path / "copy"
+    original = opened(repo.root)
+    try:
+        shutil.copytree(repo.root, copy, symlinks=True)
+        project = copy / ".lae/project.md"
+        project.write_text(project.read_text(encoding="utf-8").replace("name: Test shop", "name: Copied shop"), encoding="utf-8")
+        assert shown_name(*opened(copy)) == "Copied shop"
+        assert shown_name(*original) == "Test shop"
+    finally:
+        if copy.exists():
+            repo.lae("-C", str(copy), "open", "--stop")
+        repo.lae("-C", str(repo.root), "open", "--stop")
+
+
 def test_state_has_server_computed_statuses(server):
     repo, port, token = server
     deliver(repo)
