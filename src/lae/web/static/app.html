@@ -456,9 +456,10 @@ details.under summary{cursor:pointer;color:var(--ink3)}
 .conns details.crow>summary>.n{margin-left:8px}
 .conns details.crow>summary::before{align-self:baseline;margin-top:0}
 .conns .cname{font-weight:550}
-/* A "through" row reads as one line of words (its chevron in the line, as in the app's other disclosures). */
-.conns.thru details.crow>summary{display:block}
-.conns.thru .nowrap{white-space:nowrap}
+/* A "through" row: chevron and the part, with "through N parts" as a quiet line under the name (beside it, long
+   names wrapped in the narrow panel, or the count fell onto a line of its own). */
+.conns.thru details.crow>summary{grid-template-columns:auto minmax(0,1fr)}
+.conns.thru .thru-n{grid-column:2;font-size:13px}
 /* A lone quiet button under a list starts its words on the list's edge (its padding and border hang outside it). */
 #compdetail .conns + .btn.quiet,#compdetail .mcan > .btn.quiet{margin-left:-7px}
 .conns .n{white-space:nowrap;color:var(--ink3);text-align:right}
@@ -2143,7 +2144,7 @@ function throughSection(id, G){
   // the same words 21 times over).
   const rows = (title, groups) => groups.size ? `<section><h3>${title} <span class="n">${groups.size}</span></h3><ul class="conns thru">${[...groups].map(([k, ts]) => {
     const parts = [...new Set(ts.map(t => t.part))];
-    return `<li><details class="crow"><summary><strong class="cname">${rich(D.comps[k].title)}</strong> <span class="soft nowrap">· through ${plural(parts.length, 'part')}</span></summary><ul>${parts.map(x => `<li>${say(ts.find(t => t.part === x))}</li>`).join('')}</ul></details></li>`; }).join('')}</ul></section>` : '';
+    return `<li><details class="crow"><summary><strong class="cname">${rich(D.comps[k].title)}</strong><span class="soft thru-n">through ${plural(parts.length, 'part')}</span></summary><ul>${parts.map(x => `<li>${say(ts.find(t => t.part === x))}</li>`).join('')}</ul></details></li>`; }).join('')}</ul></section>` : '';
   const group = (ts, key) => ts.reduce((m, t) => m.set(t[key], [...m.get(t[key]) || [], t]), new Map());
   if (D.comps[id].role === 'service') return rows('Reached through other parts', group(G.through(id), 'by'));
   const ts = G.members.filter(m => D.comps[m].role === 'service').flatMap(m => G.through(m).filter(t => t.by === id).map(t => ({...t, svc: m})));

@@ -594,14 +594,14 @@ try {
     check('large map: the Connections heading always says how many, also when all are shown', await run(`(() => { const h = document.querySelector('#compdetail .conns:not(.thru)').closest('section').querySelector('h3 .n');
       return !!h && +h.textContent === document.querySelectorAll('#compdetail .conns:not(.thru) > li').length; })()`));
     // An outside service reached through a part in another area: its details list each part that reaches it that way
-    // once, a row that opens to what it goes through ("Classes · through 3 parts"), never the same phrase row after
+    // once, a row that opens to what it goes through ("Classes", with "through 3 parts" at its right), never the same phrase row after
     // row; and its box, its details and the list view say "Used by" the same way: the parts that use it directly, then
     // how many more through them.
     const svc = await run(`(() => { const G = scopeGraph('root'); return G.members.filter(m => D.comps[m].role === 'service' && G.through(m).length).sort((a, b) => G.through(b).length - G.through(a).length)[0]; })()`);
     const who = await run(`(() => { const G = scopeGraph('root'), id = ${JSON.stringify(svc)}; return {direct: new Set(G.edges.filter(e => !e.out && e.to === id).map(e => e.from)).size, by: new Set(G.through(id).map(t => t.by)).size}; })()`);
     await go(`#/map/root/${svc}`);
     const via = await run(`(() => { const s = [...document.querySelectorAll('#compdetail h3')].find(h => /^Reached through/.test(h.textContent))?.closest('section'); if (!s) return null;
-      const rows = [...s.querySelectorAll(':scope > ul > li')], lead = rows.map(li => (li.querySelector('summary') || li).textContent.trim());
+      const rows = [...s.querySelectorAll(':scope > ul > li')], lead = rows.map(li => [...(li.querySelector('summary') || li).children].map(x => x.textContent.trim()).join(' · '));
       return {n: +s.querySelector('h3 .n')?.textContent, rows: rows.length, lead, opens: rows.every(li => li.querySelector('details > summary') && li.querySelector('details ul li'))}; })()`);
     check('large map: an outside service reached through other parts lists each such part once, a row that opens to what it goes through', !!via && via.rows === who.by && via.n === who.by && via.opens
       && via.lead.every(t => /^.+ · through \d+ parts?$/.test(t.replace(/ /g, ' '))) && new Set(via.lead.map(t => t.split(' · ')[0])).size === via.rows, JSON.stringify([via, who]));
