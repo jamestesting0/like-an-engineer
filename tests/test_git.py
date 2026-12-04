@@ -827,3 +827,31 @@ def test_checkpoint_says_when_the_same_job_was_done_before(repo):
     out = repo.lae("checkpoint", third)
     assert "job done before" not in out, "a workflow already covers this job"
     assert f"lae log set {third} --workflow add-a-cake@v1" in out, "…so the work should cite it (trial S19: it didn't)"
+
+
+def test_answers_kept_between_page_loads_follow_every_change_to_the_repository(repo):
+    """The web app keeps git's answers between page loads so a save feels instant. A commit, another branch, a new
+    remote, something staged, or a rewritten commit must each show at once, never the answer from before."""
+    from lae import gitops
+    from lae.paths import git
+    root = repo.root
+    assert gitops.head_commit(root) == head(repo)
+    before = [c.sha for c in gitops.history(root)]
+    repo.write("shop/menu.py", "MENU = []\n")
+    repo.git("add", "-A")
+    repo.git("commit", "-qm", "menu")
+    assert gitops.head_commit(root) == head(repo)
+    assert [c.sha for c in gitops.history(root)] == [head(repo)] + before
+    assert gitops.history(root)[0].files == ["shop/menu.py"]
+    repo.git("commit", "-q", "--amend", "-m", "the menu")  # a commit replaced, not added to
+    assert [c.sha for c in gitops.history(root)] == [head(repo)] + before
+    repo.git("checkout", "-qb", "tarts")
+    assert git(root, "branch", "--show-current", steady="head").strip() == "tarts"
+    assert git(root, "remote", check=False, steady="config").strip() == ""
+    repo.git("remote", "add", "origin", "https://example.com/shop.git")
+    assert git(root, "remote", check=False, steady="config").strip() == "origin"
+    staged = lambda: git(root, "ls-files", "-s", "-z", steady="index")  # noqa: E731
+    was = staged()
+    repo.write("shop/menu.py", "MENU = ['tart']\n")
+    repo.git("add", "-A")
+    assert staged() != was and gitops.blobs(root, ["shop/menu.py"])["shop/menu.py"] in staged()

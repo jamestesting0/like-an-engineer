@@ -27,16 +27,13 @@ def written_up_commits(store: Store) -> set[str]:
     """Commits a log entry names, alone or as a range `a..b` (both ends included), as history entries do."""
     root, text = store.p.root, " ".join(d.path.read_text(encoding="utf-8") for d in store.log)
     shas = set()
+    named = gitops.known_commits(root, re.findall(r"\b[0-9a-f]{7,40}\b", text))  # one git run for them all
     for a, b in re.findall(r"\b([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})\b", text):
-        listed = gitops.git(root, "rev-list", f"{a}..{b}", check=False).split()
-        if listed:
-            shas.update(listed)
-            shas.add(gitops.git(root, "rev-parse", a, check=False).strip())
-    for sha in re.findall(r"\b[0-9a-f]{7,40}\b", text):
-        full = gitops.git(root, "rev-parse", "--verify", "-q", sha + "^{commit}", check=False).strip()
-        if full:
-            shas.add(full)
-    return shas
+        listed = gitops.git(root, "rev-list", f"{a}..{b}", check=False, steady="refs").split()
+        shas.update(listed)
+        if listed and a in named:
+            shas.add(named[a][0])
+    return shas | {full for full, _when in named.values()}
 
 
 def conversations(store: Store, since: float) -> dict[str, list[dict]]:
@@ -88,7 +85,7 @@ def finished(host: str, path: Path) -> bool:
 
 def report(store: Store) -> dict:
     root = store.p.root
-    current = gitops.git(root, "branch", "--show-current", check=False).strip()
+    current = gitops.git(root, "branch", "--show-current", check=False, steady="head").strip()
     start = joined(root)
     since = start.time.timestamp() if start else 0.0
     commits = []

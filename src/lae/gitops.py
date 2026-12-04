@@ -12,7 +12,7 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
-from .paths import LaeError, git, snapshot_cache
+from .paths import LaeError, git, repo_state, snapshot_cache
 
 TRAILER = re.compile(r"^(LAE-[A-Za-z]+):\s*(.+?)\s*$", re.M)
 SECRET_NAMES = [".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed25519*", "*.p12", "*.pfx", "credentials.json",
@@ -44,13 +44,19 @@ class Commit:
         return values
 
 
+def head_commit(root: Path) -> str:
+    """The commit HEAD points to, or "" in a repository with no commits yet."""
+    return git(root, "rev-parse", "--verify", "-q", "HEAD", check=False, steady="tip").strip()
+
+
 def has_head(root: Path) -> bool:
-    return bool(git(root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip())
+    return bool(head_commit(root))
 
 
-@lru_cache(maxsize=8)
-def _history(root: Path, head: str) -> tuple[Commit, ...]:
-    out = git(root, "log", head, "--format=%x1e%H%x1f%P%x1f%cI%x1f%an%x1f%B%x1d", "--name-only", "--no-renames")
+LOG_FORMAT = "--format=%x1e%H%x1f%P%x1f%cI%x1f%an%x1f%B%x1d"
+
+
+def _commits(out: str) -> tuple[Commit, ...]:
     commits = []
     for chunk in out.split("\x1e")[1:]:
         head_part, _, files_part = chunk.partition("\x1d")
@@ -60,12 +66,60 @@ def _history(root: Path, head: str) -> tuple[Commit, ...]:
     return tuple(commits)
 
 
+@lru_cache(maxsize=8)
+def _full_history(root: Path, head: str) -> tuple[Commit, ...]:
+    return _commits(git(root, "log", head, LOG_FORMAT, "--name-only", "--no-renames"))
+
+
+_LATEST: dict[str, tuple[Commit, ...]] = {}  # each repository's history as last read
+
+
+def _history(root: Path, head: str) -> tuple[Commit, ...]:
+    """The history from `head`. When it is the last history read plus a straight line of new commits on top (a save
+    in the web app adds one), only those are read: git lists a straight line in order, then the rest as before."""
+    last = _LATEST.get(str(root))
+    if last and last[0].sha == head:
+        return last
+    commits = None
+    if last:
+        new = _commits(git(root, "log", f"{last[0].sha}..{head}", LOG_FORMAT, "--name-only", "--no-renames", check=False))
+        chain = [c.parents for c in new] == [[n.sha] for n in new[1:]] + [[last[0].sha]] if new else False
+        if chain and new[0].sha == head:
+            commits = new + last
+    if commits is None:
+        commits = _full_history(root, head)
+    _LATEST[str(root)] = commits
+    return commits
+
+
 def history(root: Path) -> list[Commit]:
     """Commits reachable from HEAD, newest first, each with the files it changed."""
-    if not has_head(root):
-        return []
-    head = git(root, "rev-parse", "HEAD").strip()
-    return list(_history(root, head))
+    head = head_commit(root)
+    return list(_history(root, head)) if head else []
+
+
+_KNOWN: dict[tuple[str, str], tuple[str, str]] = {}  # a commit, once git knows it, keeps its full sha and date
+
+
+def known_commits(root: Path, shas: list[str]) -> dict[str, tuple[str, str]]:
+    """Each of these shas (short or full) that names a commit, with its full sha and when it was made (`%cI`), in
+    one git run for those not found before. Anything else that looks like a sha is left out."""
+    wanted = sorted(set(shas))
+    todo = [sha for sha in wanted if (str(root), sha) not in _KNOWN]
+    if todo:
+        out = git(root, "log", "--no-walk=unsorted", "--ignore-missing", "--format=%H %cI", *todo, check=False,
+                  steady="refs")
+        found = [line.split(" ", 1) for line in out.splitlines() if " " in line]
+        for sha in todo:
+            match = [(full, when) for full, when in found if full.startswith(sha)]
+            if len(match) == 1:  # a short sha two commits share names neither, as git itself says
+                _KNOWN[(str(root), sha)] = match[0]
+    return {sha: _KNOWN[(str(root), sha)] for sha in wanted if (str(root), sha) in _KNOWN}
+
+
+def commit_dates(root: Path, shas: list[str]) -> dict[str, str]:
+    """When each of these commits was made (`%cI`), by the sha as given; those that name no commit are left out."""
+    return {sha: when for sha, (_full, when) in known_commits(root, shas).items()}
 
 
 def checkpoint_of(root: Path, log_id: str, log_path: str) -> Commit | None:
@@ -101,7 +155,7 @@ def blobs(root: Path, paths: list[str], at: str | None = None) -> dict[str, str 
         # A file `git status` reports unchanged has the hash the index holds for it; only the others are hashed.
         dirty = set(unstaged_changes(root, check=False))  # asked as coverage.report asks it, so git runs it once
         index = {}
-        for entry in git(root, "ls-files", "-s", "-z").split("\0"):
+        for entry in git(root, "ls-files", "-s", "-z", steady="index").split("\0"):
             if "\t" in entry:
                 meta, rel = entry.split("\t", 1)
                 index[rel] = meta.split()[1]
@@ -111,7 +165,7 @@ def blobs(root: Path, paths: list[str], at: str | None = None) -> dict[str, str 
     for i in range(0, len(todo), 200):
         chunk = todo[i:i + 200]
         if at:
-            for entry in git(root, "ls-tree", "-r", "-z", at, "--", *chunk).split("\0"):
+            for entry in git(root, "ls-tree", "-r", "-z", at, "--", *chunk, steady="fixed" if re.fullmatch(r"[0-9a-f]{40}", at) else "refs").split("\0"):
                 if "\t" in entry:
                     meta, rel = entry.split("\t", 1)
                     found[rel] = meta.split()[2]
@@ -150,7 +204,7 @@ def matches(path: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatch(path, pat) or ("/" not in pat and fnmatch.fnmatch(name, pat)) for pat in patterns)
 
 
-_TRACKED: dict[tuple, list[str]] = {}
+_TRACKED: dict[tuple, tuple[str, ...]] = {}
 
 
 def _index(root: Path) -> Path | None:
@@ -168,6 +222,11 @@ def _index(root: Path) -> Path | None:
 
 
 def tracked_files(root: Path) -> list[str]:
+    """The files git tracks, as a list of the caller's own."""
+    return list(tracked(root))
+
+
+def tracked(root: Path) -> tuple[str, ...]:
     """The files git tracks. Listed once per state of the index: matching a map's globs asks for it hundreds of times,
     and each `git ls-files` took about 10 ms (an 86-part map spent 4 s here)."""
     index = _index(root)
@@ -177,12 +236,12 @@ def tracked_files(root: Path) -> list[str]:
         st = None
     key = (str(root), st.st_mtime_ns, st.st_size, st.st_ino) if st else None
     if key and key in _TRACKED:
-        return list(_TRACKED[key])
-    files = [f for f in git(root, "ls-files").splitlines() if f]
+        return _TRACKED[key]
+    files = tuple(f for f in git(root, "ls-files").splitlines() if f)
     if key:
         _TRACKED.clear()  # only the latest state of each run's repository is worth keeping
         _TRACKED[key] = files
-    return list(files)
+    return files
 
 
 def expand(root: Path, patterns: list[str]) -> list[str]:
@@ -228,7 +287,7 @@ def refused_reason(root: Path, rel: str, large_mb: float) -> str | None:
 
 
 def in_progress_operation(root: Path) -> str | None:
-    gitdir = Path(git(root, "rev-parse", "--absolute-git-dir").strip())
+    gitdir = Path(git(root, "rev-parse", "--absolute-git-dir", steady="fixed").strip())
     for marker, name in (("MERGE_HEAD", "merge"), ("REVERT_HEAD", "revert"), ("CHERRY_PICK_HEAD", "cherry-pick"),
                          ("rebase-merge", "rebase"), ("rebase-apply", "rebase")):
         if (gitdir / marker).exists():
@@ -236,9 +295,22 @@ def in_progress_operation(root: Path) -> str | None:
     return None
 
 
+_IDENTIFIED: set[tuple] = set()  # repository states in which git knew who commits: a save asks twice
+
+
 def identity_problem(root: Path) -> str | None:
-    if not git(root, "config", "user.name", check=False).strip() or not git(root, "config", "user.email", check=False).strip():
-        return "git doesn't know who is making the commits. Set a name and email for this repository: " \
+    state = repo_state(root, "config")
+    if state is not None and state in _IDENTIFIED:
+        return None
+    said: dict[str, str] = {}
+    for line in git(root, "config", "--get-regexp", r"^user\.(name|email)$", check=False).splitlines():
+        name, _, value = line.partition(" ")
+        said[name] = value.strip()  # the last one git lists is the one it uses
+    if said.get("user.name") and said.get("user.email"):
+        if state is not None:
+            _IDENTIFIED.add(state)
+        return None
+    return "git doesn't know who is making the commits. Set a name and email for this repository: " \
                "`git config user.name \"…\"` and `git config user.email \"…\"`."
     return None
 
@@ -253,12 +325,12 @@ def commit_paths(root: Path, paths: list[str], message: str) -> str:
         raise LaeError(problem)
     with tempfile.TemporaryDirectory() as tmp:
         env = {"GIT_INDEX_FILE": os.path.join(tmp, "index")}
-        head = git(root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()
+        head = head_commit(root)
         if head:
             git(root, "read-tree", "HEAD", env=env)
         git(root, "add", "-A", "--", *paths, env=env)
         tree = git(root, "write-tree", env=env).strip()
-        if head and tree == git(root, "rev-parse", "HEAD^{tree}").strip():
+        if head and tree == git(root, "rev-parse", f"{head}^{{tree}}", steady="fixed").strip():
             return head
         args = ["commit-tree", tree, "-F", "-"] + (["-p", head] if head else [])
         sha = git(root, *args, input=message).strip()

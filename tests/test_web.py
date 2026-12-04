@@ -743,6 +743,52 @@ def test_a_state_build_asks_git_each_question_once(repo, monkeypatch):
     assert not repeated, repeated
 
 
+def test_a_state_build_runs_git_a_fixed_number_of_times_however_long_the_history(repo, monkeypatch):
+    """Saving felt slow: the page waits for a fresh state after each save, and each build ran git for every history
+    entry's commit date (15 ms a run) and again for questions whose answers hadn't changed since the last build. Now a
+    build runs git a fixed number of times whatever the number of entries, and the next one only for what the
+    working tree holds."""
+    from lae.web.state import build
+    shas = []
+    for i in range(12):
+        repo.write(f"shop/step{i}.py", f"STEP = {i}\n")
+        repo.git("add", "-A")
+        repo.git("commit", "-qm", f"step {i}")
+        shas.append(repo.git("rev-parse", "--short", "HEAD").strip())
+    for i, sha in enumerate(shas):
+        entry = new_log(repo, f"Step {i} was added", origin="history", outcome="done", type=["feature"])
+        path = next((repo.root / ".lae/log").rglob(f"{entry}*.md"))
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "## Technical details\n", f"## Technical details\n- Commit: {sha}.\n"), encoding="utf-8")
+    # Files written in the second git last wrote its index are ones git can't trust by their time, so every `git
+    # status` rewrites the index; an owner's files are older than that. Dated a minute back, as they would be.
+    import os
+    import time
+    for path in repo.root.rglob("*"):
+        if path.is_file() and ".git" not in path.parts:
+            os.utime(path, (time.time() - 60, time.time() - 60))
+    repo.git("status")
+    calls = []
+    real = subprocess.run
+
+    def counting(args, *a, **k):
+        if args and args[0] == "git":
+            calls.append(" ".join(args))
+        return real(args, *a, **k)
+    monkeypatch.setattr(subprocess, "run", counting)
+    first = build(repo.store())
+    cold = list(calls)
+    calls.clear()
+    second = build(repo.store())
+    assert len(cold) <= 14, cold  # 12 entries: it was 35, one more for each entry
+    assert len(calls) <= 2, calls  # only what the working tree holds: changed files, files not added yet
+    dates = {e["title"]: e["at"] for e in first["log"] if e["title"].startswith("Step ")}
+    assert len(dates) == 12 and dates == {e["title"]: e["at"] for e in second["log"] if e["title"].startswith("Step ")}
+    from lae.ids import parse_time
+    when = repo.git("show", "-s", "--format=%cI", shas[4]).strip()
+    assert parse_time(dates["Step 4 was added"]) == parse_time(when)
+
+
 def test_study_demo_is_served_sandboxed(server):
     repo, port, token = server
     folder = repo.root / ".lae/studies/how-it-works"

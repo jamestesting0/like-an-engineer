@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import bisect
 import os
 import re
 
 from . import gitops, ids
-from .paths import LaeError, snapshot_cache
+from .paths import LaeError
 from .records import Doc
 from .store import Store
 
@@ -101,23 +102,34 @@ def effective_paths(store: Store, part: Doc) -> list[str]:
     return out
 
 
+# Each glob's files, for one list of tracked files: building the web app's state asks for every part's files several
+# times (fingerprints, owners, coverage), on every page load.
+_CLAIMS: dict[str, tuple[tuple[str, ...], list[tuple[str, str]], dict[str, list[str]]]] = {}
+
+
 def claimed(store: Store, glob: str) -> list[str]:
-    """The tracked files one `paths:` glob names. Inside a git snapshot each glob is matched once: building the web
-    app's state asks for every part's files several times (fingerprints, owners, coverage)."""
-    cache = snapshot_cache()
-    key = ("claims", str(store.p.root), glob)
-    if cache is not None and key in cache:
-        return cache[key]
-    files = gitops.tracked_files(store.p.root)
+    """The tracked files one `paths:` glob names, matched once for each list of tracked files."""
+    files = gitops.tracked(store.p.root)
+    kept = _CLAIMS.get(str(store.p.root))
+    if kept is None or (kept[0] is not files and kept[0] != files):
+        kept = _CLAIMS[str(store.p.root)] = (files, sorted((os.path.normcase(f), f) for f in files), {})
+    if glob in kept[2]:
+        return list(kept[2][glob])
     wild = re.search(r"[*?\[]", glob)
     fixed = glob[:wild.start()] if wild else glob
-    if "/" in fixed:  # only paths starting with the fixed part can match
+    if "/" in fixed:  # only paths starting with the fixed part can match: a slice of the sorted list
         start = os.path.normcase(fixed)
-        files = [f for f in files if os.path.normcase(f).startswith(start)]
-    found = [f for f in files if claims(glob, f)]
-    if cache is not None:
-        cache[key] = found
-    return found
+        normed = kept[1]
+        lo = bisect.bisect_left(normed, (start,))
+        hi = lo
+        while hi < len(normed) and normed[hi][0].startswith(start):
+            hi += 1
+        hit = {f for _n, f in normed[lo:hi] if claims(glob, f)}
+        found = [f for f in files if f in hit]
+    else:
+        found = [f for f in files if claims(glob, f)]
+    kept[2][glob] = found
+    return list(found)
 
 
 def files_of(store: Store, globs: list[str]) -> list[str]:
@@ -451,10 +463,26 @@ def specificity(glob: str, path: str) -> tuple[int, int, int]:
     return (int(glob == path), len(fixed), len(re.sub(r"\[[^\]]*\]|[*?]", "", glob)))
 
 
+_OWNERS: dict[str, tuple[tuple, dict[str, list[str]]]] = {}
+
+
 def owners(store: Store) -> dict[str, list[str]]:
     """Which part owns each tracked file the map's `paths:` claim (model.md §11): the part whose glob names it most
     specifically, and of two equally specific globs, the part further inside the map. The owner is the first in each
-    list; there's more than one only when two parts tie on both, which `lae check` reports."""
+    list; there's more than one only when two parts tie on both, which `lae check` reports.
+
+    Worked out once for each list of tracked files and set of parts' `paths:` (about 200 ms on a 100-part map): the
+    web app asks on every page load, and for every requirement it shows."""
+    files = gitops.tracked(store.p.root)
+    key = (files, tuple((p.meta.get("id"), p.meta.get("parent"), tuple(p.meta.get("paths") or []))
+                               for p in store.parts))
+    kept = _OWNERS.get(str(store.p.root))
+    if kept is None or kept[0] != key:
+        kept = _OWNERS[str(store.p.root)] = (key, _owners(store))
+    return {f: list(claim) for f, claim in kept[1].items()}
+
+
+def _owners(store: Store) -> dict[str, list[str]]:
     parts = {p.meta.get("id"): p for p in store.parts}
 
     def depth(pid: str) -> int:

@@ -18,15 +18,20 @@ async function act(payload, okMsg, btn, quiet){
   // beside the button instead of in a toast, so it shows once.
   const main = document.getElementById('main'); main.setAttribute('aria-busy', 'true');
   const label = btn && btn.innerHTML;
+  // The row the button acts on steps back at once, before the save returns; a refusal brings it back.
+  const row = (btn && !btn.form && btn.closest('li, tr')) || null;
+  if (row) row.classList.add('saving');
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; } else toast('Saving…');
   try {
     const res = await fetch('/api/act', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
     const out = await res.json().catch(() => ({error:'LAE sent something unexpected. Reload the page.'}));
-    if (!res.ok || out.error) { UI.lastError = out.error || 'Couldn’t save. Try again.'; if (res.status === 409) await reload(); if (!quiet) toast(UI.lastError); return false; }
+    if (!res.ok || out.error) { row?.classList.remove('saving'); UI.lastError = out.error || 'Couldn’t save. Try again.'; if (res.status === 409) await reload(); if (!quiet) toast(UI.lastError); return false; }
     const form = btn && btn.form, k = form && formKey(form);
     if (k) { delete UI.drafts[k]; delete UI.shots[k]; form.dataset.saved = '1'; }
-    await reload(); toast(okMsg || out.message || 'Saved'); return true;
-  } catch { UI.lastError = 'LAE isn’t running, so nothing was saved. Ask your agent to run “lae open”.'; if (!quiet) toast(UI.lastError); return false; }
+    // Saved: said as soon as the server has it; the page then redraws from the saved records.
+    toast(okMsg || out.message || 'Saved'); if (btn) btn.textContent = 'Saved';
+    await reload(); return true;
+  } catch { row?.classList.remove('saving'); UI.lastError = 'LAE isn’t running, so nothing was saved. Ask your agent to run “lae open”.'; if (!quiet) toast(UI.lastError); return false; }
   finally { main.removeAttribute('aria-busy'); if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; } }
 }
 // "All correct" on what your agent recorded: each statement is checked on its own, as the server records them, and

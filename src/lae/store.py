@@ -12,7 +12,7 @@ import yaml
 
 from . import ids
 from .paths import LaeError, Project
-from .records import Block, Doc, load, new_doc
+from .records import Block, Doc, frontmatter, load, new_doc
 
 
 def listed(value) -> list[str]:
@@ -121,7 +121,7 @@ class Store:
     # ----- settings and project -----
     @cached_property
     def settings(self) -> dict:
-        raw = yaml.safe_load((self.lae / "lae.yaml").read_text(encoding="utf-8")) or {}
+        raw = frontmatter((self.lae / "lae.yaml").read_text(encoding="utf-8")) or {}
         if raw.get("schema", 1) > DEFAULT_SETTINGS["schema"]:
             raise LaeError("This project was updated by a newer LAE. Update LAE on this computer to make changes "
                            "(`uv tool upgrade like-an-engineer`).")

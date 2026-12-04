@@ -904,6 +904,8 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
 .ico>span:first-child:has(>svg){display:flex;align-items:center;height:1lh;flex:none}
 .ico>span>svg.i{width:16px;height:16px}
 
+/* A row whose action is being saved (actions.js, act): it steps back at once, and the redraw replaces it. */
+.saving{opacity:.45;pointer-events:none;transition:opacity .12s}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (max-width:1080px){
   .grid2,.ld,.mapgrid{grid-template-columns:minmax(0,1fr)}

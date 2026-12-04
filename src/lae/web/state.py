@@ -454,16 +454,25 @@ def runs_plain(runs: list[dict]) -> str | None:
     return "; ".join(r["plain"] for r in runs)
 
 
-def work_date(store: Store, text: str) -> str | None:
-    """When a history entry's work was done: the newest of the commits it names, as a range (`a1b2c3d..e4f5a6b`, its
-    end) or a list (`a1b2c3d, e4f5a6b`). None when it names none git knows."""
+def history_text(doc: Doc) -> str:
+    """Where a history entry names the commits of its work."""
+    return doc.section("Technical details") + " " + str(doc.meta.get("source") or "")
+
+
+def named_commits(text: str) -> list[str]:
+    """The commits a history entry names: a range's end (`a1b2c3d..e4f5a6b`) or a list (`a1b2c3d, e4f5a6b`)."""
     span = re.search(r"\b[0-9a-f]{7,40}\.\.([0-9a-f]{7,40})\b", text)
-    shas = [span.group(1)] if span else list(dict.fromkeys(re.findall(r"(?<![\w/])[0-9a-f]{7,40}(?![\w/])", text)))[:30]
-    dates = [d for d in (gitops.git(store.p.root, "show", "-s", "--format=%cI", sha, check=False).strip() for sha in shas) if d]
-    return max(dates, key=ids.parse_time) if dates else None
+    return [span.group(1)] if span else list(dict.fromkeys(re.findall(r"(?<![\w/])[0-9a-f]{7,40}(?![\w/])", text)))[:30]
 
 
-def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str]) -> dict:
+def work_date(text: str, dates: dict[str, str]) -> str | None:
+    """When a history entry's work was done: the newest of the commits it names, from `dates` (gitops.commit_dates,
+    asked once for every entry). None when it names none git knows."""
+    found = [dates[sha] for sha in named_commits(text) if sha in dates]
+    return max(found, key=ids.parse_time) if found else None
+
+
+def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str], dates: dict[str, str] | None = None) -> dict:
     m = doc.meta
     commit = engine.log_commit(doc) if m.get("outcome") != "in-progress" else None
     evidence, recheck = [], None
@@ -486,7 +495,9 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str]) -> dict:
     started = m.get("started")
     if m.get("origin") == "history":
         not_checked = None  # history is never counted as checked; the row says it's from before LAE
-        started = work_date(store, doc.section("Technical details") + " " + str(m.get("source") or "")) or started
+        if dates is None:
+            dates = gitops.commit_dates(store.p.root, named_commits(history_text(doc)))
+        started = work_date(history_text(doc), dates) or started
     out = {"id": m["id"], "date": local(started), "at": exact(started), "title": m.get("title"),
            "type": ", ".join(TYPE_LABELS.get(t, t.removeprefix("x-").replace("-", " ").capitalize()) for t in (m.get("type") or ["feature"])),
            "status": m.get("outcome"), "feature": known_feature(m, slugs) if len(listed(m.get("features"))) < 2 else None,
@@ -1051,15 +1062,16 @@ def branch_state(store: Store) -> dict | None:
     """What this branch has that the main branch doesn't, and the other way round, so the owner can see what's
     different here without git. LAE's own record commits are left out of the lists: they change only `.lae/`."""
     root = store.p.root
-    current = gitops.git(root, "branch", "--show-current", check=False).strip()
-    base = gitops.git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", check=False).strip()
+    current = gitops.git(root, "branch", "--show-current", check=False, steady="head").strip()
+    base = gitops.git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", check=False, steady="refs").strip()
     if not base:
-        base = next((b for b in ("main", "master") if gitops.git(root, "rev-parse", "--verify", "-q", b, check=False).strip()), "")
+        base = next((b for b in ("main", "master")
+                     if gitops.git(root, "rev-parse", "--verify", "-q", b, check=False, steady="refs").strip()), "")
     if not current or not base or base.split("/")[-1] == current:
         return None
 
     def side(spec: str) -> list[str]:
-        out = gitops.git(root, "log", "--no-merges", "--format=%x1e%s", "--name-only", spec, check=False)
+        out = gitops.git(root, "log", "--no-merges", "--format=%x1e%s", "--name-only", spec, check=False, steady="refs")
         work = []
         for chunk in out.split("\x1e")[1:]:
             subject, *files = [line for line in chunk.splitlines() if line.strip()]
@@ -1077,7 +1089,7 @@ def health(store: Store, engine: Engine, results: dict, decisions: list[dict]) -
     checkpoints = [c for c in engine.commits if c.trailers("LAE-Log")]
     if checkpoints:
         items.append(["ok", "Every finished piece of work is saved as a checkpoint you can go back to.", ""])
-    remote = gitops.git(store.p.root, "remote", check=False).strip()
+    remote = gitops.git(store.p.root, "remote", check=False, steady="config").strip()
     if not remote:
         items.append(["warn", "No backup off this computer yet.", "Ask your agent: “Connect this project to a private GitHub repository.”"])
     else:
@@ -1138,6 +1150,9 @@ def build(store: Store) -> dict:
     # One snapshot of git for the whole document: the engines, the report and the coverage count ask git the same
     # questions many times, and a save waits for this build before the page shows its result.
     with git_snapshot():
+        # `git status` first: it refreshes the index when files were touched, and the answers kept for the index
+        # (`steady="index"`) are read after it, so the next build finds them still good. Asked as coverage.report asks.
+        gitops.unstaged_changes(store.p.root, check=False)
         return _build(store)
 
 
@@ -1153,7 +1168,10 @@ def _build(store: Store) -> dict:
     slugs = {f.slug: f.slug for f in store.features} | {f.key: f.slug for f in store.features}
     inbox = [d for d in store.inbox if d.meta.get("status") == "open"]
     decisions = [decision_state(d, people, baseline, slugs, inbox) for d in store.decisions]
-    log = sorted((log_state(store, engine, d, slugs) for d in store.log), key=lambda x: x["date"] or "", reverse=True)
+    # Every history entry's commit dates in one git run (one each took 15 ms, and an adopted project has dozens).
+    dates = gitops.commit_dates(store.p.root, [sha for d in store.log if d.meta.get("origin") == "history"
+                                               for sha in named_commits(history_text(d))])
+    log = sorted((log_state(store, engine, d, slugs, dates) for d in store.log), key=lambda x: x["date"] or "", reverse=True)
     releases = [entry for entry in log if entry.get("release")]
     live = None
     if releases:
@@ -1179,7 +1197,7 @@ def _build(store: Store) -> dict:
         "people": [{"id": pid, **p} for pid, p in store.people().items()],
         "settings": {"recording": settings["recording"]["mode"], "checkpoints": settings["workflow"]["checkpoints"],
                      "planFor": settings["workflow"]["plan_for"], "backup": "on" if settings["workflow"].get("push") else "off",
-                     "remote": bool(gitops.git(store.p.root, "remote", check=False).strip()),
+                     "remote": bool(gitops.git(store.p.root, "remote", check=False, steady="config").strip()),
                      "places": settings.get("places") or [], "originals": settings["privacy"].get("raw_sources", "local")},
         "live": live,
         "reports": [{"date": local(d.meta.get("sent")), "to": people.name(d.meta.get("to")).capitalize(), "via": d.meta.get("via"),

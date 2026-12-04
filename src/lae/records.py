@@ -5,6 +5,7 @@ Edits are surgical: a block or section is replaced in place, so text people wrot
 
 from __future__ import annotations
 
+import copy
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -12,6 +13,23 @@ from pathlib import Path
 import yaml
 
 from .paths import LaeError, replace_file
+
+# libyaml's loader when PyYAML was built with it: the pure-Python one took 2 ms a record, 0.3 s for an adopted
+# project's records on every page load. Same YAML, same values.
+YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+# Frontmatter already read, by its exact text: the web app reads every record on every page load, most unchanged.
+_FRONTMATTER: dict[str, object] = {}
+
+
+def frontmatter(text: str):
+    """A record's frontmatter as values, parsed once for each distinct text (a fresh copy every time, so a caller
+    can change it)."""
+    if text not in _FRONTMATTER:
+        if len(_FRONTMATTER) > 4096:
+            _FRONTMATTER.clear()
+        _FRONTMATTER[text] = yaml.load(text, Loader=YAML_LOADER)  # noqa: S506 - a safe loader
+    return copy.deepcopy(_FRONTMATTER[text])
+
 
 # IDs are single tokens (BK-4, RULE-2); study walkthrough steps are "Step <n>".
 BLOCK_HEAD = re.compile(r"^### (Step \d+|\S+) · (.+?)\s*$")
@@ -200,7 +218,7 @@ def parse(path: Path, text: str) -> Doc:
     if end < 0:
         raise LaeError(f"{path}: the frontmatter isn't closed with `---`")
     try:
-        meta = yaml.safe_load(text[4:end]) or {}
+        meta = frontmatter(text[4:end]) or {}
     except yaml.YAMLError as e:
         raise LaeError(f"{path}: unreadable frontmatter: {e}") from e
     if not isinstance(meta, dict):

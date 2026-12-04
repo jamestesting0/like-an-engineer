@@ -204,7 +204,8 @@ class Engine:
             tag, place = rel.get("tag"), rel.get("place", "live")
             if not tag:
                 continue
-            sha = gitops.git(self.root, "rev-parse", "-q", "--verify", f"{tag}^{{commit}}", check=False).strip()
+            sha = gitops.git(self.root, "rev-parse", "-q", "--verify", f"{tag}^{{commit}}", check=False,
+                             steady="refs").strip()
             when = ids.parse_time(str(doc.meta.get("started")))
             if sha and (place not in live or when > live[place]["when"]):
                 live[place] = {"sha": sha, "when": when, "version": tag.lstrip("v"), "log": doc.meta["id"],
