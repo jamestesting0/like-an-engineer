@@ -177,7 +177,7 @@ function guideBlock(s){
 const fileCode = s => String(s ?? '').split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? p : p.replace(/(^|[\s(])((?:[\w.-]+\/)*[\w-]+\.(?:md|py|js|mjs|ts|json|ya?ml|toml|txt|sh|html|css|cfg|ini))(?=$|[\s),;:]|\.(?:\s|$))/g, '$1`$2`')).join('');
 // The agent writes the guide's sections in the project's brief; on this page the brief is the guide.
 const asGuide = s => String(s ?? '').replace(/\b([Tt])his brief\b/g, '$1his guide').replace(/\b([Tt])he brief\b/g, '$1he guide');
-// What a project needs to run names its settings: a name written without backticks (DISCORD_TOKEN) still shows as code.
+// What a project needs to run names its settings: a name written without backticks (MAIL_API_KEY) still shows as code.
 const envCode = s => String(s ?? '').split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? p : p.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, '`$&`')).join('');
 // The same words where markup can't go (an attribute, an accessible name, a select's option): without the backticks.
 const bare = s => String(s ?? '').replaceAll('`', '').replaceAll('**', '');
