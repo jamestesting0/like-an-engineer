@@ -112,7 +112,8 @@ function render(keep){
   const tab = document.querySelector('.tabs [aria-current="page"]'); if (tab) tab.parentElement.scrollLeft = tab.offsetLeft - 16;
   if (keep) { window.scrollTo(0, y); refocus(focus); return; }
   setMenu(false);
-  const anchor = (b === 'req' && c) ? document.getElementById('req-' + c) : (['activity','needs','guide'].includes(route) && a) ? document.getElementById(a) : null;
+  const anchor = (b === 'req' && c) ? document.getElementById('req-' + c) : (['activity','needs','guide'].includes(route) && a) ? document.getElementById(a)
+    : route === 'history' && (b || a) ? document.getElementById(b || a) : null;
   // A study's sections are one page; `#/studies/<slug>/evidence` (and the others) opens it at that section.
   const section = route === 'studies' && b ? document.getElementById('study-' + b) : null;
   // In one column a part's details sit below the map: a link or tap to the part brings them into view. Coming back

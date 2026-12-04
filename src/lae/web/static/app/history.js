@@ -108,22 +108,21 @@ function sharedOnce(ds){
   const said = quiet && `${k === ds.length ? 'All' : `${k} of ${ds.length}`}: ${lc(REASON[quiet][0])}`;
   return { by, reason: quiet, said, line: [esc(by), said].filter(Boolean).join(' · ') };
 }
-// Three or more decisions found in the code one after another, within ten minutes (an agent reading them out of the
-// code at one sitting), are one entry in the timeline. Decisions made one by one keep their own rows.
+// Decisions LAE found in the code while it learned the project, with no reason recorded, are one entry per day: the
+// adoption marks them (decided by the agent before LAE's own records begin: `by: found`), never their times. One with
+// a reason, or made later, keeps its own row. Fewer than three stay rows too.
+const foundTogether = d => d.by === 'found' && d.reason === 'unknown';
 function togetherDecisions(xs){
-  const out = [];
-  for (const x of xs) { const last = out.at(-1), prev = last && (last.ds ? last.ds.at(-1) : last.d);
-    if (x.d && prev && /^found in/i.test(x.d.decided) && last.at.slice(0, 10) === x.at.slice(0, 10) && prev.decided === x.d.decided && Math.abs(Date.parse(prev.at) - Date.parse(x.d.at)) <= 10 * 60e3) {
-      if (last.ds) last.ds.push(x.d); else out[out.length - 1] = { ds: [last.d, x.d], at: last.at }; }
-    else out.push(x); }
-  return out.map(x => x.ds && x.ds.length < 3 ? x.ds.map(d => ({ d, at: d.at })) : [x]).flat();
+  const days = new Map(), out = [];
+  for (const x of xs) { if (!x.d || !foundTogether(x.d)) { out.push(x); continue; }
+    const k = x.at.slice(0, 10); let g = days.get(k); if (!g) { g = { ds: [], at: x.at }; days.set(k, g); out.push(g); } g.ds.push(x.d); }
+  return out.flatMap(x => x.ds && x.ds.length < 3 ? x.ds.map(d => ({ d, at: d.at })) : [x]);
 }
 function decisionGroup(ds){
-  const shared = sharedOnce(ds);
   return `<article class="entry" data-kind="decisions"><time datetime="${ds[0].at}">${fmtTime(ds[0].at)}</time><div>
-    <details class="more" data-keep="dg:${ds[0].id}" ${UI.openGroups['dg:' + ds[0].id] ? 'open' : ''}><summary>${plural(ds.length, 'decision')} ${lc(ds[0].decided)}</summary>
-      <ul class="dgroup">${ds.map(d => `<li><a href="#/decisions/${d.id}">${rich(d.title)}</a>${d.reason === shared.reason || REASON[d.reason][1] === 'muted' ? '' : ' ' + chip(reasonLabel(d), REASON[d.reason][1])}</li>`).join('')}</ul></details>
-    ${shared.said ? `<p class="why">${shared.said}</p>` : ''}
+    <details class="more" data-keep="dg:${ds[0].id}" ${UI.openGroups['dg:' + ds[0].id] || ds.some(d => location.hash.split('/').includes(d.id)) ? 'open' : ''}><summary>${plural(ds.length, 'decision')} ${lc(ds[0].decided)}</summary>
+      <ul class="dgroup">${ds.map(d => `<li id="${d.id}"><a href="#/decisions/${d.id}">${rich(d.title)}</a></li>`).join('')}</ul></details>
+    <p class="why">${ds.length === 2 ? 'Neither has' : 'None has'} its original reason recorded.</p>
   </div></article>`;
 }
 // A reason written before decisions linked their study names it by ID ("Adopted from the study STU-261121-R3SN"):

@@ -469,6 +469,17 @@ try {
     await go('#/history');
     const row = await run(`document.querySelector('#main #${id} .why')?.textContent || ''`);
     check('History’s reason line names the source once, beside the reason', row.split(/from your docs \(docs\/history\.md\)/i).length === 2 && row.includes('The shop outgrew'), row);
+    // Decisions found in the code at adoption with no reason are one entry, whatever their times: the record says
+    // how each was made (by: found), so a sample built across a minute (or ten) groups the same. Here every
+    // decision is made to share one minute, and three found ones lose their reason.
+    const grouped = await run(`(() => { const keep = JSON.parse(JSON.stringify(D.decisions)), found = D.decisions.filter(d => d.by === 'found' && d.status !== 'proposed' && d.id !== '${id}').slice(0, 3);
+      D.decisions.forEach(d => { if (d.at) d.at = D.decisions.find(x => x.at).at; }); found.forEach(d => { d.reason = 'unknown'; });
+      render(true); const g = document.querySelector('#main article[data-kind=decisions]');
+      const out = { found: found.length, inGroup: g ? [...g.querySelectorAll('.dgroup li')].map(li => li.id) : [], own: !!document.querySelector('#main article#${id} .why'), open: g?.querySelector('details').open };
+      location.hash = '#/history/' + found[1]?.id; return new Promise(r => setTimeout(() => { const li = document.getElementById(found[1]?.id), d = li?.closest('details');
+        out.opened = !!d?.open && li.getBoundingClientRect().top >= 0 && li.getBoundingClientRect().bottom <= innerHeight; D.decisions.splice(0, D.decisions.length, ...keep); render(true); r(out); }, 400)); })()`);
+    check('…decisions found at adoption without a reason are one entry, whatever their times; one with a reason keeps its row', grouped.found === 3 && grouped.inGroup.length === 3 && grouped.own && !grouped.open, JSON.stringify(grouped));
+    check('…and #/history/<id> opens the entry at that decision', grouped.opened, JSON.stringify(grouped));
     await go('#/guide');
     const cov = await run(`(() => { const r = l => [...document.querySelectorAll('#main li')].find(li => li.querySelector('strong')?.textContent === l)?.textContent.replace(/\\s+/g, ' ').trim();
       return [r('Unsaved work'), r('Code'), D.coverage.unsavedRecords, D.coverage.filesOffMap]; })()`);
