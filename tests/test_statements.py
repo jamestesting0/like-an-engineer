@@ -61,7 +61,7 @@ def test_what_the_agent_recorded_reads_in_plain_words_without_record_keys(repo):
     repo.lae("freeze", "ORD", "plan", "--by", "owner", *SESSION)
     repo.lae("new", "flow", "Someone orders a cake")
     repo.lae("freeze", "someone-orders-a-cake", "flow", "--by", "owner", *SESSION)
-    repo.lae("rule", "propose", "Prices are stored in cents", "--source", "code shop/orders.py")
+    repo.lae("rule", "propose", "Prices are stored in cents", "--source", "code shop/orders.py", "--plain", "Prices are kept as whole cents, so totals never round wrongly")
     repo.lae("rule", "adopt", "RULE-1", "--by", "owner", *SESSION)
     said = [w["text"] for w in waiting(repo)]
     assert said[1:] == ["said “A customer can pick a cake” works", "said to start building Order a cake",

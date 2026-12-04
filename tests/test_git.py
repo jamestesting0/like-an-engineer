@@ -258,7 +258,7 @@ def test_a_screenshot_is_copied_into_the_records(repo, tmp_path):
 
 def test_an_applied_playbook_contains_the_whole_proposal(repo):
     from lae import playbook
-    repo.lae("rule", "propose", "Prices are stored in cents", "--source", "code shop/orders.py")
+    repo.lae("rule", "propose", "Prices are stored in cents", "--source", "code shop/orders.py", "--plain", "Prices are kept as whole cents, so totals never round wrongly")
     repo.lae("rule", "adopt", "RULE-1", "--by", "owner", *SESSION)
     doc = playbook.draft(repo.store())
     playbook.set_status(repo.store(), doc.meta["id"], "approved")

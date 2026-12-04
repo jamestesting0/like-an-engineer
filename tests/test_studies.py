@@ -430,7 +430,7 @@ def test_a_waiting_choice_with_no_recommendation_needs_no_short(shop):
 def test_a_criterion_cites_a_requirement_a_house_rule_or_a_decision_not_a_preference(shop):
     import re
     pref = re.search(r"PREF-\d+", shop.lae("pref", "add", "Keep things simple", "--by", "owner", *SESSION)).group()
-    rule = re.search(r"RULE-\d+", shop.lae("rule", "propose", "Prices are stored in cents", "--source", "code shop/prices.py")).group()
+    rule = re.search(r"RULE-\d+", shop.lae("rule", "propose", "Prices are stored in cents", "--plain", "Prices are kept as whole cents, so totals never round wrongly", "--source", "code shop/prices.py")).group()
     dec = json.loads(shop.lae("new", "decision", "Use SQLite", "--why", "One file.", "--json"))["id"]
     write_study(shop, {**parts(), "Criteria": CRITERIA.replace("source: agent", f"source: {pref}")})
     assert f"`{pref}` isn't a requirement, a house rule or a decision" in ready(shop, ok=False)

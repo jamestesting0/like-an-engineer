@@ -546,3 +546,43 @@ def test_a_section_s_lines_are_counted_as_lines(repo):
     out = repo.lae("map", "section", "orders", "What it does", "--text",
                    "Takes the day's orders\nand keeps them until pickup.\n\nStaff can clear\nthem.")
     assert "replaced What it does: 4 lines, was 1" in out
+
+
+def test_what_lae_learned_and_house_rules_carry_their_meaning_for_the_owner(repo):
+    """The owner was asked Right / Not quite about "The code follows strict layers: app, extensions, then db…" and to
+    adopt "Do not add compatibility shims…": statements in the developer's words they can't judge. Each learned item
+    and house rule now carries one plain line for the owner (`plain:`), which the page shows."""
+    from lae.web.state import build
+    assert "--plain" in repo.lae("new", "learned", "Code is in strict layers: app, extensions, features", "--type", "map",
+                                 "--origin", "code", ok=False)
+    repo.lae("new", "learned", "Code is in strict layers: app, extensions, features", "--type", "map", "--origin", "code",
+             "--plain", "Each part of the code only uses the parts below it, which keeps changes contained")
+    assert "--plain" in repo.lae("rule", "propose", "No compatibility shims when moving code", "--source",
+                                 "docs AGENTS.md", ok=False)
+    repo.lae("rule", "propose", "No compatibility shims when moving code", "--source", "docs AGENTS.md",
+             "--plain", "When code moves, old names stop working at once instead of lingering")
+    state = build(repo.store())
+    learned = state["adoption"]["learned"][0]
+    assert learned["plain"] == "Each part of the code only uses the parts below it, which keeps changes contained"
+    rule = next(p for p in state["prefs"] if p["rule"])
+    assert rule["plain"] == "When code moves, old names stop working at once instead of lingering"
+    assert "plain" not in repo.lae("check")
+    # Records written before the field existed are named, so the agent can add the line.
+    for path, old in ((repo.root / ".lae/adoption.md", "- plain: Each part"), (repo.root / ".lae/project.md", "- plain: When code")):
+        text = path.read_text(encoding="utf-8")
+        path.write_text("\n".join(x for x in text.splitlines() if not x.startswith(old)) + "\n", encoding="utf-8")
+    out = repo.lae("check")
+    assert "LEARN-1" in out and "RULE-1" in out and "plain" in out
+
+
+def test_how_it_was_checked_is_read_as_owner_text(repo):
+    """History showed "Reported: ran `lae verify --covers ORD-1` and test_summary passed" to the owner."""
+    from conftest import new_log
+    log = new_log(repo, "Order emails")
+    path = next((repo.root / ".lae/log").rglob(f"{log}*.md"))
+    text = path.read_text(encoding="utf-8").replace(
+        "## How it was checked\n", "## How it was checked\nReported: ran `lae verify --covers ORD-1` and test_summary passed.\n\n"
+        "Not checked: the real email service.\n")
+    path.write_text(text, encoding="utf-8")
+    out = repo.lae("check")
+    assert "How it was checked: `lae verify --covers ORD-1`, test_summary" in out

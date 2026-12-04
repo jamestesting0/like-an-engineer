@@ -553,7 +553,8 @@ def owner_text_findings(store: Store) -> tuple[list[dict], list[dict]]:
 
     The sentences: a part's `summary`, What it does and What people can do here; a flow's steps and branches, less a
     step's bracketed aside with a file path (`(shop/orders.py: save_order)`, its technical detail); a log entry's
-    `title`, `summary`, What changed and Try it yourself; a health item's risk and plan (not its `detail`). Commands
+    `title`, `summary`, What changed, Try it yourself and How it was checked; a health item's risk and plan (not its
+    `detail`). Commands
     people type (`/orders list`), file paths and setting names are fine; the brief isn't read here."""
     from .mapping import flow_steps
     hits: list[dict] = []
@@ -587,6 +588,7 @@ def owner_text_findings(store: Store) -> tuple[list[dict], list[dict]]:
         look(f"{where} summary", d.meta.get("summary"))
         look(f"{where} What changed", d.section("What changed"))
         look(f"{where} Try it yourself", d.section("Try it yourself"))
+        look(f"{where} How it was checked", d.section("How it was checked"))  # its Reported and Not checked lines
     adoption = store.adoption()
     for b in adoption.blocks("Health") if adoption else []:
         look(f"{store.p.rel(adoption.path)} {b.id}", f"{b.title}\n{b.get('plan') or ''}")
@@ -607,6 +609,16 @@ def check_owner_text(store: Store, full: bool = False) -> list[str]:
                         f"{'don' if many else 'doesn'}'t end with who can use it in at most {WHO_WORDS} words (such as "
                         f"“{lines[0][:60]}”); end each with (Anyone), (Members), (Staff), (Senior staff) or a short role "
                         "of the project's own, such as (Customers).")
+    # The owner is asked to confirm what LAE learned and to adopt house rules: each needs its meaning in plain words.
+    adoption = store.adoption()
+    unplain = [b.id for b in (adoption.blocks("Learned") if adoption else []) if b.get("state") in ("open", None, "")
+               and not b.get("plain")]
+    unplain += [b.id for b in store.prefs() if b.id.startswith("RULE-") and b.get("status") != "retired" and not b.get("plain")]
+    if unplain:
+        warnings.append(f"{', '.join(unplain)}: no plain meaning for the owner, who is asked to confirm or adopt "
+                        f"{'them' if len(unplain) > 1 else 'it'}; add one line under it, `- plain: <what it means for "
+                        "them>`, such as \"Each part of the code only uses the parts below it, which keeps changes "
+                        "contained\".")
     if hits:
         cut = len(hits) if full else 6
         shown = "; ".join(f"{h['where']}: {', '.join(h['names'])}" for h in hits[:cut])

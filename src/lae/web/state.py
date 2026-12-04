@@ -898,7 +898,8 @@ def adoption_state(store: Store) -> dict | None:
         learned.append({"id": b.id, "kind": str(b.get("kind") or "other").capitalize(), "text": b.title,
                         "origin": {"code": "Read in the code", "history": "From project history", "session": "Said in a past session",
                                    "docs": "From your docs"}.get(b.get("origin"), "Agent assumption"),
-                        "detail": b.get("detail") or "", "state": b.get("state") or "open", "rule": b.get("record") or None})
+                        "detail": b.get("detail") or "", "plain": b.get("plain") or None, "state": b.get("state") or "open",
+                        "rule": b.get("record") or None})
     read = dict(data.get("read") or {})
     survey = read_json(store.p.local / "survey.json", None)
     if survey:
@@ -1073,7 +1074,8 @@ def _build(store: Store) -> dict:
         "comps": comps, "mapFiles": map_files,
         "flows": list(flows.values()),
         "workflows": workflows_state(store, people, inbox),
-        "prefs": [{"id": b.id, "text": b.title, "status": b.get("status") or "proposed", "rule": b.id.startswith("RULE-"),
+        "prefs": [{"id": b.id, "text": b.title, "plain": b.get("plain") or None, "status": b.get("status") or "proposed",
+                   "rule": b.id.startswith("RULE-"),
                    "source": describe_source(b.get("source") or "", people), "conflict": b.get("conflicts") or None}
                   for b in store.prefs()],
         "acks": [{"id": a["id"], "text": a["text"], "quote": a["quote"], "at": local(a["at"]), "kind": a["kind"], "ref": a["ref"],

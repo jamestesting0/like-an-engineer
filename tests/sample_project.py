@@ -199,7 +199,7 @@ def build(root: Path) -> Path:
          "| Domain | cornerbakery.example, the site's address | Lena's account | €12 a year | 2027-03-01 |\n")
     lae(root, "pref", "add", "Everything customers read is friendly and short", "--by", "owner", "--via", "chat",
         "--session", SESSION, "--quote", "keep everything customers read friendly and short")
-    lae(root, "rule", "propose", "Prices are stored in cents", "--source", "code shop/orders.py", "--seen-in", "shop/orders.py")
+    lae(root, "rule", "propose", "Prices are stored in cents", "--source", "code shop/orders.py", "--plain", "Prices are kept as whole cents, so totals never round wrongly", "--seen-in", "shop/orders.py")
 
     # A client note, a feature with requirements and questions, agreed.
     src = new_id(lae(root, "new", "source", "Kick-off call with Lena", "--type", "call",

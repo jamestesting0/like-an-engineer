@@ -247,8 +247,11 @@ def cmd_new(args):
         prefix = "LEARN" if kind == "learned" else "HEALTH"
         bid = store.next_numbered(prefix, doc)
         if kind == "learned":
+            if not args.plain:
+                raise LaeError('Add what it means for the owner, in one plain line: --plain "<meaning>". They are asked '
+                               "whether it is right, so it must be in words they can judge.")
             fields = {"kind": args.type or "other", "origin": args.origin or "agent", "detail": args.summary or "",
-                      "state": "open", "reviewed": "", "record": ""}
+                      "plain": args.plain, "state": "open", "reviewed": "", "record": ""}
         else:
             fields = {"level": args.level or "warn", "plan": args.plan or "", "state": "open",
                       **({"detail": args.detail} if args.detail else {})}
@@ -357,7 +360,10 @@ def cmd_statement(args):
     elif c == "reason":
         doc = st.reason(store, args.id, args.text or "", said(args), keep_draft=args.keep_draft)
     elif c in ("pref", "rule") and args.action == "propose":
-        doc, pid = st.propose(store, args.target, c == "rule", args.source or "", args.seen_in or "")
+        if c == "rule" and not args.plain:
+            raise LaeError('Add what the rule means for the owner, in one plain line: --plain "<meaning>". They adopt it '
+                           "or not, so it must be in words they can judge.")
+        doc, pid = st.propose(store, args.target, c == "rule", args.source or "", args.seen_in or "", args.plain or "")
         print(f"Proposed {pid}; the owner adopts it with `lae {c} adopt {pid}`.")
     elif c == "pref":
         if args.action == "add":
@@ -1250,7 +1256,7 @@ NEW_KINDS = {
         "--feature": "the key of the feature it serves"}),
     "learned": ("Record something learned while adopting the project, for the owner to confirm.", "<fact>", {
         "--type": "requirement, decision, rule, map or history", "--origin": "code, history, session or docs",
-        "--summary": "where it came from"}),
+        "--summary": "where it came from", "--plain": "required: what it means for the owner, in one plain line"}),
     "health": ("Record a risk found in the project.", "<the risk, in plain words>", {
         "--level": "warn (the default) or risk", "--plan": "the proposed fix, in plain words",
         "--detail": "the technical detail: modules, functions, tools"}),
@@ -1294,7 +1300,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("kind", choices=["feature", "source", "plan", "decision", "log", "part", "flow", "study", "learned", "health"])
     s.add_argument("title", nargs="?", default="")
     for flag in ("--key", "--summary", "--type", "--feature", "--scope", "--parent", "--role", "--id", "--by", "--reason",
-                 "--why", "--session", "--stage", "--origin", "--level", "--plan", "--detail"):
+                 "--why", "--session", "--stage", "--origin", "--level", "--plan", "--detail", "--plain"):
         s.add_argument(flag)
     s.add_argument("--size", choices=["light", "standard", "deep"], help="a study: how much research it needs (required)")
     s.add_argument("--shape", choices=["choice", "explain", "method", "rewrite"], help="a study: the kind of question (default: choice)")
@@ -1363,6 +1369,8 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("target", help="the preference or rule in words (add, propose) or its ID")
         s.add_argument("--source", help="propose: where you saw it, e.g. \"code server/db.py\"")
         s.add_argument("--seen-in", help="propose: files where it's followed")
+        s.add_argument("--plain", help="propose: " + ("required for a house rule: " if name == "rule" else "") +
+                       "what it means for the owner, in one plain line")
         add_said(s, by_required=False)
     s = p("learned", cmd_statement, help="review something LAE learned")
     s.add_argument("state", choices=["right", "corrected", "adopted", "rejected"])

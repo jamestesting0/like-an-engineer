@@ -446,7 +446,7 @@ def pref_add(store: Store, text: str, said: Said, rule: bool = False, status: st
     return doc, pid
 
 
-def propose(store: Store, text: str, rule: bool, source: str, seen_in: str = "") -> tuple[Doc, str]:
+def propose(store: Store, text: str, rule: bool, source: str, seen_in: str = "", plain: str = "") -> tuple[Doc, str]:
     """A preference or house rule the agent noticed (in code, docs or history); it waits for the owner to adopt it."""
     if not source:
         raise LaeError("Say where you saw it: --source \"code server/db.py\" (or docs <file>, history <range>).")
@@ -455,6 +455,8 @@ def propose(store: Store, text: str, rule: bool, source: str, seen_in: str = "")
     fields = {"status": "proposed", "source": source, "since": ids.now_iso()}
     if seen_in:
         fields["seen_in"] = seen_in
+    if plain:
+        fields["plain"] = plain  # what the rule means for the owner, who adopts it or not
     doc.put_block(Block(pid, text, fields), section="Standing preferences", heading="Standing preferences and house rules")
     doc.save()
     return doc, pid
