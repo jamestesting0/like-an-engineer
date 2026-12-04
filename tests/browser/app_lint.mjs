@@ -182,7 +182,7 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
 
   // 4. An icon beside text sits on the text's centre line.
   for (const svg of main.querySelectorAll('svg')) { if (!vis(svg) || !shown(svg) || svg.closest('.canvas, .flowwrap, .seg') || svg.parentElement.closest('svg')) continue;
-    const ir = svg.getBoundingClientRect(); if (ir.height > 24) continue;
+    const ir = svg.getBoundingClientRect(); if (ir.height > 24 || svg.closest(".btn.icon")) continue;  // an icon button has no words beside its icon
     let host = svg.parentElement; for (let i = 0; i < 3 && host && !walker(host).some(n => !svg.contains(n)); i++) host = host.parentElement; if (!host) continue;
     const after = walker(host).find(n => !svg.contains(n) && (svg.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) && !n.parentElement.closest('.sr'));
     if (!after) continue; const rg = document.createRange(), t = after.textContent, i0 = t.search(/\S/); rg.setStart(after, i0); rg.setEnd(after, Math.min(t.length, i0 + 1));
@@ -372,7 +372,7 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
   // heading, a status, a reference to a source or a box of a diagram (its words are the content it opens).
   const words = el => [...el.childNodes].map(n => n.nodeType === 3 ? n.textContent : n.nodeType === 1 && !n.matches('.sr, kbd, svg') && getComputedStyle(n).display !== 'none' ? words(n) : '').join(' ');
   for (const b of document.querySelectorAll('.app :is(button, a.btn, [role=button], input[type=submit], input[type=button])')) {
-    if (diagram(b) || b.matches('[role=tab], .rowlink, .req > button, .fsec-t, .fpart-t, .mbox, .chip, .ref, .steplist button, .gnav button') || b.closest('.tabs, .segc, .seg-switch, .crumbs')) continue;
+    if (diagram(b) || b.matches('[role=tab], .rowlink, .req > button, .fsec-t, .fpart-t, .mbox, .chip, .ref, .steplist button, .gnav button') || b.closest('.tabs, .segc, .seg-switch, .crumbs, .gsel')) continue;  // .gsel: the guide's section picker names the section shown, a choice, not an action
     const label = (b.matches('input') ? b.value : words(b)).trim().replace(/\s+/g, ' ');
     if (label.split(' ').filter(w => /[\p{L}\d]/u.test(w)).length > 2 && !BUTTON_WORDS_OK.some(re => re.test(label))) add('button-words', b, JSON.stringify(label) + ': at most two words, the subject in the text around it'); }
 
@@ -393,6 +393,71 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
 
   // 28. A row that opens something is never an underlined link: the row is the target.
   for (const a of main.querySelectorAll('.rowlink, tr[data-href] a')) if (vis(a) && shown(a) && getComputedStyle(a).textDecorationLine.includes('underline')) add('underlined-row', a, 'an underlined row title');
+  // 29. One alignment line per row: whatever trails a row's title (a count, a status, a chevron, a button, the last
+  // cell, a Copy) is centred on the title's first line, within 2 px. A chevron drawn by the row itself (::after) is
+  // measured where it is drawn.
+  { const firstLine = el => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode()) && (!t.textContent.trim() || t.parentElement.closest('.sr, kbd'))); if (!t) return null;
+      const r = document.createRange(); r.selectNodeContents(t); const q = [...r.getClientRects()].find(x => x.width > 0); return q ? q.top + q.height / 2 : null; };
+    const mid = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+    const drawn = el => { const a = getComputedStyle(el, '::after'); if (!a.content || a.content === 'none' || a.position !== 'absolute' || !(parseFloat(a.borderRightWidth) > 0)) return null;
+      const cb = getComputedStyle(el).position === 'static' ? el.offsetParent || el : el, r = cb.getBoundingClientRect(), s = getComputedStyle(cb); return r.top + parseFloat(s.borderTopWidth) + parseFloat(a.top) + parseFloat(a.marginTop) + parseFloat(a.height) / 2; };
+    const ROWS = [['.list > li', 'li .t, li .rt, li > p, li > span, li', [':scope .feat-row > .cnt, :scope .feat-row > .chip, :scope .need-act, :scope > .rowlink > .cnt']],
+      ['table.reqs tr[data-href]', 'td:nth-child(2)', [':scope > td:last-child']], ['.req > button', '.rt', [':scope .st-col > .st, :scope > .chev']],
+      ['.panel-h', 'h2, h3', [':scope > :not(h2, h3, .sr)']], ['.cmdwrap', 'pre', [':scope > [data-copy-cmds]']], ['.next-in', '.next-t', [':scope > .btn']]];
+    for (const [sel, titleSel, trail] of ROWS) for (const row of main.querySelectorAll(sel)) { if (!vis(row) || !shown(row) || diagram(row)) continue;
+      const title = row.querySelector(titleSel) || row, line = firstLine(title); if (line == null) continue;
+      const items = [...row.querySelectorAll(trail.join(', '))].filter(x => vis(x) && !title.contains(x) && x !== title).filter(x => x.getBoundingClientRect().top < line + 12)  // what wraps onto a line under the title (a phone) isn't beside it
+        .map(x => [x, x.matches('td') ? firstLine(x) : mid(x)]);
+      const own = drawn(sel.startsWith('table') ? row.lastElementChild : row); if (own != null) items.push([row, own]);
+      for (const [x, c] of items) if (c != null && Math.abs(c - line) > 2) { add('row-align', x === row ? row : x, (c - line).toFixed(1) + 'px off the first line of ' + name(title).slice(0, 50) + (x === row ? ' (its chevron)' : '')); break; } } }
+
+  // 30. At most two bordered surfaces nested (a section, an item in it): a framed box inside a framed box inside a
+  // framed box is one frame too many. Controls (buttons, fields, pills, chips) aren't surfaces.
+  { const framed = el => { const s = getComputedStyle(el); if (s.display.startsWith('inline') || el.matches('button, .btn, input, select, textarea, .chip, .st, .cnt, .pill, code, kbd, .segc, .opt, label, .whotag, .mchip, .tabs, .tabs *, .pop')) return false;
+      return ['Top', 'Right', 'Bottom', 'Left'].every(k => parseFloat(s['border' + k + 'Width']) > 0 && s['border' + k + 'Style'] !== 'none' && !/^rgba\(0, 0, 0, 0\)$/.test(s['border' + k + 'Color'])); };
+    for (const el of main.querySelectorAll('*')) { if (!vis(el) || !shown(el) || diagram(el) || !framed(el)) continue; let n = 0;
+      for (let x = el.parentElement; x && x !== document.body; x = x.parentElement) if (framed(x)) n++;
+      if (n >= 2) add('nested-frames', el, 'a framed box inside ' + n + ' framed boxes'); } }
+
+  // 31. A divider spans its row and runs straight: a border on one side only (a row's separator) has no rounded ends,
+  // which drew short curved strokes at the ends of the rows.
+  for (const el of main.querySelectorAll('*')) { if (!vis(el) || !shown(el) || diagram(el)) continue; const s = getComputedStyle(el);
+    const on = k => parseFloat(s['border' + k + 'Width']) > 0 && s['border' + k + 'Style'] !== 'none' && !/^rgba\(0, 0, 0, 0\)$/.test(s['border' + k + 'Color']);
+    const sides = ['Top', 'Right', 'Bottom', 'Left'].filter(on); if (!sides.length || sides.length === 4) continue;
+    const r = k => parseFloat(s['border' + k + 'Radius']) || 0;
+    const curved = (sides.includes('Top') && (r('TopLeft') || r('TopRight'))) || (sides.includes('Bottom') && (r('BottomLeft') || r('BottomRight')));
+    if (curved) add('divider', el, 'a ' + sides.join('/').toLowerCase() + ' divider with rounded ends'); }
+  // 32. A universal action is its icon (Copy, Download, Export, Close, Back, Search, Filter, Undo, Edit, Delete,
+  // Remove, Add, Settings, Show map, Show files, More), never the word; an icon button has a tooltip and a name.
+  for (const b of document.querySelectorAll('.app :is(button, a.btn)')) { if (!vis(b) || !shown(b) || diagram(b) || b.closest('.tabs, .segc, .crumbs, .maptool, .mapctl, .zoomctl')) continue;
+    const label = words(b).trim().replace(/\s+/g, ' ');
+    if (!label && b.querySelector('svg') && (!b.getAttribute('aria-label') || !b.getAttribute('title'))) add('icon-name', b, 'an icon button without ' + (!b.getAttribute('aria-label') ? 'an accessible name' : 'a tooltip'));
+    if (/^(copy|copy all|copy message|download|export|export guide|close|back|search|filter|undo|edit|delete|remove|remove picture|add|add picture|settings|show map|show files|more)$/i.test(label)) add('icon-word', b, JSON.stringify(label) + ' is a universal action: its icon, named in its tooltip'); }
+
+  // 33. A set of actions is one set: buttons side by side share height, radius and font size; a bare text button never
+  // sits beside a main button; a secondary button's words are at 7:1.
+  for (const g of main.querySelectorAll('.actions, .review-act, .rec-act')) { const bs = [...g.children].filter(b => b.matches('.btn:not(.icon)') && vis(b)); if (bs.length < 2) continue;
+    const key = b => { const s = getComputedStyle(b); return [Math.round(b.getBoundingClientRect().height), s.borderTopLeftRadius, s.fontSize].join('/'); };
+    if (new Set(bs.map(key)).size > 1) add('button-set', g, 'buttons of ' + [...new Set(bs.map(key))].join(' and ') + ' (height/radius/font) in one set');
+    const bare = b => { const s = getComputedStyle(b); return !(parseFloat(s.borderTopWidth) > 0 && !/^rgba\(0, 0, 0, 0\)$/.test(s.borderTopColor)) && !((rgba(s.backgroundColor) || [0, 0, 0, 0])[3] > 0); };
+    if (bs.some(b => b.matches('.primary')) && bs.some(b => !b.matches('.primary') && bare(b))) add('button-set', g, 'a bare text button beside a main button');
+    for (const b of bs) if (!b.matches('.primary')) { const [bg] = backOf(b), fg = rgba(getComputedStyle(b).color); if (bg && fg) { const r = ratio(fg, bg); if (r < 7) add('button-set', b, 'a secondary button’s words at ' + r.toFixed(2) + ':1, needs 7:1'); } } }
+  // 34. Every list is the same row: rows that open something (a list's, History's, a table's) share their side padding,
+  // their title's size and weight, and draw the same hover box (a fill behind the row, never an underline). Rows that
+  // carry a button of their own (Not now) leave room above and below it, so their top padding is theirs.
+  { const rows = [...main.querySelectorAll('.list > li:has(> .rowlink, .need .rowlink), .entry:has(.t a)')].filter(r => vis(r) && shown(r) && !diagram(r));
+    const key = r => { const s = getComputedStyle(r), t = r.querySelector('.t'), ts = t && getComputedStyle(t), b = getComputedStyle(r, '::before');
+      return [s.paddingLeft, s.paddingRight, ts ? ts.fontSize + ' ' + ts.fontWeight : '', b.content !== 'none' && b.position === 'absolute' ? 'box' : 'no box'].join(' | '); };
+    const tops = new Set(rows.filter(r => !r.matches(':has(.need-act)')).map(r => getComputedStyle(r).paddingTop)); if (tops.size > 1) add('row-drift', rows[0], 'rows with top paddings of ' + [...tops].join(', '));
+    const seen = new Map(); for (const r of rows) { const k = key(r); if (!seen.has(k)) seen.set(k, r); }
+    if (seen.size > 1) { const [[k0], ...rest] = [...seen]; for (const [k, r] of rest) add('row-drift', r, 'a row of ' + k + ', where ' + name(seen.get(k0)).slice(0, 40) + ' is ' + k0); } }
+
+  // 35. No row title is underlined under the mouse: the row's box says it opens.
+  { const titles = [...main.querySelectorAll('.rowlink, .rowlink .t, .entry .t a, tr[data-href] a, .dgroup a')];
+    for (const sheet of document.styleSheets) { let rules; try { rules = sheet.cssRules; } catch { continue; }
+      for (const r of rules) { if (!r.selectorText || !r.selectorText.includes(':hover') || !/underline/.test(r.style.textDecoration + r.style.textDecorationLine)) continue;
+        for (const sel of r.selectorText.split(',')) { const bare = sel.replace(/:hover/g, '').trim(); let hit; try { hit = titles.find(t => t.matches(bare)); } catch { continue; }
+          if (hit) { add('hover-underline', hit, 'underlined under the mouse by ' + sel.trim()); break; } } } } }
   closed.forEach(d => { d.open = false; });
   return out;
 })()`;

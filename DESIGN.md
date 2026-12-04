@@ -286,7 +286,8 @@ There is one selected look: the **Selection** fill, Ink text, weight 600. It is 
 - **An action standing on its own** ("Open", "See all", "Show files", "Not now", "Show more") is the quiet button: its words alone, Ink 2, a soft fill under the mouse.
 - **Navigation on a card's heading row** is an icon button whose tooltip and accessible name say where it goes ("All work in History"); it is not a line of its own.
 - **Jumps within a page** (the guide's sections) are a row of pills.
-- **An icon only where it adds meaning:** a button with words has none; an icon button (no words) has its tooltip and accessible name; a toolbar button whose words a phone hides keeps its icon. **A label has one style everywhere**: Approve is primary wherever it is, Add idea is the outlined button, an optional chore ("Add reasons") is quiet.
+- **A universal action is its icon:** Copy, Download and Export, Close, Back, Search, Filter, Undo, Edit, Remove, Add, Settings, Show on the map, Show files, More. One icon per meaning across the app; the button is quiet, 32 px (44 on touch), with its name in its tooltip and accessible name; Copy shows a check for a moment once it has copied. A decision keeps its words (Adopt, Approve, Agree, Save, Not now, Report problem, Check, Answer). A button with words has no icon.
+- **A set of actions is one set:** beside a main button every button has its height, radius and type; the other is a secondary button (an outline on a raised face, ink words at 7:1 or more), never bare grey text. A quiet text button stands alone. **A label has one style everywhere**: Approve is primary wherever it is, Add idea is the outlined button, an optional chore ("Add reasons") is quiet.
 - **A confirm/deny pair is one joined control** ("Right · Not right"): two halves of one outline.
 - **A row that opens is itself the link** (a map card's title opens its part; never a row of identical "Open" buttons).
 - **A record opens one way:** as its own page, with a crumb back to the list it came from (a decision, a piece of work, a client note, a plan).
@@ -294,6 +295,10 @@ There is one selected look: the **Selection** fill, Ink text, weight 600. It is 
 - **Primary:** Action green fill, white text. One per area. **Secondary:** a subtle outline, no fill; a soft fill under the mouse. **Quiet:** words alone, a soft fill under the mouse. Every button has hover, focus and disabled states.
 
 ### Rows and cards
+- **One alignment line per row:** whatever trails a row's title (a count, a status, a time, a chevron, a button, the last cell of a table row, Copy beside a command) is centred on the title's first line, in every list, table, card heading and disclosure.
+- **At most two framed surfaces nested** (a section, an item in it). A code block inside a disclosure has no frame of its own.
+- **Dividers run straight across the row**, never with rounded ends; the row's hover box is drawn behind it.
+- **Every list is the same row:** Features, All requirements, History, Home, Needs you, Plans, Studies, Search and decisions share the side padding, the title (15 px, 500), the hover box and the chevron. History's days are quiet labels inside one list, and a time trails its title. Nothing in a row is underlined under the mouse.
 - **A row that opens something is one target:** the whole row is the link (its title link covers it), it fills under the mouse, and a chevron at its right says it opens. Buttons inside it stay their own targets. Nothing in it is underlined.
 - **A short list (up to six rows) shows each row as its own card**, with an 8px gap. **A long list is one surface with dividers**; its row becomes a box only under the mouse. Tables whose rows open something follow the long-list rule.
 - **A row that opens in place** (a risk, Technical detail, "What your agent reads") is a hover card too: the whole row toggles, its chevron at the right turns as it opens, and what it opens follows inside the same card. A risk's severity is a small dot in its colour, not a warning sign.

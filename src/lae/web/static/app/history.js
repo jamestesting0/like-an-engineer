@@ -51,7 +51,7 @@ function entryFull(l){
     ${hist ? `<p class="small soft" style="margin-top:6px">${esc(l.origin)}. Nothing was checked at the time.</p>` : ''}
     ${l.notChecked ? `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span>${l.notCheckedWhat ? `<strong>Not checked:</strong> ${rich(l.notCheckedWhat)}.` : rich(l.notChecked)}</span></p>` : ''}
     ${l.stamped && !l.checkpoint ? `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span>Not saved as a checkpoint yet. Your agent asks you in the chat before saving (Settings: Ask me first).</span></p>` : ''}
-    ${l.checkpoint && !hist ? `<div class="actions" style="margin-top:10px"><span class="cp">${icon('flag')}Checkpoint saved</span>${l.undoRequested ? '' : `<button class="btn quiet small" type="button" data-undo="${l.id}" aria-expanded="${UI.undoOpen === l.id}" aria-label="Undo this change">Undo</button>`}${undo}</div>` : ''}
+    ${l.checkpoint && !hist ? `<div class="actions" style="margin-top:10px"><span class="cp">${icon('flag')}Checkpoint saved</span>${l.undoRequested ? '' : `${iconButton('undo', 'Undo this change', `data-undo="${l.id}" aria-expanded="${UI.undoOpen === l.id}"`)}`}${undo}</div>` : ''}
   </div></article>`;
 }
 /* ----- History: what happened and why (web-app.md §3, History) ----- */
@@ -67,7 +67,8 @@ function historyHead(cur){
 // Grouped by day, newest first.
 const byDay = (items, dateOf, row) => { const days = [];
   items.forEach(x => { const d = dateOf(x).slice(0, 10); if (!days.length || days.at(-1)[0] !== d) days.push([d, []]); days.at(-1)[1].push(x); });
-  return days.map(([d, xs]) => `<h2 class="day">${fmtDay(d)}</h2><section class="panel">${xs.map(row).join('')}</section>`).join(''); };
+  // One list, its days quiet labels inside it: a day with one entry is a row like any other, not a box of its own.
+  return `<section class="panel elist">${days.map(([d, xs]) => `<h2 class="day">${fmtDay(d)}</h2>${xs.map(row).join('')}`).join('')}</section>`; };
 function vHistory(filter){
   filter = HISTORY.some(([k]) => k === filter) ? filter : 'all';
   UI.historyFilter = filter;
@@ -92,9 +93,9 @@ function timeline(){
   // Work, decisions, and what you (or your client) did: agreements, approvals, answers; and each change to a risk.
   const all = [...D.log.map(l => ({l, at:l.date})), ...D.decisions.filter(d => d.status !== 'proposed' && d.at).map(d => ({d, at:d.at})), ...(D.historyEvents || []).map(e => ({e, at:e.at}))];
   const items = collApply('history', all, {text:x => x.l ? x.l.title + ' ' + x.l.summary : x.d ? `${x.d.title} ${x.d.summary} ${x.d.why || ''}` : `${x.e.title} ${x.e.detail}`, sortKey:{date:x => x.at, title:x => (x.l || x.d || x.e).title}});
-  const shown = togetherDecisions(items.slice(0, UI.histLimit)), row = x => x.l ? entry(x.l) : x.ds ? decisionGroup(x.ds) : x.d ? decisionEntry(x.d) : eventEntry(x.e);
+  const entries = togetherDecisions(items), shown = entries.slice(0, UI.histLimit), row = x => x.l ? entry(x.l) : x.ds ? decisionGroup(x.ds) : x.d ? decisionEntry(x.d) : eventEntry(x.e);
   const list = !items.length ? `<section class="panel">${noResults()}</section>` : UI.coll.history.sort === 'date' ? byDay(shown, x => x.at, row) : `<section class="panel">${shown.map(row).join('')}</section>`;
-  return `${collBar('history', items.length, all.length)}${list}${moreRow('hist', shown.length, items.length, 30)}`;
+  return `${collBar('history', items.length, all.length)}${list}${moreRow('hist', shown.length, entries.length, 30)}`;
 }
 /* What every decision in a list shares is said once, above it: who decided and when, when all share it, and a reason
    label two in three share ("13 of 15: original reason unknown"). Rows then show only what sets them apart, so amber

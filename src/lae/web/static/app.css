@@ -11,7 +11,7 @@
   --btn:#1a6155; --btn-hover:#154f46; --on-btn:#ffffff;
   --ctl:36px; --ctl-sm:30px;
   /* Three text sizes (page title, body, meta) and one rhythm: a row's padding, the gap between cards, between sections. */
-  --fs-title:26px; --fs-body:15px; --fs-meta:13px; --row-y:12px; --row-x:16px; --gap:8px; --sect:24px;
+  --lh:22.5px; --fs-title:26px; --fs-body:15px; --fs-meta:13px; --row-y:12px; --row-x:16px; --gap:8px; --sect:24px;
   --radius:12px;
   --font:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
@@ -59,7 +59,7 @@ a:hover{color:var(--accent-hover);text-decoration-color:currentColor}
 .links a{display:block;padding:4px 0;color:var(--ink);text-decoration:none;font-weight:500}
 .links a:hover{text-decoration:underline;text-decoration-color:var(--ink3)}
 .reqs td a,.meta a,.kv a,.kind a,a.id{text-decoration:none}
-.reqs td a:hover,.meta a:hover,.kv a:hover,.kind a:hover{text-decoration:underline}
+.meta a:hover,.kv a:hover,.kind a:hover{text-decoration:underline}
 a.quiet{color:var(--ink2);text-decoration:none}
 a.quiet:hover{color:var(--ink);text-decoration:underline}
 /* Focus is for keyboards. After a press of the mouse or a finger nothing shows a ring, even where the browser decides a
@@ -129,7 +129,10 @@ nav .sep{height:1px;background:var(--line);margin:10px 8px}
 
 /* surfaces */
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
-.panel-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 12px;padding:16px 20px 12px}
+.panel-h{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px 12px;padding:16px 20px 12px}
+.panel-h>:is(h2, h3){line-height:20px}
+.panel-h>:not(h2, h3){flex:none;line-height:20px}
+.panel-h>.btn,.panel-h>.actions{margin-block:calc((20px - var(--ctl-sm)) / 2)}
 .panel-h a{font-size:13px}
 .grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px;align-items:start}
 .stack{display:grid;gap:22px}
@@ -149,18 +152,21 @@ nav .sep{height:1px;background:var(--line);margin:10px 8px}
    surface with dividers, its row a box only under the mouse. */
 .list:has(.rowlink){display:grid;padding:4px 8px 8px}
 .list>li{min-width:0}
-.list:has(.rowlink)>li,.list:has(.rowlink)>li:first-child{position:relative;border:0;border-top:1px solid var(--line2);border-radius:8px;padding:var(--row-y) 44px var(--row-y) 12px}
+.list:has(.rowlink)>li,.list:has(.rowlink)>li:first-child{position:relative;isolation:isolate;border:0;border-top:1px solid var(--line2);border-radius:0;padding:var(--row-y) 44px var(--row-y) var(--row-x)}
+.list:has(.rowlink)>li::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:8px}
 .list:has(.rowlink)>li:first-child{border-top-color:transparent}
-.list:has(.rowlink)>li:not(:has(.rowlink)){padding-right:12px}
-.list:has(.rowlink)>li:has(.rowlink):hover{background:var(--neutral-soft)}
+.list:has(.rowlink)>li:not(:has(.rowlink)){padding-right:var(--row-x)}
+.list:has(.rowlink)>li:has(.rowlink):hover::before{background:var(--neutral-soft)}
 .list:has(.rowlink)>li:hover,.list:has(.rowlink)>li:hover+li{border-top-color:transparent}
 .list:has(.rowlink):not(:has(>li:nth-child(7))){gap:var(--gap);padding:4px var(--row-x) var(--row-x)}
 .list:has(.rowlink):not(:has(>li:nth-child(7)))>li{border:1px solid var(--line);border-radius:10px;padding-left:var(--row-x);background:var(--surface)}
 .list:has(.rowlink):not(:has(>li:nth-child(7)))>li:not(:has(.rowlink)){padding-right:var(--row-x)}
-.list:has(.rowlink):not(:has(>li:nth-child(7)))>li:has(.rowlink):hover{border-color:var(--ink3);background:var(--neutral-soft)}
+.list:has(.rowlink):not(:has(>li:nth-child(7)))>li:has(.rowlink):hover{border-color:var(--ink3)}
 .list.flat:has(.rowlink){padding:0}
-.list:has(.rowlink)>li:has(.rowlink)::after{content:"";position:absolute;right:18px;top:50%;width:7px;height:7px;margin-top:-4px;border-right:1.6px solid var(--ink3);border-bottom:1.6px solid var(--ink3);transform:rotate(-45deg);pointer-events:none}
+.list:has(.rowlink)>li:has(.rowlink)::after{content:"";position:absolute;right:18px;top:calc(var(--row-y) + var(--lh) / 2);width:7px;height:7px;margin-top:-4.5px;border-right:1.6px solid var(--ink3);border-bottom:1.6px solid var(--ink3);transform:rotate(-45deg);pointer-events:none}
 .list .rowlink{display:block;color:inherit;text-decoration:none}
+/* The row is the target (and tall enough on a phone): its title link adds no padding of its own. */
+.list>li .rowlink{padding-block:0!important;min-height:24px}
 .list .rowlink::after{content:"";position:absolute;inset:0;border-radius:inherit}
 .list .rowlink:focus-visible{outline:none}
 .list>li:has(.rowlink:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
@@ -168,7 +174,8 @@ nav .sep{height:1px;background:var(--line);margin:10px 8px}
 .rowlink:hover .t{color:inherit}
 /* A table whose rows open something is a long list: one surface, dividers, the row a box under the mouse. */
 table.reqs tr[data-href] td:last-child{position:relative;padding-right:44px}
-table.reqs tr[data-href] td:last-child::after{content:"";position:absolute;right:18px;top:50%;width:7px;height:7px;margin-top:-4px;border-right:1.6px solid var(--ink3);border-bottom:1.6px solid var(--ink3);transform:rotate(-45deg)}
+table.reqs td{line-height:var(--lh)}
+table.reqs tr[data-href] td:last-child::after{content:"";position:absolute;right:18px;top:calc(11px + var(--lh) / 2);width:7px;height:7px;margin-top:-4.5px;border-right:1.6px solid var(--ink3);border-bottom:1.6px solid var(--ink3);transform:rotate(-45deg)}
 table.reqs tr[data-href]:hover td{background:var(--neutral-soft)}
 table.reqs tr[data-href]:hover td:first-child{border-radius:8px 0 0 8px}
 table.reqs tr[data-href]:hover td:last-child{border-radius:0 8px 8px 0}
@@ -180,6 +187,9 @@ table.reqs tr[data-href] a{color:inherit;text-decoration:none}
 .trail a:hover{background:var(--neutral-soft);border-color:var(--ink3);text-decoration:none}
 .trail a::after{content:none}
 
+/* At most two framed surfaces nested (a section, an item in it): a third frame inside them drops its line. */
+:is(.panel, details:is(.more, .tech, .risk, .card), .req, .qcard, .list:has(.rowlink):not(:has(>li:nth-child(7)))>li) :is(.panel, details:is(.more, .tech, .risk, .card), .req, .qcard, .list:has(.rowlink):not(:has(>li:nth-child(7)))>li) :is(.panel, details:is(.more, .tech, .risk, .card), .req, .qcard, .list:has(.rowlink):not(:has(>li:nth-child(7)))>li, .trail a, pre, .cmdwrap){border-color:transparent!important}
+details pre{border-color:transparent}
 /* A row that opens in place is a hover card too (DESIGN.md, Disclosures): the whole row toggles, its chevron at the
    right turns as it opens, and what it opens follows inside the same card. */
 details:is(.more, .tech, .risk, .card){border:1px solid var(--line);border-radius:10px;background:var(--surface)}
@@ -199,7 +209,7 @@ details:is(.more, .tech, .risk, .card)[open]::details-content{height:auto}
 /* controls: one height per row (--ctl), so a search, its selects and its buttons line up */
 /* Buttons (DESIGN.md, Links and buttons): one main button per area in the accent tone; a secondary one a subtle
    outline; a minor action quiet text with a hover fill. Words alone: an icon only on a button without words. */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:var(--ctl);border:1px solid var(--line);background:transparent;color:var(--ink);padding:4px 14px;border-radius:9px;font-size:15px;font-weight:500;cursor:pointer;text-decoration:none;line-height:1.35;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:var(--ctl);border:1px solid var(--field);background:var(--raise);color:var(--ink);padding:4px 14px;border-radius:9px;font-size:15px;font-weight:500;cursor:pointer;text-decoration:none;line-height:1.35;white-space:nowrap}
 .btn:hover{border-color:var(--ink3);background:var(--neutral-soft)}
 .btn.primary{background:var(--btn);border-color:var(--btn);color:var(--on-btn)}
 .btn.primary:hover{background:var(--btn-hover);border-color:var(--btn-hover)}
@@ -212,7 +222,16 @@ details:is(.more, .tech, .risk, .card)[open]::details-content{height:auto}
 .pair>.btn:last-child{border-radius:0 9px 9px 0}
 .pair>.btn:hover,.pair>.btn:focus-visible{position:relative;z-index:1}
 .btn.small{min-height:var(--ctl-sm);padding:3px 10px;font-size:13px}
-.btn.icon{min-width:var(--ctl-sm);min-height:var(--ctl-sm);padding:0}
+.btn.icon{min-width:max(32px, var(--ctl-sm));min-height:max(32px, var(--ctl-sm));padding:0;color:var(--ink2)}
+.btn.icon:hover{color:var(--ink)}
+.btn.icon .cnt{margin-left:-2px;margin-right:6px}
+.btn.icon:has(.cnt){padding-left:8px;gap:4px}
+.btn.done{color:var(--ok)}
+/* A set of actions is one set: beside a main button every button takes its size, and a quiet one takes the secondary's
+   outline (never bare grey text beside a filled button). */
+:is(.actions, .review-act, .rec-act, .pick .actions)>.btn.primary~.btn.quiet:not(.icon),:is(.actions, .review-act, .rec-act)>.btn.quiet:not(.icon):has(~.btn.primary){border-color:var(--field);background:var(--raise);color:var(--ink);padding-left:14px;padding-right:14px}
+:is(.actions, .review-act, .rec-act):has(>.btn.primary:not(.small))>.btn:not(.icon){min-height:var(--ctl);padding-top:4px;padding-bottom:4px;font-size:15px}
+:is(.actions, .review-act, .rec-act):has(>.btn.primary.small)>.btn:not(.icon){min-height:var(--ctl-sm);padding:3px 10px;font-size:13px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .btn svg.i{width:16px;height:16px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -258,14 +277,26 @@ a.id{text-decoration:none;color:var(--ink3)} a.id:hover{color:var(--ink)}
 .nextstep{margin-bottom:var(--sect);border-color:color-mix(in srgb,var(--btn) 45%,var(--line))}
 .next-in{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:18px 20px}
 .next-in>svg.i{align-self:start;margin-top:1px;color:var(--ink2)}
-.next-txt h2{font-size:13px;font-weight:500;color:var(--ink2);margin-bottom:2px}
-.next-t{font-size:16px;font-weight:600}
+.next-txt h2{font-size:13px;line-height:20px;font-weight:500;color:var(--ink2);margin-bottom:2px}
+.next-t{font-size:16px;font-weight:600;line-height:24px}
+/* The main button centres on the title line (under the quiet "Next for you"). */
+.next-in>.btn{align-self:start;margin-top:calc(20px + 2px + (24px - var(--ctl)) / 2)}
 .next-txt .why{font-size:13px;color:var(--ink2);margin-top:2px}
 .nextstep.done{border-color:var(--line)}
 .nextstep.done .next-txt h2{font-size:16px;font-weight:600;color:var(--ink)}
 @media (max-width:599px){.next-in{grid-template-columns:20px minmax(0,1fr)}.next-in>.btn{grid-column:1 / -1;justify-self:stretch;margin-top:8px}}
 .need{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:2px 12px;align-items:start}
-.need>.need-act{align-self:center}
+.need{line-height:var(--lh)}
+/* A row with Not now at its end leaves room above and below the button. */
+.list>li:has(.need-act){--row-y:16px}
+@media (max-width:760px){.list>li:has(.need-act){--row-y:22px}}
+.need>.need-act{align-self:start;margin-block:calc((var(--lh) - var(--ctl-sm)) / 2)}
+.coll .collbtn{min-width:var(--ctl);min-height:var(--ctl)}
+:is(.actions, .review-act, .rec-act):has(>.btn.primary:not(.small))>.btn.icon{min-width:var(--ctl);min-height:var(--ctl)}
+.panel-h>.actions{flex-wrap:nowrap}
+.panel-h:has(>.actions){flex-wrap:nowrap}
+.panel-h:has(>.actions)>:is(h2, h3){flex:1 1 auto;min-width:0}
+.feat-row>:is(.chip, .cnt){align-self:flex-start;margin-top:calc((var(--lh) - 20px) / 2)}
 .need>svg.i{width:16px;height:16px;margin-top:3px;color:var(--ink3)}
 .need .t{font-weight:500}
 .need .why{font-size:13px;color:var(--ink2);margin-top:2px}
@@ -371,14 +402,31 @@ details.more{margin-top:10px}
 
 /* timeline */
 .day{font-size:13px;font-weight:600;color:var(--ink2);margin:24px 0 10px}
-.entry{display:grid;grid-template-columns:62px minmax(0,1fr);gap:16px;padding:16px 20px;border-top:1px solid var(--line2)}
-.entry:first-child{border-top:0}
-.entry time{font-size:13px;color:var(--ink3);padding-top:1px}
+/* A piece of work, a decision or an event in a list is the same row as every other list's: the same padding, title,
+   hover box and chevron; its time trails the title on its first line. Days are quiet labels inside the one list. */
+.entry{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;position:relative;isolation:isolate;margin-inline:8px;padding:var(--row-y) 44px var(--row-y) var(--row-x);border-top:1px solid var(--line2)}
+.entry>div{grid-column:1;grid-row:1;min-width:0}
+.entry>time{grid-column:2;grid-row:1;line-height:var(--lh)}
+.entry:not(:has(.t a)){padding-right:var(--row-x)}
+.entry:first-child,.day+.entry,:is(.entry:hover, .entry:has(:focus-visible))+.entry,.entry:hover{border-top-color:transparent}
+.entry::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:8px}
+.entry:has(.t a):hover::before{background:var(--neutral-soft)}
+.entry:has(.t a)::after{content:"";position:absolute;right:18px;top:calc(var(--row-y) + var(--lh) / 2);width:7px;height:7px;margin-top:-4.5px;border-right:1.6px solid var(--ink3);border-bottom:1.6px solid var(--ink3);transform:rotate(-45deg);pointer-events:none}
+.entry .t a::after{content:"";position:absolute;inset:0;border-radius:8px}
+.entry .t a:focus-visible{outline:none}
+.entry:has(.t a:focus-visible){outline:2px solid var(--focus);outline-offset:-2px;border-radius:8px}
+.entry :is(button, details, .proof a, .why a, .actions){position:relative;z-index:1}
+.panel:has(>.entry:first-child){padding-block:4px}
+.elist{padding-bottom:4px}
+.elist>.day{margin:0;padding:16px 20px 4px}
+.entry time{font-size:13px;color:var(--ink3)}
 .entry .t{font-weight:500}
 .entry .sum{color:var(--ink2);margin-top:3px;max-width:75ch}
 .entry .why{margin-top:4px;font-size:15px;color:var(--ink2)}
 /* A piece of work's own page: its date and time on one line. */
-.entry.solo{grid-template-columns:max-content minmax(0,1fr)}
+.entry.solo{grid-template-columns:max-content minmax(0,1fr);margin:0;padding:16px 20px}
+.entry.solo>time{grid-column:1}.entry.solo>div{grid-column:2}
+.entry.solo::before,.entry.solo::after{content:none}
 /* One measure for every paragraph of a piece of work's page. */
 .entry.solo :is(.sum, .proofline, p){max-width:75ch}
 /* On a phone a branch's part heads its line, as a step's does, so its words wrap evenly. */
@@ -407,7 +455,6 @@ details.more{margin-top:10px}
 .dgroup{list-style:none;margin:2px 0 0;padding:0}
 .dgroup li{padding:4px 0}
 .dgroup a{color:var(--ink);text-decoration:none}
-.dgroup a:hover{text-decoration:underline}
 .ldfoot{padding:12px 18px 14px;border-top:1px solid var(--line2)}
 .detail h2 a{color:inherit;text-decoration:none}
 .detail h2 a:hover{text-decoration:underline}
@@ -598,6 +645,8 @@ body.fullmap .mapgrid>#compdetail.more{-webkit-mask-image:linear-gradient(#000 c
    it's on (or the one the keyboard is in); on touch, always. */
 @media (hover:hover) and (pointer:fine){
   .fpart-h>.btn.icon{opacity:0;transition:opacity .12s}
+  .conns details.crow>.cmap{opacity:0;transition:opacity .12s}
+  .conns details.crow:hover>.cmap,.conns details.crow:focus-within>.cmap{opacity:1}
   .fpart-h:hover>.btn.icon,.fpart-h:focus-within>.btn.icon{opacity:1}
 }
 details.under{margin:2px 0 0 18px;font-size:13px;color:var(--ink2)}
@@ -717,7 +766,7 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--in
 .fpart-h{display:flex;align-items:flex-start;gap:8px;font-size:15px;margin:0 0 2px}
 .fpart-h>.fpart-t{flex:1 1 auto;min-width:0}
 .fpart-h>.btn.icon{flex:none;margin-top:4px}
-.fsec .panel-h>.btn.icon{flex:none;margin-right:14px}
+.fsec .panel-h>.btn.icon{flex:none;margin:calc(14px + 12px - max(32px, var(--ctl-sm)) / 2) 14px 0 0}
 .mcards{list-style:none;margin:0;padding:0;border-top:1px solid var(--line2)}
 .mcards>li{padding:14px 16px;border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:3px}
 .mcards>li:first-child{border-top:0}
@@ -859,12 +908,13 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
 @media (max-width:1080px){
   .grid2,.ld,.mapgrid{grid-template-columns:minmax(0,1fr)}
   .main{padding:28px 28px 80px}
-  .req>button{grid-template-columns:minmax(0,1fr) 18px;grid-template-areas:"id chev" "txt txt" "st st";gap:6px 10px}
+  .req>button{grid-template-columns:minmax(0,1fr) 18px;grid-template-areas:"id id" "txt chev" "st st";gap:6px 10px}
   .req>button .id-col{grid-area:id} .req>button .txt-col{grid-area:txt} .req>button .st-col{grid-area:st} .req>button .chev{grid-area:chev}
   .req .body{padding:0 20px 18px}
   table.reqs thead{display:none}
   table.reqs tr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;padding:12px 16px;border-top:1px solid var(--line2)}
-  table.reqs tr[data-href]{position:relative;padding-right:44px;border-radius:8px}
+  table.reqs tr[data-href]{position:relative;padding-right:44px;border-radius:0}
+  table.reqs tr[data-href] td:last-child::after{top:calc(12px + var(--lh) / 2)}
   table.reqs tr[data-href]:hover{background:var(--neutral-soft)}
   table.reqs tr[data-href] td,table.reqs tr[data-href]:hover td{background:none;border-radius:0}
   table.reqs tr[data-href] td:last-child{position:static;padding-right:0}
@@ -901,7 +951,7 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
   .req .body{padding:0 16px 16px}
   .kv{grid-template-columns:minmax(0,1fr);gap:4px 0}
   .kv dd{margin-bottom:10px}
-  .entry{grid-template-columns:minmax(0,1fr);gap:4px;padding:14px 16px}
+  .entry{column-gap:10px}
   .detail{padding:20px 18px}
   #compdetail,.mappanel{scroll-margin-top:76px}
   .canvas{height:380px}
@@ -980,11 +1030,10 @@ code.long .w{display:inline-block;max-width:100%;white-space:normal;overflow-wra
 .cmds>.cont{padding-left:4ch;text-indent:0}
 /* One framed block, Copy in its corner as people expect of a code block (not a row of its own under each one). On a
    phone the commands scroll sideways, so Copy takes a row at the top of the frame instead of covering them. */
-.cmdwrap{position:relative;background:var(--sunk);border:1px solid var(--line2);border-radius:8px}
+.cmdwrap{position:relative;background:var(--sunk);border-radius:8px}
 .cmdwrap>pre{border:0;background:none;padding-right:88px}
-.cmdwrap>[data-copy-cmds]{position:absolute;top:8px;right:8px}
-@media (max-width:760px){.cmdwrap{display:flex;flex-direction:column}.cmdwrap>pre{order:1;padding-right:12px;padding-top:0}
-  .cmdwrap>[data-copy-cmds]{position:static;align-self:flex-end;margin:8px 8px -4px}}
+.cmdwrap>[data-copy-cmds]{position:absolute;top:calc(10px + 12.5px * 1.55 / 2 - max(32px, var(--ctl-sm)) / 2);right:8px}
+@media (max-width:760px){.cmdwrap>pre{padding-right:56px}}
 @media (max-width:760px){pre.cmds{white-space:pre}}
 /* One disclosure marker everywhere: a small chevron before the words that turns when open. */
 details:not(.group):not(.whole)>summary{list-style:none}
@@ -1023,7 +1072,17 @@ table.reqs tr[data-href]{cursor:pointer}
 .gread>.gsect{min-width:0}
 @media (max-width:1080px){.gwrap{grid-template-columns:minmax(0,1fr);gap:16px}.gnav{position:static;flex-direction:row;flex-wrap:wrap;gap:6px}
   .gnav button{border:1px solid var(--line);border-radius:999px;padding:5px 12px;min-height:var(--ctl-sm)}}
-@media (max-width:760px){.gnav{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding-inline:16px;scrollbar-width:none}.gnav button{flex:none;min-height:44px}}
+/* On a phone: one Sections button naming the section shown; its list opens over the page. */
+.gsel-btn{width:100%;justify-content:flex-start;gap:10px}
+.gsel-k{color:var(--ink2);font-weight:500}
+.gsel-cur{font-weight:600;min-width:0;overflow-wrap:anywhere;text-align:left}
+.gsel-chev{margin-left:auto}
+.gseclist{list-style:none;margin:0;padding:0;display:grid;gap:2px;min-width:min(320px,calc(100vw - 32px))}
+.gseclist button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 10px;border-radius:8px;cursor:pointer}
+.gseclist button:hover{background:var(--neutral-soft)}
+.gseclist button:focus-visible{outline:2px solid var(--focus)}
+.gseclist button[aria-current=true]{background:var(--sel);font-weight:600}
+.gnav button .cnt,.gseclist .cnt{margin-left:6px}
 /* A risk with technical detail is a row that opens to it; its next step stays in view under it. */
 /* Risks: each a card, its severity a small dot in its colour (not a warning sign); one with more to say opens in place. */
 .list.risks{display:grid;gap:var(--gap);padding:4px var(--row-x) var(--row-x)}
@@ -1054,7 +1113,6 @@ h4.rb{font-size:13px;font-weight:600;color:var(--ink2);margin:0}
 .kind{display:inline-flex;align-items:center;gap:6px;color:var(--ink3);font-size:13px;white-space:nowrap}
 .kind svg.i{width:14px;height:14px}
 .entry .t a{color:inherit;text-decoration:none}
-.entry .t a:hover{text-decoration:underline}
 .proof{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:3px;font-size:13px;color:var(--ink2)}
 .proof>span{display:inline-flex;align-items:flex-start;gap:5px}
 .proof>span>span:first-child:has(>svg){display:flex;align-items:center;height:1lh}
@@ -1254,3 +1312,10 @@ table.cmp .sel{background:var(--sel)}
 .ld .list>li{border-top-color:var(--line2)}
 .ld .list a{border-radius:8px;padding:12px 12px}
 .ld .list a:hover{background:var(--neutral-soft)}
+/* A group of decisions in a list is a row like the others: its summary is the title line, no card of its own. */
+.entry>div>details.more{border:0;background:none;margin:0}
+.entry>div>details.more:has(>summary:hover){background:none}
+.entry>div>details.more>summary{padding:0;font-size:15px;line-height:var(--lh)}
+.entry>div>details.more>summary::after{margin-top:calc(var(--lh) / 2 - 6px)}
+.entry>div>details.more>:not(summary){margin-inline:0}
+.entry:has(>div>details.more):hover::before{background:var(--neutral-soft)}

@@ -30,7 +30,7 @@ function shell(route){
   document.getElementById('nav').innerHTML = NAV.map(x => x ? `<li><a class="nav" href="#/${x[0]}" ${cur===x[0]?'aria-current="page"':''}>${icon(x[2])}<span>${x[1]}</span>${x[0]==='needs' && n ? `<span class="count" aria-label="${n} items">${n}</span>` : ''}</a></li>` : '<li class="sep" role="separator"></li>').join('');
   const p = D.pending, rec = D.settings.recording;
   document.getElementById('bridge').innerHTML = p.length
-    ? `<strong>Waiting for agent · ${p.length}</strong><p>Sent with your next message.</p><ul><li>${rich(pendingText(p.at(-1)))}</li>${p.length > 1 ? `<li>and ${p.length - 1} more</li>` : ''}</ul><button class="btn small" type="button" id="copy-ai" aria-label="Copy a message for your agent">Copy message</button>`
+    ? `<strong>Waiting for agent · ${p.length}</strong><p>Sent with your next message.</p><ul><li>${rich(pendingText(p.at(-1)))}</li>${p.length > 1 ? `<li>and ${p.length - 1} more</li>` : ''}</ul>${iconButton('copy', 'Copy a message for your agent', 'id="copy-ai"', 'bridge-copy')}`
     : '';
   if (rec !== 'assisted') document.getElementById('bridge').insertAdjacentHTML('beforeend', `<p${p.length ? ' style="margin-top:8px"' : ''}>Recording: ${rec === 'paused' ? 'paused' : 'on request'}</p>`);
   // The card speaks only when something is waiting or recording isn't on: "seen everything" on every page was noise.

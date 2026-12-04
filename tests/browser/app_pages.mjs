@@ -480,6 +480,24 @@ try {
         out.opened = !!d?.open && li.getBoundingClientRect().top >= 0 && li.getBoundingClientRect().bottom <= innerHeight; D.decisions.splice(0, D.decisions.length, ...keep); render(true); r(out); }, 400)); })()`);
     check('…decisions found at adoption without a reason are one entry, whatever their times; one with a reason keeps its row', grouped.found === 3 && grouped.inGroup.length === 3 && grouped.own && !grouped.open, JSON.stringify(grouped));
     check('…and #/history/<id> opens the entry at that decision', grouped.opened, JSON.stringify(grouped));
+    // Pages count entries, a group of decisions as one: Show more always adds entries, and "n of m" counts entries.
+    const pages = await run(`(() => { const keep = JSON.parse(JSON.stringify(D.decisions)), lim = UI.histLimit;
+      D.decisions.filter(d => d.by === 'found' && d.status !== 'proposed' && d.id !== '${id}').slice(0, 3).forEach(d => { d.reason = 'unknown'; d.at = D.decisions.find(x => x.at).at; });
+      location.hash = '#/history'; UI.histLimit = 2; render(true);
+      const n = () => document.querySelectorAll('#main .entry').length, said = () => document.querySelector('#main [data-more="hist"]')?.nextElementSibling?.textContent || '';
+      const out = { before: n(), said: said(), group: !!document.querySelector('#main article[data-kind=decisions]') };
+      document.querySelector('#main [data-more="hist"]').click(); out.after = n(); UI.histLimit = 999; render(true); out.all = n(); out.group = !!document.querySelector('#main article[data-kind=decisions]');
+      D.decisions.splice(0, D.decisions.length, ...keep); UI.histLimit = lim; render(true); return out; })()`);
+    check('History’s Show more adds entries, and its count counts entries (a group of decisions is one)', pages.group && pages.before === 2 && pages.after > 2 && pages.said === `2 of ${pages.all}`, JSON.stringify(pages));
+    await phone(); await go('#/guide');
+    const gsel = await run(`(() => { const b = document.querySelector('#main .gsel-btn'), pop = document.getElementById('gsecpop'), r = b?.getBoundingClientRect();
+      return { cur: b?.querySelector('.gsel-cur')?.textContent, items: pop ? pop.querySelectorAll('[data-guide-sec]').length : 0, sections: D.guide ? null : null, inView: !!r && r.left >= 0 && r.right <= innerWidth,
+        strip: !!document.querySelector('#main .gnav') }; })()`);
+    const secCount = await run(`document.querySelectorAll('#main .gread > .gsect').length`);
+    check('phone: the guide names its section on one Sections button, whose list holds every section', gsel.cur === 'How to run it' && gsel.items > 3 && gsel.inView && !gsel.strip && secCount === 1, JSON.stringify(gsel));
+    await press('#main .gsel-btn'); await press('#gsecpop [data-guide-sec="g-health"]');
+    check('…choosing one shows it and names it on the button', await run(`document.querySelector('#main .gsel-cur')?.textContent`) === 'Risks' && await run(`!!document.querySelector('#main #gs-g-health')`));
+    await wide();
     await go('#/guide');
     const cov = await run(`(() => { const r = l => [...document.querySelectorAll('#main li')].find(li => li.querySelector('strong')?.textContent === l)?.textContent.replace(/\\s+/g, ' ').trim();
       return [r('Unsaved work'), r('Code'), D.coverage.unsavedRecords, D.coverage.filesOffMap]; })()`);
@@ -511,9 +529,9 @@ try {
     const g = await run(`(() => { const m = document.getElementById('main'), learned = m.querySelector('#learned');
       return { buttons: m.querySelectorAll('[data-learn]').length, check: learned?.querySelector('a[href="#/guide/learned"]')?.textContent.trim() || null,
         techs: [...m.querySelectorAll('#g-health summary')].filter(s => s.textContent.trim() === 'Technical detail').length,
-        none: !D.adoption?.learned?.length, export: (m.querySelector('[data-export-guide]')?.textContent || '').trim() === 'Export guide', origin: [...m.querySelectorAll('.steps .small.soft')].some(x => /From project history/.test(x.textContent)) }; })()`);
+        none: !D.adoption?.learned?.length, export: m.querySelector('[data-export-guide]')?.getAttribute('aria-label') === 'Export guide', origin: [...m.querySelectorAll('.steps .small.soft')].some(x => /From project history/.test(x.textContent)) }; })()`);
     check('What LAE learned is a short card with Check them, never a column of Right / Not quite', g.buttons === 0 && (g.none || /Check them|See all/.test(g.check || '')), JSON.stringify(g));
-    check('…Risks open row by row, no "Technical detail" disclosures; Export says what it exports; How it got here says no origin on every row', g.techs === 0 && g.export && !g.origin, JSON.stringify(g));
+    check('…Risks open row by row, no "Technical detail" disclosures; Export is its icon, named; How it got here says no origin on every row', g.techs === 0 && g.export && !g.origin, JSON.stringify(g));
     await go('#/guide/learned');
     check('#/guide/learned asks one thing at a time', await run(`!!document.querySelector('#main [data-review="learned"] .review-n') || !!document.querySelector('#main .panel.empty')`));
   });

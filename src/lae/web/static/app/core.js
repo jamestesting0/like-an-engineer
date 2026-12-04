@@ -114,7 +114,7 @@ function cmdBlock(lines, said = ''){
     // A closing "\" stays with the word before it, never wrapped onto a line of its own.
     if (kind === 'cmd') n++;
     html += `<span class="${kind}">${c.replace(/ \\$/, '\u00a0\\').split(' ').map(w => `<span class="w">${esc(w).replace(/\u00a0/g, ' ')}</span>`).join(' ')}</span>`; cont = !note && /\\$/.test(c); }
-  return `${disclosure(n > 1 ? 'Exact commands' : 'Exact command', `<div class="cmdwrap"><pre class="cmds">${html}</pre><button class="btn small quiet" type="button" data-copy-cmds="1"${said ? ` aria-label="Copy the commands: ${esc(said)}"` : ''}>Copy</button></div>`, 'more rb')}`;
+  return `${disclosure(n > 1 ? 'Exact commands' : 'Exact command', `<div class="cmdwrap"><pre class="cmds">${html}</pre>${iconButton('copy', said ? `Copy the commands: ${esc(said)}` : 'Copy the command', 'data-copy-cmds="1"')}</div>`, 'more rb')}`;
 }
 // A guide section written as labelled paragraphs or items ("**Runtime.** Python 3.12", "- **Settings:** …"): a row per
 // label, the label in a narrow column and one plain sentence beside it; everything else the agent wrote for that label

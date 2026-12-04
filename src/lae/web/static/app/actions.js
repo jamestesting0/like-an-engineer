@@ -45,7 +45,10 @@ async function ackAll(ids){
 }
 const download = url => { location.href = url; };
 
-async function copy(text, msg){ try { await navigator.clipboard.writeText(text); toast(msg); return true; } catch { toast('Couldn’t copy. Your browser blocked the clipboard.'); return false; } }
+// The button that asked to copy shows a check for a moment once it has.
+let copyBtn = null;
+const copied = b => { const u = b?.isConnected && b.querySelector('use'); if (!u) return; const was = u.getAttribute('href'); u.setAttribute('href', '#i-check'); b.classList.add('done'); setTimeout(() => { u.setAttribute('href', was); b.classList.remove('done'); }, 1600); };
+async function copy(text, msg){ try { await navigator.clipboard.writeText(text); toast(msg); copied(copyBtn); return true; } catch { toast('Couldn’t copy. Your browser blocked the clipboard.'); return false; } }
 // A file built from text the page already holds, so what's saved is exactly what's shown.
 function saveFile(text, name){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/html'})); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
 document.addEventListener('click', e => {
@@ -117,7 +120,8 @@ document.addEventListener('click', e => {
   if (t.dataset.ackmore) { UI.acksAll = true; render(true); document.querySelector('[data-ackall]')?.focus(); return; }
   if (t.dataset.tomap) { document.querySelector('.mappanel').scrollIntoView({block:'start'}); return; }
   if (t.dataset.pb) { act({action:'playbook', id:t.dataset.pb, to:t.dataset.to, rev:D.playbook.proposals.find(p => p.id === t.dataset.pb)?.rev}, null, t); return; }
-  if (t.dataset.copyCmds) { copy(t.previousElementSibling.innerText.trim(), 'Copied. Paste it into a terminal.'); return; }
+  if (t.matches('[data-copy-cmds], [data-copy-client], [data-copy-report], [data-copy-q], #copy-ai')) copyBtn = t;
+  if (t.dataset.copyCmds) { copy(t.closest('.cmdwrap').querySelector('pre').innerText.trim(), 'Copied. Paste it into a terminal.'); return; }
   if (t.dataset.shotZoom) { const big = t.parentElement.classList.toggle('big'); t.setAttribute('aria-expanded', big); t.setAttribute('aria-label', big ? 'Show the picture smaller' : 'Show the picture larger'); return; }
   if (t.dataset.shotAdd) { document.querySelector(`[data-shot-file="${CSS.escape(t.dataset.shotAdd)}"]`).click(); return; }
   if (t.dataset.shotRemove) { const k = t.dataset.shotRemove; delete UI.shots[k]; render(true); document.querySelector(`[data-shot-add="${CSS.escape(k)}"]`)?.focus(); return; }

@@ -315,9 +315,9 @@ try {
       && s.querySelector('p').textContent === 'Also 1 thing runs by itself and 1 command for maintainers.'; })()`),
     await run(`document.querySelector('#compdetail .mcan')?.innerHTML`));
   // Each number once in the details (More open here): the heading's count isn't said again on its button, the file count once.
-  check('…saying each number once: how many files once, beside Show files; Open and Show all without a count', await run(`(() => { const d = document.getElementById('compdetail'), n = D.comps['order-server'].fileCount;
+  check('…saying each number once: how many files once, beside the files icon; Open and Show all without a count', await run(`(() => { const d = document.getElementById('compdetail'), n = D.comps['order-server'].fileCount;
     const said = (d.innerText.match(new RegExp('\\\\b' + n + '[\\\\s\\\\u00a0]files?\\\\b', 'g')) || []).length;
-    return said === 1 && /Show files/.test(d.querySelector('.mfilesline')?.textContent || '') && ![...d.querySelectorAll('[data-open], .mcan a')].some(a => /\\d/.test(a.textContent)); })()`),
+    return said === 1 && !!d.querySelector('.mfilesline a.btn.icon[href^="#/map/files/"]') && ![...d.querySelectorAll('[data-open], .mcan a')].some(a => /\\d/.test(a.textContent)); })()`),
     await run(`document.getElementById('compdetail').innerText.replace(/\\s+/g, ' ').slice(0, 400)`));
   await size(390, 844, true);
   await go('#/map/part/order-server');
@@ -379,7 +379,7 @@ try {
   check('…and its details say its connections in words, inside each part\'s row', (await run(`document.querySelector('#compdetail .conns:not(.thru)').textContent`)).includes('saves orders in Saved orders'), await run(`document.querySelector('#compdetail .conns:not(.thru)')?.innerText`));
   check('…each connection row a hover card, its chevron at the right, that opens to its links and the way to the part', await run(`(() => { const row = document.querySelector('#compdetail .conns:not(.thru) > li details'), s = row.querySelector('summary');
     const a = getComputedStyle(s, '::after'); if (s.querySelector('a') || a.borderBottomStyle !== 'solid' || !row.matches('.card')) return false;
-    const was = location.hash; s.click(); const go = row.querySelector('a.btn[href^="#/map/"]'); return row.open && location.hash === was && !!go && !!go.offsetParent && go.textContent === 'Show map'
+    const was = location.hash; s.click(); const go = row.querySelector('a.btn[href^="#/map/"]'); return row.open && location.hash === was && !!go && !!go.offsetParent && go.matches('.btn.icon') && /on the map$/.test(go.getAttribute('aria-label') || '')
       && !document.querySelector('#compdetail .conns > li > .btn.icon'); })()`),
     await run(`document.querySelector('#compdetail .conns:not(.thru) > li')?.innerHTML.slice(0, 200)`));
   check('…marking it and its neighbours, fading the rest', await run(`document.querySelector('#canvas .mbox[data-part="order-pages"]').classList.contains('dim')`) === false

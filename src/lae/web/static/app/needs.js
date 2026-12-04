@@ -80,7 +80,7 @@ function qCard({q, f}, need, compact, grouped, inFeature){
         <label class="opt"><input type="radio" name="a-${q.id}" value="__own"><span><b>Something else</b></span></label></div>
       <div class="own"><label class="lbl" for="own-${q.id}">Answer in your own words</label><input type="text" id="own-${q.id}" placeholder="e.g. 90 minutes, but never after 9 pm"></div></fieldset>
       <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit" aria-label="${q.for==='client' ? `Save ${esc(D.project.client)}’s answer` : (q.options.find(o => o.rec) ? `Save: ${esc(bare(q.options.find(o => o.rec).v))}` : 'Save answer')}">Save</button>
-      ${q.for==='client' ? `<button class="btn" type="button" data-copy-q="${q.id}" aria-label="Copy as a message to ${esc(D.project.client)}">Copy</button>` : ''}
+      ${q.for==='client' ? iconButton('copy', `Copy as a message to ${esc(D.project.client)}`, `data-copy-q="${q.id}"`) : ''}
       <button class="btn quiet" type="button" data-keep-open="${q.id}">Keep open</button>
       ${q.for === 'client' ? `<span class="answered-by"><label class="lbl" for="via-${q.id}">Answered by</label><select id="via-${q.id}" name="via"><option value="self">You, for ${esc(D.project.client)}</option><option value="email">${esc(D.project.client)}, by email</option><option value="call">${esc(D.project.client)}, on a call</option><option value="message">${esc(D.project.client)}, by message</option><option value="in-person">${esc(D.project.client)}, in person</option></select></span>` : ''}</div>
     </form></article>`;
@@ -96,7 +96,7 @@ function vNeeds(){
   return `<div class="page"><div class="head"><h1>Needs you</h1></div>
   ${UI.deferred.size ? `<p class="small soft" style="margin:-8px 0 16px">${plural(UI.deferred.size, 'thing')} put off until the next release ${action('Show again', { attrs: 'data-undefer="1"' })}</p>` : ''}<div class="stack">
     ${own.length ? `<section class="panel qgroup" aria-labelledby="h-q">${cardHead('Questions for you', '', 'h-q')}${own.map((x, i) => qCard(x, true, own.length > 3 && i >= 3, true)).join('')}</section>` : ''}
-    ${client ? `<section class="panel qgroup" aria-labelledby="h-c" id="client" data-need="client" data-card="client:">${cardHead(`Questions for ${esc(D.project.client)}`, client.qs.length > 1 ? `<button class="btn small" type="button" data-copy-client="1" aria-label="Copy all as one message">Copy all</button>` : '', 'h-c')}<p class="small soft qgroup-note">Ask them, then record their answers here.</p>${client.qs.map((x, i) => qCard(x, false, client.qs.length > 3 && i >= 3, true)).join('')}</section>` : ''}
+    ${client ? `<section class="panel qgroup" aria-labelledby="h-c" id="client" data-need="client" data-card="client:">${cardHead(`Questions for ${esc(D.project.client)}`, client.qs.length > 1 ? iconButton('copy', 'Copy all as one message', 'data-copy-client="1"') : '', 'h-c')}<p class="small soft qgroup-note">Ask them, then record their answers here.</p>${client.qs.map((x, i) => qCard(x, false, client.qs.length > 3 && i >= 3, true)).join('')}</section>` : ''}
     ${panel('h-p', 'Waiting for your go-ahead', appr)}
     ${panel('h-t', 'Try these', tries)}
     ${reviews}

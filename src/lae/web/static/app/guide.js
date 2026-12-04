@@ -60,9 +60,15 @@ function vGuide(sub){
   // A link to one section (#/guide/g-health) opens it.
   if (secs.some(([id]) => id === sub)) UI.guideSec = sub;
   const one = matchMedia('(max-width: 760px)').matches, cur = secs.some(([id]) => id === UI.guideSec) ? UI.guideSec : secs[0]?.[0];
-  return `<div class="page guide"><div class="head"><div><h1>Project guide</h1>${D.project.summary ? `<p class="lede">${rich(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : ''}${liveLine()}</div><button class="btn" type="button" data-export-guide="1">Export guide</button></div>
+  // What waits for the owner in a section shows beside its name in the list (things LAE learned to check, suggested changes).
+  const waiting = { 'g-learned': D.adoption ? D.adoption.learned.filter(l => l.state === 'open').length : 0, 'g-play': D.playbook ? D.playbook.proposals.filter(p => p.state === 'open').length : 0 };
+  const item = (id, label) => `${label}${waiting[id] ? countBadge(waiting[id], 'to check') : ''}`;
+  // On a phone the list is one Sections button naming the section shown; it opens the whole list.
+  const curLabel = (secs.find(([id]) => id === cur) || [])[1] || '';
+  const phoneNav = `<div class="gsel">${popover('gsecpop', `${icon('list')}<span class="gsel-k">Sections</span><span class="gsel-cur">${curLabel}</span>${icon('down', 'i gsel-chev')}`, `<ul class="gseclist">${secs.map(([id, label]) => `<li><button type="button" data-guide-sec="${id}"${id === cur ? ' aria-current="true"' : ''}>${item(id, label)}</button></li>`).join('')}</ul>`, { cls: 'btn gsel-btn', label: `Sections: ${curLabel}` })}</div>`;
+  return `<div class="page guide"><div class="head"><div><h1>Project guide</h1>${D.project.summary ? `<p class="lede">${rich(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : ''}${liveLine()}</div>${iconButton('download', 'Export guide', 'data-export-guide="1"')}</div>
   <div class="gwrap">
-    <nav class="gnav" aria-label="Sections of the guide">${secs.map(([id, label]) => `<button type="button" data-jump="gs-${id}" data-guide-sec="${id}"${one && id === cur ? ' aria-current="true"' : ''}>${label}</button>`).join('')}</nav>
+    ${one ? phoneNav : `<nav class="gnav" aria-label="Sections of the guide">${secs.map(([id, label]) => `<button type="button" data-jump="gs-${id}" data-guide-sec="${id}">${item(id, label)}</button>`).join('')}</nav>`}
     <div class="gread">${secs.filter(([id]) => !one || id === cur).map(([id, , html]) => `<div class="gsect" id="gs-${id}">${html}</div>`).join('\n    ')}</div>
   </div></div>`;
 }
@@ -145,7 +151,7 @@ function vReport(){
   if (!D.report) return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><h1>Progress report</h1></div>${emptyCard(`No client is set for this project.`)}</div>`;
   const R = D.report, last = (D.reports || [])[0];
   return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Update for ${esc(D.project.client)}</h1><p class="lede">${last ? `What changed since your last update, ${fmtShort(last.date)}. ` : ''}Nothing is sent from here.</p></div>
-    <span class="actions"><button class="btn primary" type="button" data-copy-report="1" aria-label="Copy as a message">Copy</button><button class="btn" type="button" data-save-report="1" aria-label="Download as a file">Download</button></span></div>
+    <span class="actions">${iconButton('copy', 'Copy as a message', 'data-copy-report="1"')}${iconButton('download', 'Download as a file', 'data-save-report="1"')}</span></div>
   <section class="panel detail report" style="max-width:760px">${R.live ? `<section><h3>Live now</h3><p>${esc(R.live)}.</p></section>` : ''}
     ${R.sections.map(s => `<section><h3>${esc(s.title === 'Waiting for you' ? `Waiting for you, ${D.project.client}` : s.title)}</h3><ul>${s.items.map(x => `<li>${rich(x)}</li>`).join('')}</ul></section>`).join('') || '<p class="soft">Nothing new since the last update.</p>'}</section>
   ${UI.sent && UI.sent.text !== R.text ? `<p class="small soft" style="margin-top:14px;max-width:760px">The update changed after you ${UI.sent.how} it. Mark sent keeps the text you ${UI.sent.how}; copy or save it again to send the new one.</p>` : ''}

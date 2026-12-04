@@ -54,7 +54,7 @@ function connRow(id, other, es){
   const each = es.flatMap(e => e.under.map(u => `<li><span class="cw" aria-hidden="true">${e.from === id ? '→' : '←'}</span> ${u.a === id ? '' : rich(D.comps[u.a].title) + ' '}${u.b === id ? into(said(u.label)) : `${esc(said(u.label))} ${rich(D.comps[u.b].title)}`}</li>`)).join('');
   // A hover card (the owner's 3B): it opens to each link in words and the way to the part, so no column of map
   // buttons stands beside the rows.
-  return `<details class="card crow"><summary><span class="cw" aria-hidden="true">${out && inn ? '⇄' : out ? '→' : '←'}</span> <strong class="cname">${rich(D.comps[other].title)}</strong> ${countBadge(n, 'link')}</summary><ul>${each}</ul>${action('Show map', { href: partHref(other), aria: `Show map: ${bare(D.comps[other].title)}`, cls: 'cmap' })}</details>`;
+  return `<details class="card crow"><summary><span class="cw" aria-hidden="true">${out && inn ? '⇄' : out ? '→' : '←'}</span> <strong class="cname">${rich(D.comps[other].title)}</strong> ${countBadge(n, 'link')}</summary><ul>${each}</ul>${iconLink('map', `Show ${bare(D.comps[other].title)} on the map`, partHref(other), '', 'cmap')}</details>`;
 }
 // A part's "What people can do here", one entry point a line: "- `/data reset` — what it does (senior staff)". The
 // trailing "(…)" is who can use it. Null when the section isn't such a list.
@@ -200,9 +200,9 @@ function compDetail(id, scope, here){
     decs.length ? `<section><h3>Decisions about it</h3><ul class="list plinks">${decs.slice(0, 6).map(d => listRow({href: `#/decisions/${d.id}`, title: esc(d.title)})).join('')}</ul>${decs.length > 6 ? `<p class="small soft">and ${decs.length - 6} more</p>` : ''}</section>` : '',
     plans.length ? `<section><h3>Plans that touch it</h3><ul class="list plinks">${plans.slice(0, 6).map(p => listRow({href: `#/plans/${p.key}`, title: esc(p.title)})).join('')}</ul>${plans.length > 6 ? `<p class="small soft">and ${plans.length - 6} more</p>` : ''}</section>` : '',
     flows.length ? `<section><h3>Flows through it</h3><ul class="list plinks">${flows.slice(0, 6).map(fl => listRow({href: `#/map/flows/${fl.id}`, title: esc(fl.title)})).join('')}</ul>${flows.length > 6 ? `<p class="small soft">and ${flows.length - 6} more in Flows</p>` : ''}</section>` : '',
-    here || c.role === 'service' || (!c.paths.length && !children(id).length) ? '' : `<section><h3>Files</h3>${keyFilesList(c)}<p class="small soft mfilesline">${n ? `${listedOf(c, n)}${action('Show files', { aria: 'Show files: this part in Files', href: `#/map/files/${id}` })}` : 'No files yet'}</p></section>`].join('');
+    here || c.role === 'service' || (!c.paths.length && !children(id).length) ? '' : `<section><h3>Files</h3>${keyFilesList(c)}<p class="small soft mfilesline">${n ? `${listedOf(c, n)}${iconLink('folder', 'Show its files in Files', `#/map/files/${id}`)}` : 'No files yet'}</p></section>`].join('');
   // In one column the details sit below the map, and selecting a part scrolls here: this is the way back.
-  return `<p class="narrow-only" style="margin:-6px 0 10px">${action('Back', { aria: `Back to the ${UI.mapView === 'list' ? 'list' : 'map'}`, attrs: 'data-tomap="1"' })}</p>
+  return `<p class="narrow-only" style="margin:-6px 0 10px">${iconButton('back', `Back to the ${UI.mapView === 'list' ? 'list' : 'map'}`, 'data-tomap="1"')}</p>
     ${here ? `<h2 id="ct" class="sr">${rich(c.title)}: connections and more</h2>` : `<h2 id="ct">${rich(c.title)}</h2><p class="soft mdo">${rich(c.summary)}</p>${staleNote(c)}`}
     ${opens ? `<div class="actions" style="margin-top:14px"><a class="btn" href="${mapHref(id)}" data-open="${id}">${openLabel(id)}</a></div>` : ''}
     ${conns.length ? `<section class="pconns"><h3>Connections ${countBadge(conns.length, 'connection')}</h3><ul class="conns">${conns.map((r, i) => `<li${i >= CONNS && !all && capConns(conns.length) ? ' hidden' : ''}>${connRow(id, r.o, r.es)}</li>`).join('')}</ul>${capConns(conns.length) ? action(all ? 'Show fewer' : 'Show all', { attrs: `data-allconns="${id}" aria-expanded="${all}"` }) : ''}</section>` : ''}

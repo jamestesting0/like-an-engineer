@@ -34,7 +34,7 @@ function flowList(fl, steps, branches, {base = null, sel = null, hi = null} = {}
     const n = i + 1, on = sel === n, cls = on ? ' sel' : hi == null ? '' : i === hi ? ' hi' : ' dim';
     // "Show on map" sits at the right of the step's first line, in room every step keeps there, so selecting a step
     // moves nothing below it, and the words below that line use the row's whole width (on a phone, the part's line).
-    const show = !base ? '' : `<span class="fl-act">${on && Object.hasOwn(D.comps, s.c) ? action('<span class="fl-show-t">Show map</span>', { href: partHref(s.c), cls: 'fl-show', ic: 'map', attrs: `aria-label="Show map: ${esc(name(s.c))}"` }) : ''}</span>`;
+    const show = !base ? '' : `<span class="fl-act">${on && Object.hasOwn(D.comps, s.c) ? iconLink('map', `Show ${esc(name(s.c))} on the map`, partHref(s.c), '', 'fl-show') : ''}</span>`;
     // The code's own names in a step go to its Technical detail.
     const [said, names] = ownerWords(s.text), tech = [...s.tech, ...names];
     const step = `<div class="fl-row fl-step${cls}" data-fstep="${n}"${base ? ' tabindex="0"' : ''}${on ? ' aria-current="step"' : ''}><span class="stepcol"><span class="stepn">${n}</span>${who(s.c)}</span>
