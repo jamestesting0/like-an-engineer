@@ -153,10 +153,14 @@ def test_quality_respects_what_the_project_turned_off_or_rejected(repo, tmp_path
     repo.write("shop/a.py", "x=1\n")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
-    ruff = bin_ / "ruff"
-    ruff.write_text("#!/bin/sh\nif [ \"$1\" = format ]; then echo 'warning: No Python files found under the given path(s)'; fi\nexit 0\n")
-    ruff.chmod(0o755)
     import os
+    # A stand-in for the formatter that finds no files to check: a batch file on Windows, a shell script elsewhere.
+    if os.name == "nt":
+        (bin_ / "ruff.cmd").write_text('@echo off\r\nif "%1"=="format" echo warning: No Python files found under the given path(s)\r\nexit /b 0\r\n')
+    else:
+        ruff = bin_ / "ruff"
+        ruff.write_text("#!/bin/sh\nif [ \"$1\" = format ]; then echo 'warning: No Python files found under the given path(s)'; fi\nexit 0\n")
+        ruff.chmod(0o755)
     os.environ["PATH"] = f"{bin_}{os.pathsep}{os.environ['PATH']}"
     try:
         report = quality.run(repo.root, repo.store().p.local, rejected={"types"})
