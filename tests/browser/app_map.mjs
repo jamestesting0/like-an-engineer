@@ -142,7 +142,13 @@ try {
   await run('history.back()'); await settle();
   check('…and Back returns to the level, still in full screen, the part opened selected', await full() && await hash() === '#/map/root/ordering-online' && await selected() === 'ordering-online',
     `${await hash()} ${await full()} ${await selected()}`);
-  await click('#canvas .mbox[data-part="saved-orders"]');
+  // A part with no parts inside has no diagram of its own to open in full screen: an owner's review found Enter there
+  // left full screen for the part's page. It shows the part's details instead, the sheet opened if it was closed.
+  await click('[data-fsdetail]'); await settle();
+  await dblclick('#canvas .mbox[data-part="saved-orders"]'); await settle();
+  check('…a part with nothing inside stays in full screen when opened, its details shown', await full() && !(await hash()).startsWith('#/map/part/')
+    && await selected() === 'saved-orders' && await run(`getComputedStyle(document.getElementById('compdetail')).display`) !== 'none'
+    && await run(`document.getElementById('ct').textContent`) === 'Saved orders', `${await hash()} ${await full()} ${await selected()}`);
   await key('Escape', 'Escape', 27);
   check('Esc leaves full screen and puts the page back as it was', !await full() && await transform() === fsCam && await run("scrollY") === yBefore,
     `${await full()} ${fsCam} → ${await transform()} · ${yBefore} → ${await run('scrollY')}`);

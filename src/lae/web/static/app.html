@@ -2686,12 +2686,16 @@ function initCanvas(){
     else if (UI.mapActive) { e.preventDefault(); UI.cam[scope].x -= e.deltaX; UI.cam[scope].y -= e.deltaY; apply(); } }, {passive:false});
   const open = b => { clearTimeout(detailScroll); drillFrom(b); location.hash = mapHref(b.dataset.part); };
   cv.addEventListener('click', e => { const b = e.target.closest('.mbox'); if (b && !UI.dragged) selectNode(b.dataset.part, UI.pointer !== 'touch'); });
-  cv.addEventListener('dblclick', e => { const b = e.target.closest('.mbox'); if (b && canOpen(b.dataset.part)) open(b); });
+  // In full screen a part with parts inside opens in place; a leaf's own page has no diagram, so there it shows the
+  // leaf's details (with its Open button) rather than leaving full screen.
+  const enter = b => { const id = b.dataset.part;
+    if (UI.fs && !children(id).length) { selectNode(id); if (!UI.fsDetail) { UI.fsDetail = true; render(true); } return; }
+    if (canOpen(id)) open(b); else selectNode(id); };
+  cv.addEventListener('dblclick', e => { const b = e.target.closest('.mbox'); if (b) enter(b); });
   // Enter opens a part; Space selects it, as a click does; the arrow keys select the next part that way.
   cv.addEventListener('keydown', e => { const b = e.target.closest?.('.mbox'); if (!b) return;
     if (ARROWS[e.key]) { e.preventDefault(); stepPart(ARROWS[e.key]); return; }
-    if (e.key !== 'Enter') return; e.preventDefault();
-    if (canOpen(b.dataset.part)) open(b); else selectNode(b.dataset.part); });
+    if (e.key !== 'Enter') return; e.preventDefault(); enter(b); });
   document.querySelector('[data-fit]').onclick = () => fit(true);
   document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => { const r = cv.getBoundingClientRect(); zoomAt(b.dataset.zoom > 0 ? 1.2 : 1/1.2, r.width/2, r.height/2); });
 }
