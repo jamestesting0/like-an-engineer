@@ -574,6 +574,9 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
                       "deps": [[to, label] for to, label in connections(part) if to in parts and to != pid],
                       "keyFiles": [[path, role] for path, role in keys], "files": files, "fileCount": len(owned[pid]),
                       "described": sum(r["status"] == "described" for r in roles.values()),
+                      # Files with nothing to describe (a package file that only re-exports, anything that isn't code):
+                      # "all described" counts only the files that need a line.
+                      "needNone": sum(r["status"] not in ("described", "undescribed") for r in roles.values()),
                       "covered": {f: roles[f]["by"] for f in files if roles[f].get("by")},
                       "noLine": {f: roles[f]["status"] for f in files if roles[f]["status"] not in ("described", "undescribed")},
                       "fresh": fresh,

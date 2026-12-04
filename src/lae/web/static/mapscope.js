@@ -15,14 +15,18 @@
   else root.MapScope = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  // A connection's label on the canvas: its words in full ("builds record shapes on"; a verb alone, "builds", said
-  // less than it seemed to); for several with the same words, the words and how many ("checks · 3"); for several with
-  // different words, how many links the line stands for ("35 links"). The details say every connection in full.
+  // A connection's label on the canvas reads from one part to the other: its words in full when they're short and
+  // have one preposition at most ("saves orders in"); for several with the same words, the words and how many
+  // ("checks · 3"). Words that wouldn't read along the line ("builds record shapes on rules from") give way to "uses",
+  // and several different ones to how many links ("35 links"). The details say every connection in full.
+  const PREPOSITION = /^(from|in|on|to|into|onto|through|with|for|by|at|of|about|via)$/i;
+  const reads = w => { const ws = w.split(/\s+/); return ws.length <= 5 && ws.filter(x => PREPOSITION.test(x)).length <= 1; };
   function label(under) {
-    const words = [...new Set(under.map(u => u.label || 'uses'))];
-    if (under.length === 1) return words[0];
-    // "\u00a0" keeps the count on the line of the word before it.
-    return words.length === 1 ? `${words[0]}\u00a0·\u00a0${under.length}` : `${under.length}\u00a0links`;
+    const words = [...new Set(under.map(u => u.label || 'uses'))], n = under.length;
+    // "\u00a0" keeps a count on the line of the word before it.
+    if (words.length > 1) return `${n}\u00a0links`;
+    if (!reads(words[0])) return n === 1 ? 'uses' : `${n}\u00a0links`;
+    return n === 1 ? words[0] : `${words[0]}\u00a0·\u00a0${n}`;
   }
   function tree(comps) {
     const parentOf = id => { const p = comps[id] && comps[id].parent; return p && comps[p] ? p : 'root'; };
@@ -113,8 +117,21 @@
     const near = m => new Set(inner.filter(e => e.from === m || e.to === m).map(e => e.from === m ? e.to : e.from).filter(x => !quiet(x))).size;
     const own = core.filter(m => comps[m].role !== 'service'), pool = own.length ? own : core.length ? core : order;
     const lead = pool.slice().sort((a, b) => count(b) - count(a) || near(b) - near(a) || order.indexOf(a) - order.indexOf(b))[0];
+    // A part here reaches an outside service through another part here when one of its parts uses a part there that
+    // uses the service (an order part uses Card payment link, in Shared services, which uses the card payment service): `by`
+    // reaches it through `part`, which lies in `via`. Counted among the parts that use the service.
+    const through = m => {
+      if (!comps[m] || comps[m].role !== 'service') return [];
+      const out = new Map(), uses = (x, y) => (comps[x].deps || []).some(([b]) => b === y);
+      Object.keys(comps).filter(u => uses(u, m)).forEach(u => {
+        const ru = rep(u); if (!ru || ru.out || ru.id === m) return;
+        Object.keys(comps).filter(a => uses(a, u)).forEach(a => {
+          const ra = rep(a); if (!ra || ra.out || ra.id === ru.id || ra.id === m || ins(m).includes(ra.id)) return;
+          if (!out.has(ra.id + '>' + u)) out.set(ra.id + '>' + u, {by: ra.id, via: ru.id, part: u}); }); });
+      return [...out.values()];
+    };
     return {scope, members: order, core, shared: order.filter(m => shared.has(m)), support: order.filter(m => support.has(m)),
-      band, edges, lines, lead, usedBy: m => ins(m).length, outside: {uses: chips('uses'), usedBy: chips('usedBy')}};
+      band, edges, lines, lead, through, usedBy: m => new Set([...ins(m), ...through(m).map(t => t.by)]).size, outside: {uses: chips('uses'), usedBy: chips('usedBy')}};
   }
 
   return {level, label, tree};

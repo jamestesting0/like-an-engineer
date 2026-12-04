@@ -27,8 +27,22 @@ const run = async expr => {
 const loaded = async () => { for (let i = 0; i < 300; i++) { await sleep(100); if (await run(`typeof D !== 'undefined' && D !== null && !!document.querySelector('#main h1')`)) return; } };
 await send('Runtime.enable'); await send('Page.enable');
 
+/* ----- a control 8 px inside the highlighted or bordered box it sits in (used by the checks below and after a
+   selection) ----- */
+const INSET = String.raw`function insetFindings(root, ok, add) {
+  const out = [], bg = el => { const m = getComputedStyle(el).backgroundColor.match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return v[3] === 0 ? null : v.slice(0, 3).join(); };
+  const back = el => { for (let x = el; x; x = x.parentElement) { const b = bg(x); if (b) return b; } return null; };
+  const boxed = x => { const s = getComputedStyle(x), sides = parseFloat(s.borderLeftWidth) > 0 && parseFloat(s.borderRightWidth) > 0 && s.borderLeftStyle !== 'none';
+    return sides || (bg(x) && bg(x) !== back(x.parentElement)); };
+  for (const c of root.querySelectorAll('a, button')) { if (!ok(c) || c.closest('.mchip, .mbox, .chip, .fl-part, .whotag, .seg-switch, .segc, .sortgrp, .tabs')) continue;  // a chip, or a segment of a switch
+    let box = null; for (let x = c.parentElement; x && x !== root.parentElement; x = x.parentElement) { if (boxed(x)) { box = x; break; } if (x.matches('.panel, td, th, li.list-row')) break; }
+    // A control as wide as its box is the row itself (a list row that opens its record), not something in it.
+    if (!box) continue; const r = c.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.width >= b.width * 0.9) continue;
+    const gap = Math.min(r.left - b.left, b.right - r.right); if (gap < 7.5) (add ? add('edge-inset', c, gap.toFixed(0) + 'px from the edge of its box') : out.push(gap)); }
+  return out; }`;
+
 /* ----- the checks, run inside the page ----- */
-const LINT = String.raw`(() => {
+const LINT = String.raw`(() => { ${INSET}
   const out = [], main = document.getElementById('main');
   // What the owner can open is checked open: every disclosure, closed again afterwards.
   const closed = [...main.querySelectorAll('details:not([open])')]; closed.forEach(d => { d.open = true; });
@@ -219,6 +233,20 @@ const LINT = String.raw`(() => {
     const box = c.closest('section, article, .panel'); if (!box) continue;
     const said = [...box.querySelectorAll('h1, h2, h3, .meta, h1 .n, h2 .n, h3 .n')].find(h => !h.contains(c) && new RegExp('(^|\\D)' + m[1] + '(\\D|$)').test(h.textContent));
     if (said) add('repeated-number', c, '"' + m[1] + '" is said in ' + name(said).slice(0, 60) + ' too'); }
+  // 13. A control keeps 8 px inside a highlighted or bordered box it sits in ("Show on map" once touched the edge of
+  // the selected step, and its focus ring).
+  out.push(...insetFindings(main, el => !diagram(el) && vis(el) && shown(el), add));
+
+  // 14. A lone control under a block of text lines up with it (2 px or less): its words, when it has no box of its own.
+  for (const c of main.querySelectorAll('a.btn, button.btn')) { if (diagram(c) || !vis(c) || !shown(c)) continue;
+    const prev = c.previousElementSibling, par = getComputedStyle(c.parentElement);
+    if (!prev || !prev.matches('p, ul, ol, dl, .prose') || !vis(prev) || /flex|grid/.test(par.display) || c.nextElementSibling?.matches('a.btn, button.btn')) continue;
+    // A box of its own: a border or a background you can see (a quiet button's border is transparent).
+    const s = getComputedStyle(c), boxed = (parseFloat(s.borderLeftWidth) > 0 && (rgba(s.borderLeftColor) || [0, 0, 0, 0])[3] > 0) || (rgba(s.backgroundColor) || [0, 0, 0, 0])[3] > 0;
+    let left = c.getBoundingClientRect().left;
+    if (!boxed) { const r = document.createRange(), t = walker(c)[0]; if (!t) continue; r.selectNodeContents(t); const g = r.getClientRects()[0]; if (!g) continue; left = g.left; }
+    const ps = getComputedStyle(prev), col = prev.getBoundingClientRect().left + parseFloat(ps.paddingLeft) + parseFloat(ps.borderLeftWidth);
+    if (Math.abs(left - col) > 2) add('align', c, (left - col).toFixed(0) + 'px off the left of ' + name(prev).slice(0, 50)); }
   closed.forEach(d => { d.open = false; });
   return out;
 })()`;
@@ -285,6 +313,10 @@ async function selectChecks(tested) {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }); await sleep(150);
     const away = await run(`(() => { const it = document.querySelector('[data-lint-sel]'); return it ? getComputedStyle(it).backgroundColor : null; })()`);
     if (after.selected && away && away !== after.bg) found.push({ rule: 'hover-over-selected', el: sel, msg: 'the mouse on a selected item turns its background ' + after.bg + ' from ' + away });
+    // A control inside the selected item keeps 8 px from its edges.
+    const near = await run(`(() => { ${INSET}; const it = document.querySelector('[data-lint-sel]'); if (!it) return []; const out = [];
+      insetFindings(it, c => c.getBoundingClientRect().width > 0, (rule, el, msg) => out.push(msg)); return out; })()`);
+    for (const m of near || []) found.push({ rule: 'edge-inset', el: sel, msg: 'in a selected item, a control ' + m });
   }
   return found;
 }

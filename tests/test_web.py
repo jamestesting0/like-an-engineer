@@ -1376,7 +1376,7 @@ def test_files_a_folder_line_covers_and_files_that_need_no_line_are_told_apart_f
     assert shop["covered"] == dict.fromkeys(templates, "shop/templates/")
     assert shop["noLine"] == {"shop/__init__.py": "package file", "shop/logo.png": "not code"}
     # Described: its own line, or its folder's. One stylesheet is too few for its folder's line to cover it.
-    assert shop["described"] == 5 and shop["fileCount"] == 9
+    assert shop["described"] == 5 and shop["fileCount"] == 9 and shop["needNone"] == 2
     waiting = [f for f in shop["files"] if f not in shop["covered"] and f not in shop["noLine"] and f != "shop/orders.py"]
     assert waiting == ["shop/pricing.py", "shop/static/site.css"]
     # The page and `lae map files` agree on which files still need a line.

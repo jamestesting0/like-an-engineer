@@ -432,6 +432,8 @@ body.fullmap .mstory{display:none}
 body.fullmap .mappanel{display:flex;flex-direction:column;min-height:0}
 body.fullmap .mappanel .canvas{flex:1 1 auto;height:auto;min-height:0}
 body.fullmap .mapgrid>#compdetail{overflow:auto;min-height:0;position:static}
+/* In full screen the details sheet scrolls on its own: while there's more below, its foot fades. */
+body.fullmap .mapgrid>#compdetail.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 48px),transparent);mask-image:linear-gradient(#000 calc(100% - 48px),transparent)}
 @media (max-width:1080px){
   body.fullmap .mapgrid.fullable{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
   body.fullmap .mapgrid>#compdetail{max-height:42vh}
@@ -449,8 +451,13 @@ details.under summary{cursor:pointer;color:var(--ink3)}
    links at the right, kept whole; it opens to each link in words and a link to the part. */
 .conns details.crow{margin:0;font-size:inherit;color:inherit}
 .conns details.crow>summary{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:baseline;column-gap:4px;cursor:pointer;color:inherit}
-.conns details.crow>summary::before{align-self:center}
+.conns details.crow>summary::before{align-self:start;margin-top:7px}
 .conns .cname{font-weight:550}
+ul.thru{list-style:none;margin:0;padding:0}
+ul.thru>li{padding:4px 0;line-height:1.4}
+ul.thru strong{font-weight:550}
+/* A lone quiet button under a list starts its words on the list's edge (its padding and border hang outside it). */
+#compdetail .conns + .btn.quiet,#compdetail .mcan > .btn.quiet{margin-left:-11px}
 .conns .n{white-space:nowrap;color:var(--ink3);text-align:right}
 /* A link's arrow stays with its last word. */
 #compdetail .links a::after{content:'\a0→'}
@@ -522,7 +529,10 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .fsec-map{margin:12px 0 0}
 .fbody{padding:0 20px 18px}
 .fpart{margin-top:6px}
-.fpart.sub{padding-left:15px;border-left:1px solid var(--line2)}
+/* A part with parts inside: its name and count, then its parts one indent further in, under a rule line. */
+.fgrp{margin-top:14px}
+.fgrp-h{font-size:14px;font-weight:650;color:var(--ink2);margin:0 0 2px}
+.fgrp-b{padding-left:15px;border-left:1px solid var(--line2)}
 .fsec>.panel-h{position:sticky;top:0;z-index:3;background:var(--surface);border-radius:var(--radius) var(--radius) 0 0;border-bottom:1px solid var(--line2)}
 .fsecs .flist{margin-left:6px;padding-left:16px;border-left:1px solid var(--line2)}
 .fsecs .flist .frow{grid-template-columns:calc(320px - var(--ind,0px) - 23px) minmax(0,1fr)}
@@ -575,8 +585,8 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .fl-body{padding:9px 10px 10px 0;min-width:0}
 /* A step's words use the card's width (a column of 72 characters left a third of it empty). */
 .fl-text{max-width:none}
-.flowlist[data-base] .fl-row{grid-template-columns:24px minmax(0,1fr) 128px}
-.fl-act{align-self:start;padding-top:9px;text-align:right}
+.flowlist[data-base] .fl-row{grid-template-columns:24px minmax(0,1fr) 140px}
+.fl-act{align-self:start;padding:9px 12px 0 0;text-align:right}
 .fl-part{display:inline-flex;align-items:center;margin-right:4px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--sunk);color:var(--ink);font-size:13px;font-weight:600;line-height:20px;text-decoration:none;white-space:nowrap;vertical-align:1px}
 a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
 .fl-body details.more p{margin-top:2px}
@@ -599,8 +609,8 @@ a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
   .fl-text .fl-part{display:flex;width:max-content;max-width:100%;margin:0 0 4px}
   .fl-if{margin-left:0}
   /* On a phone the column is a 44 px button with the map icon; its name is said to screen readers. */
-  .flowlist[data-base] .fl-row{grid-template-columns:24px minmax(0,1fr) 44px}
-  .fl-act{padding-top:0}
+  .flowlist[data-base] .fl-row{grid-template-columns:24px minmax(0,1fr) 52px}
+  .fl-act{padding:0 8px 0 0}
   .fl-show{width:44px;height:44px;justify-content:center}
   .fl-show-t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
@@ -2017,7 +2027,8 @@ const openLabel = () => 'Open';
 // is said once, under Files, so its kind line is just its kind.
 function kindLine(id, panel){
   const c = D.comps[id], n = children(id).length, keep = x => x.replace(/ (?!· )(?<! ·)/g, '\u00a0');
-  if (c.role === 'service' || c.planned) return c.kind.split(' · ').map(keep).join(' · ');
+  // An outside service named after its maker ("Stripe", run by Stripe) says the name once: "Outside service".
+  if (c.role === 'service' || c.planned) return c.kind.split(' · ').filter((w, i) => !i || w.toLowerCase() !== plain(c.title).toLowerCase()).map(keep).join(' · ');
   const what = c.support ? 'Support' : 'Part';
   return n ? `${what} · ${keep(plural(n, 'part') + ' inside')}` : c.fileCount ? (panel ? what : `${what} · ${keep(plural(c.fileCount, 'file'))}`) : `${what} · no\u00a0files\u00a0yet`;
 }
@@ -2043,7 +2054,7 @@ function connRow(id, other, es){
   const out = es.some(e => e.from === id), inn = es.some(e => e.to === id), n = es.reduce((k, e) => k + e.under.length, 0);
   const each = es.flatMap(e => e.under.map(u => `<li><span class="cw" aria-hidden="true">${e.from === id ? '→' : '←'}</span> ${u.a === id ? '' : rich(D.comps[u.a].title) + ' '}${esc(said(u.label))} ${u.b === id ? 'it' : rich(D.comps[u.b].title)}</li>`)).join('');
   // The row only opens and closes; the way to the part is a link inside it.
-  return `<details class="crow"><summary><span class="cw" aria-hidden="true">${out && inn ? '⇄' : out ? '→' : '←'}</span> <strong class="cname">${rich(D.comps[other].title)}</strong> <span class="n">· ${plural(n, 'link')}</span></summary><ul>${each}</ul><p class="copen"><a href="${partHref(other)}">Show ${rich(D.comps[other].title)} on the map</a></p></details>`;
+  return `<details class="crow"><summary><span class="cw" aria-hidden="true">${out && inn ? '⇄' : out ? '→' : '←'}</span> <strong class="cname">${rich(D.comps[other].title)}</strong> <span class="n">${plural(n, 'link').replace(' ', '\u00a0')}</span></summary><ul>${each}</ul><p class="copen"><a href="${partHref(other)}">Show ${rich(D.comps[other].title)} on the map</a></p></details>`;
 }
 // A part's "What people can do here", one entry point a line: "- `/data reset` — what it does (senior staff)". The
 // trailing "(…)" is who can use it. Null when the section isn't such a list.
@@ -2102,11 +2113,27 @@ function prose(text){
 // A part's key files in the details: each folder once, then its files' names under it, so a path breaks only after a
 // "/" and a name never at all (a name split as "orders.p|y" read as two words).
 const slashBreaks = p => esc(p).replace(/\//g, '/<wbr>');
+// How many files the details list of the part's files, when that isn't all of them: "6 of 8 files shown". A folder's
+// line stands for files the list doesn't name, so then only the total is said.
+function listedOf(c, n){
+  const keys = c.keyFiles.filter(([, r]) => r).slice(0, 6), names = keys.filter(([p]) => !p.endsWith('/')).length;
+  return names && names < n && names === keys.length ? `${names} of ${plural(n, 'file')} shown` : plural(n, 'file');
+}
 function keyFilesList(c){
   const keys = c.keyFiles.filter(([, r]) => r).slice(0, 6), dirs = new Map();
   keys.forEach(([p, r]) => { const folder = p.endsWith('/'), d = folder ? p : p.includes('/') ? p.slice(0, p.lastIndexOf('/') + 1) : '';
     if (!dirs.has(d)) dirs.set(d, {role: null, files: []}); if (folder) dirs.get(d).role = r; else dirs.get(d).files.push([p.slice(d.length), r]); });
   return keys.length ? `<ul class="kfiles">${[...dirs].map(([d, g]) => `<li>${d ? `<span class="mono kdir">${slashBreaks(d)}</span>${g.role ? `<span class="soft">${rich(g.role)}</span>` : ''}` : ''}${g.files.length ? `<ul class="kfnames">${g.files.map(([f, r]) => `<li><span class="mono">${esc(f)}</span><span class="soft">${rich(r)}</span></li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>` : '';
+}
+// An outside service some parts reach only through a part in another area (an order part through Card payment link,
+// in Shared services): the service's details say who reaches it and how, and so do the details of a part reaching
+// one that way, so the picture never reads as a service nothing uses.
+function throughSection(id, G){
+  const say = t => `${rich(D.comps[t.part].title)}${t.part !== t.via ? ` in ${rich(D.comps[t.via].title)}` : ''}`;
+  if (D.comps[id].role === 'service') { const ts = G.through(id);
+    return ts.length ? `<section><h3>Reached through other parts</h3><ul class="thru">${ts.map(t => `<li><strong>${rich(D.comps[t.by].title)}</strong> through ${say(t)}</li>`).join('')}</ul></section>` : ''; }
+  const ts = G.members.filter(m => D.comps[m].role === 'service').flatMap(m => G.through(m).filter(t => t.by === id).map(t => ({...t, svc: m})));
+  return ts.length ? `<section><h3>Reaches through other parts</h3><ul class="thru">${ts.map(t => `<li><strong>${rich(D.comps[t.svc].title)}</strong> through ${say(t)}</li>`).join('')}</ul></section>` : '';
 }
 // The side panel lists a part's most-linked connections first; past six, "Show all" opens the rest in place (the
 // heading says how many). Only one or two more: they all show, as hiding them would save no room.
@@ -2126,12 +2153,13 @@ function compDetail(id, scope, here){
     ${c.fresh ? '' : `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span><strong style="font-weight:600">May be out of date.</strong> ${esc(c.staleWhy)} Waiting for agent to review it.</span></p>`}
     ${opens ? `<div class="actions" style="margin-top:14px"><a class="btn" href="${mapHref(id)}" data-open="${id}">${icon('explore')}${openLabel(id)}</a></div>` : ''}
     ${here ? '' : authoredSections(c, id, true)}
-    ${conns.length ? `<section><h3>Connections${conns.length > CONNS ? ` <span class="n">${conns.length}</span>` : ''}</h3><ul class="conns">${conns.map((r, i) => `<li${i >= CONNS && !all && capConns(conns.length) ? ' hidden' : ''}>${connRow(id, r.o, r.es)}</li>`).join('')}</ul>${capConns(conns.length) ? `<button class="btn small quiet" type="button" data-allconns="${id}" aria-expanded="${all}">${all ? 'Show fewer' : 'Show all'}</button>` : ''}</section>` : ''}
+    ${conns.length ? `<section><h3>Connections <span class="n">${conns.length}</span></h3><ul class="conns">${conns.map((r, i) => `<li${i >= CONNS && !all && capConns(conns.length) ? ' hidden' : ''}>${connRow(id, r.o, r.es)}</li>`).join('')}</ul>${capConns(conns.length) ? `<button class="btn small quiet" type="button" data-allconns="${id}" aria-expanded="${all}">${all ? 'Show fewer' : 'Show all'}</button>` : ''}</section>` : ''}
+    ${throughSection(id, G)}
     ${c.features.length ? `<section><h3>Features that use it</h3><ul class="links">${c.features.slice(0, 8).map(s => `<li><a href="#/features/${s}">${esc(feat(s).title)}</a></li>`).join('')}</ul>${c.features.length > 8 ? `<p class="small soft">and ${c.features.length - 8} more</p>` : ''}</section>` : ''}
     ${decs.length ? `<section><h3>Decisions about it</h3><ul class="links">${decs.slice(0, 6).map(d => `<li><a href="#/decisions/${d.id}">${esc(d.title)}</a></li>`).join('')}</ul>${decs.length > 6 ? `<p class="small soft">and ${decs.length - 6} more</p>` : ''}</section>` : ''}
     ${plans.length ? `<section><h3>Plans that touch it</h3><ul class="links">${plans.slice(0, 6).map(p => `<li><a href="#/plans/${p.key}">${esc(p.title)}</a></li>`).join('')}</ul>${plans.length > 6 ? `<p class="small soft">and ${plans.length - 6} more</p>` : ''}</section>` : ''}
     ${flows.length ? `<section><h3>Flows through it</h3><ul class="links">${flows.slice(0, 6).map(fl => `<li><a href="#/map/flows/${fl.id}">${esc(fl.title)}</a></li>`).join('')}</ul>${flows.length > 6 ? `<p class="small soft">and ${flows.length - 6} more in Flows</p>` : ''}</section>` : ''}
-    ${here || c.role === 'service' || (!c.paths.length && !children(id).length) ? '' : `<section><h3>Files</h3>${keyFilesList(c)}<p class="small soft mfilesline">${n ? `${plural(n, 'file')}<a class="btn small quiet" href="#/map/files/${id}">Show in Files</a>` : 'No files yet'}</p>${c.paths.length ? `<details class="tech"><summary>Where its files are</summary><p class="mono" style="margin-top:8px">${esc(c.paths.join(', '))}</p></details>` : ''}</section>`}`;
+    ${here || c.role === 'service' || (!c.paths.length && !children(id).length) ? '' : `<section><h3>Files</h3>${keyFilesList(c)}<p class="small soft mfilesline">${n ? `${listedOf(c, n)}<a class="btn small quiet" href="#/map/files/${id}">Show in Files</a>` : 'No files yet'}</p>${c.paths.length ? `<details class="tech"><summary>Where its files are</summary><p class="mono" style="margin-top:8px">${esc(c.paths.join(', '))}</p></details>` : ''}</section>`}`;
 }
 const measureCtx = document.createElement('canvas').getContext('2d');
 const textW = (t, font = '500 14.5px') => { measureCtx.font = `${font} ${getComputedStyle(document.body).fontFamily}`; return measureCtx.measureText(t).width; };
@@ -2253,12 +2281,14 @@ function outsideChips(G){
   const row = (title, list) => list.length ? `<div class="mchips"><span class="mchips-t">${title}</span>${list.map(c => `<a class="mchip" href="${partHref(c.id)}" data-chip="${esc(c.id)}">${esc(D.comps[c.id].title)}<span class="n">${c.n}</span></a>`).join('')}</div>` : '';
   return row('Uses outside', G.outside.uses) + row('Used from outside by', G.outside.usedBy);
 }
+// Every file that needs a line has one (a package file that only re-exports, or a file that isn't code, needs none).
+const allDescribed = c => c.fileCount > 0 && c.described > 0 && c.described >= c.fileCount - (c.needNone || 0);
 // A part with no parts inside opens to its files: grouped by folder, each with what it's responsible for.
 function partFiles(id){
   const c = D.comps[id], described = c.described;
   const tool = `<div class="maptool"><span class="scope"><a class="btn small" href="${partHref(id)}" aria-label="Up one level">${icon('up')}Up</a>${crumbs(id)}</span></div>`;
   return `<div class="mapgrid"><section class="panel mappanel" aria-labelledby="files-h"><h2 id="files-h" class="sr">Files of ${esc(c.title)}</h2>${tool}
-    <div class="mfiles" id="mfiles">${partStory(c)}${c.does || c.canDo ? '<h3 class="mfiles-h">Files</h3>' : ''}${c.fileCount ? `<p class="small soft fsum mfilesline">${[plural(c.fileCount, 'file'), described === c.fileCount ? 'all described by your agent' : described ? `${described} described by your agent` : '', c.files.length < c.fileCount ? `${c.files.length} listed here` : ''].filter(Boolean).join(' · ')}<a class="btn small quiet" href="#/map/files/${id}">Show in Files</a></p>${fileList(c, '', 3)}` : '<p class="soft">No files belong to this part yet.</p>'}${c.paths.length ? `<details class="tech"><summary>Where its files are</summary><p class="mono" style="margin-top:8px">${esc(c.paths.join(', '))}</p></details>` : ''}${authoredSections(c, id, false)}</div></section>
+    <div class="mfiles" id="mfiles">${partStory(c)}${c.does || c.canDo ? '<h3 class="mfiles-h">Files</h3>' : ''}${c.fileCount ? `<p class="small soft fsum mfilesline">${[plural(c.fileCount, 'file'), allDescribed(c) ? 'all described by your agent' : described ? `${described} described by your agent` : '', c.files.length < c.fileCount ? `${c.files.length} listed here` : ''].filter(Boolean).join(' · ')}<a class="btn small quiet" href="#/map/files/${id}">Show in Files</a></p>${fileList(c, '', 3)}` : '<p class="soft">No files belong to this part yet.</p>'}${c.paths.length ? `<details class="tech"><summary>Where its files are</summary><p class="mono" style="margin-top:8px">${esc(c.paths.join(', '))}</p></details>` : ''}${authoredSections(c, id, false)}</div></section>
     <article class="panel detail" id="compdetail" aria-labelledby="ct">${compDetail(id, parentOf(id), true)}</article></div>`;
 }
 // Files grouped by folder. A folder of more than 15 files shows the described ones and folds the rest away.
@@ -2298,24 +2328,26 @@ function vFiles(){
   const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('files')}`;
   if (!Object.keys(D.comps).length) return head + `<section class="panel empty">The files appear once there’s a map. Your agent draws it as the project takes shape.</section></div>`;
   const comps = Object.values(D.comps), shown = comps.reduce((n, c) => n + c.files.length, 0), total = comps.reduce((n, c) => n + c.fileCount, 0);
-  const within = id => { const out = [], walk = x => { if (out.includes(x)) return; out.push(x); children(x).forEach(walk); }; walk(id); return out; };
-  // A part under its area, indented with a rule line by how deep it sits (`--ind`, so what each file does still starts
-  // on one line down the page), with how many files it has and how many say what they're for.
-  const count = c => `<span class="fcount small muted">${plural(c.fileCount, 'file')}${c.fileCount && c.described === c.fileCount ? ' · all described' : c.described ? ` · ${c.described} described` : ''}</span>`;
+  // How many files a part has and how many say what they're for ("all described": every one that needs a line).
+  const count = c => `<span class="fcount small muted">${plural(c.fileCount, 'file')}${allDescribed(c) ? ' · all described' : c.described ? ` · ${c.described} described` : ''}</span>`;
   // A part in an open area: a heading with its name, how many files and its summary, the button that opens its files;
-  // one part opens at a time (an area's whole list ran to thousands of pixels). An area's own files, when it has no
-  // parts inside, show as they are.
-  const part = (id, top) => { const c = D.comps[id], self = id === top;
-    if (!c.files.length && (self || children(id).length)) return '';
-    const depth = self ? 0 : lineage(id).length - lineage(top).length;
-    const files = `${c.files.length ? fileList(c, partHref(id), self && !children(id).length ? 2 : 3) : '<p class="small muted">No files yet.</p>'}${c.files.length < c.fileCount ? `<p class="small muted">and ${c.fileCount - c.files.length} more not listed</p>` : ''}`;
+  // one part opens at a time (an area's whole list ran to thousands of pixels). `self`: the own files of a part with
+  // parts inside ("In Ordering online itself"). `depth`: how many levels under its area (`--ind`, so what each file does still
+  // starts on one line down the page). An area's own files, when it has no parts inside, show as they are.
+  const part = (id, depth, self) => { const c = D.comps[id];
+    const files = `${c.files.length ? fileList(c, partHref(id), self && !depth && !children(id).length ? 2 : 3) : '<p class="small muted">No files yet.</p>'}${c.files.length < c.fileCount ? `<p class="small muted">and ${c.fileCount - c.files.length} more not listed</p>` : ''}`;
     if (self && !children(id).length) return `<div class="fpart">${files}</div>`;
-    return `<div class="fpart${depth ? ' sub' : ''}"${self ? '' : ` id="files-${esc(id)}"`} data-fp="${esc(id)}" style="--ind:${depth * 16}px${depth > 1 ? `;margin-left:${(depth - 1) * 16}px` : ''}"><h3 class="fpart-h"><button class="fpart-t" type="button" data-fpart="${esc(id)}" aria-expanded="false" aria-controls="fpb-${esc(id)}"><span class="fpart-n">${self ? `In ${rich(c.title)} itself` : rich(c.title)}</span>${count(c)}${self ? '' : `<span class="small soft fpart-sum">${rich(c.summary)}</span>`}</button></h3><div class="fpart-b" id="fpb-${esc(id)}" hidden>${self ? '' : `<p class="small fsec-map"><a href="${partHref(id)}">Show ${rich(c.title)} on the map</a></p>`}${files}</div></div>`; };
+    return `<div class="fpart"${self ? '' : ` id="files-${esc(id)}"`} data-fp="${esc(id)}${self ? ':self' : ''}" style="--ind:${depth * 16}px"><h3 class="fpart-h"><button class="fpart-t" type="button" data-fpart="${esc(id)}${self ? ':self' : ''}" aria-expanded="false" aria-controls="fpb-${esc(id)}"><span class="fpart-n">${self ? `In ${rich(c.title)} itself` : rich(c.title)}</span>${count(c)}${self ? '' : `<span class="small soft fpart-sum">${rich(c.summary)}</span>`}</button></h3><div class="fpart-b" id="fpb-${esc(id)}" hidden>${self ? '' : `<p class="small fsec-map"><a href="${partHref(id)}">Show ${rich(c.title)} on the map</a></p>`}${files}</div></div>`; };
+  // An area's parts, as many as its heading says: a part with parts inside is a heading with its count, and its parts
+  // under it one indent (16 px, a rule line) further in; its own files first, as "In … itself". The same at every level.
+  const level = (id, depth) => children(id).map(k => children(k).length
+    ? `<div class="fgrp" id="files-${esc(k)}" style="--ind:${depth * 16}px"><h3 class="fgrp-h">${rich(D.comps[k].title)} <span class="fcount small muted">${plural(children(k).length, 'part')} · ${plural(allFiles(k), 'file')}</span></h3><div class="fgrp-b">${D.comps[k].files.length ? part(k, depth + 1, true) : ''}${level(k, depth + 1)}</div></div>`
+    : part(k, depth, false)).join('');
   // An area's heading is the button that opens it: its name, how many files, and its summary in one line.
   const area = (id, title, line, count, body, link) => `<section class="panel fsec" id="files-${esc(id)}" data-area="${esc(id)}"><div class="panel-h"><h2><button class="fsec-t" type="button" data-farea="${esc(id)}" aria-expanded="false" aria-controls="fbody-${esc(id)}"><span class="fsec-n">${title}</span><span class="small muted fsec-c">${count}</span><span class="small soft fsec-sum">${line}</span></button></h2></div><div class="fbody" id="fbody-${esc(id)}" hidden>${link}${body}</div></section>`;
   const section = id => { const c = D.comps[id], n = allFiles(id), k = children(id).length;
     return area(id, rich(c.title), rich(c.summary), [k && plural(k, 'part') + ' inside', plural(n, 'file')].filter(Boolean).join(' · '),
-      within(id).map(x => part(x, id)).join('') || '<p class="small soft">No files yet.</p>', `<p class="small fsec-map"><a href="${partHref(id)}">Show ${rich(c.title)} on the map</a></p>`); };
+      (c.files.length ? part(id, 0, true) : '') + level(id, 0) || '<p class="small soft">No files yet.</p>', `<p class="small fsec-map"><a href="${partHref(id)}">Show ${rich(c.title)} on the map</a></p>`); };
   const M = D.mapFiles || {unmapped: [], unmappedN: 0};
   const none = M.unmappedN ? area('none', 'Not in any part', 'These files belong to no part yet, so the map doesn’t show them. Your agent adds them to a part when it next updates the map.', plural(M.unmappedN, 'file'),
     `${fileList({files: M.unmapped, keyFiles: []}, '', 2, true)}${M.unmappedN > M.unmapped.length ? `<p class="small muted">and ${M.unmappedN - M.unmapped.length} more</p>` : ''}`, '') : '';
@@ -2340,7 +2372,7 @@ function initFiles(){
     const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
     let n = 0, all = 0;
     document.querySelectorAll('.fsecs li[data-find]').forEach(li => { all++; li.hidden = !words.every(w => li.dataset.find.includes(w)); if (!li.hidden) n++; });
-    document.querySelectorAll('.fsecs details.fmore, .fsecs .fgroup, .fsecs .fpart, .fsecs .fsec').forEach(g => {
+    document.querySelectorAll('.fsecs details.fmore, .fsecs .fgroup, .fsecs .fpart, .fsecs .fgrp, .fsecs .fsec').forEach(g => {
       const any = !!g.querySelector('li[data-find]:not([hidden])');
       g.hidden = words.length > 0 && !any;
       if (g.matches('details') && words.length && any) g.open = true;
@@ -2372,7 +2404,7 @@ function initFiles(){
 // in the same groups as the diagram.
 function partList(G, sel){
   // A card names the parts it connects to, with how many connections when more than one; its details say them in full.
-  const names = list => list.sort((p, q) => q[1] - p[1]).map(([x, n]) => `<a href="${partHref(x)}">${esc(D.comps[x].title)}</a>${n > 1 ? `\u00a0${n}` : ''}`).join(', ');
+  const names = list => list.sort((p, q) => q[1] - p[1]).map(([x, n]) => `<a href="${partHref(x)}">${esc(D.comps[x].title)}</a>${n > 1 ? ` (${n}\u00a0links)` : ''}`).join(', ');
   const card = id => { const c = D.comps[id], uses = G.edges.filter(e => e.from === id).map(e => [e.to, e.under.length]), used = G.edges.filter(e => e.to === id).map(e => [e.from, e.under.length]);
     return `<li class="mcard${id === sel ? ' sel' : ''}"><a class="mct" href="${mapHref(G.scope, id)}" ${id === sel ? 'aria-current="true"' : ''}>${rich(c.title)}</a><span class="mk">${esc(kindLine(id))}</span><p class="small soft">${rich(c.summary)}</p>${uses.length ? `<p class="small mcardc"><span class="muted">Uses</span> ${names(uses)}</p>` : ''}${used.length ? `<p class="small mcardc"><span class="muted">Used by</span> ${names(used)}</p>` : ''}${canOpen(id) ? `<p style="margin-top:10px"><a class="btn small" href="#/map/${id}">${icon('explore')}${openLabel(id)}</a></p>` : ''}</li>`; };
   const group = (title, ids) => ids.length ? `${title ? `<h3 class="mcards-h">${title}</h3>` : ''}<ul class="mcards">${ids.map(card).join('')}</ul>` : '';
@@ -2422,6 +2454,15 @@ function highlight(cv, id, chosen){
   tags.forEach((t, other) => { const box = cv.querySelector(`.mbox[data-part="${CSS.escape(other)}"]`);
     near.add(other);
     if (box) { box.classList.add('tagged'); box.querySelector('.mk').insertAdjacentHTML('beforeend', `<span class="mtag" aria-hidden="true">${t.out && t.in ? '⇄' : t.out ? '→' : '←'} ${plural(t.under.length, 'link')}</span>`); } });
+  // A service reached only through a part in another area, and the parts reaching it that way, are tagged "via" that
+  // area, and aren't faded: the picture shows them connected.
+  if (chosen || focus) {
+    const via = D.comps[id].role === 'service' ? G.through(id).map(t => [t.by, t.via, '←'])
+      : G.members.filter(m => D.comps[m].role === 'service').flatMap(m => G.through(m).filter(t => t.by === id).map(t => [m, t.via, '→']));
+    via.forEach(([other, by, arrow]) => { if (tags.has(other) || near.has(other)) return; near.add(other);
+      const box = cv.querySelector(`.mbox[data-part="${CSS.escape(other)}"]`);
+      if (box) { box.classList.add('tagged'); box.querySelector('.mk').insertAdjacentHTML('beforeend', `<span class="mtag" aria-hidden="true">${arrow} via ${esc(plain(D.comps[by].title))}</span>`); } });
+  }
   const fade = chosen && near.size > 1;
   els.forEach(el => { const on = mark(el);
     el.classList.toggle('on', lit && on && !focus); el.classList.toggle('dim', fade && !on);
@@ -2451,7 +2492,13 @@ const PANEL_OBS = new ResizeObserver(() => stickPanel());
 function stickPanel(){
   const d = document.querySelector('.mapgrid>#compdetail'); if (!d) return;
   d.style.top = Math.min(20, innerHeight - d.offsetHeight - 20) + 'px';
+  fadePanel(d);
 }
+// The full-screen details sheet fades at its foot while there's more of it below.
+const fadePanel = d => d.classList.toggle('more', !!UI.fs && d.scrollHeight - d.scrollTop - d.clientHeight > 2);
+document.addEventListener('scroll', e => { if (e.target.id === 'compdetail') fadePanel(e.target); }, true);
+// Opening a row or a section inside the sheet makes it longer.
+document.addEventListener('toggle', e => { const d = e.target.closest?.('#compdetail'); if (d) fadePanel(d); }, true);
 addEventListener('resize', stickPanel);
 function initCanvas(){
   initFiles();
@@ -2642,6 +2689,7 @@ function selectNode(id, mouse){
   highlight(cv, id, true);
   const detail = document.getElementById('compdetail');
   detail.innerHTML = compDetail(id, scope);
+  stickPanel();
   history.replaceState(null, '', mapHref(scope, id));
   // In one column the details sit below the map. After a mouse click the page waits before scrolling to them, so the
   // second click of a double-click still lands on the part and opens it.
@@ -3349,6 +3397,8 @@ function render(keep){
   const route = r || 'home';
   // Full screen is for the map's diagrams and flows; going anywhere else leaves it.
   if (UI.fs && !(route === 'map' && a !== 'files')) setFull(false, true);
+  // The Files filter belongs to that visit of How it works: leaving the section clears it.
+  if (route !== 'map') UI.fileQ = '';
   // Procedures moved from How it works to Workflows (workflows.md §9); old links to them still arrive.
   if (route === 'map' && a === 'flows' && procedures().some(fl => fl.id === b)) { history.replaceState(null, '', `#/workflows/${b}${c ? '/' + c : ''}`); return render(keep); }
   // Activity and Decisions became History's Work and Decisions, and client notes moved into Features; links and
@@ -3496,7 +3546,7 @@ document.addEventListener('click', e => {
   // "Show all" (the count is in the heading) opens the rest of a part's connections in place, "Show fewer" folds them; focus stays on the button.
   if (t.dataset.allconns) { e.preventDefault(); const open = t.getAttribute('aria-expanded') !== 'true', ul = t.previousElementSibling;
     UI.allConns = open ? t.dataset.allconns : null; [...ul.children].forEach((li, i) => { li.hidden = !open && i >= CONNS; });
-    t.setAttribute('aria-expanded', open); t.textContent = open ? 'Show fewer' : 'Show all'; return; }
+    t.setAttribute('aria-expanded', open); t.textContent = open ? 'Show fewer' : 'Show all'; fadePanel(document.getElementById('compdetail')); return; }
   // One area of the Files tab open at a time; its heading is the button.
   // While the filter shows matches in several areas, a heading opens or closes just its own.
   if (t.dataset.farea) { e.preventDefault(); const open = t.getAttribute('aria-expanded') !== 'true', q = document.getElementById('filefind');
