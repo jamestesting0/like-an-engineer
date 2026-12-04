@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -179,3 +180,15 @@ def owner_confirms(repo: Repo, rid: str, *extra: str) -> None:
     repo.lae("confirm", rid, "works", *extra, "--by", "owner", "--on", "local", *SESSION)
     st = [a for a in unacknowledged(repo.store()) if a["kind"] == "confirm" and a["ref"].startswith(rid + "@")][-1]
     repo.lae("ack", st["id"], "--by", "owner", "--via", "chat", "--session", "claude-code:a-later-session", "--quote", "yes, that's right")
+
+
+def pytest_collection_modifyitems(config, items):
+    """LAE_SPLIT="i/n" runs every n-th test starting at the i-th: CI spreads one slow file over n jobs (git on Windows
+    made the workflows file alone take over five minutes)."""
+    split = os.environ.get("LAE_SPLIT")
+    if not split:
+        return
+    i, n = map(int, split.split("/"))
+    keep = [t for k, t in enumerate(items) if k % n == i - 1]
+    config.hook.pytest_deselected(items=[t for t in items if t not in keep])
+    items[:] = keep

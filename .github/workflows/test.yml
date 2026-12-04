@@ -24,10 +24,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python: ["3.13"]
-        part: [git, workflows, studies, web, rest]
+        part: [git, workflows-1, workflows-2, studies, web, rest]
         include:
           - { os: ubuntu-latest, python: "3.11", part: git }
-          - { os: ubuntu-latest, python: "3.11", part: workflows }
+          - { os: ubuntu-latest, python: "3.11", part: workflows-1 }
+          - { os: ubuntu-latest, python: "3.11", part: workflows-2 }
           - { os: ubuntu-latest, python: "3.11", part: studies }
           - { os: ubuntu-latest, python: "3.11", part: web }
           - { os: ubuntu-latest, python: "3.11", part: rest }
@@ -47,7 +48,7 @@ jobs:
         run: |
           case "${{ matrix.part }}" in
             git) files="tests/test_git.py tests/test_status.py" ;;
-            workflows) files="tests/test_workflows.py" ;;
+            workflows-*) files="tests/test_workflows.py"; export LAE_SPLIT="${{ matrix.part }}"; LAE_SPLIT="${LAE_SPLIT#workflows-}/2" ;;
             studies) files="tests/test_studies.py" ;;
             web) files="tests/test_web.py tests/test_map_layout.py tests/test_check_map.py tests/test_flows.py" ;;
             *) files="--ignore=tests/test_git.py --ignore=tests/test_status.py --ignore=tests/test_workflows.py --ignore=tests/test_studies.py --ignore=tests/test_web.py --ignore=tests/test_map_layout.py --ignore=tests/test_check_map.py --ignore=tests/test_flows.py" ;;
