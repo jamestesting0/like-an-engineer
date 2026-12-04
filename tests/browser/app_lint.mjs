@@ -57,11 +57,23 @@ const LINT = String.raw`(() => {
     if (prev && prev.nodeType === 3 && prev.textContent.endsWith('(')) { const p = glyphAt(prev, prev.textContent.length - 1); if (p && first && Math.abs(first.top - p.top) < 8 && first.left - p.right > 3.5) add('paren-gap', c, (first.left - p.right).toFixed(1) + 'px between "(" and the code'); }
     if (next && next.nodeType === 3 && next.textContent.startsWith(')')) { const p = glyphAt(next, 0); if (p && last && Math.abs(last.top - p.top) < 8 && p.left - last.right > 3.5) add('paren-gap', c, (p.left - last.right).toFixed(1) + 'px between the code and ")"'); } }
 
-  // A number says once per view: a tab's count isn't repeated by the list's count under it, nor a heading's by its panel.
+  // A number is said once per view: a count beside a heading, in a tab, in a list's count or in a "Show all 13" link
+  // isn't said again by another of these in the same card (or page).
   const nums = el => (el?.textContent.match(/\d+/g) || []).map(Number);
-  const tabN = nums(main.querySelector('.tabs [aria-current=page] .n'))[0];
-  for (const c of main.querySelectorAll('.coll .count')) if (tabN != null && vis(c) && new RegExp('^' + tabN + '\\b').test(c.textContent.trim())) add('count-twice', c, tabN + ' is in the tab and again in the count');
-  for (const h of main.querySelectorAll('.panel-h')) { const t = h.querySelector('h2'), n = [...h.querySelectorAll(':scope > .small')].flatMap(nums); if (t && vis(h) && nums(t).some(x => n.includes(x))) add('count-twice', h, 'the heading and its count say the same number'); }
+  const counted = [...main.querySelectorAll('.tabs [aria-current=page] .n, h2 .n, h3 .n, .panel-h > .small.muted, .count, a, button')].filter(el => vis(el) && shown(el) && !diagram(el))
+    .map(el => [el, el.matches('a, button') ? (el.textContent.trim().match(/^(?:Show all|See all|All|Open)\b\D{0,12}(\d+)/) || [])[1] : nums(el).length === 1 ? nums(el)[0] : null])
+    .filter(([, n]) => n != null && +n > 1).map(([el, n]) => [el, +n, el.closest('li, section, .panel, .page')]);  // rows of a list are separate subjects
+  for (let i = 0; i < counted.length; i++) for (let j = i + 1; j < counted.length; j++) { const [a, n, sa] = counted[i], [b, m, sb] = counted[j];
+    if (n === m && (sa === sb || sa.contains(b) || sb.contains(a)) && !a.contains(b) && !b.contains(a)) add('count-twice', b, n + ' is said by ' + name(a).slice(0, 50) + ' and again here'); }
+
+  // Day headings in one list have one shape ("Today, 3 December", "Wednesday, 2 December").
+  const shapes = [...new Set([...main.querySelectorAll('.day')].filter(vis).map(d => d.textContent.trim().replace(/\d+/g, 'N').replace(/[A-Za-z]+/g, 'W')))];
+  if (shapes.length > 1) add('date-format', main.querySelector('.day'), 'day headings in ' + shapes.length + ' shapes: ' + shapes.join(' | '));
+
+  // A row spans its card: rows stopping two-thirds across leave a dead third, their chips floating mid-card.
+  for (const row of main.querySelectorAll('.panel .list > li, .panel .steps > li')) { if (!vis(row) || !shown(row) || diagram(row)) continue;
+    const box = row.parentElement.getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (box.width >= 600 && r.width < box.width * 0.8) add('dead-third', row, 'a row ' + Math.round(r.width) + 'px wide in a ' + Math.round(box.width) + 'px list'); }
 
   // Form cards on one page share one width.
   const forms = [...main.querySelectorAll('form.panel')].filter(f => vis(f) && shown(f)), widths = [...new Set(forms.map(f => Math.round(f.getBoundingClientRect().width)))];

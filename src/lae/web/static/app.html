@@ -230,13 +230,17 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 
 /* collections */
 .coll{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
-.coll .search{flex:1 1 180px;max-width:300px}
-.coll select{max-width:12.5rem;text-overflow:ellipsis}
+/* Narrow enough that "3 of 19 · Clear filters" stays on the row's end beside every filter. */
+.coll .search{flex:1 1 160px;max-width:300px}
+.coll select{max-width:11rem;text-overflow:ellipsis}
 .coll label.inl{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
 .coll .count{font-size:13px;color:var(--ink3);margin-left:auto}
 /* While filtered, "3 of 19" and Clear filters stay together at the row's end. */
 .coll .collend{margin-left:auto;display:inline-flex;align-items:center;gap:8px}
 .coll .collend .count{margin:0}
+.coll .collend .btn{white-space:nowrap}
+.coll .collbtn{display:none}
+.collfilters{display:contents}
 /* The sort and its direction are one control: one border, one height. */
 .sortgrp{display:inline-flex;align-items:stretch}
 .sortgrp select{border-top-right-radius:0;border-bottom-right-radius:0}
@@ -278,6 +282,10 @@ details.more[open] summary{margin-bottom:8px}
 .entry .why{margin-top:4px;font-size:14px;color:var(--ink2)}
 /* A piece of work's own page: its date and time on one line. */
 .entry.solo{grid-template-columns:max-content minmax(0,1fr)}
+/* One measure for every paragraph of a piece of work's page. */
+.entry.solo :is(.sum, .proofline, p){max-width:75ch}
+/* On a phone a branch's part heads its line, as a step's does, so its words wrap evenly. */
+@media (max-width:599px){.fl-if .fl-part{display:flex;width:max-content;max-width:100%;margin:0 0 4px}}
 .entry time{white-space:nowrap}
 .entry .shot{display:block;max-width:min(100%,420px);margin-top:10px;border:1px solid var(--line);border-radius:8px}
 .proofline{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13.5px}
@@ -642,7 +650,7 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
   .req>button .id-col{grid-area:id} .req>button .txt-col{grid-area:txt} .req>button .st-col{grid-area:st} .req>button .chev{grid-area:chev}
   .req .body{padding:0 20px 18px}
   table.reqs thead{display:none}
-  table.reqs tr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;padding:12px 8px;border-top:1px solid var(--line2)}
+  table.reqs tr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;padding:12px 16px;border-top:1px solid var(--line2)}
   table.reqs td{border:0;padding:0}
   table.reqs td:nth-child(n+2){grid-column:2}
   /* Without the header row, a bare "None" or "Low" needs its column's name. */
@@ -680,9 +688,13 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
   #compdetail,.mapgrid>section{scroll-margin-top:76px}
   .canvas{height:380px}
   .coll .count,.coll .collend{margin-left:0;width:100%}
-  /* Stacked on a phone, every control is the full width. */
-  .coll :is(.search, .sortgrp, select){flex:1 1 100%;max-width:none}
-  .coll .sortgrp select{flex:1}
+  /* On a phone the sort and filters sit behind one Filter button, stacked the full width when it's open. */
+  .coll .search{flex:1 1 0;min-width:0;max-width:none}
+  .coll .collbtn{display:inline-flex;flex:none}
+  .collfilters{display:none}
+  .collfilters.open{display:grid;gap:8px;flex:1 1 100%}
+  .collfilters :is(.sortgrp, select){width:100%;max-width:none}
+  .collfilters .sortgrp select{flex:1}
 }
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
 .chipbtn{font:inherit;font-size:13.5px;border:1px solid var(--line);background:var(--surface);color:var(--ink2);border-radius:999px;padding:4px 12px;cursor:pointer}
@@ -728,10 +740,9 @@ details:not(.group):not(.whole)>summary{list-style:none}
 details:not(.group):not(.whole)>summary::-webkit-details-marker{display:none}
 details:not(.group):not(.whole)>summary::before{content:"";display:inline-block;width:6px;height:6px;margin:0 9px 2px 1px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
 details[open]:not(.group):not(.whole)>summary::before{transform:rotate(45deg);margin-bottom:4px}
-/* The requirement table: a whole row opens its requirement; the status's word is quiet, its glyph keeps the tone. */
+/* The requirement table: a whole row opens its requirement; its columns don't move while you type in the search. */
 table.reqs tr[data-href]{cursor:pointer}
-table.reqs td .st{color:var(--ink2);font-weight:550}
-table.reqs td .st.t-ok svg{color:var(--ok)} table.reqs td .st.t-warn svg{color:var(--warn)} table.reqs td .st.t-bad svg{color:var(--bad)} table.reqs td .st.t-info svg{color:var(--info)}
+@media (min-width:1081px){table.reqs.allreqs{table-layout:fixed}table.reqs.allreqs th:nth-child(1){width:84px}table.reqs.allreqs th:nth-child(3){width:24%}table.reqs.allreqs th:nth-child(4){width:190px}table.reqs.allreqs th:nth-child(5){width:150px}}
 .kindline{display:block;margin-top:2px}
 @media (min-width:1081px){table.reqs .srccol{white-space:nowrap}}
 /* A picture added to a report: shown small, larger on a click; a drag over the box says where it goes. */
@@ -754,7 +765,8 @@ table.reqs td .st.t-ok svg{color:var(--ok)} table.reqs td .st.t-warn svg{color:v
 .gpage::after{content:"";display:block;clear:both}
 .gpage>.gsec{margin-bottom:22px}
 .gbody{padding:0 20px 18px}
-.gpage :is(.gbody, .gtop) :is(p, li){max-width:75ch}
+/* Prose keeps a 75ch measure; list rows (features, milestones) use the card's width, their chips at its right edge. */
+.gpage :is(.gbody, .gtop) :is(p, li):not(.list > li, .steps > li, .list > li *, .steps > li *){max-width:75ch}
 .kv.words dt{color:var(--ink);font-weight:600;font-size:14px}
 @media (min-width:1081px){.gside{float:right;width:calc(40% - 11px);margin:0 0 22px 22px}.gpage>.gsec{display:flow-root}}
 @media (max-width:1080px){.gpage{display:flex;flex-direction:column;gap:22px}.gpage>.gsec{margin:0}.gside{order:1}}
@@ -1060,16 +1072,21 @@ const rich = s => esc(s).split(/(`[^`\n]+`)/).map((part, i) => i % 2 ? codeHtml(
 // uses, so they stay.
 const devName = c => /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\(\))?$/.test(c) && /_|\.\w|\(\)$/.test(c) && !/^[A-Z0-9_]+$/.test(c)
   && !/\.(?:py|js|mjs|ts|tsx|jsx|md|json|ya?ml|toml|txt|sh|html|css|cfg|ini|lock|env|sql|csv|png|jpe?g|svg)$/i.test(c);
-function ownerWords(s){
+// `commands`: a piece of work's own prose, where the agent also names the tools it ran ("`lae map entrypoints` finds…"):
+// those move to the aside too, the sentence keeping "LAE" or "a tool" in their place. A bot's own command (/data) stays.
+const toolCmd = c => /^[a-z][\w.-]*(?:\s+[\w./:=-]+)+$/.test(c) && !c.startsWith('/');
+function ownerWords(s, {commands = false} = {}){
   const ids = [];
   let t = String(s ?? '').replace(/\s*\((?:\s*(?:and|or|via|in|from|see|,|;)?\s*`[^`]+`)+\s*\)/g, m => { const names = [...m.matchAll(/`([^`]+)`/g)].map(x => x[1]);
     if (!names.every(devName)) return m; ids.push(...names); return ''; });
   t = t.replace(/\s+(?:with|via|using|through|by|calls?|runs?)\s+`([^`]+)`/g, (m, c) => { if (!devName(c)) return m; ids.push(c); return ''; });
-  t = t.replace(/`([^`]+)`/g, (m, c, off, all) => { if (!devName(c)) return m; ids.push(c); return off === 0 || /[.!?]\s*$/.test(all.slice(0, off)) ? 'The code' : 'the code'; });
+  t = t.replace(/`([^`]+)`/g, (m, c, off, all) => { const start = off === 0 || /[.!?]\s*$/.test(all.slice(0, off));
+    if (commands && toolCmd(c)) { ids.push(c); return /^lae\s/.test(c) ? 'LAE' : start ? 'A tool' : 'a tool'; }
+    if (!devName(c)) return m; ids.push(c); return start ? 'The code' : 'the code'; });
   return [t.replace(/\s+([.,;:])/g, '$1').trim(), [...new Set(ids)]];
 }
 // The same, rendered, with the names as a quiet aside at the end.
-const ownerRich = s => { const [t, ids] = ownerWords(s); return rich(t) + (ids.length ? ` <span class="incode">In the code: ${ids.map(x => codeHtml(esc(x))).join(', ')}</span>` : ''); };
+const ownerRich = (s, opts) => { const [t, ids] = ownerWords(s, opts); return rich(t) + (ids.length ? ` <span class="incode">In the code: ${ids.map(x => codeHtml(esc(x))).join(', ')}</span>` : ''); };
 // A record's section as written: "- " and "1." lines as lists (an indented one under the item above it), "### " lines
 // as small headings, a ``` block as its commands behind a disclosure where it stands, the other lines as paragraphs.
 const richBlock = s => { let out = '', list = null, fence = null;
@@ -1129,13 +1146,20 @@ function guideBlock(s){
     else if (rows.length) rows.at(-1).lines.push(rows.at(-1).item ? line.replace(/^\s{2,4}(?=[-*]|\d+[.)])/, '') : line);
     else lead.push(line);
   }
-  if (rows.length < 2) return richBlock(s);
+  if (rows.length < 2) {
+    // One long paragraph without labels (Going live, often) leads with its first sentence too; the rest behind Details.
+    const para = !/```|^\s*(?:[-*]|\d+[.)])\s/m.test(s) && String(s ?? '').trim().split(/\n\s*\n/).length === 1 && String(s ?? '').length > 280;
+    const [first, rest] = para ? leadOf(String(s)) : ['', ''];
+    return rest ? `<p class="rb">${rich(first)}</p><details class="more"><summary>Details</summary>${richBlock(rest)}</details>` : richBlock(s);
+  }
   const row = r => { const [first, rest] = leadOf(r.lines.join('\n'));
     return `<div class="lrow"><dt>${rich(r.label)}</dt><dd><p class="rb">${rich(first)}</p>${rest ? `<details class="more"><summary>Details</summary>${richBlock(rest)}</details>` : ''}</dd></div>`; };
   return `${richBlock(lead.join('\n'))}<dl class="lrows rb">${rows.map(row).join('')}</dl>`;
 }
 // A file named in an agent's sentence (docs/architecture.md, AGENTS.md) shows as code, as the owner sees paths elsewhere.
 const fileCode = s => String(s ?? '').split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? p : p.replace(/(^|[\s(])((?:[\w.-]+\/)*[\w-]+\.(?:md|py|js|mjs|ts|json|ya?ml|toml|txt|sh|html|css|cfg|ini))(?=$|[\s),;:]|\.(?:\s|$))/g, '$1`$2`')).join('');
+// The agent writes the guide's sections in the project's brief; on this page the brief is the guide.
+const asGuide = s => String(s ?? '').replace(/\b([Tt])his brief\b/g, '$1his guide').replace(/\b([Tt])he brief\b/g, '$1he guide');
 // What a project needs to run names its settings: a name written without backticks (DISCORD_TOKEN) still shows as code.
 const envCode = s => String(s ?? '').split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? p : p.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, '`$&`')).join('');
 // The same words where markup can't go (an attribute, an accessible name, a select's option): without the backticks.
@@ -1179,7 +1203,7 @@ const onText = o => o === 'live' ? ' · on the live site' : o === 'local' ? ' ·
 const waitText = iso => !iso || (NOW - Date.parse(iso)) < 3 * 864e5 ? '' : ` · waiting ${ago(iso).replace(' ago', '')}`;
 const ymdOf = t => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 const fmtDay = d => { const y = String(new Date(NOW).getFullYear()), day = new Date(d + 'T12:00'), short = day.toLocaleDateString('en-GB', d.startsWith(y) ? {day:'numeric',month:'long'} : {day:'numeric',month:'long',year:'numeric'});
-  return d === ymdOf(new Date(NOW)) ? `Today, ${short}` : d === ymdOf(new Date(NOW - 864e5)) ? `Yesterday, ${short}` : day.toLocaleDateString('en-GB', d.startsWith(y) ? {weekday:'long',day:'numeric',month:'long'} : {weekday:'long',day:'numeric',month:'long',year:'numeric'}); };
+  return `${d === ymdOf(new Date(NOW)) ? 'Today' : d === ymdOf(new Date(NOW - 864e5)) ? 'Yesterday' : day.toLocaleDateString('en-GB', {weekday:'long'})}, ${short}`; };
 // Below 1080 px a list and its selected record stack in one column (the CSS breakpoint for .ld and .mapgrid).
 const single = () => matchMedia('(max-width: 1080px)').matches;
 const feat = slug => D.features.find(f => f.slug === slug);
@@ -1210,8 +1234,6 @@ function fchip(f){
 const badFeature = f => D.errors.unreadable && D.errors.unreadable.feature === f.slug;
 const errRow = f => { const u = D.errors.unreadable; return `<div class="errrow"><p><strong>${rich(f.title)}</strong> <span class="chip bad">Couldn’t read</span></p><p class="small soft" style="margin-top:4px">The file <span class="mono">${esc(u.file)}</span> has a problem on line ${u.line}. Ask your agent to run <span class="mono">lae check</span>. Everything else keeps working.</p></div>`; };
 const openQs = () => D.features.flatMap(f => (f.questions||[]).filter(q => q.status === 'open').map(q => ({q, f})));
-// A kind of work has an icon only where the icon means something of its own.
-const TYPEICON = {'New feature':'feature', 'Bug fix':'bug', 'Setup & operations':'tool', 'Release':'live', 'Incident':'alert'};
 const REASON = {given:['Reason given at the time','muted'], 'added-later':['Your reason · added later','muted'], 'agent-draft':['Agent draft · added later','warn'], unknown:['Original reason unknown','warn'], study:['From the study','muted']};
 // A decision adopted from a study says who adopted it (studies.md §5).
 const reasonLabel = d => d.reason === 'study' ? `From the study, adopted by ${d.reasonBy === 'you' ? 'you' : d.reasonBy === 'client' ? esc(D.project.client || 'your client') : esc(d.reasonBy)}` : REASON[d.reason][0];
@@ -1265,7 +1287,7 @@ const UI = {
     reqs:{q:'', sort:'id', dir:'asc', status:'all', feature:'all', agreement:'all'}
   },
   visit:false, since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, flowView:matchMedia('(max-width: 700px)').matches ? 'steps' : 'map', mapView:matchMedia('(max-width: 599px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, studyAll:{}, studyPick:{}, studyAside:null, decNot:null, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
-  openQ:new Set(), openGroups:{}, shots:{}, reqFilter:{}, reqLimit:{}, actLimit:20, histLimit:30, allLimit:50, decLimit:30, historyFilter:null, showReplaced:false, showRetired:false, learnedAll:false
+  openQ:new Set(), openGroups:{}, shots:{}, collSheet:{}, reqFilter:{}, reqLimit:{}, actLimit:20, histLimit:30, allLimit:50, decLimit:30, historyFilter:null, showReplaced:false, showRetired:false, learnedAll:false
 };
 // A study's chosen step, and Show all steps, are kept in the browser tab: a refresh keeps them, as a workflow's page does.
 const STUDYKEEP = 'lae-studies';
@@ -1320,12 +1342,12 @@ function collApply(kind, items, fields){
 function collBar(kind, shown, total){
   const s = UI.coll[kind], spec = COLL[kind];
   const few = total < 10;
-  const active = s.q || spec.filters.some(([k]) => s[k] !== 'all');
+  const active = s.q || spec.filters.some(([k]) => s[k] !== 'all'), nActive = spec.filters.filter(([k]) => s[k] !== 'all').length;
   return `<div class="coll" role="search" aria-label="Filter ${spec.label}">
     <label class="sr" for="q-${kind}">Search ${spec.label}</label><input class="search" type="search" id="q-${kind}" data-coll="${kind}" data-key="q" value="${esc(s.q)}" placeholder="Search ${spec.label}">
-    ${few ? '' : `<span class="sortgrp"><label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select><button class="btn icon" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>`}
-    ${few ? '' : spec.filters.filter(([k]) => !(kind === 'activity' && ['month','feature'].includes(k) && D.log.length < 30)).map(([k,l,opts]) => `<label class="sr" for="f-${kind}-${k}">${l}</label><select id="f-${kind}-${k}" data-coll="${kind}" data-key="${k}">${opts.map(([v,t]) => `<option value="${v}" ${s[k]===v?'selected':''}>${t}</option>`).join('')}</select>`).join('')}
-    ${(kind === 'reqs' && shown === total) || active ? '' : `<span class="count">${plural(total, ...spec.noun)}</span>`}
+    ${few ? '' : `<button class="btn collbtn" type="button" data-coll-sheet="${kind}" aria-expanded="${!!UI.collSheet[kind]}" aria-controls="cf-${kind}">Filter${nActive ? ` · ${nActive}` : ''}</button><span class="collfilters${UI.collSheet[kind] ? ' open' : ''}" id="cf-${kind}"><span class="sortgrp"><label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select><button class="btn icon" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>`}
+    ${few ? '' : `${spec.filters.filter(([k]) => !(kind === 'activity' && ['month','feature'].includes(k) && D.log.length < 30)).map(([k,l,opts]) => `<label class="sr" for="f-${kind}-${k}">${l}</label><select id="f-${kind}-${k}" data-coll="${kind}" data-key="${k}">${opts.map(([v,t]) => `<option value="${v}" ${s[k]===v?'selected':''}>${t}</option>`).join('')}</select>`).join('')}</span>`}
+    ${active ? '' : `<span class="count">${plural(total, ...spec.noun)}</span>`}
     ${active ? `<span class="collend"><span class="count">${shown} of ${total}</span><button class="btn quiet" type="button" data-coll-clear="${kind}">Clear filters</button></span>` : ''}
   </div><style>[data-coll-dir="${kind}"] svg{transform:rotate(${s.dir==='asc'?0:180}deg)}</style>`;
 }
@@ -1402,12 +1424,9 @@ function sinceItems(){
 function standLine(f){
   if (!f.reqs.length) return 'Waiting for agent to draft requirements';
   const c = counts(f), w = working(c), plan = D.plans.find(p => p.key === f.key), q = (f.questions||[]).filter(x => x.status === 'open').length;
-  // "Working" splits by how strong the proof is, because owners take "working" to mean someone tried it.
-  const tried = c.confirmed + c.stillpassing, proof = [tried && `${tried} tried by a person`, c.evidence && `${c.evidence} tested only`, c.reported && `${c.reported} only reported`].filter(Boolean);
-  const look = c.recheck + c.stale + c.unsaved + c.built, bits = [`${w} of ${f.reqs.length} working${w && proof.length > 1 ? ': ' + proof.join(', ') : w && !tried ? ` (${proof[0]})` : ''}`];
-  if (c.problem + c.failing) bits.push(plural(c.problem + c.failing, 'problem'));
-  if (look && f.status !== 'built') bits.push(`${look} to check`);
-  if (c.building) bits.push(`${c.building} being built`);
+  // In the requirements' own status words, so the row, the feature page and each requirement say the same thing
+  // ("1 confirmed · 2 built, not checked"); how strong each proof is stays apart.
+  const bits = ORDER.filter(k => c[k]).map(k => `${c[k]} ${ST[k].label.replace(' · ', ', ').toLowerCase()}`);
   if (plan && plan.status === 'waiting') bits.push('plan waiting for you');
   if (q) bits.push(plural(q, 'question'));
   const notYet = f.reqs.filter(r => !WORKING.includes(delivery(r)));
@@ -1538,7 +1557,7 @@ function vFeatures(sub){
   <div class="head"><h1>Features</h1>${sub === 'new' ? '' : `<a class="btn primary" href="#/features/new">${icon('plus')}Add an idea</a>`}</div>
   ${sub === 'new' ? `<form class="panel" style="padding:18px 20px;margin-bottom:22px" id="idea-form" novalidate><label class="lbl" for="idea">Your idea</label><textarea id="idea" rows="3" placeholder="e.g. Send people a text message an hour before class"></textarea>
     <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save idea</button><a class="btn quiet" href="#/features">Cancel</a><span class="small muted">Your agent drafts requirements and questions from it.</span></div></form>` : ''}
-  <nav class="tabs" aria-label="Feature views"><a href="#/features" ${view==='list'?'aria-current="page"':''}>By feature</a><a href="#/features/all" ${view==='all'?'aria-current="page"':''}>All requirements<span class="n">${allReqs().length}</span></a></nav>
+  <nav class="tabs" aria-label="Feature views"><a href="#/features" ${view==='list'?'aria-current="page"':''}>By feature</a><a href="#/features/all" ${view==='all'?'aria-current="page"':''}>All requirements</a></nav>
   ${view === 'all' ? reqTable() : `<div class="stack">${notes}${list}${before.length ? builtBeforeBox(before) : ''}</div>`}
 </div>`;
 }
@@ -1546,7 +1565,7 @@ function reqTable(){
   const items = collApply('reqs', allReqs(), {text:r => r.id + ' ' + r.text, status:delivery, feature:r => r.feature.slug, agreement:r => r.agreement,
     sortKey:{id:r => r.feature.key + String(r.id.split('-')[1]).padStart(3,'0'), status:r => ORDER.indexOf(delivery(r)), feature:r => r.feature.title + r.id}});
   const shown = items.slice(0, UI.allLimit);
-  return `${collBar('reqs', items.length, allReqs().length)}<section class="panel" style="overflow:hidden">${items.length ? `<table class="reqs"><thead><tr><th>ID</th><th>What it should do</th><th>Feature</th><th>Status</th><th>Came from</th></tr></thead><tbody>
+  return `${collBar('reqs', items.length, allReqs().length)}<section class="panel" style="overflow:hidden">${items.length ? `<table class="reqs allreqs"><thead><tr><th>ID</th><th>What it should do</th><th>Feature</th><th>Status</th><th>Came from</th></tr></thead><tbody>
   ${shown.map(r => `<tr data-href="#/features/${r.feature.slug}/req/${r.id}"><td><span class="id">${r.id}</span></td><td><a href="#/features/${r.feature.slug}/req/${r.id}">${rich(r.text)}</a>${proposal(r) ? ' ' + agreeChip(r) : ''}</td><td>${rich(r.feature.title)}</td><td>${status(delivery(r))}</td><td class="small soft nowrap" data-label="Came from">${r.src.agent ? 'Agent assumption' : r.src.chat ? esc(r.src.chat) : esc(r.src.who)}</td></tr>`).join('')}</tbody></table>` : noResults()}</section>${moreRow('all', shown.length, items.length, 50)}`;
 }
 function moreRow(what, shown, total, step){ return total > shown ? `<div class="morerow"><button class="btn small" type="button" data-more="${what}">Show ${Math.min(step, total - shown)} more</button><span class="small muted">${shown} of ${total}</span></div>` : ''; }
@@ -1597,11 +1616,11 @@ function vFeature(slug, tab, focus, vnum, sub){
   if (tab === 'versions') body = vnum ? versionView(f, vnum) : versionsBody(f);
   return `<div class="page">
   <a class="crumb" href="#/features">${icon('back')}Features</a>
-  <div class="head"><div><h1>${rich(f.title)} <span class="id" style="font-size:14px;vertical-align:middle">${f.key}</span></h1><p class="lede">${rich(f.summary)}</p>
+  <div class="head"><div><h1>${rich(f.title)}</h1><p class="lede">${rich(f.summary)}</p>
     <div class="meta" style="margin-top:12px">${fchip(f)}<span>${f.versions.length ? `Agreed version ${f.versions[0].v} (${f.versions[0].date}, ${esc(f.versions[0].by)})` : f.learned && !f.draftChanges ? `Already built when LAE started${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''} · described by your agent` : 'Not agreed yet'}${f.draftChanges ? ` · <a href="#/features/${f.slug}/versions">draft waiting for agreement</a>` : ''}</span>${tab === 'plan' ? '' : plan ? `<span>${plan.status==='approved' ? `Plan approved ${esc(plan.approved)}` : plan.status === 'drafting' ? (plan.changedSince ? `Plan approved ${esc(plan.approved)} · being changed` : 'Plan being written') : 'Plan waiting for you'}</span>` : ['built','done'].includes(f.status) ? '' : '<span>No plan yet</span>'}</div>
     <details class="more"><summary>Why and how people will use it</summary><p>${rich(f.why)}</p>${f.usage.length ? `<ul style="margin:8px 0 0;padding-left:18px">${f.usage.map(u => `<li>${rich(u)}</li>`).join('')}</ul>` : ''}</details></div></div>
   ${Object.values(counts(f)).filter(Boolean).length > 1 ? `<div style="margin:-4px 0 22px">${seg(f)}<p class="small soft" style="margin-top:6px">${standLine(f)}</p></div>` : ''}
-  ${tabs.length > 1 ? `<nav class="tabs" aria-label="${esc(bare(f.title))}">${tabs.map(([k,l,n]) => `<a href="#/features/${slug}/${k}" ${tab===k?'aria-current="page"':''}>${l}${n ? `<span class="n">${n}</span>` : ''}</a>`).join('')}</nav>` : ''}
+  ${tabs.length > 1 ? `<nav class="tabs" aria-label="${esc(bare(f.title))}">${tabs.map(([k,l,n]) => `<a href="#/features/${slug}/${k}" ${tab===k?'aria-current="page"':''}>${l}</a>`).join('')}</nav>` : ''}
   ${body}</div>`;
 }
 function agreeRow(f){
@@ -1750,7 +1769,6 @@ function entry(l, solo, dated){
   if (solo) return entryFull(l);
   const f = l.feature ? feat(l.feature) : null, ev = l.evidence[0], bits = [];
   if (l.status === 'in-progress') bits.push('<span class="chip info">In progress</span>');
-  if (l.origin) bits.push('<span>Before LAE</span>');
   if (l.release) bits.push(`<span><span class="t-ok">${icon('live')}</span>${releaseWhere(l)}</span>`);
   // Work checked in several runs says what every run showed ("3 test runs passed: 22, 4 and 18 automated tests").
   if (ev) bits.push(`<span><span class="t-ok">${glyph('evidence')}</span>${rich(l.evidencePlain || ev.plain)}</span>`);
@@ -1763,7 +1781,7 @@ function entry(l, solo, dated){
   if (l.undoRequested) bits.push('<span>Undo requested · waiting for agent</span>');
   return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${dated && l.date.slice(0, 10) !== D.now.slice(0, 10) ? fmtShort(l.date) : fmtTime(l.date)}</time><div>
     <p class="t"><a href="#/activity/${l.id}">${rich(l.title)}</a></p>
-    <div class="proof"><span class="kind">${(TYPEICON[l.type] ? icon(TYPEICON[l.type]) : '')}${esc(l.type)}${f ? ` · ${rich(f.title)}` : ''}</span>${bits.join('')}</div>
+    <div class="proof"><span class="kind">${esc(l.type)}${l.origin ? ' · before LAE' : ''}${f ? ` · ${rich(f.title)}` : ''}</span>${bits.join('')}</div>
   </div></article>`;
 }
 function entryFull(l){
@@ -1784,13 +1802,13 @@ function entryFull(l){
   }
   // The page's h1 is the entry's title, so the entry starts with what kind of work it was.
   return `<article class="entry solo" id="${l.id}"><time datetime="${l.date}">${fmtShort(l.date)}, ${fmtTime(l.date)}</time><div>
-    <div class="meta" style="margin-bottom:4px"><span class="kind">${(TYPEICON[l.type] ? icon(TYPEICON[l.type]) : '')}${esc(l.type)}</span>${hist ? '<span class="chip accent">From project history</span>' : ''}${l.status==='in-progress' ? '<span class="chip info">In progress</span>' : ''}${l.undoRequested ? '<span class="chip">Undo requested · waiting for agent</span>' : ''}${f ? `<a href="#/features/${f.slug}">${rich(f.title)}</a>` : ''}</div>
-    ${l.release && /^Version \S+ is live \(.*\)\.$/.test(l.summary) ? '' /* `lae release` writes this summary; it repeats the title */ : `<p class="sum">${ownerRich(l.summary)}</p>`}
+    <div class="meta" style="margin-bottom:4px"><span class="kind">${esc(l.type)}</span>${hist ? '<span class="chip accent">From project history</span>' : ''}${l.status==='in-progress' ? '<span class="chip info">In progress</span>' : ''}${l.undoRequested ? '<span class="chip">Undo requested · waiting for agent</span>' : ''}${f ? `<a href="#/features/${f.slug}">${rich(f.title)}</a>` : ''}</div>
+    ${l.release && /^Version \S+ is live \(.*\)\.$/.test(l.summary) ? '' /* `lae release` writes this summary; it repeats the title */ : `<p class="sum">${ownerRich(l.summary, {commands:true})}</p>`}
     ${l.workflow ? `<p class="proofline"><span class="t-muted">${icon('workflow')}</span><span>Followed the workflow <a href="#/workflows/${l.workflow.id}/versions/${l.workflow.version}">${wf ? rich(wf.title) : esc(l.workflow.id)}, version ${l.workflow.version}</a></span></p>` : ''}
     ${l.image ? `<a href="/api/attachment/${encodeURIComponent(l.image)}" target="_blank" rel="noopener"><img class="shot" src="/api/attachment/${encodeURIComponent(l.image)}" alt="Screenshot you attached"></a>` : ''}
     ${l.release ? `<p class="proofline"><span class="t-ok">${icon('live')}</span><span>${releaseWhere(l)} ${D.live && D.live.log === l.id ? 'since' : 'on'} ${fmtShort(l.date)}</span></p>` : ''}
     ${ev ? evLine(ev, 'Evidence attached:') : ''}
-    ${l.how ? `<p class="proofline"><span class="t-ok">${glyph('reported')}</span><span><strong>Reported:</strong> ${rich(l.how)}</span></p>` : ''}
+    ${l.how ? `<p class="proofline"><span class="t-ok">${glyph('reported')}</span><span><strong>Reported:</strong> ${ownerRich(l.how, {commands:true})}</span></p>` : ''}
     ${rc ? evLine(rc, `Earlier work re-checked (${rc.covers.join(', ')}):`) : ''}
     ${hist ? `<p class="small soft" style="margin-top:6px">${esc(l.origin)}. Nothing was checked at the time.</p>` : ''}
     ${l.notChecked ? `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span>${l.notCheckedWhat ? `<strong>Not checked:</strong> ${rich(l.notCheckedWhat)}.` : rich(l.notChecked)}</span></p>` : ''}
@@ -1805,7 +1823,7 @@ const historyHref = k => k === 'all' ? '#/history' : `#/history/${k}`;
 const historyCrumb = fallback => `<a class="crumb" href="${historyHref(UI.historyFilter || fallback)}">${icon('back')}History</a>`;
 function historyHead(cur){
   const miss = missingReasons().length;
-  return `<div class="head"><h1>History</h1>${cur === 'decisions' && miss ? `<a class="btn primary" href="#/decisions/review">Add reasons (${miss})</a>` : ''}</div>
+  return `<div class="head"><h1>History</h1>${cur === 'decisions' && miss ? `<a class="btn primary" href="#/decisions/review">Add ${plural(miss, 'reason')}</a>` : ''}</div>
     <nav class="tabs" aria-label="History">${HISTORY.map(([k, l]) => `<a href="${historyHref(k)}" ${cur === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 }
 // Grouped by day, newest first.
@@ -1846,7 +1864,7 @@ function decisionEntry(d){
   const tone = REASON[d.reason][1];
   return `<article class="entry" data-kind="decision" id="${d.id}"><time datetime="${d.at}">${fmtTime(d.at)}</time><div>
     <p class="t"><a href="#/decisions/${d.id}">${rich(d.title)}</a></p>
-    <div class="proof"><span class="kind">${icon('decision')}Decision${d.feature ? ` · ${rich(feat(d.feature).title)}` : ''}</span>${decStateChip(d)}</div>
+    <div class="proof"><span class="kind">Decision${d.feature ? ` · ${rich(feat(d.feature).title)}` : ''}</span>${decStateChip(d)}</div>
     <p class="why"><span class="t-${tone}">${reasonLabel(d)}</span>${d.why ? ` · ${studyRefs(rich(fileCode(wordCut(d.why, 130))))}` : ''}</p>
   </div></article>`;
 }
@@ -1861,7 +1879,7 @@ function vPrefs(){
   const ps = many ? D.prefs.filter(p => UI.showRetired || p.status !== 'retired').slice().sort((a, b) => ORDP[a.status] - ORDP[b.status]) : D.prefs;
   return `<div class="page">${historyCrumb('decisions')}<div class="head"><h1>Preferences and house rules</h1></div>
   <section class="panel"><table class="reqs"><thead><tr><th>ID</th><th>${mixed ? 'Preference or house rule' : D.prefs.every(p => p.rule) ? 'House rule' : 'Preference'}</th><th>Source</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
-  ${ps.map(p => { const [l,tn] = PSTAT[p.status]; return `<tr><td><span class="id">${esc(p.id)}</span></td><td>${rich(fileCode(p.text))}${mixed && p.rule ? '<span class="small muted kindline">House rule</span>' : ''}${p.conflict ? `<br><span class="small t-bad">Conflicts with ${p.conflict}</span>` : ''}</td><td class="small soft srccol">${rich(fileCode(p.source))}</td><td>${tn==='muted' ? `<span class="small soft">${l}</span>` : `<span class="chip ${tn}">${l}</span>`}</td><td>${p.status === 'adopted' ? `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="retired">Retire</button>` : p.status !== 'retired' ? `<button class="btn small" type="button" data-pref="${p.id}" data-to="adopted">Adopt</button>` : `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="adopted">Adopt again</button>`}</td></tr>`; }).join('')}
+  ${ps.map(p => { const [l,tn] = PSTAT[p.status]; return `<tr><td><span class="id">${esc(p.id)}</span></td><td>${p.plain ? `${rich(p.plain)}<details class="more small"><summary>Technical detail</summary><p>${rich(fileCode(p.text))}</p></details>` : rich(fileCode(p.text))}${mixed && p.rule ? '<span class="small muted kindline">House rule</span>' : ''}${p.conflict ? `<br><span class="small t-bad">Conflicts with ${p.conflict}</span>` : ''}</td><td class="small soft srccol">${rich(fileCode(p.source))}</td><td>${tn==='muted' ? `<span class="small soft">${l}</span>` : `<span class="chip ${tn}">${l}</span>`}</td><td>${p.status === 'adopted' ? `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="retired">Retire</button>` : p.status !== 'retired' ? `<button class="btn small" type="button" data-pref="${p.id}" data-to="adopted">Adopt</button>` : `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="adopted">Adopt again</button>`}</td></tr>`; }).join('')}
   </tbody></table>${many && retired ? `<p class="small" style="padding:12px 18px"><button class="linkbtn" type="button" data-retired="1">${UI.showRetired ? 'Hide' : 'Show'} retired (${retired})</button></p>` : ''}</section></div>`;
 }
 /* History's Decisions: the ledger, an index beside the decision selected. `#/decisions/<id>` opens it selected. */
@@ -1993,13 +2011,13 @@ function entryTable(text){
 function entryChips(text, id){
   const rows = entryPoints(text);
   if (!rows) return `<section class="mcan"><h3>What people can do here</h3>${proseCap(text, id)}</section>`;
-  return `<section class="mcan"><h3>What people can do here <span class="n">${rows.length}</span></h3><ul class="cando">${rows.slice(0, 5).map(r => `<li>${rich(r.what)}</li>`).join('')}</ul>${rows.length > 5 ? `<a class="btn small quiet" href="${mapHref(id)}">All ${rows.length} →</a>` : ''}</section>`;
+  return `<section class="mcan"><h3>What people can do here <span class="n">${rows.length}</span></h3><ul class="cando">${rows.slice(0, 5).map(r => `<li>${rich(r.what)}</li>`).join('')}</ul>${rows.length > 5 ? `<a class="btn small quiet" href="${mapHref(id)}">See all →</a>` : ''}</section>`;
 }
 // Authored text in the side panel: a list of more than five items keeps its first five and links to the part's level.
 function proseCap(text, id){
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
   if (lines.length > 5 && lines.every(l => /^([-*]|\d+[.)]) /.test(l)))
-    return `<div class="prose">${prose(lines.slice(0, 5).join('\n'))}</div><a class="btn small quiet" href="${mapHref(id)}">All ${lines.length} →</a>`;
+    return `<div class="prose">${prose(lines.slice(0, 5).join('\n'))}</div><a class="btn small quiet" href="${mapHref(id)}">See all →</a>`;
   return `<div class="prose">${prose(text)}</div>`;
 }
 // A part's own words on its level, above its files: what it does, what people can do there, how it works.
@@ -2042,7 +2060,7 @@ function compDetail(id, scope, here){
     ${c.fresh ? '' : `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span><strong style="font-weight:600">May be out of date.</strong> ${esc(c.staleWhy)} Waiting for agent to review it.</span></p>`}
     ${opens ? `<div class="actions" style="margin-top:14px"><a class="btn" href="${mapHref(id)}" data-open="${id}">${icon('explore')}${openLabel(id)}</a></div>` : ''}
     ${here ? '' : authoredSections(c, id, true)}
-    ${conns.length ? `<section><h3>Connections${conns.length > CONNS ? ` <span class="n">${conns.length}</span>` : ''}</h3><ul class="conns">${conns.map((r, i) => `<li${i >= CONNS && !all ? ' hidden' : ''}>${connRow(id, r.o, r.es)}</li>`).join('')}</ul>${conns.length > CONNS ? `<button class="btn small quiet" type="button" data-allconns="${id}" aria-expanded="${all}">${all ? 'Show fewer' : `Show all ${conns.length}`}</button>` : ''}</section>` : ''}
+    ${conns.length ? `<section><h3>Connections${conns.length > CONNS ? ` <span class="n">${conns.length}</span>` : ''}</h3><ul class="conns">${conns.map((r, i) => `<li${i >= CONNS && !all ? ' hidden' : ''}>${connRow(id, r.o, r.es)}</li>`).join('')}</ul>${conns.length > CONNS ? `<button class="btn small quiet" type="button" data-allconns="${id}" aria-expanded="${all}">${all ? 'Show fewer' : 'Show all'}</button>` : ''}</section>` : ''}
     ${c.features.length ? `<section><h3>Features that use it</h3><ul class="links">${c.features.slice(0, 8).map(s => `<li><a href="#/features/${s}">${esc(feat(s).title)}</a></li>`).join('')}</ul>${c.features.length > 8 ? `<p class="small soft">and ${c.features.length - 8} more</p>` : ''}</section>` : ''}
     ${decs.length ? `<section><h3>Decisions about it</h3><ul class="links">${decs.slice(0, 6).map(d => `<li><a href="#/decisions/${d.id}">${esc(d.title)}</a></li>`).join('')}</ul>${decs.length > 6 ? `<p class="small soft">and ${decs.length - 6} more</p>` : ''}</section>` : ''}
     ${plans.length ? `<section><h3>Plans that touch it</h3><ul class="links">${plans.slice(0, 6).map(p => `<li><a href="#/plans/${p.key}">${esc(p.title)}</a></li>`).join('')}</ul>${plans.length > 6 ? `<p class="small soft">and ${plans.length - 6} more</p>` : ''}</section>` : ''}
@@ -2091,7 +2109,7 @@ function pickFlowStep(row){
 // Procedures are steps people do, so they live under Workflows (workflows.md §9); How it works shows system flows.
 const flowNote = x => x.draft && systemFlows().some(y => !y.draft) ? 'Waiting for approval' : '';
 const flowHref = fl => (fl.kind === 'Work procedure' ? '#/workflows/' : '#/map/flows/') + fl.id;
-const mapTabs = cur => `<nav class="tabs" aria-label="How it works"><a href="#/map/root" ${cur==='parts'?'aria-current="page"':''}>Parts</a><a href="#/map/flows" ${cur==='flows'?'aria-current="page"':''}>Flows${systemFlows().length ? `<span class="n">${systemFlows().length}</span>` : ''}</a><a href="#/map/files" ${cur==='files'?'aria-current="page"':''}>Files</a></nav>`;
+const mapTabs = cur => `<nav class="tabs" aria-label="How it works"><a href="#/map/root" ${cur==='parts'?'aria-current="page"':''}>Parts</a><a href="#/map/flows" ${cur==='flows'?'aria-current="page"':''}>Flows</a><a href="#/map/files" ${cur==='files'?'aria-current="page"':''}>Files</a></nav>`;
 function vFlows(id, extra){
   const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('flows')}`, flows = systemFlows();
   if (!flows.length) return head + `<section class="panel empty">No flows yet. Ask your agent how something works, and it can draw the steps here.</section></div>`;
@@ -2233,7 +2251,7 @@ function vFiles(){
     `${fileList({files: M.unmapped, keyFiles: []}, '', 2, true)}${M.unmappedN > M.unmapped.length ? `<p class="small muted">and ${M.unmappedN - M.unmapped.length} more</p>` : ''}`, '') : '';
   return head + `<div class="fbar"><label class="sr" for="filefind">Find a file</label><input class="search" id="filefind" type="search" placeholder="Find a file, or what it does" autocomplete="off" value="${esc(UI.fileQ || '')}"><span class="small muted" id="filecount" aria-live="polite"></span></div>
     ${shown < total ? `<p class="small soft" style="margin:-6px 0 14px">Listing ${shown} of ${total} files; each part lists its described files first.</p>` : ''}
-    <div class="fsecs">${children('root').filter(id => allFiles(id)).map(section).join('')}${none}</div><p class="noresults" id="filenone" hidden>No file matches.</p></div>`;
+    <div class="fsecs">${children('root').filter(id => allFiles(id)).map(section).join('')}${none}</div><p class="panel empty" id="filenone" hidden>No file matches.</p></div>`;
 }
 const FILE_TEXT = new WeakMap();
 // Wrap each place a word appears in an element's text in <mark>, leaving its markup (code, line breaks) as it is.
@@ -2560,10 +2578,10 @@ function vSettings(){
     ${setting('checkpoints', 'Checkpoints', st.checkpoints, [['auto', 'Automatic', 'After each finished piece of work. Recommended.'], ['ask', 'Ask me first', 'Your agent asks in the chat before saving one.'], ['off', 'Off', 'Changes can’t be undone from here.']])}
     ${setting('planFor', 'Ask for a plan', st.planFor, [['medium', 'Medium and up', 'Before medium and larger changes; small fixes go ahead without one. Recommended.'], ['large', 'Large only', 'Before large changes; small and medium ones go ahead without one.'], ['small', 'Every change', 'Before every change, even a small fix.']])}
     ${setting('backup', 'Backup', st.backup, [['on', 'Copy to GitHub', 'Each checkpoint is copied to GitHub.', !st.remote], ['off', 'Off', st.remote ? 'Only on this computer.' : 'Only on this computer. To copy it to GitHub, ask your agent: “Back up my project to a private GitHub repository.”']])}
-    ${setting('originals', 'Client originals', st.originals || 'local', [['local', 'This computer only', 'Recommended. Copy them somewhere safe; a lost laptop loses them.'], ['project', 'In the project', 'Anyone who can see the project can read them.']])}
+    ${!D.project.client ? '' /* a client's originals only matter with a client */ : setting('originals', 'Client originals', st.originals || 'local', [['local', 'This computer only', 'Recommended. Copy them somewhere safe; a lost laptop loses them.'], ['project', 'In the project', 'Anyone who can see the project can read them.']])}
     ${setting('theme', 'Appearance', theme, [['light', 'Light'], ['auto', 'Match system'], ['dark', 'Dark']])}
     ${info('You and the people on this project', D.people.map(p => { const you = p.name === D.project.owner, role = p.role === 'builder' ? 'the owner' : esc(p.role);
-      return `${you ? `You (<strong>${esc(p.name)}</strong>)` : `<strong>${esc(p.name)}</strong>`}: ${role}${p.approves && p.approves.length ? `, approve${you ? '' : 's'} ${esc(p.approves.join(' and '))}` : ''}`; }).join('<br>') || `On this computer you are <strong>${esc(D.project.owner)}</strong>.`)}
+      return `${you ? 'You' : `<strong>${esc(p.name)}</strong>`} — ${role.replace(/^the /, '')}${p.approves && p.approves.length ? `; ${you ? 'you approve' : 'approves'} ${esc(p.approves.join(' and '))}` : ''}`; }).join('<br>') || `On this computer you are <strong>${esc(D.project.owner)}</strong>.`)}
     ${info('Places', st.places && st.places.length ? st.places.map(p => `${esc(p.name === 'live' ? 'Live site' : p.name)}: ${esc(p.url || 'no address yet')}${p.branch ? ` (released from ${esc(p.branch)})` : ''}`).join(' · ') : 'None yet. Your agent adds the live site when it first goes live.')}
   </form></div>`;
 }
@@ -2578,15 +2596,15 @@ function vGuide(sub){
   const milestones = timeline.length > 15 ? timeline.filter(x => x.lae || x.release || x.origin) : timeline, earlier = milestones.slice(0, Math.max(0, milestones.length - 10)), recent = milestones.slice(-10);
   // The server says "not recorded on this computer" when it has no count of what adoption read; that isn't worth a line.
   const read = A && A.read !== 'not recorded on this computer' ? A.read : '', left = A ? A.steps.filter(s => !s[1]).map(s => s[0].toLowerCase()) : [];
-  const tlItem = x => x.lae ? `<li><span><strong>LAE joined the project</strong><br><span class="small soft">${A.joined}${read ? ` · learned from ${esc(read)}` : ''}</span></span></li>` : `<li><span><a href="#/activity/${x.id}">${rich(x.title)}</a><br><span class="small soft">${fmtShort(x.date)}${x.origin ? ' · ' + esc(x.origin) : ''}</span></span>${x.release ? '<span class="kind">Live</span>' : ''}</li>`;
+  const tlItem = x => x.lae ? `<li><span><strong>LAE joined the project</strong><br><span class="small soft">${A.joined}${read ? ` · the project then had ${esc(read)}` : ''}</span></span></li>` : `<li><span><a href="#/activity/${x.id}">${rich(x.title)}</a><br><span class="small soft">${fmtShort(x.date)}${x.origin ? ' · ' + esc(x.origin) : ''}</span></span>${x.release ? '<span class="kind">Live</span>' : ''}</li>`;
   const openL = A ? A.learned.filter(l => l.state === 'open') : [], learnedShown = A ? (UI.learnedAll ? A.learned : [...openL, ...A.learned.filter(l => l.state !== 'open')].slice(0, 8)) : [];
   // Preferences and house rules the playbook lists under Always or Never aren't listed again under Things to know.
   const inPlaybook = new Set(D.playbook && D.playbook.exists ? [...D.playbook.always, ...D.playbook.never].map(([t]) => t) : []);
   const adoptedP = D.prefs.filter(p => p.status === 'adopted' && !inPlaybook.has(p.text));
   const done = A ? A.steps.filter(s => s[1]).length : 0;
   const learned = A ? `<section class="panel" id="learned" aria-labelledby="g-learned"><div class="panel-h"><h2 id="g-learned">What LAE learned</h2><span class="small muted">${A.joined}</span></div>
-        ${read || left.length ? `<div style="padding:0 20px 6px">${left.length ? `<p class="small soft">Still learning: ${done} of ${A.steps.length} steps done</p>` : ''}<details class="more"><summary>How LAE learned this project</summary><p class="small soft">${[read && `When it joined, it read ${esc(read)}.`, left.length && `Still to do: ${left.join(', ')}.`].filter(Boolean).join(' ')}</p></details></div>` : ''}
-        <ul class="list">${learnedShown.map(l => `<li id="${l.id}"><p class="meta">${l.kind === 'Other' ? '' : `<span class="kind">${esc(l.kind)}</span>`}<span class="t-${ORIGIN[l.origin] || 'muted'}">${esc(l.origin)}</span></p><p style="font-weight:600;margin-top:6px">${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>
+        ${read || left.length ? `<div style="padding:0 20px 6px">${left.length ? `<p class="small soft">Still learning: ${done} of ${A.steps.length} steps done</p>` : ''}<details class="more"><summary>How LAE learned this project</summary><p class="small soft">${[read && `When it joined, the project had ${esc(read)}; it read them all.`, left.length && `Still to do: ${left.join(', ')}.`].filter(Boolean).join(' ')}</p></details></div>` : ''}
+        <ul class="list">${learnedShown.map(l => `<li id="${l.id}"><p class="meta">${l.kind === 'Other' ? '' : `<span class="kind">${esc(l.kind)}</span>`}<span class="t-${ORIGIN[l.origin] || 'muted'}">${esc(l.origin)}</span></p>${l.plain ? `<p style="font-weight:600;margin-top:6px">${rich(l.plain)}</p><details class="more"><summary>Technical detail</summary><p>${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p></details>` : `<p style="font-weight:600;margin-top:6px">${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>`}
           ${l.state === 'open' ? `<div class="actions" style="margin-top:10px">${l.rule ? `<button class="btn small" type="button" data-learn="${l.id}" data-to="adopted">Adopt rule</button><button class="btn small" type="button" data-learn="${l.id}" data-to="rejected">Not a rule</button>` : `<button class="btn small" type="button" data-learn="${l.id}" data-to="right">Right</button><button class="btn small" type="button" data-learn="${l.id}" data-to="wrong">Not quite</button>`}</div>` : `<p class="done-note small">${icon('check')}<span>${l.state === 'wrong' ? 'Marked not quite · waiting for agent' : l.state === 'rejected' ? 'Not a rule · waiting for agent' : 'You confirmed'}</span></p>`}</li>`).join('')}</ul>${A.learned.length > learnedShown.length ? `<div class="morerow" style="padding:0 20px 16px"><button class="btn small" type="button" data-more="learned">Show all ${A.learned.length}</button><span class="small muted">${openL.length} still to check</span></div>` : ''}</section>` : '';
   // The guide reads as a document of cards; the status cards sit beside its start and the document takes the full
   // width once they end, so neither column runs on beside an empty one.
@@ -2595,11 +2613,11 @@ function vGuide(sub){
   // "No backup" said by LAE and again by the agent's own health note is one finding.
   const health = G.health.filter(([, text], i, all) => !(/^No backup off this computer/.test(text) && all.some(([, t], j) => j !== i && /backup/i.test(t))));
   const sections = [
-    G.needs && card('g-needs', 'What it needs to run', guideBlock(envCode(G.needs))),
-    card('g-run', 'How to run it', G.run ? guideBlock(G.run) : '<p class="soft">Your agent fills this in once there’s something to run.</p>'),
-    G.live && card('g-live', 'Going live', guideBlock(G.live)),
-    G.breaks && card('g-breaks', 'If something breaks', guideBlock(G.breaks)),
-    G.accounts.length && card('g-accounts', noCost ? 'Accounts' : 'Accounts and costs', `<ul class="list flat">${G.accounts.map(([svc, what, whose, cost, renew]) => `<li><span style="font-weight:600">${rich(svc)}</span>${cost ? ` <span class="small muted">· ${rich(cost)}</span>` : ''}${renew ? ` <span class="small ${Date.parse(renew) - NOW < 30 * 864e5 ? 't-warn' : 'muted'}">· renews ${fmtShort(renew)}</span>` : ''}${what || whose ? `<p class="small soft" style="margin-top:2px">${[what && rich(what), whose && rich(whose)].filter(Boolean).join(' · ')}</p>` : ''}</li>`).join('')}</ul>`),
+    G.needs && card('g-needs', 'What it needs to run', guideBlock(asGuide(envCode(G.needs)))),
+    card('g-run', 'How to run it', G.run ? guideBlock(asGuide(G.run)) : '<p class="soft">Your agent fills this in once there’s something to run.</p>'),
+    G.live && card('g-live', 'Going live', guideBlock(asGuide(G.live))),
+    G.breaks && card('g-breaks', 'If something breaks', guideBlock(asGuide(G.breaks))),
+    G.accounts.length && card('g-accounts', noCost ? 'Accounts' : 'Accounts and costs', `<ul class="list flat">${G.accounts.map(([svc, what, whose, cost, renew]) => `<li><p><strong>${rich(svc)}</strong>${what ? ` — ${rich(what)}` : ''}</p>${whose || cost || renew ? `<p class="small soft" style="margin-top:2px">${[whose && rich(whose), cost && rich(cost), renew && `<span class="${Date.parse(renew) - NOW < 30 * 864e5 ? 't-warn' : ''}">renews ${fmtShort(renew)}</span>`].filter(Boolean).join(' · ')}</p>` : ''}</li>`).join('')}</ul>`),
     topParts.length && card('', 'How it fits together', `<ul class="list flat gparts">${topParts.map(([id,c]) => `<li><a class="rowlink" href="#/map/root/${id}"><span class="t" style="font-weight:600">${rich(c.title)}</span>${c.planned || c.kind.startsWith('Outside') ? ` <span class="small muted">${esc(c.kind)}</span>` : ''}<p class="small soft">${rich(c.summary)}</p></a></li>`).join('')}</ul>`),
     D.features.length && card('', 'Features', `<ul class="list flat">${D.features.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${rich(f.title)}</span>${fchip(f)}</div></a></li>`).join('')}</ul>`),
     G.branch && card('', `This branch compared with ${esc(G.branch.base.split('/').pop())}`, `<p class="small soft">You’re working on <span class="mono">${esc(G.branch.name)}</span>.</p>
@@ -2607,7 +2625,7 @@ function vGuide(sub){
       ${G.branch.thereN ? `<p style="margin-top:8px">${plural(G.branch.thereN, 'change')} on ${esc(G.branch.base.split('/').pop())} that aren’t here yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.there.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.thereN > G.branch.there.length ? `<li class="soft">and ${G.branch.thereN - G.branch.there.length} more</li>` : ''}</ul>` : ''}`),
     milestones.length && card('', 'How it got here', `${earlier.length ? `<details class="more" data-keep="guide:tl" ${UI.openGroups['guide:tl'] ? 'open' : ''}><summary>Earlier milestones (${earlier.length})</summary><ol class="steps" style="margin-top:8px">${earlier.map(tlItem).join('')}</ol></details>` : ''}<ol class="steps">${recent.map(tlItem).join('')}</ol>`),
     D.playbook && (D.playbook.exists || D.playbook.proposals.length) && card('g-play', 'How your agent works here', `${D.playbook.exists ? '' : '<p class="small soft">No playbook yet.</p>'}<div class="pbgroup">${[['Where things go', D.playbook.where],['Always', D.playbook.always],['Never', D.playbook.never],['Checks before saving', D.playbook.checks]].filter(([, xs]) => xs.length).map(([h, xs]) => `<h4>${h}</h4><ul>${xs.map(([t, w]) => `<li>${rich(t)} <span class="small muted">· ${h === 'Where things go' ? w.split(', ').map(x => codeHtml(esc(x))).join(' ') : esc(w)}</span></li>`).join('')}</ul>`).join('')}</div>${D.playbook.proposals.some(p => p.state === 'open') ? `<p class="small" style="margin-top:8px"><a href="#/guide/playbook">${plural(D.playbook.proposals.filter(p => p.state === 'open').length, 'suggested change')} · Review</a></p>` : ''}`),
-    (D.decisions.length || D.prefs.length) && card('', 'Things to know', `<ul style="margin:0;padding-left:18px">${D.decisions.filter(d => d.status === 'accepted').slice(0,3).map(d => `<li><a href="#/decisions/${d.id}">${rich(d.title)}</a></li>`).join('')}${adoptedP.slice(0, 6).map(p => `<li>${rich(p.text)} <span class="small muted">(${p.rule ? 'house rule' : 'preference'})</span></li>`).join('')}</ul>${adoptedP.length > 6 ? `<p class="small" style="margin-top:6px"><a href="#/decisions/preferences">All ${adoptedP.length} preferences and house rules</a></p>` : ''}`),
+    (D.decisions.length || D.prefs.length) && card('', 'Things to know', `<ul style="margin:0;padding-left:18px">${D.decisions.filter(d => d.status === 'accepted').slice(0,3).map(d => `<li><a href="#/decisions/${d.id}">${rich(d.title)}</a></li>`).join('')}${adoptedP.slice(0, 6).map(p => `<li>${rich(p.plain || p.text)} <span class="small muted">(${p.rule ? 'house rule' : 'preference'})</span></li>`).join('')}</ul>${adoptedP.length > 6 ? `<p class="small" style="margin-top:6px"><a href="#/decisions/preferences">All ${adoptedP.length} preferences and house rules</a></p>` : ''}`),
     G.words.length && card('', 'Words we use', `<dl class="kv words">${G.words.slice(0, 8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl>${G.words.length > 8 ? `<details class="more" data-keep="guide:words" ${UI.openGroups['guide:words'] ? 'open' : ''}><summary>All ${G.words.length} words</summary><dl class="kv words" style="margin-top:8px">${G.words.slice(8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl></details>` : ''}`)].filter(Boolean);
   const jumps = [['g-needs','What it needs', G.needs],['g-run','How to run it', true],['g-live','Going live', G.live],['g-breaks','If something breaks', G.breaks],['g-play','How your agent works', D.playbook && (D.playbook.exists || D.playbook.proposals.length)],['g-health','Risks', true]].filter(([, , shown]) => shown);
   return `<div class="page"><div class="head"><h1>Project guide</h1><button class="btn" type="button" data-export-guide="1">${icon('copy')}Export guide</button></div>
@@ -2749,7 +2767,7 @@ function vSearch(raw, kind){
   const one = kind && groups.find(([k]) => slugify(k) === kind), list = one ? [one] : groups, cap = one ? 50 : 5;
   return `<div class="page">${one ? `<a class="crumb" href="#/search/${encodeURIComponent(q)}">${icon('back')}All results</a>` : ''}<div class="head"><div><h1>Search</h1><p class="lede">${q ? `${plural(total,'result')} for “${esc(q)}”` : 'Type in the search box to find anything in the project.'}</p></div></div>
   <div class="stack">${list.map(([k, a]) => `<section class="panel" aria-label="${k}"><div class="panel-h"><h2>${k}</h2><span class="small muted">${a.length}</span></div><ul class="list">${a.slice(0, cap).map(x => `<li><a class="rowlink" href="${x.href}"><span class="t">${rich(x.title)}</span><p class="small soft">${rich(x.sub)}</p></a></li>`).join('')}</ul>
-    ${!one && a.length > cap ? `<p class="small" style="padding:0 20px 14px"><a href="#/search/${encodeURIComponent(q)}/${slugify(k)}">Show all ${a.length}</a></p>` : one && a.length > cap ? `<p class="small soft" style="padding:0 20px 14px">Showing the first ${cap}. Add words to narrow it down.</p>` : ''}</section>`).join('') || (q ? '<section class="panel empty">Nothing matches. Try fewer or different words.</section>' : '')}</div></div>`;
+    ${!one && a.length > cap ? `<p class="small" style="padding:0 20px 14px"><a href="#/search/${encodeURIComponent(q)}/${slugify(k)}">Show all</a></p>` : one && a.length > cap ? `<p class="small soft" style="padding:0 20px 14px">Showing the first ${cap}. Add words to narrow it down.</p>` : ''}</section>`).join('') || (q ? '<section class="panel empty">Nothing matches. Try fewer or different words.</section>' : '')}</div></div>`;
 }
 function resetLimits(k){ if (k === 'activity') UI.actLimit = 20; if (k === 'history') UI.histLimit = 30; if (k === 'reqs') UI.allLimit = 50; if (k === 'decisions') UI.decLimit = 30; }
 /* ----- studies (studies.md §4–6) ----- */
@@ -3385,10 +3403,10 @@ document.addEventListener('click', e => {
   if (t.dataset.decNot) { UI.decNot = t.dataset.decNot; render(true); document.getElementById('dec-why')?.focus(); return; }
   if (t.dataset.decNotCancel) { UI.decNot = null; render(true); document.querySelector(`[data-dec-not="${t.dataset.decNotCancel}"]`)?.focus(); return; }
   if (t.dataset.studyRead) { act({action:'study-read', id:D.studies.find(x => x.slug === t.dataset.studyRead).id}, null, t); return; }
-  // "Show all n" opens the rest of a part's connections in place, "Show fewer" folds them; focus stays on the button.
+  // "Show all" (the count is in the heading) opens the rest of a part's connections in place, "Show fewer" folds them; focus stays on the button.
   if (t.dataset.allconns) { e.preventDefault(); const open = t.getAttribute('aria-expanded') !== 'true', ul = t.previousElementSibling;
     UI.allConns = open ? t.dataset.allconns : null; [...ul.children].forEach((li, i) => { li.hidden = !open && i >= CONNS; });
-    t.setAttribute('aria-expanded', open); t.textContent = open ? 'Show fewer' : `Show all ${ul.children.length}`; return; }
+    t.setAttribute('aria-expanded', open); t.textContent = open ? 'Show fewer' : 'Show all'; return; }
   // One area of the Files tab open at a time; its heading is the button.
   // While the filter shows matches in several areas, a heading opens or closes just its own.
   if (t.dataset.farea) { e.preventDefault(); const open = t.getAttribute('aria-expanded') !== 'true', q = document.getElementById('filefind');
@@ -3451,6 +3469,7 @@ document.addEventListener('click', e => {
   if (t.dataset.learn) { act({action:'learn', id:t.dataset.learn, to:t.dataset.to}, null, t); return; }
   if (t.dataset.exportGuide) { download('/api/guide.html'); return; }
   if (t.dataset.pref) { act({action:'pref', id:t.dataset.pref, to:t.dataset.to}, null, t); return; }
+  if (t.dataset.collSheet) { const k = t.dataset.collSheet; UI.collSheet[k] = !UI.collSheet[k]; render(true); document.querySelector(`[data-coll-sheet="${k}"]`)?.focus(); return; }
   if (t.dataset.collDir) { const s = UI.coll[t.dataset.collDir]; s.dir = s.dir === 'asc' ? 'desc' : 'asc'; render(true); document.querySelector(`[data-coll-dir="${t.dataset.collDir}"]`)?.focus(); return; }
   if (t.dataset.collClear) { const k = t.dataset.collClear, s = UI.coll[k]; s.q = ''; COLL[k].filters.forEach(([f]) => s[f] = 'all'); resetLimits(k); render(true); document.getElementById('q-' + k)?.focus(); return; }
   if (t.id === 'copy-ai') { copy('Please check Like an Engineer for my updates and handle them.', 'Copied. Paste it into the chat with your agent.'); return; }
@@ -3557,7 +3576,7 @@ function addShot(k, file){
   if (!SHOT_TYPES.includes(file.type)) { if (field) invalid(field, 'That isn’t a picture LAE can keep. Use a PNG, JPEG, GIF or WebP.'); return; }
   if (file.size > 5e6) { if (field) invalid(field, 'That picture is larger than 5 MB.'); return; }
   const r = new FileReader();
-  r.onload = () => { UI.shots[k] = r.result; render(true); };
+  r.onload = () => { const had = !!UI.shots[k]; UI.shots[k] = r.result; render(true); if (had) toast('The new picture replaces the earlier one.'); };
   r.onerror = () => { if (field) invalid(field, 'Couldn’t read that picture.'); };
   r.readAsDataURL(file);
 }

@@ -208,7 +208,7 @@ try {
   check('on a drawn level the details say how many things people can do, the first five as a plain list, and link to the rest', await run(`(() => { const s = document.querySelector('#compdetail .mcan');
     const p = document.getElementById('compdetail').getBoundingClientRect(), items = [...s.querySelectorAll('ul.cando > li')];
     return !!s && items.length === 5 && !s.querySelector('.cchip') && items.every(li => getComputedStyle(li).display !== 'flex' && li.getBoundingClientRect().right <= p.right)
-      && /7/.test(s.textContent) && s.querySelector('a[href="#/map/part/order-server"]')?.textContent.includes('All 7'); })()`),
+      && /7/.test(s.textContent) && s.querySelector('a[href="#/map/part/order-server"]')?.textContent.includes('See all'); })()`),
     await run(`document.querySelector('#compdetail .mcan')?.innerHTML`));
   await size(390, 844, true);
   await go('#/map/part/order-server');
@@ -447,14 +447,14 @@ try {
     check('…and selecting another part draws its lines instead', f.sel === other && f.drawn === f.want && f.good === f.want, JSON.stringify(f));
     check('…tagging the parts it connects to quietly, inside their boxes', await run(`[...document.querySelectorAll('#canvas .mtag')].every(t => { const b = t.closest('.mbox').getBoundingClientRect(), r = t.getBoundingClientRect();
       return r.top >= b.top && r.bottom <= b.bottom && getComputedStyle(t).backgroundColor !== getComputedStyle(document.documentElement).getPropertyValue('--accent'); })`));
-    // The details' connections: one row per part in one format, the six most-linked, then "Show all n" opening the
+    // The details' connections: one row per part in one format, the six most-linked, then "Show all" (the heading has the number) opening the
     // rest in place, the order kept, and "Show fewer" folding them again.
     await go('#/map/root/classes');
     const conns = () => run(`[...document.querySelectorAll('#compdetail .conns > li')].filter(li => li.offsetParent).map(li => li.querySelector('summary').textContent.trim())`);
     const shortList = await conns(), heading = await run(`document.querySelector('#compdetail .conns').closest('section').querySelector('h3 .n')?.textContent`);
     const allBtn = () => run(`document.querySelector('#compdetail button[data-allconns]')?.textContent.trim()`);
-    check('large map: connections: one row per part in one format, the six most-linked, then "Show all n"', shortList.length === 6 && shortList.every(t => /^[→←⇄] .+ · \d+ links?$/.test(t))
-      && await allBtn() === 'Show all ' + heading, JSON.stringify([shortList, heading, await allBtn()]));
+    check('large map: connections: one row per part in one format, the six most-linked, then "Show all"', shortList.length === 6 && shortList.every(t => /^[→←⇄] .+ · \d+ links?$/.test(t))
+      && await allBtn() === 'Show all', JSON.stringify([shortList, heading, await allBtn()]));
     await run(`document.querySelector('#compdetail button[data-allconns]').focus()`);
     await key('Enter', 'Enter', 13);
     const longList = await conns(), names = longList.map(t => t.replace(/^[→←⇄] /, '').replace(/ · \d+ links?$/, ''));
@@ -467,7 +467,7 @@ try {
       await run(`[...document.querySelectorAll('#compdetail .conns > li')].map(li => li.querySelector('ul')?.textContent).join(' | ')`));
     check('…its button now "Show fewer"', await allBtn() === 'Show fewer', await allBtn());
     await key('Enter', 'Enter', 13);
-    check('…which folds them again', (await conns()).length === 6 && await allBtn() === 'Show all ' + heading, JSON.stringify([await conns(), await allBtn()]));
+    check('…which folds them again', (await conns()).length === 6 && await allBtn() === 'Show all', JSON.stringify([await conns(), await allBtn()]));
     // A link at the end of a line keeps its arrow with its last word.
     check('large map: a link in the details keeps its arrow on its line', await run(`[...document.querySelectorAll('#compdetail .links a')].every(a => getComputedStyle(a, '::after').content.includes(String.fromCharCode(160)))`));
     // A service has no files: its details say nothing about files.

@@ -64,7 +64,7 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 - **Live line**, when anything has been released: "Live: version 0.3.0 at lotus-bookings.onrender.com · since 1 Dec · 3 newer changes not live yet", linked to the release entry, with **checked** or **reported** saying whether the agent checked the live site after releasing. One line per place when there are several. Otherwise nothing.
 - **Needs you:** the first four cards from the Needs you page, in the same order, with "See all n".
 - **Since you last looked** (only when something changed), under Where things stand: up to five lines, each the thing first and what happened after it ("Cancelling up to 12 hours before class · built and checked · 3 Dec", "BK-6 Cancel a booking · problem reported", "Online booking plan · new plan, waiting for you" from when a plan became ready to approve). A visit lasts from opening the app until it's opened again, or until the owner comes back to it after half an hour with the page hidden. The visit's first look at Home shows what changed since the owner last looked at Home before, and the panel stays for the whole visit: following one of its links and coming back finds it unchanged. Leaving Home records when the owner last looked. **Mark as seen** hides it now; changes after that still show. The last look is kept per person in local state.
-- **Where things stand:** per feature, a status chip, a segmented progress bar (§5) and a line that keeps the proof strengths apart, e.g. "1 confirmed · 2 checked · 1 reported · 1 being built · 1 not checked". The chip says **Done** only when every agreed requirement is confirmed or checked with evidence. Otherwise it says **Built · n only reported**, or the most serious status. **Update for Dana** opens the progress report.
+- **Where things stand:** per feature, a status chip, a segmented progress bar (§5) and a line in the requirements' own status words, the same words a requirement's row and the feature's page use, e.g. "1 confirmed · 2 checked, evidence attached · 1 being built · 1 built, not checked". The chip says **Done** only when every agreed requirement is confirmed or checked with evidence. Otherwise it says **Built, not checked**, **Built, reported working** or **Built, not fully checked**, or the most serious status. **Update for Dana** opens the progress report.
 - **Latest work:** the last three pieces of work, with a link to History.
 - **Housekeeping line:** what's waiting for the agent (unrecorded sessions, map pages to refresh, decisions without a reason).
 
@@ -84,7 +84,8 @@ The page to read first, and the one to hand to anyone new (`adoption.md` §5). I
 - **What LAE has covered** (`harness.md` §8): conversations, changes, unsaved work, code and work, each one plain line ("3 files aren't on the map yet"), with the files or pieces of work behind **Which**.
 - **What LAE learned** (when the project was adopted):
   - while adoption is still running, "Still learning: 3 of 10 steps done"; what it read and what's left sit behind **How LAE learned this project**;
-  - items to check, each with its origin label ("Read in the code", "From git history", "Said in a past session", "Agent assumption") and its kind when it has one;
+  - items to check, each with its origin label ("Read in the code", "From git history", "Said in a past session", "Agent assumption") and its kind when it has one; each leads with its meaning in plain words (`plain`) when the agent wrote one, the original wording behind **Technical detail**; house rules and preferences likewise;
+  - what the project held when LAE joined ("the project then had 832 files, 213 commits"), said as of that day; What LAE has covered counts the files on the map by the Files tab's rule, so the two pages agree;
   - **Right** or **Not quite** (with a note); house rules get **Adopt** or **Not a rule**.
 - **Words we use:** the project glossary.
 
@@ -125,8 +126,8 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
   - name and key, summary;
   - status, agreed version (date, by whom), plan status;
   - **"Why and how people will use it"** disclosure;
-  - progress bar with a legend ("1 confirmed · 2 checked with evidence · 1 reported working · 1 built, not checked · 1 being built").
-- **Tabs:** What it should do · From the client · Questions · Plan · Activity · Decisions · Versions. Counts appear only when they're non-zero. A tab with nothing in it is left out (From the client without a note behind the requirements, Questions, Plan, Activity, Decisions, Studies, and Versions while nothing is agreed or waiting to be); What it should do is always there, a link to a missing tab opens it, and a feature left with only that has no tab bar.
+  - progress bar, as wide as the page, with the same line the Features list shows ("1 confirmed · 2 checked, evidence attached · 1 reported working · 1 built, not checked · 1 being built").
+- **Tabs:** What it should do · From the client · Questions · Plan · Activity · Decisions · Versions. No tab carries a count (none in the app does: a list says its number once, at its foot or in its filter bar). A tab with nothing in it is left out (From the client without a note behind the requirements, Questions, Plan, Activity, Decisions, Studies, and Versions while nothing is agreed or waiting to be); What it should do is always there, a link to a missing tab opens it, and a feature left with only that has no tab bar.
 - **From the client:** each client note behind the feature's requirements (kind, date, who was there, linked to the note's page), with its exact quotes, each followed by the requirement it became and that requirement's status.
 - **Requirement row** (collapsed): ID, plain requirement, delivery status. A second line appears only when something is unusual: not agreed (beside agreed ones; a feature with nothing agreed yet says "Not agreed yet" once, in its header), changed and agreed again, or an agent assumption.
 - **Requirement row** (expanded):
@@ -177,10 +178,10 @@ What happened and why, in one place: the work the agent did and the decisions ma
 A piece of work keeps its page at `#/activity/<LOG>`, and a decision its place at `#/decisions/<ID>`; their crumb says **History** and goes back to the view they were opened from. `#/activity` and `#/decisions` open History at Work and at Decisions.
 
 **Work**
-- **Collection controls:** search, sort (date, type, title), direction, filter by type, count, Clear filters.
-- **Sorted by date,** entries are grouped by day. Entries from before LAE joined are labelled **From project history**.
+- **Collection controls:** search, sort (date, type, title), direction, filter by type, count, Clear filters; filtered, "3 of 19" and Clear filters stay at the row's end. On a phone the sort and filters sit behind one **Filter** button (with the number of filters on) that opens them below the search.
+- **Sorted by date,** entries are grouped by day, every heading in one shape ("Today, 3 December", "Wednesday, 2 December"). Entries from before LAE joined are labelled **From project history**.
 - **Entries.** Each shows:
-  - time; type with icon and label (New feature, Bug fix, Setup & operations, Release, … per `model.md` §10); feature link;
+  - time; type as words (New feature, Bug fix, Setup & operations, Release, … per `model.md` §10, "· before LAE" for work from before it joined; no kind has an icon, since only some could have one that means something); feature link;
   - title and plain summary;
   - **proof lines in plain words:** "Evidence attached: 5 automated tests passed" (command, output and code state behind **Evidence**); work checked in several runs counts every run ("3 test runs passed: 22, 4 and 18 automated tests", the state's `evidencePlain`), and separately "Reported: tried a class 11 hours ahead by hand". A by-hand report is never folded into an evidence line;
   - "Not checked" lines: on the entry's page the agent's whole note; in a list row one line, "Not checked: " and the note's first clause, cut after a whole word with "…" when it's longer than a row (a decision's reason in a row likewise);

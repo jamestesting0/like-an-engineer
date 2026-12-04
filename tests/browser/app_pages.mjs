@@ -67,8 +67,8 @@ try {
   await section('History: work and decisions in one place', async () => {
     await go('#/history');
     const all = await run(`({ tab: document.querySelector('#main .tabs [aria-current="page"]')?.textContent, work: document.querySelectorAll('#main .entry').length,
-      decisions: [...document.querySelectorAll('#main [data-kind="decision"]')].map(r => ({ icon: !!r.querySelector('use[href="#i-decision"]'), why: r.querySelector('.why')?.textContent || '' })) })`);
-    check('History opens on All: a timeline of work with decisions at their date, each marked and with its reason line',
+      decisions: [...document.querySelectorAll('#main [data-kind="decision"]')].map(r => ({ icon: r.querySelector('.kind')?.textContent.startsWith('Decision'), why: r.querySelector('.why')?.textContent || '' })) })`);
+    check('History opens on All: a timeline of work with decisions at their date, each marked “Decision” and with its reason line',
       all.tab === 'All' && all.work > 0 && all.decisions.length > 0 && all.decisions.every(d => d.icon && d.why.length > 3), JSON.stringify(all));
     // An older decision's reason read "Adopted from the study STU-261121-R3SN" (final review, item 18).
     check('…a reason that names a study shows its question, linked, never its ID', await run(`!/STU-\\d/.test(document.getElementById('main').innerText)
@@ -339,7 +339,47 @@ try {
     check('a piece of work’s page says “Not checked:” in bold, as “Reported:” is', await run(`[...document.querySelectorAll('#main .proofline strong')].some(s => s.textContent === 'Not checked:')`));
     await go('#/history/work');
     const icons = await run(`[...document.querySelectorAll('#main .entry .kind')].map(k => [k.textContent.trim(), k.querySelector('use')?.getAttribute('href') || ''])`);
-    check('a kind of work has an icon only where it means something (none for “Research”)', icons.some(([k, i]) => k.startsWith('Research') && !i) && icons.filter(([k]) => k.startsWith('New feature')).every(([, i]) => i === '#i-feature'), JSON.stringify(icons.slice(0, 6)));
+    check('no kind of work has an icon (an icon for some kinds only meant nothing)', icons.length && icons.every(([, i]) => !i), JSON.stringify(icons.slice(0, 6)));
+  });
+  // The re-review (round 4): counts in some tabs and not others, "Add reasons (4)", three file totals, a kind's icon on
+  // some rows only, two words for one state, an agent's tools in a work's own sentences, five filters stacked on a phone.
+  await section('tabs carry no counts; a button says its number in words', async () => {
+    const ns = [];
+    for (const page of ['#/features', '#/features/order-a-cake', '#/map/flows', '#/history/decisions']) { await go(page); ns.push(...await run(`[...document.querySelectorAll('#main .tabs .n')].map(n => location.hash + ' ' + n.textContent)`)); }
+    const add = await run(`[...document.querySelectorAll('#main a[href="#/decisions/review"]')].map(a => a.textContent)`);
+    check('no tab shows a count', !ns.length, JSON.stringify(ns));
+    check('“Add 1 reason”, not “Add reasons (1)”', add.length && add.every(t => /^Add \d+ reasons?$/.test(t)), JSON.stringify(add));
+  });
+
+  await section('the guide and the Files tab count files by one rule', async () => {
+    await go('#/guide');
+    const said = await run('D.coverage.files'), files = await run(`Object.values(D.comps).reduce((n, c) => n + c.fileCount, 0) + D.coverage.unmappedN`);
+    check('the guide’s file count is the Files tab’s files plus those on no part', said === files, `${said} vs ${files}`);
+  });
+
+  await section('History: kinds as words, before LAE part of the kind; a feature in its requirements’ words', async () => {
+    await go('#/history');
+    const kinds = await run(`[...document.querySelectorAll('#main .entry .kind')].map(k => [k.textContent.trim(), !!k.querySelector('svg')])`);
+    check('no kind has an icon, and work from before LAE says so in its kind', kinds.length && kinds.every(([, svg]) => !svg) && kinds.some(([t]) => /· before LAE/.test(t)), JSON.stringify(kinds.slice(0, 5)));
+    await go('#/features/order-a-cake');
+    const line = await text('#main .head + div .small.soft');
+    check('the feature’s line counts its requirements by their own status words', !!line && !/working/.test(line) && /\d+ (?:confirmed|checked|reported working|built, not checked|being built|planned|not started)/.test(line), line);
+  });
+
+  await section('a piece of work says its sentences without the tools and code names; they are in an aside', async () => {
+    const id = await run(`D.log.find(l => (l.summary || '').includes('save_order')).id`);
+    await go(`#/activity/${id}`);
+    const sum = await run(`[document.querySelector('#main .entry .sum').childNodes[0].textContent, document.querySelector('#main .entry .sum .incode')?.textContent || '']`);
+    check('“LAE reports nothing, and the code keeps each order”, the names in “In the code”', /LAE reports nothing, and the code keeps each order\./.test(sum[0]) && sum[1].includes('lae check') && sum[1].includes('save_order'), JSON.stringify(sum));
+  });
+
+  await section('on a phone the filters sit behind one Filter button', async () => {
+    await phone();
+    await go('#/history');
+    const shut = await run(`[getComputedStyle(document.querySelector('#main .collbtn')).display, getComputedStyle(document.querySelector('#main .collfilters')).display]`);
+    await run(`document.querySelector('#main .collbtn').click()`); await sleep(200);
+    const open = await run(`[getComputedStyle(document.querySelector('#main .collfilters')).display, document.querySelector('#main .collbtn').getAttribute('aria-expanded')]`);
+    check('closed: the button shows and the filters don’t; open: they do', shut[0] !== 'none' && shut[1] === 'none' && open[0] !== 'none' && open[1] === 'true', JSON.stringify([shut, open]));
   });
   check('no script errors', !errors.length, errors.join(' | '));
   ws.close();

@@ -1188,7 +1188,13 @@ def long_not_checked(root):
     """A piece of work whose note on what wasn't checked runs to several lines, as an agent writes it."""
     log = next((root / ".lae/log").rglob("*order-page.md"))
     text = log.read_text(encoding="utf-8")
-    log.write_text(text.replace("## How it was checked\n", f"## How it was checked\n{LONG_NOT_CHECKED}\n", 1), encoding="utf-8")
+    text = text.replace("## How it was checked\n", f"## How it was checked\n{LONG_NOT_CHECKED}\n", 1)
+    log.write_text(text, encoding="utf-8")
+    # The agent's own summary names the tools it ran and the code's functions, as agents do.
+    import yaml
+    from sample_project import set_meta
+    summary = yaml.safe_load(text.split("---\n")[1])["summary"]
+    set_meta(log, summary=summary + " `lae check` reports nothing, and `save_order` keeps each order.")
 
 
 def lint(url):

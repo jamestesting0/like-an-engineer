@@ -1066,7 +1066,10 @@ def _build(store: Store) -> dict:
         "coverage": {"since": local(cov["since"]), "sessions": {k: len(v) for k, v in cov["conversations"].items()},
                      "commits": cov["commits"]["total"], "byLae": cov["commits"]["by_lae"],
                      "outsideWritten": len(cov["commits"]["written_up"]), "outsideOpen": len(outside_commits),
-                     "unsaved": len(cov["unsaved"]), "files": cov["files"], "unmapped": cov["unmapped"][:12],
+                     # Files the map counts, by the rule the Files tab uses (each file once, under its part), plus
+                     # those on no part yet: the guide and Files say the same number.
+                     "unsaved": len(cov["unsaved"]), "files": sum(c["fileCount"] for c in comps.values()) + len(cov["unmapped"]),
+                     "unmapped": cov["unmapped"][:12],
                      "unmappedN": len(cov["unmapped"]), "noRequirement": cov["no_requirement"]},
         "outside": {"n": len(outside_commits), "who": ", ".join(sorted({c.author for c in outside_commits if c.author})) or "someone"} if outside_commits else None,
         "adoption": adoption_state(store),
