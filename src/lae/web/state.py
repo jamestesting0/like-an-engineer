@@ -569,6 +569,7 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
     """The map's parts, for the page to lay out itself (web-app.md, How it works): connections with their labels, key
     files with what each is responsible for, and the files each part holds: each file under its one owner
     (mapping.owners), so every file is listed once. `unmapped`: the files on no part (coverage.report)."""
+    from ..detect import line_group
     from ..mapping import connections, effective_paths, file_roles, files_of, is_fresh, key_files, owners
     comps = {}
     parts = {p.meta["id"]: p for p in store.parts}
@@ -649,6 +650,10 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
                                                       else "The code changed since this page was last reviewed."),
                       "planned": m.get("role") == "planned", "building": pid in building,
                       "canDo": part.section("What people can do here").strip() or None,
+                      # Each line with who starts it (detect.GROUPS): command, job or script; None when the words don't say.
+                      "canDoLines": [{"text": re.sub(r"^\s*[-*]\s+", "", line).strip(), "group": line_group(line)}
+                                     for line in part.section("What people can do here").splitlines()
+                                     if line.lstrip().startswith(("- ", "* "))],
                       "does": part.section("What it does").strip() or None,
                       "details": part.section("How it works").strip() or None, "watch": part.section("Watch out for").strip() or None,
                       "more": authored(part)}

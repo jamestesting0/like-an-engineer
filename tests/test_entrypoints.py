@@ -476,7 +476,7 @@ def test_a_scheduled_job_is_named_under_how_it_works_and_each_line_says_who(repo
     part_page(repo, "orders", ["bot/**"], can_do="- `/orders list` — shows today's orders (Staff)\n"
               "- `/orders admin clear` — clears an order\n"
               "- `/menu` — shows the menu (only when the shop is open on a weekday)\n"
-              "- every two hours — reminds the bakers to start the next batch (Staff)\n")
+              "- every two hours — reminds the bakers to start the next batch\n")
     page = repo.root / ".lae/map/parts/orders.md"
     page.write_text(page.read_text(encoding="utf-8").replace("## How it works\n", "## How it works\nThe reminder is `bake_reminder`.\n"),
                     encoding="utf-8")
@@ -617,3 +617,33 @@ def test_owner_text_speaks_to_the_owner_and_names_no_files_or_libraries_in_title
         assert fine not in text, fine
     out = repo.lae("check")
     assert "“you”" in out and "project guide" in out
+
+
+def test_entry_points_say_who_starts_them(repo):
+    """A part's "What people can do here" mixed commands, timed jobs and maintainers' scripts. Each entry point now
+    says which it is: a command (or button) people use, a job that runs by itself, or a script maintainers run."""
+    files = dict(STACKS["interactions.py"][0])
+    files["scripts/backup.py"] = "import argparse\n\n\ndef main():\n    parser = argparse.ArgumentParser()\n"
+    files["package.json"] = json.dumps({"name": "shop", "scripts": {"seed": "node seed.js"}})
+    add(repo, files)
+    found = {e["name"]: e for e in json.loads(repo.lae("map", "entrypoints", "--json"))["entrypoints"]}
+    assert found["/orders list"]["group"] == found["menu_next"]["group"] == "command"
+    assert found["bake_reminder"]["group"] == "job"
+    assert found["python scripts/backup.py"]["group"] == found["npm run seed"]["group"] == "script"
+    text = repo.lae("map", "entrypoints")
+    assert text.index("People use") < text.index("Runs by itself") < text.index("Maintainers run by hand")
+
+
+def test_a_job_line_names_no_audience_and_the_page_knows_each_lines_kind(repo):
+    """Jobs carried audience tags such as "(Staff)", though nobody uses a job: it runs by itself."""
+    from lae.web.state import build
+    add(repo, STACKS["interactions.py"][0])
+    part_page(repo, "orders", ["bot/**"], can_do="- `/orders list` — shows today's orders (Staff)\n"
+              "- every two hours — reminds the bakers to start the next batch (Staff)\n"
+              "- `python scripts/backup.py` — copies the orders\n")
+    out = repo.lae("check")
+    assert "orders.md: 1 line for a job that runs by itself names who can use it" in out
+    assert "don't end with who can use it" not in out and "doesn't end with who can use it" not in out
+    lines = build(repo.store())["comps"]["orders"]["canDoLines"]
+    assert [(line["group"], line["text"][:12]) for line in lines] == [
+        ("command", "`/orders lis"), ("job", "every two ho"), ("script", "`python scri")]

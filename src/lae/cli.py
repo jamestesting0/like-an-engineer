@@ -890,8 +890,8 @@ def cmd_check(args):
     errors, warnings = run(store, full=args.all or args.json)
     if args.json:
         from .check import owner_text_findings
-        hits, unsaid = owner_text_findings(store)
-        out(args, {"errors": errors, "warnings": warnings, "ownerText": hits, "whoMissing": unsaid})
+        hits, unsaid, tagged = owner_text_findings(store)
+        out(args, {"errors": errors, "warnings": warnings, "ownerText": hits, "whoMissing": unsaid, "jobsTagged": tagged})
         return 1 if errors else 0
     for e in errors:
         print(f"ERROR {e}")

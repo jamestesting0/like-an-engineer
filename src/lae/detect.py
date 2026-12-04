@@ -330,6 +330,42 @@ def is_named(entry: dict, text: str) -> bool:
     return bool(re.search(rf"(?<![\w/-]){re.escape(_normal(_key(entry)))}(?![\w-])", text))
 
 
+# Who starts an entry point, the order a part page lists them in: commands people use (and the buttons and forms they
+# open), jobs that run by themselves (on a timer, or when something happens), scripts maintainers run by hand.
+GROUPS = {"command": "People use", "job": "Runs by itself", "script": "Maintainers run by hand"}
+MAINTAINER_FOLDERS = re.compile(r"(^|/)(scripts?|tools|bin|dev|devtools|maintenance)/")
+
+
+def group_of(entry: dict) -> str:
+    """`command`, `job` or `script` (GROUPS) for an entry point. A command-line command is a script when it is a
+    script run by its path, a package script, or one kept in a scripts or tools folder; otherwise the project is a
+    command-line tool and its commands are what people use."""
+    kind = entry["kind"]
+    if kind in ("job", "event"):
+        return "job"
+    if kind == "script" or (kind == "cli" and (entry.get("key") or MAINTAINER_FOLDERS.search(entry["file"]))):
+        return "script"
+    return "command"
+
+
+SCRIPT_LINE = re.compile(r"^`(?:python3?|uv run|npm run|npx|node|bash|sh|make|pnpm|yarn|\./)\b|^`[^`]*\.(?:py|sh|js|ts)\b")
+JOB_LINE = re.compile(r"(?i)^(?:every|each|daily|hourly|weekly|monthly|nightly|at |when |whenever|once |on |after |before )")
+
+
+def line_group(line: str) -> str | None:
+    """Which group a line under "What people can do here" is about, from its words: a script when it opens with a
+    command maintainers type (`python scripts/backup.py`), a job when it says when it runs ("every morning — …",
+    "when someone joins — …"), a command when it opens with what people type or click; None when it can't tell."""
+    text = re.sub(r"^\s*[-*]\s+", "", line).strip()
+    if not text:
+        return None
+    if SCRIPT_LINE.search(text):
+        return "script"
+    if JOB_LINE.search(text):
+        return "job"
+    return "command" if text.startswith("`") else None
+
+
 def counted(entry: dict) -> bool:
     """Whether a part page must name it: what people run. A button or form goes with the command that shows it, the
     software's own reactions to events are described in words, and a name LAE couldn't read isn't asked for."""
@@ -353,6 +389,7 @@ def entry_points(store, texts: dict[str, str] | None = None) -> list[dict]:
     how = {p.meta.get("id"): _normal(p.section("How it works")) for p in store.parts}
     found = find_entry_points(texts, files)
     for e in found:
+        e["group"] = group_of(e)
         e["part"] = owner.get(e["file"])
         e["named"] = bool(e["part"]) and (is_named(e, pages.get(e["part"], ""))
                                           or (e["kind"] == "job" and is_named(e, how.get(e["part"], ""))))
@@ -371,12 +408,17 @@ def entry_points_text(found: list[dict], titles: dict) -> str:
     per file under the commands they go with; reactions to events and unreadable names listed apart."""
     shown = [e for e in found if counted(e)]
     lines = [f"{len(shown)} entry point(s) people run; {sum(e['named'] for e in shown)} named on their part's page "
-             f"(“What people can do here”), {sum(not e['named'] for e in shown)} not."]
-    for e in shown:
-        where = titles.get(e["part"], e["part"]) if e["part"] else "no part"
-        other = f"; on {', '.join(e['elsewhere'])}'s page instead" if not e["named"] and e["elsewhere"] else ""
-        lines.append(f"  {'named' if e['named'] else 'NOT NAMED'}  {e['kind']:<7} {e['name']}  "
-                     f"({e['file']}:{e['line']} · {where}{other})")
+             f"(“What people can do here”), {sum(not e['named'] for e in shown)} not. A page lists them in this order: "
+             "what people use, then jobs (no audience: nobody uses them), then maintainers' scripts."]
+    for group, heading in GROUPS.items():
+        mine = [e for e in shown if e["group"] == group]
+        if mine:
+            lines.append(f"{heading} ({len(mine)}):")
+        for e in mine:
+            where = titles.get(e["part"], e["part"]) if e["part"] else "no part"
+            other = f"; on {', '.join(e['elsewhere'])}'s page instead" if not e["named"] and e["elsewhere"] else ""
+            lines.append(f"  {'named' if e['named'] else 'NOT NAMED'}  {e['kind']:<7} {e['name']}  "
+                         f"({e['file']}:{e['line']} · {where}{other})")
     buttons: dict[str, list[dict]] = {}
     for e in found:
         if e["kind"] == "button":

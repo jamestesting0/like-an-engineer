@@ -571,9 +571,10 @@ def wording(line: str, words: str, packages: set[str]) -> dict[str, list[str]]:
 WHO_WORDS = 3
 
 
-def owner_text_findings(store: Store) -> tuple[list[dict], list[dict]]:
-    """Every sentence the owner reads that names code, and every line under What people can do here that doesn't end
-    with who can use it in at most 3 words (capitalised or not).
+def owner_text_findings(store: Store) -> tuple[list[dict], list[dict], list[dict]]:
+    """Every sentence the owner reads that names code; every line under What people can do here for something people
+    use that doesn't end with who can use it in at most 3 words (capitalised or not); and every line for a job that
+    runs by itself that names an audience anyway (detect.line_group tells them apart; a script's line needs neither).
 
     The sentences: a part's `summary`, What it does and What people can do here; a flow's steps and branches, less a
     step's bracketed aside with a file path (`(shop/orders.py: save_order)`, its technical detail); a log entry's
@@ -585,8 +586,9 @@ def owner_text_findings(store: Store) -> tuple[list[dict], list[dict]]:
     from .mapping import flow_steps
     hits: list[dict] = []
     unsaid: list[dict] = []
+    tagged: list[dict] = []
 
-    from .detect import environment
+    from .detect import environment, line_group
     packages = {lib for lib in environment(store.p.root)["libraries"] if lib not in COMMON_WORDS}
 
     def look(where: str, text, words: str = "") -> None:
@@ -606,7 +608,11 @@ def owner_text_findings(store: Store) -> tuple[list[dict], list[dict]]:
         for line in can_do.splitlines():
             if line.lstrip().startswith(("- ", "* ")):
                 who = WHO.search(line)
-                if not (who and len(who.group(0).strip("() \t").split()) <= WHO_WORDS):
+                group = line_group(line)
+                if group == "job":  # a job runs by itself: nobody "can use" it, so its line names no audience
+                    if who:
+                        tagged.append({"page": where, "line": line.strip()})
+                elif group != "script" and not (who and len(who.group(0).strip("() \t").split()) <= WHO_WORDS):
                     unsaid.append({"page": where, "line": line.strip()})
     tech = re.compile(r"\s*\(([^()]*/[^()]*)\)")
     for flow in store.flows:
@@ -632,14 +638,23 @@ def owner_text_findings(store: Store) -> tuple[list[dict], list[dict]]:
             look(f"{store.p.rel(store.project_doc.path)} {b.id} plain", b.get("plain"), "owner")
     for d in store.decisions:
         look(f"{store.p.rel(d.path)} title", d.meta.get("title"), "owner title")
-    return hits, unsaid
+    return hits, unsaid, tagged
 
 
 def check_owner_text(store: Store, full: bool = False) -> list[str]:
     """`owner_text_findings` as warnings: one with a count and the first few hits (all of them with `full`), and one
     per page with lines missing who can use them."""
-    hits, unsaid = owner_text_findings(store)
+    hits, unsaid, tagged = owner_text_findings(store)
     warnings: list[str] = []
+    jobs: dict[str, list[str]] = {}
+    for t in tagged:
+        jobs.setdefault(t["page"], []).append(t["line"])
+    for where, lines in jobs.items():
+        many = len(lines) > 1
+        warnings.append(f"{where}: {len(lines)} line{'s' if many else ''} for a job that runs by itself name"
+                        f"{'' if many else 's'} who can use it (such as “{lines[0][:60]}”); nobody uses a job, so drop "
+                        "the bracket and say when it runs and what it does. List jobs after what people use, and "
+                        "maintainers' scripts last.")
     pages: dict[str, list[str]] = {}
     for u in unsaid:
         pages.setdefault(u["page"], []).append(u["line"])
