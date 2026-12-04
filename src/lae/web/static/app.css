@@ -376,6 +376,15 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .maptool .chip:hover{border-color:currentColor}
 .findbtn{display:none}
 @media (min-width:600px){.findpop{display:contents}}
+/* A toolbar whose words would wrap (fitToolbar()): Find an icon that opens it, then icons alone, as on a phone. */
+@media (min-width:600px){
+  .maptool.t1 .findbtn{display:inline-flex}
+  .maptool.t1 .findpop:not(:popover-open){display:none}
+  .maptool.t1 .findpop:popover-open{display:block;width:min(340px,calc(100vw - 16px));overflow:visible}
+  .maptool.t1 .findpop .findwrap,.maptool.t1 .findpop .search{display:block;width:100%;max-width:none}
+  .maptool.t2 .bt{display:none}
+  .maptool.t2 .btn:has(.bt){width:36px;padding:0}
+}
 @media (max-width:599px){
   .maptool{gap:6px;padding:6px 10px}
   .maptool .bt{display:none}
@@ -573,9 +582,10 @@ ul.cando>li::before{content:'·';display:inline-block;width:12px;text-indent:0;c
 
 .fsum{margin:8px 0 2px}
 .fgroup{margin-top:16px}
-/* A folder with one file is a row of its own ("templates/orders.html"), under the heading before it. */
-.fgroup.floose{margin-top:0}
-.fgroup.floose+.fgroup:not(.floose),.fgroup.floose:first-child{margin-top:16px}
+/* The folders' common start, said once above their headings: a quiet line, not a heading of its own. */
+.fpre{margin:14px 0 0;color:var(--ink2)}
+.fpre .mono{font-size:12.5px;color:var(--ink)}
+.fpre+.fgroup{margin-top:8px}
 .fdir{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-size:13.5px;font-weight:600;color:var(--ink);margin:0 0 4px}
 .fdir .fr{font-weight:400;color:var(--ink2)}
 .flist{list-style:none;margin:0;padding:0}
@@ -606,6 +616,8 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .fpart-sum{grid-column:2 / -1;font-weight:400}
 /* On a phone the count goes under the name, so the name and what the part does use the row's width. */
 @media (max-width:599px){.fpart-t .fcount,.fsec-t .fsec-c{grid-column:2 / -1;grid-row:2;margin-left:0}.fpart-sum,.fsec-sum{grid-row:3}}
+/* A count alone under the name on a phone starts on the name's edge, as a sentence count does. */
+@media (max-width:599px){.fpart-t .fcount>.cnt:first-child,.fsec-t .fsec-c>.cnt:first-child{margin-left:0}}
 /* The chevron and the count sit on the name's first line; the count 12 px from the name. */
 .fsec-c{margin-left:12px}
 .fsec-sum{grid-column:2 / -1;font-weight:400}

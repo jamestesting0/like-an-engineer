@@ -518,6 +518,23 @@ try {
     const heads = [...p.querySelectorAll('.fdir')].map(h => h.innerText.trim()), rows = [...p.querySelectorAll('li .fn')].map(n => n.textContent);
     return JSON.stringify(heads) === '["shop/"]' && JSON.stringify(rows) === '["admin.py","templates/orders.html"]'; })()`),
     await run(`document.querySelector('#files-order-list .fpart-b')?.innerText`));
+  // A coordinator's review: under a part's common folder (a heading) came one of its own subfolders at the same level,
+  // inside it but reading as beside it. With more than one folder the common start is a quiet line, not a heading, and
+  // every heading, read after it, names its own folder in full; with one, the heading is the whole path.
+  const tree = `[...document.querySelectorAll('.fsecs .fpart, #mfiles')].filter(l => l.querySelector('.fdir')).map(l => {
+    const cap = l.querySelector(':scope .fpre'), heads = [...l.querySelectorAll('.fdir')], start = cap ? cap.querySelector('.mono').textContent : '';
+    const pathOf = h => h.querySelector('.fpath') ? (h.querySelector('.fpath').title || h.querySelector('.fpath').textContent) : null;
+    return {cap: start, ok: (!cap || heads.every(h => cap.compareDocumentPosition(h) & 4)) && !l.querySelector('.fdir .fpre')
+      && heads.every(h => pathOf(h) === null || (start + pathOf(h) === h.dataset.dir + '/' || pathOf(h) === h.dataset.dir + '/'))
+      && (heads.length < 2 || !!cap || heads.every(h => pathOf(h) === null || pathOf(h) === h.dataset.dir + '/')), heads: heads.map(h => h.firstElementChild.textContent)}; })`;
+  const orderPages = await run(`${tree}.find(t => t.heads.includes('static/cakes/'))`);
+  check('…its levels unambiguous: the common folder a quiet line above the headings ("in shop/"), each heading after it naming its own folder', !!orderPages && orderPages.ok && orderPages.cap === 'shop/'
+    && JSON.stringify(orderPages.heads) === '["static/","static/cakes/","templates/"]' && (await run(tree)).every(t => t.ok), JSON.stringify(await run(tree)));
+  // "5 parts inside" beside a bare "44" read as two kinds of count, one without its unit.
+  check('…an area\'s counts: one sentence with each unit ("3 parts · 22 files"), or a badge alone, its unit in its tooltip', await run(`[...document.querySelectorAll('.fsecs .fsec-c, .fsecs .fgrp-h .fcount')].every(c => {
+    const badges = [...c.querySelectorAll('.cnt')], rest = [...c.childNodes].filter(n => !(n.nodeType === 1 && n.matches('.cnt'))).map(n => n.textContent).join('');
+    return badges.length ? badges.length === 1 && !/\\d/.test(rest) && /^\\d+ \\w/.test(badges[0].title) : /\\d/.test(rest) && (rest.match(/\\d+/g) || []).length === (rest.match(/\\d+ (parts?|files?)\\b/g) || []).length; })`),
+    JSON.stringify(await run(`[...document.querySelectorAll('.fsecs .fsec-c, .fsecs .fgrp-h .fcount')].map(c => c.innerHTML)`)));
   await click('.fsec[data-area="none"] [data-farea]');
   check('…and the files on no part, said plainly', (await run(`document.getElementById('files-none')?.innerText`) || '').includes('test_orders.py'));
   await run(`document.getElementById('filefind').focus()`);
@@ -555,6 +572,15 @@ try {
       check(`large map, ${what}: the panel ends inside the window, its toolbar one row`, await run(fits));
       check(`large map, ${what}: nothing is cut or overlapping`, !(await run(cut)).length && !(await run(overlaps)).length, JSON.stringify([await run(cut), await run(overlaps)]));
     }
+    // With wider fonts (a CI run on Linux found a dense part's toolbar wrapping), forced here with a wide one: still one
+    // toolbar row, and the panel still ends inside the window.
+    await run(`document.head.insertAdjacentHTML('beforeend', '<style id="widefont">*{font-family:"DejaVu Sans",Verdana,sans-serif!important}</style>')`);
+    for (const [scope, what] of [['root', 'the whole system'], ['classes', 'a busy area'], ['class-running', 'a dense part']]) {
+      await go(`#/map/${scope}`);
+      check(`large map, wider fonts, ${what}: the panel ends inside the window, its toolbar one row`, await run(fits),
+        await run(`JSON.stringify([document.querySelector('.maptool').getBoundingClientRect().height, document.querySelector('.mappanel').getBoundingClientRect().bottom, innerHeight])`));
+    }
+    await run(`document.getElementById('widefont').remove()`);
     // Find a part: part of a name goes to that part; a name nothing has says so and stays said until the text changes.
     await go('#/map/root');
     await run(`document.getElementById('findpart').focus()`);
@@ -793,7 +819,7 @@ try {
     await run(`UI.fileArea = 'classes'; UI.filePart = null; UI.fileQ = ''; render(true)`); await sleep(300);
     const nest = await run(`(() => { const sec = document.querySelector('.fsec[data-area="classes"]'), body = sec.querySelector('.fbody');
       const top = [...body.children].filter(e => e.matches('.fpart, .fgrp')), groups = [...body.querySelectorAll('.fgrp')];
-      const said = +(sec.querySelector('.fsec-c').textContent.match(/(\\d+) parts? inside/) || [])[1];
+      const said = +(sec.querySelector('.fsec-c').textContent.match(/(\\d+) parts?\\b/) || [])[1];
       const left = e => Math.round((e.querySelector('.fpart-t, .fgrp-h') || e).getBoundingClientRect().left);
       const lefts = new Set(top.map(left)), steps = groups.map(g => [...g.querySelectorAll(':scope > .fgrp-b > .fpart, :scope > .fgrp-b > .fgrp')].map(k => left(k) - left(g)));
       return {top: top.length, said, groups: groups.length, lefts: [...lefts], steps}; })()`);

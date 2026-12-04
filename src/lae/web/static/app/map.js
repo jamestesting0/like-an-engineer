@@ -358,8 +358,21 @@ document.addEventListener('scroll', e => { if (e.target.id === 'compdetail') fad
 // Opening a row or a section inside the sheet makes it longer.
 document.addEventListener('toggle', e => { const d = e.target.closest?.('#compdetail'); if (d) fadePanel(d); }, true);
 addEventListener('resize', stickPanel);
+// The toolbar keeps to one row whatever the fonts make of its words: while its breadcrumb would wrap, Find becomes an
+// icon that opens it (`t1`), then the buttons show their icons alone (`t2`), as on a phone. Measured, since how wide
+// a font sets the words isn't known beforehand (Linux's fonts wrapped a row macOS's kept). A deep level's breadcrumb
+// that still doesn't fit wraps, never cut.
+function fitToolbar(){
+  const t = document.querySelector('.maptool'), c = t?.querySelector('.crumbs'); if (!c) return;
+  const wraps = () => c.offsetHeight > parseFloat(getComputedStyle(c).lineHeight) * 1.5;
+  t.classList.remove('t1', 't2');
+  for (const k of ['t1', 't2']) if (wraps()) t.classList.add(k);
+}
+addEventListener('resize', fitToolbar);
+document.fonts?.ready.then(fitToolbar);
 function initCanvas(){
   initFiles();
+  fitToolbar();
   const panel = document.querySelector('.mapgrid>#compdetail'); if (panel) { PANEL_OBS.disconnect(); PANEL_OBS.observe(panel); stickPanel(); }
   foldChips();
   const mf = document.getElementById('mfiles');
@@ -393,6 +406,10 @@ function initCanvas(){
   // The layout favours a picture the canvas shows near full size. Its size is rounded, so a small resize keeps the picture.
   // The chips' band above the canvas takes its height from the canvas, so the panel keeps its height.
   cv.closest('.mappanel').style.setProperty('--band', (document.querySelector('.mappanel .mchipband')?.offsetHeight || 0) + 'px');
+  // Beside the details, the map's panel ends inside the window (web-app.md, Readable first view) whatever the fonts
+  // make of the page above it: the canvas gives up what the panel would run past the window's foot.
+  if (!UI.fs && !single()) { const over = cv.closest('.mappanel').getBoundingClientRect().bottom + scrollY - innerHeight;
+    if (over > 0) cv.style.height = Math.max(380, cv.clientHeight - Math.ceil(over)) + 'px'; }
   // The room Fit has (the canvas less its margins), rounded down so a small resize keeps the picture. The layout
   // favours a picture shown near full size; a graph that can't be read whole at 85 % is focus mode (maplayout.js
   // readable()), its parts in a grid with the selected part's lines and tags.

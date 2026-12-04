@@ -33,8 +33,8 @@ function fileList(c, href, level, bare){
   const groups = new Map();
   c.files.forEach(f => { const dir = f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : ''; if (!groups.has(dir)) groups.set(dir, []); groups.get(dir).push(f); });
   const dirs = [...groups.keys()].sort();
-  // A compact tree (owner review): the folders' common start is said once, as the first heading, and each folder under
-  // it by the rest of its path; a folder with one file is one row, "templates/orders.html", under no heading of its own.
+  // A compact tree (owner review): the folders' common start is said once, and each folder by the rest of its path; a
+  // folder with one file is one row, "templates/orders.html", under no heading of its own.
   const common = dirs.map(d => d ? d + '/' : '').reduce((a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return a.slice(0, i); });
   const pre = common.slice(0, common.lastIndexOf('/') + 1), rel = d => (d ? d + '/' : '').slice(pre.length);
   // `lead`: the folder path a collapsed row puts before the file's name; such a row says what its folder's line says
@@ -45,20 +45,25 @@ function fileList(c, href, level, bare){
   // A folder's path, kept to its last 32 characters (from a "/"), the whole path on hover.
   const path = d => { const full = d + '/'; if (full.length <= 34) return `<span class="mono fpath">${esc(full)}</span>`;
     const tail = full.slice(-33), cut = tail.indexOf('/'); return `<span class="mono fpath" title="${esc(full)}">…${esc(cut >= 0 && cut < tail.length - 1 ? tail.slice(cut) : tail)}</span>`; };
-  const H = `h${level + 1}`, heading = (d, shown) => { const fr = headingRole(d); return `<${H} class="fdir">${shown}${fr ? `<span class="fr">${rich(fr)}</span>` : ''}</${H}>`; };
+  // `dir`: the folder a heading stands for (its words come from that folder's line); `shown`: how the heading says it.
+  const H = `h${level + 1}`, heading = (dir, shown) => { const fr = headingRole(dir); return `<${H} class="fdir" data-dir="${esc(dir)}">${shown}${fr ? `<span class="fr">${rich(fr)}</span>` : ''}</${H}>`; };
   // Its own line first, then those its folder's line covers, those that need none, and last the ones waiting for a line.
   const rank = f => role.has(f) ? 0 : covered[f] ? 1 : noLine[f] ? 2 : 3, described = fs => [...fs].sort((a, b) => rank(a) - rank(b));
-  const top = pre ? heading(pre.slice(0, -1), path(pre.slice(0, -1))) : dirs.length > 1 && dirs[0] === '' ? heading('', '<span>Project folder</span>') : '';
-  // Under the common start: its own files, then each folder of one file as a row, then the folders with headings.
-  const alone = d => groups.get(d).length === 1 && rel(d);
-  const loose = dirs.filter(alone).map(d => row(groups.get(d)[0], rel(d))).join(''), looseRows = loose ? `<div class="fgroup floose"><ul class="flist">${loose}</ul></div>` : '';
-  const order = [...dirs.filter(d => !alone(d) && !rel(d)), null, ...dirs.filter(d => !alone(d) && rel(d))];
-  return (none ? '<p class="small muted fnone">Not described yet: your agent adds what each file is for when it next updates the map.</p>' : '') + top + order.map(dir => {
-    if (dir === null) return looseRows;
-    const fs = groups.get(dir), sub = rel(dir), many = fs.length > 15, shown = many ? fs.filter(f => role.has(f)) : described(fs), rest = many ? fs.filter(f => !role.has(f)) : [];
-    const head = sub ? heading(dir, path(sub.slice(0, -1))) : !pre && !top ? heading(dir, dir ? path(dir) : '<span>Project folder</span>') : '';
-    return `<div class="fgroup${head ? '' : ' floose'}">${head}${shown.length ? `<ul class="flist">${shown.map(f => row(f)).join('')}</ul>` : ''}${rest.length ? `<details class="fmore"><summary>${plural(rest.length, shown.length ? 'more file' : 'file')}</summary><ul class="flist">${rest.map(f => row(f)).join('')}</ul></details>` : ''}</div>`;
-  }).join('');
+  const rows = fs => { const many = fs.length > 15, shown = many ? fs.filter(f => role.has(f)) : described(fs), rest = many ? fs.filter(f => !role.has(f)) : [];
+    return `${shown.length ? `<ul class="flist">${shown.map(f => row(f)).join('')}</ul>` : ''}${rest.length ? `<details class="fmore"><summary>${plural(rest.length, shown.length ? 'more file' : 'file')}</summary><ul class="flist">${rest.map(f => row(f)).join('')}</ul></details>` : ''}`; };
+  // The groups, each under its own heading, all headings at one level: the files right in the common start's folder
+  // ("Top level"), every other folder, then the folders of one file, each a row saying the rest of its path ("Other
+  // files"; with files right in the common start, those rows go with them). With more than one group the common start
+  // is a quiet line above them ("in shop/"), never a heading, so no heading sits beside a folder inside it; with one
+  // group, its heading is the whole path.
+  const topDir = pre.slice(0, -1), alone = d => groups.get(d).length === 1 && rel(d), headed = dirs.filter(d => rel(d) && !alone(d));
+  const own = groups.get(topDir) || [], loose = dirs.filter(alone).map(d => row(groups.get(d)[0], rel(d))).join('');
+  const several = (own.length || loose ? 1 : 0) + headed.length > 1;
+  const caption = several && pre ? `<p class="fpre small soft">in <span class="mono">${esc(pre)}</span>${(r => r ? ` · ${rich(r)}` : '')(headingRole(topDir))}</p>` : '';
+  const top = own.length || loose ? `<div class="fgroup">${heading(topDir, !several ? (pre ? path(topDir) : '<span>Project folder</span>') : own.length ? '<span>Top level</span>' : '<span>Other files</span>')}${rows(own)}${loose ? `<ul class="flist">${loose}</ul>` : ''}</div>` : '';
+  const subs = headed.map(dir => `<div class="fgroup">${heading(dir, path(rel(dir).slice(0, -1)))}${rows(groups.get(dir))}</div>`).join('');
+  return (none ? '<p class="small muted fnone">Not described yet: your agent adds what each file is for when it next updates the map.</p>' : '') + caption
+    + (own.length || !several ? top + subs : subs + top);
 }
 // Which files are responsible for what, by top-level part and then by part (UI-CLARITY-REQUIREMENTS.md §6.1: the
 // project's own structure, not a folder tree). The areas start closed, each its name, one line and how many files; one
@@ -82,12 +87,14 @@ function vFiles(){
   // An area's parts, as many as its heading says: a part with parts inside is a heading with its count, and its parts
   // under it one indent (16 px, a rule line) further in; its own files first, as "In … itself". The same at every level.
   const level = (id, depth) => children(id).map(k => children(k).length
-    ? `<div class="fgrp" id="files-${esc(k)}" style="--ind:${depth * 16}px"><h3 class="fgrp-h">${rich(D.comps[k].title)} <span class="fcount small muted">${plural(children(k).length, 'part')} inside ${countBadge(allFiles(k), 'file')}</span></h3><div class="fgrp-b">${D.comps[k].files.length ? part(k, depth + 1, true) : ''}${level(k, depth + 1)}</div></div>`
+    ? `<div class="fgrp" id="files-${esc(k)}" style="--ind:${depth * 16}px"><h3 class="fgrp-h">${rich(D.comps[k].title)} <span class="fcount small muted">${plural(children(k).length, 'part')} · ${plural(allFiles(k), 'file')}</span></h3><div class="fgrp-b">${D.comps[k].files.length ? part(k, depth + 1, true) : ''}${level(k, depth + 1)}</div></div>`
     : part(k, depth, false)).join('');
   // An area's heading is the button that opens it: its name, how many files, and its summary in one line.
   const area = (id, title, line, count, body, link) => `<section class="panel fsec" id="files-${esc(id)}" data-area="${esc(id)}"><div class="panel-h"><h2><button class="fsec-t" type="button" data-farea="${esc(id)}" aria-expanded="false" aria-controls="fbody-${esc(id)}"><span class="fsec-n">${title}</span><span class="small muted fsec-c">${count}</span><span class="small soft fsec-sum">${line}</span></button></h2>${link}</div><div class="fbody" id="fbody-${esc(id)}" hidden>${body}</div></section>`;
   const section = id => { const c = D.comps[id], n = allFiles(id), k = children(id).length;
-    return area(id, rich(c.title), rich(c.summary), `${k ? plural(k, 'part') + ' inside ' : ''}${countBadge(n, 'file')}`,
+    // How many parts and files, as one sentence when there are parts inside (a bare badge beside "5 parts inside"
+    // read as two kinds of count), or the badge alone.
+    return area(id, rich(c.title), rich(c.summary), k ? `${plural(k, 'part')} · ${plural(n, 'file')}` : countBadge(n, 'file'),
       (c.files.length ? part(id, 0, true) : '') + level(id, 0) || '<p class="small soft">No files yet.</p>', iconLink('map', `Show ${esc(bare(c.title))} on the map`, partHref(id))); };
   const M = D.mapFiles || {unmapped: [], unmappedN: 0};
   const none = M.unmappedN ? area('none', 'Not in any part', 'These files belong to no part yet, so the map doesn’t show them. Your agent adds them to a part when it next updates the map.', countBadge(M.unmappedN, 'file'),
