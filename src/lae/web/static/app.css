@@ -40,7 +40,9 @@
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{accent-color:var(--accent);margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);font-variant-numeric:tabular-nums}
-::selection{background:var(--accent-soft);color:var(--ink)}
+/* Selected text looks selected: the focus tone, never the soft fill the design uses for selected rows and chips (a
+   selection in that grey read as a box behind every line). */
+::selection{background:color-mix(in srgb,var(--focus) 38%,transparent);color:var(--ink)}
 a{color:var(--accent-ink);text-underline-offset:3px;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,currentColor 30%,transparent)}
 a:hover{color:var(--accent-hover);text-decoration-color:currentColor}
 .trail{display:flex;flex-wrap:wrap;gap:6px 20px}

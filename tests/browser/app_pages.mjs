@@ -523,6 +523,18 @@ try {
     await go('#/report');
     check('Update for … starts its first section at the card’s padding', await run(`(() => { const p = document.querySelector('#main .report'), h = p?.querySelector('h3'); return !!h && h.getBoundingClientRect().top - p.getBoundingClientRect().top <= 26; })()`));
   });
+  // An owner selected text on a study and took the grey selection, the same as the design's soft fills, for boxes drawn
+  // behind every line: selected text has the focus tone, never a fill the page uses for anything else.
+  await section('selected text looks selected', async () => {
+    await go('#/studies/how-should-the-bakery-get-new-orders');
+    for (const t of ['dark', 'light']) {
+      await theme(t);
+      const c = await run(`(() => { const p = document.querySelector('#main p'), probe = document.createElement('span'); probe.style.cssText = 'background:var(--accent-soft)'; document.body.append(probe);
+        const r = [getComputedStyle(p, '::selection').backgroundColor, getComputedStyle(probe).backgroundColor, getComputedStyle(document.querySelector('#main .panel')).backgroundColor]; probe.remove(); return r; })()`);
+      check(`${t}: the selection's tint is its own, not the soft fill or the card`, !!c[0] && c[0] !== c[1] && c[0] !== c[2] && c[0] !== 'rgba(0, 0, 0, 0)', JSON.stringify(c));
+    }
+    await theme('light');
+  });
   // The focused review the long lists of one question will use (What LAE learned, Add reasons, house rules): one item
   // at a time with how far along, the arrows to move, an answer's key to answer the item shown.
   await section('a focused review: one item at a time, its keys and the arrows', async () => {
