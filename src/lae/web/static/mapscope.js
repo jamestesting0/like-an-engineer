@@ -131,7 +131,7 @@
       return [...out.values()];
     };
     return {scope, members: order, core, shared: order.filter(m => shared.has(m)), support: order.filter(m => support.has(m)),
-      band, edges, lines, lead, through, usedBy: m => new Set([...ins(m), ...through(m).map(t => t.by)]).size, outside: {uses: chips('uses'), usedBy: chips('usedBy')}};
+      band, edges, lines, lead, through, usedBy: m => new Set([...ins(m), ...through(m).map(t => t.by)]).size, usedDirect: m => ins(m).length, outside: {uses: chips('uses'), usedBy: chips('usedBy')}};
   }
 
   return {level, label, tree};

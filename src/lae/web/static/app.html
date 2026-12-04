@@ -379,7 +379,8 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .mbox .mt{font-size:15.5px;line-height:20px;font-weight:650;letter-spacing:-.005em}
 .mbox .ms{font-size:13px;line-height:18px;color:var(--ink2)}
 .mbox .mused{padding:0 7px;border-radius:9px;background:var(--sunk);color:var(--ink2);font-size:13px;line-height:18px;white-space:nowrap}
-.mbox .mtl{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+/* "Used by 1 · 5 more through it" goes under the name when it doesn't fit beside it (the box stays narrow). */
+.mbox .mtl{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 6px}
 .mbox .mtl .mused{flex:none}
 .mbox.support{background:var(--surface);border-color:var(--line2);box-shadow:none}
 .mbox.support .mt{color:var(--ink2)}
@@ -451,11 +452,12 @@ details.under summary{cursor:pointer;color:var(--ink3)}
    links at the right, kept whole; it opens to each link in words and a link to the part. */
 .conns details.crow{margin:0;font-size:inherit;color:inherit}
 .conns details.crow>summary{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:baseline;column-gap:4px;cursor:pointer;color:inherit}
-.conns details.crow>summary::before{align-self:start;margin-top:7px}
+.conns details.crow>summary>.n{margin-left:8px}
+.conns details.crow>summary::before{align-self:baseline;margin-top:0}
 .conns .cname{font-weight:550}
-ul.thru{list-style:none;margin:0;padding:0}
-ul.thru>li{padding:4px 0;line-height:1.4}
-ul.thru strong{font-weight:550}
+/* A "through" row reads as one line of words (its chevron in the line, as in the app's other disclosures). */
+.conns.thru details.crow>summary{display:block}
+.conns.thru .nowrap{white-space:nowrap}
 /* A lone quiet button under a list starts its words on the list's edge (its padding and border hang outside it). */
 #compdetail .conns + .btn.quiet,#compdetail .mcan > .btn.quiet{margin-left:-7px}
 .conns .n{white-space:nowrap;color:var(--ink3);text-align:right}
@@ -512,18 +514,21 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .fsecs{display:grid;gap:18px}
 .fsec .panel-h{padding:0}
 .fsec .panel-h h2{margin:0;flex:1 1 auto;min-width:0}
-.fsec-t{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 0;width:100%;padding:14px 20px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:var(--radius)}
+.fsec-t{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;gap:2px 0;width:100%;padding:14px 20px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:var(--radius)}
 .fsec-t:hover{background:var(--sunk)}
 .fsec-n{font-size:16px;font-weight:650}
 /* The app's one disclosure marker (a chevron that turns when open), on the areas' and parts' headings too. */
-.fsec-t::before,.fpart-t::before{content:"";display:inline-block;width:6px;height:6px;margin:0 9px 2px 1px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);transition:transform .15s;align-self:center;color:var(--ink2)}
+.fsec-t::before,.fpart-t::before{content:"";display:inline-block;width:6px;height:6px;margin:0 9px 2px 1px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);transition:transform .15s;align-self:baseline;color:var(--ink2)}
 .fsec.open>.panel-h .fsec-t::before,.fpart.open>.fpart-h .fpart-t::before{transform:rotate(45deg);margin-bottom:4px}
-.fpart-t{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 0;width:100%;padding:8px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:8px}
+/* An area's name is larger: its chevron stands a little higher to sit on the name's middle. */
+.fsec-t::before{position:relative;top:-2px}
+.fpart-t{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;gap:2px 0;width:100%;padding:8px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:8px}
 .fpart-t:hover .fpart-n{text-decoration:underline;text-decoration-color:var(--ink3)}
 .fpart-n{font-size:15px;font-weight:600}
 .fpart-t .fcount{margin-left:12px;align-self:baseline}
 .fpart-sum{grid-column:2 / -1;font-weight:400}
-.fsec-c{align-self:center}
+/* The chevron and the count sit on the name's first line; the count 12 px from the name. */
+.fsec-c{margin-left:12px}
 .fsec-sum{grid-column:2 / -1;font-weight:400}
 .fsec:not(.open)>.panel-h{border-bottom:0;border-radius:var(--radius)}
 .fsec-map{margin:12px 0 0}
@@ -585,8 +590,7 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .fl-body{padding:9px 10px 10px 0;min-width:0}
 /* A step's words use the card's width (a column of 72 characters left a third of it empty). */
 .fl-text{max-width:none}
-.flowlist[data-base] .fl-row{grid-template-columns:24px minmax(0,1fr) 140px}
-.fl-act{align-self:start;padding:9px 12px 0 0;text-align:right}
+.fl-act{float:right;min-width:128px;height:22px;margin:0 0 0 12px;padding-right:12px;text-align:right}
 .fl-part{display:inline-flex;align-items:center;margin-right:4px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--sunk);color:var(--ink);font-size:13px;font-weight:600;line-height:20px;text-decoration:none;white-space:nowrap;vertical-align:1px}
 a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
 .fl-body details.more p{margin-top:2px}
@@ -609,8 +613,8 @@ a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
   .fl-text .fl-part{display:flex;width:max-content;max-width:100%;margin:0 0 4px}
   .fl-if{margin-left:0}
   /* On a phone the column is a 44 px button with the map icon; its name is said to screen readers. */
-  .flowlist[data-base] .fl-row{grid-template-columns:24px minmax(0,1fr) 52px}
-  .fl-act{padding:0 8px 0 0}
+  /* On the part's line: a 44 px button standing on that line's middle, the words under it the row's whole width. */
+  .fl-act{min-width:44px;height:44px;margin:-10px 0 0 8px;padding-right:8px}
   .fl-show{width:44px;height:44px;justify-content:center}
   .fl-show-t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
@@ -2130,10 +2134,21 @@ function keyFilesList(c){
 // one that way, so the picture never reads as a service nothing uses.
 function throughSection(id, G){
   const say = t => `${rich(D.comps[t.part].title)}${t.part !== t.via ? ` in ${rich(D.comps[t.via].title)}` : ''}`;
-  if (D.comps[id].role === 'service') { const ts = G.through(id);
-    return ts.length ? `<section><h3>Reached through other parts</h3><ul class="thru">${ts.map(t => `<li><strong>${rich(D.comps[t.by].title)}</strong> through ${say(t)}</li>`).join('')}</ul></section>` : ''; }
+  // One row per part, "Ordering online · through 21 parts", that opens to what it goes through (a row per link said
+  // the same words 21 times over).
+  const rows = (title, groups) => groups.size ? `<section><h3>${title} <span class="n">${groups.size}</span></h3><ul class="conns thru">${[...groups].map(([k, ts]) => {
+    const parts = [...new Set(ts.map(t => t.part))];
+    return `<li><details class="crow"><summary><strong class="cname">${rich(D.comps[k].title)}</strong> <span class="soft nowrap">· through ${plural(parts.length, 'part')}</span></summary><ul>${parts.map(x => `<li>${say(ts.find(t => t.part === x))}</li>`).join('')}</ul></details></li>`; }).join('')}</ul></section>` : '';
+  const group = (ts, key) => ts.reduce((m, t) => m.set(t[key], [...m.get(t[key]) || [], t]), new Map());
+  if (D.comps[id].role === 'service') return rows('Reached through other parts', group(G.through(id), 'by'));
   const ts = G.members.filter(m => D.comps[m].role === 'service').flatMap(m => G.through(m).filter(t => t.by === id).map(t => ({...t, svc: m})));
-  return ts.length ? `<section><h3>Reaches through other parts</h3><ul class="thru">${ts.map(t => `<li><strong>${rich(D.comps[t.svc].title)}</strong> through ${say(t)}</li>`).join('')}</ul></section>` : '';
+  return rows('Reaches through other parts', group(ts, 'svc'));
+}
+// "Used by 1 · 5 more through it": the parts here that use it directly, then those that reach it through them. The
+// same words on its box and in the list; its details count the first under Connections, the rest under Reached through.
+function usedWords(G, id){
+  const direct = G.usedDirect(id), more = new Set(G.through(id).map(t => t.by)).size;
+  return `Used by ${direct}${more ? ` · ${more} more through ${direct === 1 ? 'it' : 'them'}` : ''}`;
 }
 // The side panel lists a part's most-linked connections first; past six, "Show all" opens the rest in place (the
 // heading says how many). Only one or two more: they all show, as hiding them would save no room.
@@ -2182,15 +2197,16 @@ function flowList(fl, steps, branches, {base = null, sel = null, hi = null} = {}
   const stepHref = n => base ? `${base}/${n}` : null;
   const rows = steps.map((s, i) => {
     const n = i + 1, on = sel === n, cls = on ? ' sel' : hi == null ? '' : i === hi ? ' hi' : ' dim';
-    // "Show on map" sits at the row's right, in a column every step keeps, so selecting a step moves nothing below it.
+    // "Show on map" sits at the right of the step's first line, in room every step keeps there, so selecting a step
+    // moves nothing below it, and the words below that line use the row's whole width (on a phone, the part's line).
     const show = !base ? '' : `<span class="fl-act">${on && Object.hasOwn(D.comps, s.c) ? `<a class="fl-show" href="${partHref(s.c)}" aria-label="Show ${esc(name(s.c))} on the map">${icon('map')}<span class="fl-show-t">Show on map</span></a>` : ''}</span>`;
     // The code's own names in a step go to its Technical detail.
     const [said, names] = ownerWords(s.text), tech = [...s.tech, ...names];
     const step = `<div class="fl-row fl-step${cls}" data-fstep="${n}"${base ? ' tabindex="0"' : ''}${on ? ' aria-current="step"' : ''}><span class="stepn">${n}</span>
-      <div class="fl-body"><p class="fl-text">${chip(s.c)} <span class="fl-say">${rich(said)}</span>${s.added ? ' <span class="chip accent">New or reworded in this version</span>' : ''}</p>
-        ${tech.length ? `<details class="more"><summary>Technical detail</summary><p class="mono">${tech.map(esc).join('<br>')}</p></details>` : ''}</div>${show}</div>`;
+      <div class="fl-body">${show}<p class="fl-text">${chip(s.c)} <span class="fl-say">${rich(said)}</span>${s.added ? ' <span class="chip accent">New or reworded in this version</span>' : ''}</p>
+        ${tech.length ? `<details class="more"><summary>Technical detail</summary><p class="mono">${tech.map(esc).join('<br>')}</p></details>` : ''}</div></div>`;
     const branchRows = branches.filter(b => b.after === i).map(b => `<div class="fl-row fl-branch${b.back != null ? ' loop' : ''}"><span></span>
-      <div class="fl-if"><p class="fl-cond">${b.back != null ? icon('undo') : ''}${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? `<a href="${stepHref(b.back)}">Back to step ${b.back}</a>` : `Back to step ${b.back}`) : `${chip(b.c)} ${rich(b.t)}`}</p></div>${base ? '<span></span>' : ''}</div>`).join('');
+      <div class="fl-if"><p class="fl-cond">${b.back != null ? icon('undo') : ''}${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? `<a href="${stepHref(b.back)}">Back to step ${b.back}</a>` : `Back to step ${b.back}`) : `${chip(b.c)} ${rich(b.t)}`}</p></div></div>`).join('');
     return `<li>${step}${branchRows}</li>`; }).join('');
   return `<div class="flowlist"${base ? ` data-base="${base}"` : ''}><ol aria-label="${esc(bare(fl.title))}: ${plural(steps.length, 'step')}">${rows}</ol></div>`;
 }
@@ -2261,8 +2277,8 @@ function vMap(scope, sel, extra, part){
   const tool = `<div class="maptool"><span class="scope">${scope === 'root' ? '' : `<a class="btn small" href="${partHref(scope)}" aria-label="Up one level">${icon('up')}Up</a>`}${crumbs(scope)}</span>${Object.keys(D.comps).length > 12 ? findPart() : ''}
     ${UI.fs ? `<button class="btn small" type="button" data-fsdetail="${UI.fsDetail ? 0 : 1}" aria-pressed="${!!UI.fsDetail}">Details</button>` : `<button class="btn small" type="button" data-mapview="${list ? 'canvas' : 'list'}">${list ? 'Show diagram' : 'Show list'}</button>`}${list ? '' : fullButton()}</div>`;
   const zoomctl = `<span class="zoomctl"><button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out">${icon('minus')}</button><span class="zoom" id="zoomlbl">100%</span><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in">${icon('plus')}</button><button class="btn small" type="button" data-fit="1">${icon('fit')}Fit</button></span>`;
-  const box = id => { const c = D.comps[id], band = G.band(id), open = canOpen(id), kind = kindLine(id), used = band === 'shared' && G.usedBy(id) >= 3 ? G.usedBy(id) : 0;
-    return `<button type="button" class="mbox ${band}${id === sel ? ' sel' : ''}${c.planned ? ' planned' : ''}" data-part="${esc(id)}"${band === 'core' ? '' : ` title="${esc(c.summary)}"`} aria-pressed="${id === sel}" aria-label="${esc(plain(c.title))}. ${esc(kind)}${used ? `. Used by ${used} parts here` : ''}${open ? '. Enter opens it' : ''}"><span class="mk"><span class="mkt">${esc(kind)}</span></span>${open ? icon('chev', 'i mchev') : ''}${used ? `<span class="mtl"><span class="mt">${rich(c.title)}</span><span class="mused">Used by ${used}</span></span>` : `<span class="mt">${rich(c.title)}</span>`}<span class="ms">${rich(c.summary)}</span></button>`; };
+  const box = id => { const c = D.comps[id], band = G.band(id), open = canOpen(id), kind = kindLine(id), used = band === 'shared' && G.usedBy(id) >= 3 ? usedWords(G, id) : '';
+    return `<button type="button" class="mbox ${band}${id === sel ? ' sel' : ''}${c.planned ? ' planned' : ''}" data-part="${esc(id)}"${band === 'core' ? '' : ` title="${esc(c.summary)}"`} aria-pressed="${id === sel}" aria-label="${esc(plain(c.title))}. ${esc(kind)}${used ? `. ${used}` : ''}${open ? '. Enter opens it' : ''}"><span class="mk"><span class="mkt">${esc(kind)}</span></span>${open ? icon('chev', 'i mchev') : ''}${used ? `<span class="mtl"><span class="mt">${rich(c.title)}</span><span class="mused">${used}</span></span>` : `<span class="mt">${rich(c.title)}</span>`}<span class="ms">${rich(c.summary)}</span></button>`; };
   // The chips of parts outside the level sit in a band above the canvas, so they never cover a box.
   const canvas = `${G.outside.uses.length || G.outside.usedBy.length ? `<div class="mchipband">${outsideChips(G)}</div>` : ''}<div class="canvas${G.lines.length > 14 ? ' busy' : ''}" id="canvas" data-scope="${esc(scope)}" data-named="${named ? 1 : ''}" tabindex="-1" role="group" aria-label="${esc(scope === 'root' ? 'Whole system' : plain(D.comps[scope].title))}: ${plural(all, 'part')}, ${plural(G.edges.filter(e => !e.out).length, 'connection')} between them"><div class="mstage" id="cam"><svg class="medges" aria-hidden="true"></svg>${G.members.map(box).join('')}${G.lines.map((e, i) => `<span class="mlabel${e.planned ? ' planned' : ''}" data-edge="${i}" data-a="${esc(e.from)}" data-b="${esc(e.to)}" aria-hidden="true">${esc(e.label)}</span>`).join('')}</div></div>`;
   const legend = `<div class="legend"><div class="lg">${[
@@ -2405,8 +2421,10 @@ function initFiles(){
 function partList(G, sel){
   // A card names the parts it connects to, with how many connections when more than one; its details say them in full.
   const names = list => list.sort((p, q) => q[1] - p[1]).map(([x, n]) => `<a href="${partHref(x)}">${esc(D.comps[x].title)}</a>${n > 1 ? ` (${n}\u00a0links)` : ''}`).join(', ');
+  // A service some parts reach only through another part: how many more, as on its box ("· 5 more through it").
+  const more = id => D.comps[id].role === 'service' ? new Set(G.through(id).map(t => t.by)).size : 0;
   const card = id => { const c = D.comps[id], uses = G.edges.filter(e => e.from === id).map(e => [e.to, e.under.length]), used = G.edges.filter(e => e.to === id).map(e => [e.from, e.under.length]);
-    return `<li class="mcard${id === sel ? ' sel' : ''}"><a class="mct" href="${mapHref(G.scope, id)}" ${id === sel ? 'aria-current="true"' : ''}>${rich(c.title)}</a><span class="mk">${esc(kindLine(id))}</span><p class="small soft">${rich(c.summary)}</p>${uses.length ? `<p class="small mcardc"><span class="muted">Uses</span> ${names(uses)}</p>` : ''}${used.length ? `<p class="small mcardc"><span class="muted">Used by</span> ${names(used)}</p>` : ''}${canOpen(id) ? `<p style="margin-top:10px"><a class="btn small" href="#/map/${id}">${icon('explore')}${openLabel(id)}</a></p>` : ''}</li>`; };
+    return `<li class="mcard${id === sel ? ' sel' : ''}"><a class="mct" href="${mapHref(G.scope, id)}" ${id === sel ? 'aria-current="true"' : ''}>${rich(c.title)}</a><span class="mk">${esc(kindLine(id))}</span><p class="small soft">${rich(c.summary)}</p>${uses.length ? `<p class="small mcardc"><span class="muted">Uses</span> ${names(uses)}</p>` : ''}${used.length || more(id) ? `<p class="small mcardc"><span class="muted">Used by</span> ${used.length ? names(used) : 'no part directly'}${more(id) ? ` · ${more(id)} more through ${used.length === 1 ? 'it' : 'them'}` : ''}</p>` : ''}${canOpen(id) ? `<p style="margin-top:10px"><a class="btn small" href="#/map/${id}">${icon('explore')}${openLabel(id)}</a></p>` : ''}</li>`; };
   const group = (title, ids) => ids.length ? `${title ? `<h3 class="mcards-h">${title}</h3>` : ''}<ul class="mcards">${ids.map(card).join('')}</ul>` : '';
   return group('', G.core) + group(BAND.shared, G.shared) + group(BAND.support, G.support);
 }
@@ -2643,8 +2661,10 @@ function initCanvas(){
   const open = b => { clearTimeout(detailScroll); drillFrom(b); location.hash = mapHref(b.dataset.part); };
   cv.addEventListener('click', e => { const b = e.target.closest('.mbox'); if (b && !UI.dragged) selectNode(b.dataset.part, UI.pointer !== 'touch'); });
   cv.addEventListener('dblclick', e => { const b = e.target.closest('.mbox'); if (b && canOpen(b.dataset.part)) open(b); });
-  // Enter opens a part; Space selects it, as a click does.
-  cv.addEventListener('keydown', e => { const b = e.target.closest?.('.mbox'); if (!b || e.key !== 'Enter') return; e.preventDefault();
+  // Enter opens a part; Space selects it, as a click does; the arrow keys select the next part that way.
+  cv.addEventListener('keydown', e => { const b = e.target.closest?.('.mbox'); if (!b) return;
+    if (ARROWS[e.key]) { e.preventDefault(); stepPart(ARROWS[e.key]); return; }
+    if (e.key !== 'Enter') return; e.preventDefault();
     if (canOpen(b.dataset.part)) open(b); else selectNode(b.dataset.part); });
   document.querySelector('[data-fit]').onclick = () => fit(true);
   document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => { const r = cv.getBoundingClientRect(); zoomAt(b.dataset.zoom > 0 ? 1.2 : 1/1.2, r.width/2, r.height/2); });
@@ -2682,6 +2702,23 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && UI.fs) { e.preventDefault(); setFull(false); return; }
   if ((e.key === 'f' || e.key === 'F') && document.querySelector('[data-fullscreen]')) { e.preventDefault(); setFull(!UI.fs); }
 });
+// The arrow keys move the selection to the nearest part that way (the nearer in line, the better), and the focus with
+// it, as they move a flow's step; in full screen wherever the focus is (it starts on Leave full screen).
+const ARROWS = {ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1]};
+function stepPart([dx, dy]){
+  const cv = document.getElementById('canvas'); if (!cv) return;
+  const mid = b => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const cur = cv.querySelector('.mbox.sel') || cv.querySelector('.mbox'); if (!cur) return;
+  const [x, y] = mid(cur);
+  const next = [...cv.querySelectorAll('.mbox')].filter(b => b !== cur).map(b => { const [bx, by] = mid(b), along = (bx - x) * dx + (by - y) * dy, across = Math.abs((bx - x) * dy + (by - y) * dx);
+    return {b, along, score: along + 2 * across}; }).filter(o => o.along > 10).sort((a, b) => a.score - b.score)[0];
+  if (!next) return;
+  selectNode(next.b.dataset.part);
+  next.b.focus();
+}
+document.addEventListener('keydown', e => {
+  if (!UI.fs || !ARROWS[e.key] || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea, select, [contenteditable], .mbox, [data-fstep]') || !document.getElementById('canvas')) return;
+  e.preventDefault(); stepPart(ARROWS[e.key]); });
 let detailScroll;
 function selectNode(id, mouse){
   const cv = document.getElementById('canvas'), scope = cv.dataset.scope;

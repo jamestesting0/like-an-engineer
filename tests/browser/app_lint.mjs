@@ -41,8 +41,27 @@ const INSET = String.raw`function insetFindings(root, ok, add) {
     const gap = Math.min(r.left - b.left, b.right - r.right); if (gap < 7.5) (add ? add('edge-inset', c, gap.toFixed(0) + 'px from the edge of its box') : out.push(gap)); }
   return out; }`;
 
+/* ----- where a disclosure's marker sits against its words' first line, for each disclosure (used by the checks) ----- */
+const MARKERS = String.raw`function markerOffsets(root, ok) {
+  const out = [], st = document.createElement('style'); st.textContent = '.lint-nomark::before{content:none!important}'; document.head.append(st);
+  // Measured closed: open, the chevron turns into a "v" whose strokes sit in the lower half of its box.
+  for (const el of root.querySelectorAll('summary, button[aria-expanded="false"]')) { if (!ok(el)) continue;
+    const d = el.matches('summary') && el.parentElement.open ? el.parentElement : null; if (d) d.open = false; const b = getComputedStyle(el, '::before');
+    if (!b.content || b.content === 'none' || b.content === 'normal' || parseFloat(b.width) > 16 || !(parseFloat(b.borderBottomWidth) > 0 || parseFloat(b.borderRightWidth) > 0)) { if (d) d.open = true; continue; }
+    const stand = document.createElement('span'); for (const k of b) if (k !== 'content') stand.style.setProperty(k, b.getPropertyValue(k));
+    el.classList.add('lint-nomark'); el.prepend(stand);
+    const c = stand.getBoundingClientRect(), mid = c.top + c.height / 2, w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t;
+    while ((t = w.nextNode()) && !t.textContent.trim());
+    // The words' middle: a probe one capital letter tall standing on their baseline, just before them (the middle of the
+    // capitals, which is what a marker beside them lines up with).
+    if (t) { const probe = document.createElement('span'); probe.style.cssText = 'display:inline-block;width:0;height:1cap;vertical-align:baseline;margin:0;padding:0;border:0';
+      const i = t.textContent.search(/\S/), rest = i > 0 ? t.splitText(i) : t; rest.parentNode.insertBefore(probe, rest);
+      const g = probe.getBoundingClientRect(); out.push([el, mid - (g.top + g.height / 2)]); probe.remove(); if (rest !== t) t.parentNode.normalize(); }
+    stand.remove(); el.classList.remove('lint-nomark'); if (d) d.open = true; }
+  st.remove(); return out; }`;
+
 /* ----- the checks, run inside the page ----- */
-const LINT = String.raw`(() => { ${INSET}
+const LINT = String.raw`(() => { ${INSET} ${MARKERS}
   const out = [], main = document.getElementById('main');
   // What the owner can open is checked open: every disclosure, closed again afterwards.
   const closed = [...main.querySelectorAll('details:not([open])')]; closed.forEach(d => { d.open = true; });
@@ -247,6 +266,28 @@ const LINT = String.raw`(() => { ${INSET}
     if (!boxed) { const r = document.createRange(), t = walker(c)[0]; if (!t) continue; r.selectNodeContents(t); const g = r.getClientRects()[0]; if (!g) continue; left = g.left; }
     const ps = getComputedStyle(prev), col = prev.getBoundingClientRect().left + parseFloat(ps.paddingLeft) + parseFloat(ps.borderLeftWidth);
     if (Math.abs(left - col) > 2) add('align', c, (left - col).toFixed(0) + 'px off the left of ' + name(prev).slice(0, 50)); }
+  // 15. A disclosure's marker (the chevron before its words) sits on the centre of its words' first line, 2 px or less
+  // off. Its place is read from a stand-in element given the marker's own computed style, the marker hidden meanwhile.
+  for (const [el, off] of markerOffsets(main, el => !diagram(el) && vis(el) && shown(el))) if (Math.abs(off) > 2) add('marker-centre', el, 'its marker ' + off.toFixed(1) + 'px off the centre of its first line');
+
+  // 16. No list in a panel says the same thing row after row: more than three rows opening with the same words.
+  for (const l of main.querySelectorAll('ul, ol')) { if (diagram(l) || !vis(l) || !shown(l) || l.closest('details')) continue;
+    const heads = [...l.children].filter(li => vis(li)).map(li => (li.innerText || '').trim().split(/\s+/).slice(0, 3).join(' ')).filter(Boolean), seen = new Map();
+    heads.forEach(h => seen.set(h, (seen.get(h) || 0) + 1));
+    for (const [h, n] of seen) if (n > 3) { add('repeated-rows', l, n + ' rows open with ' + JSON.stringify(h)); break; } }
+
+  // 17. Words side by side in a grid keep 12 px apart: a name and the count beside it once nearly touched. (For How it
+  // works for now: other pages set ids and dates 4 to 10 px from their words, left to their own rules.)
+  for (const g of main.querySelectorAll('#compdetail *, .mappanel *, .fsecs *, .flowcard *')) { if (diagram(g) || !vis(g) || getComputedStyle(g).display !== 'grid') continue;
+    // (A one- or two-character glyph, an arrow before a name, belongs with the words beside it.)
+    const items = [...g.children].filter(k => vis(k) && k.textContent.trim().length > 2 && !k.matches('button, a, input, select, label'));
+    const lines = k => { const r = document.createRange(); r.selectNodeContents(k); return [...r.getClientRects()].filter(x => x.width > 0); };
+    for (let i = 0; i < items.length; i++) for (let j = 0; j < items.length; j++) { if (i === j) continue;
+      const a = lines(items[i]), b = items[j].getBoundingClientRect(); if (b.left <= items[i].getBoundingClientRect().left) continue;
+      const near = a.filter(x => x.bottom > b.top + 2 && x.top < b.bottom - 2 && x.right <= b.left + 1).map(x => b.left - x.right);
+      const bt = lines(items[j]).filter(x => a.some(y => y.bottom > x.top + 2 && y.top < x.bottom - 2)).map(x => x.left);
+      const gaps = a.filter(x => bt.length).map(x => Math.min(...bt) - x.right).filter(d => d > -1);
+      if (near.length && gaps.length && Math.min(...gaps) < 12) { add('tight', items[j], Math.min(...gaps).toFixed(0) + 'px from ' + name(items[i]).slice(0, 50)); } } }
   closed.forEach(d => { d.open = false; });
   return out;
 })()`;
