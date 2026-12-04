@@ -115,7 +115,7 @@ def cmd_new(args):
     from .paths import LaeError
     from .store import (DECISION_SECTIONS, FLOW_SECTIONS, LOG_SECTIONS, LOG_TYPES, PART_SECTIONS, PLAN_SECTIONS,
                         SOURCE_SECTIONS, create_dated, create_feature)
-    from .records import Block, Doc, new_doc
+    from .records import Block, Doc, load, new_doc
     store = store_here()
     kind = args.kind
     if kind == "feature":
@@ -132,10 +132,17 @@ def cmd_new(args):
             f"asks for into requirements before building (`lae list features`, `lae new feature …`, `lae next <KEY>`), "
             f"each with `source: note {doc.meta['id']} \"<their words>\" <person>`.")
     elif kind == "plan":
+        sections = PLAN_SECTIONS
         if args.feature:
             feature = store.feature(args.feature)
             path = feature.folder / "plan.md"
-            key, scope, title = feature.key, "feature", args.title or f"{feature.title}: how we'll build it"
+            # A plan per change: titled by what the change does. The feature's earlier plan, once approved and
+            # unchanged since, is kept in its versions, and the new plan takes its place.
+            key, scope, title = feature.key, "feature", args.title or args.summary or f"{feature.title}: how we'll build it"
+            sections = [s for s in PLAN_SECTIONS if s != "Goals"]  # goals are a system plan's
+            approved = feature.versions("plan")
+            if path.exists() and approved and load(path).lines == approved[-1].lines and not approved[-1].meta.get("withdrawn"):
+                path.unlink()
         else:
             if not args.key or not args.title:
                 raise LaeError("A system plan needs a title and its own key: `lae new plan \"<title>\" --key BU --scope project`.")
@@ -144,7 +151,7 @@ def cmd_new(args):
         if path.exists():
             raise LaeError(f"{store.p.rel(path)} already exists.")
         doc = new_doc(path, {"kind": "plan", "key": key, "title": title, "summary": args.summary or "", "scope": scope,
-                             "parts": [], "created": ids.now_iso()}, PLAN_SECTIONS)
+                             "parts": [], "created": ids.now_iso()}, sections)
         doc.save()
         out(args, {"path": str(path), "key": key}, f"Created the plan at {store.p.rel(path)}")
     elif kind == "decision":
@@ -390,12 +397,13 @@ def cmd_statement(args):
     elif c == "health":
         if not args.state:
             raise LaeError("Give the state: `lae health set <HEALTH-ID> open|planned|fixed|accepted-risk`.")
-        doc = st.health_set(store, args.id, args.state)
+        doc = st.health_set(store, args.id, args.state, log=args.log, evidence=args.evidence)
     else:
         raise LaeError(c)
-    if not (c in ("pref", "rule") and args.action == "propose"):
-        # What people say is committed at once, so it can't be lost or quietly changed. A proposal is the agent's own
-        # draft, nobody's statement yet: it goes in with the next commit of records (adoption's checkpoint).
+    if not (c in ("pref", "rule") and args.action == "propose") and c != "health":
+        # What people say is committed at once, so it can't be lost or quietly changed, and only the records this
+        # command wrote. A proposal or a health finding is the agent's own record, nobody's statement: it goes in with
+        # the next commit of records, the checkpoint of the work it belongs to.
         committed(store, [store.lae], f"{c} {getattr(args, 'id', '') or getattr(args, 'key', '') or getattr(args, 'target', '') or ''}".strip())
     print(f"Recorded ({c}). {store.p.rel(doc.path)}")
 
@@ -404,7 +412,8 @@ def cmd_versions(args):
     from . import statements as st
     store = store_here()
     if args.cmd == "freeze":
-        doc = st.freeze(store, args.key, args.kind, said(args))
+        only = [x.strip() for x in (args.only or "").split(",") if x.strip()] or None
+        doc = st.freeze(store, args.key, args.kind, said(args), only=only)
         committed(store, [store.lae], f"freeze {args.key} {args.kind} v{doc.meta['version']}")
         print(f"Froze version {doc.meta['version']} of {args.key} {args.kind}.")
     elif args.cmd == "unfreeze":
@@ -496,6 +505,21 @@ def cmd_questions(args):
         print(f"{q.id:<10} for {q.get('for'):<8} {q.title}")
 
 
+def cmd_ask(args):
+    """`lae ask <Q-ID>…`: say the questions were put to their person now, so `asked:` is when they were asked."""
+    from . import ids
+    from .paths import LaeError
+    store = store_here()
+    for qid in args.ids:
+        doc, block = store.find_block(qid)
+        if not ids.split_keyed(qid) or ids.split_keyed(qid)[1] != "Q":
+            raise LaeError(f"{qid} isn't a question.")
+        block.fields["asked"] = f"{ids.now_iso()} {args.via}"
+        doc.put_block(block)
+        doc.save()
+    print(f"Marked {', '.join(args.ids)} as asked now, via {args.via}.")
+
+
 def cmd_report(args):
     from . import ids
     from .paths import LaeError
@@ -551,7 +575,7 @@ def cmd_verify(args):
     print(f"{receipt['id']}: {receipt['summary']} (exit {receipt['exit']})")
     attached = attach_receipt(store, receipt)
     if attached:
-        print(f"Added to {attached}: evidence {receipt['id']}, checked {', '.join(receipt['covers'])}.")
+        print(f"Added to {attached}: evidence {receipt['id']}.")
     if not receipt["runner"]:
         print("Note: this isn't a recognised test runner, so it counts as a report, not as evidence.")
     return 1 if receipt["exit"] != 0 else 0
@@ -559,7 +583,8 @@ def cmd_verify(args):
 
 def attach_receipt(store, receipt: dict) -> str | None:
     """A passing test run belongs to the work in progress: when exactly one open log entry is about the covered
-    requirements' feature, the receipt goes into its evidence and the requirements into `checked`."""
+    requirements' feature, the receipt goes into its evidence. It counts by itself; `checked` stays for what someone
+    checked by hand, so the page never says "reported working" when nobody reported anything."""
     from .store import listed
     if receipt["exit"] != 0 or not receipt.get("runner") or not receipt.get("covers"):
         return None
@@ -569,7 +594,6 @@ def attach_receipt(store, receipt: dict) -> str | None:
         return None
     doc = open_[0]
     doc.meta["evidence"] = list(dict.fromkeys((doc.meta.get("evidence") or []) + [receipt["id"]]))
-    doc.meta["checked"] = list(dict.fromkeys((doc.meta.get("checked") or []) + list(receipt["covers"])))
     doc.save()
     return doc.meta["id"]
 
@@ -744,6 +768,12 @@ def cmd_session(args):
     from .views import pending_sessions
     store = store_here()
     root = store.p.root
+    if args.action == "current":
+        # What `--session` takes: the conversation this command runs in, as the hooks recorded it.
+        current = current_session(store)
+        print(current or "LAE can't tell which conversation this is (no hooks here, and no session file of this "
+                         "project's being written). Ask the owner, or use your host's session ID as <host>:<id>.")
+        return
     if args.action == "list":
         local = read_jsonl(store.p.local / "sessions.jsonl")
         if args.pending:
@@ -941,7 +971,8 @@ def cmd_setup(args):
 def cmd_quality(args):
     from . import quality
     store = store_here()
-    report = quality.run(store.p.root, store.p.local)
+    rules = [b.title for b in store.prefs() if b.get("status") == "adopted"]
+    report = quality.run(store.p.root, store.p.local, rejected=quality.rejected_by(rules))
     if args.json:
         out(args, {**report, "checks": [{k: v for k, v in c.items() if k != "output"} for c in report["checks"]]})
     else:
@@ -1397,6 +1428,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--risk", help="edit: the risk, in plain words for the owner")
     s.add_argument("--plan", help="edit: the proposed fix, in plain words for the owner")
     s.add_argument("--detail", help="edit: the technical detail (modules, functions, tools)")
+    s.add_argument("--log", help="set … fixed: the log entry of the work that fixed it")
+    s.add_argument("--evidence", help="set … fixed: a test run (EV-…) that shows it fixed")
 
     for name in ("freeze", "unfreeze"):
         s = p(name, cmd_versions, help="agree a version" if name == "freeze" else "withdraw an agreement")
@@ -1404,6 +1437,8 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("kind", choices=["spec", "plan", "flow"])
         if name == "unfreeze":
             s.add_argument("version")
+        else:
+            s.add_argument("--only", help="spec: agree only these requirements (comma-separated IDs)")
         add_said(s)
     s = p("diff", cmd_versions, help="what changed between versions")
     s.add_argument("key")
@@ -1435,6 +1470,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = p("questions", cmd_questions, help="open questions")
     s.add_argument("--for", dest="for_")
     s.add_argument("--as-message", action="store_true")
+    s = p("ask", cmd_ask, help="mark questions as asked now (stamps `asked:`)")
+    s.add_argument("ids", nargs="+", metavar="Q-ID")
+    s.add_argument("--via", default="chat", choices=["chat", "email", "call", "message", "in-person"])
     s = p("report", cmd_report, help="a progress report")
     s.add_argument("--for-client", action="store_true")
     s.add_argument("--since")
@@ -1500,7 +1538,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = p("recording", cmd_recording, help="change the recording mode")
     s.add_argument("mode", choices=["assisted", "on-request", "pause", "resume"])
     s = p("session", cmd_session, help="earlier sessions (read-only)")
-    s.add_argument("action", choices=["list", "show", "mark", "other"])
+    s.add_argument("action", choices=["list", "show", "mark", "other", "current"])
     s.add_argument("id", nargs="?")
     s.add_argument("state", nargs="?", choices=["recorded", "skipped"])
     s.add_argument("--pending", action="store_true")

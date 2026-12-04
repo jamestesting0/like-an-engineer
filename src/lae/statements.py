@@ -286,7 +286,30 @@ def answer(store: Store, qid: str, text: str, said: Said | None, assumed: bool =
     doc.save()
     if said and not (assumed or keep_open):
         register(store, said, "answer", qid, f"answered {_named(block.title)}: {text}")
+        agree_covered(store, block.items("affects"), qid)
     return doc
+
+
+def agree_covered(store: Store, rids: list[str], ref: str) -> list[str]:
+    """What the owner's yes covers becomes agreed: the requirements an approved plan's steps cover, or an answered
+    question affects. Only drafts and changed ones, and never one adoption wrote about existing work."""
+    from .adopt import adoption_requirements
+    existing = adoption_requirements(store)
+    done = []
+    for rid in dict.fromkeys(rids):
+        if rid in existing:
+            continue
+        try:
+            doc, block = store.find_block(rid)
+        except LaeError:
+            continue
+        if block.get("agreement") in ("draft", "changed", "", None) and not rid.split("-")[1].startswith(("Q", "S", "G")):
+            block.fields["agreement"] = "agreed"
+            _history(block, "agreed", ref)
+            doc.put_block(block)
+            doc.save()
+            done.append(rid)
+    return done
 
 
 def confirm(store: Store, rid: str, works: bool, note: str, said: Said, on: str, image: str = "") -> Doc:
@@ -513,11 +536,26 @@ def learned(store: Store, lid: str, state: str, note: str, said: Said) -> Doc:
     return doc
 
 
-def health_set(store: Store, hid: str, state: str) -> Doc:
+def health_set(store: Store, hid: str, state: str, log: str | None = None, evidence: str | None = None) -> Doc:
+    """A health finding's state. "fixed" names the work that fixed it (a log entry, or a test run), so it never reads
+    as fixed before the fix exists; each change is kept in its history for the owner's History."""
     if state not in ("open", "planned", "fixed", "accepted-risk"):
         raise LaeError("State must be open, planned, fixed or accepted-risk.")
     doc, block = store.find_block(hid)
+    ref = ""
+    if state == "fixed":
+        if not (log or evidence):
+            raise LaeError(f"Say which work fixed {hid}: `--log <LOG-ID>` (the entry of the fix, saved with its "
+                           "checkpoint), or `--evidence <EV-ID>` (a test run that shows it).")
+        if log:
+            store.find_doc(log)  # an unknown entry is refused
+            ref = log
+        if evidence and not store.receipt(evidence):
+            raise LaeError(f"No test run {evidence} (`lae list evidence`).")
+        ref = ref or evidence
+        block.fields["fixed_by"] = ref
     block.fields["state"] = state
+    _history(block, state, ref)
     doc.put_block(block)
     doc.save()
     return doc
@@ -585,7 +623,7 @@ def plan_gaps(plan: Doc) -> list[str]:
 AREAS = {"spec": "requirements", "plan": "plans", "flow": "flows"}
 
 
-def freeze(store: Store, key: str, kind: str, said: Said) -> Doc:
+def freeze(store: Store, key: str, kind: str, said: Said, only: list[str] | None = None) -> Doc:
     said.check(store)
     if kind in AREAS:
         said.may_decide(store, AREAS[kind], "agrees what a feature should do" if kind == "spec" else f"approves a {kind}")
@@ -595,7 +633,16 @@ def freeze(store: Store, key: str, kind: str, said: Said) -> Doc:
     elif kind == "spec":
         feature = store.feature(key)
         open_qs = [q for q in feature.questions() if q.get("status") in ("open", "assumed", "kept-open")]
+        ids_ = {b.id for b in feature.reqs()}
+        if only and not set(only) <= ids_:
+            raise LaeError(f"{', '.join(sorted(set(only) - ids_))} isn't a requirement of {key}.")
+        # Agreeing a spec agrees what the owner agreed to: these requirements (`--only`), or every draft, but never one
+        # adoption wrote about work that already existed, which the owner confirms on its own.
+        from .adopt import adoption_requirements
+        existing = set() if only else adoption_requirements(store)
         for block in feature.reqs():
+            if only and block.id not in only or block.id in existing:
+                continue
             if block.get("agreement") in ("draft", "changed", "", None):
                 block.fields["agreement"] = "agreed"
                 _history(block, "agreed", f"{key} spec")
@@ -626,6 +673,8 @@ def freeze(store: Store, key: str, kind: str, said: Said) -> Doc:
     doc = Doc(folder / f"{stem}-v{n}.md", meta, snapshot.splitlines())
     doc.meta["sha256"] = body_hash(doc)
     doc.save()
+    if kind == "plan":  # approving a plan agrees the requirements its steps cover
+        agree_covered(store, [rid for b in store.plan(key).blocks("Steps") for rid in b.items("covers")], f"{key} plan v{n}")
     what = (f"agreed what {store.feature(key).title} should do (version {n})" if kind == "spec"
             else f"approved version {n} of {_plan_name(store, key) if kind == 'plan' else _flow_name(store, key)}")
     register(store, said, "freeze", f"{key}:{kind}:{n}", what)

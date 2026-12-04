@@ -3,7 +3,7 @@
 Plan anything bigger than a small fix (`lae.yaml` → `workflow.plan_for`), before writing code.
 
 ## 1. Where it lives
-- **Feature plan:** `lae new plan --feature XX`.
+- **Feature plan:** one per change, `lae new plan --feature XX --summary "<what the change does>"`, titled by the change. The feature's earlier plan, once approved, stays in its versions; the new one takes its place. A feature plan has no goals (those are a system plan's).
 - **System plan** (something users wouldn't notice: backups, upgrades, cleanup): `lae new plan "<title>" --key YY --scope part|project`. Its goals are blocks `YY-G<n>` (from `lae next YY --goal`) under `## Goals`, each with check steps.
 - If the project keeps plans elsewhere (`canonical:` in `lae.yaml`), ask once where this one should live.
 

@@ -30,7 +30,7 @@ ALLOWED = ["status", "list", "show", "search", "context", "trace", "impact", "qu
            "check", "map", "session list", "session show", "session mark", "history", "survey", "adopt",
            "playbook status", "playbook draft", "playbook reject", "inbox", "checkpoint list", "new", "log set", "study", "next",
            "answer", "confirm", "stage", "drop", "plan-changes", "reason", "pref", "rule", "learned", "health",
-           "freeze", "unfreeze", "recording", "index", "incident", "coverage"]
+           "freeze", "unfreeze", "recording", "index", "incident", "coverage", "ask", "session current"]
 ALLOWED_EXACT = ["report", "report --for-client", "report --since-last", "report --for-client --since-last", "guide",
                  "doctor", "doctor --repo", "open", "open --no-browser", "open guide", "--help"]
 # Workflows (workflows.md §10): reading them and writing their records are covered; `approve` and `retire`, which

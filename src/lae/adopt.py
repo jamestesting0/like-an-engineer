@@ -95,6 +95,16 @@ def line_count(path: Path, limit_mb: float) -> int | None:
     return lines + (1 if last not in (b"", b"\n") else 0)
 
 
+def adoption_requirements(store) -> set[str]:
+    """Requirements adoption wrote about work that already existed: those the adoption baseline or a history entry
+    delivers. Agreeing to something new never agrees these as a side effect; the owner confirms them on their own."""
+    from .work import checkpoints
+    base = next((c for c in reversed(checkpoints(store)) if c.trailers("LAE-Adopt")), None)
+    logs = set(base.trailers("LAE-Log")) if base else set()
+    return {rid for d in store.log if d.meta.get("origin") == "history" or d.meta["id"] in logs
+            for rid in d.meta.get("delivers") or []}
+
+
 def commits_before_lae(root: Path) -> int:
     """The saved changes the Project guide says adoption read, with one definition: the project's commits before LAE
     joined (its first commit with `.lae/`), merges not counted, since a merge saves no change of its own. It comes

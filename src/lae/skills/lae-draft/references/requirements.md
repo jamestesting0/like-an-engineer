@@ -1,7 +1,7 @@
 # Requirements
 
 ## 1. Capture
-- **Save the request as a note first**, wherever it came from: a call, an email, a document, or a request made in this chat, the owner's own included: `lae new source "<what it is>" --type chat|email|call|document|meeting --summary "<one line>"`. In the file, write a short **Summary** and the **direct quotes** under **What was said**, each with who said it. The requirements cite it (`note <SRC-ID> …` below), which is what shows those words on the feature under *From the client*. Keep private material short; never paste whole emails.
+- **Save the request as a note first**, wherever it came from: a call, an email, a document, or a request made in this chat, the owner's own included: `lae new source "<what it is>" --type chat|email|call|document|meeting --summary "<one line>"`. In the file, write a short **Summary** and the **direct quotes** under **What was said**, each with who said it. Title it by the request itself (“Show how long an order waited”), never by who asked. The requirements cite it (`note <SRC-ID> …` below), which is what shows those words on the feature: as *Your request* when they're the owner's own (`people: [owner]`), *From the client* when the client said them. Keep private material short; never paste whole emails.
 - **Find or create the feature:** `lae list features`; or `lae new feature "<name>" --key XX --summary "<one sentence>"` (2–4 capital letters).
 - **Write each requirement** in the feature's `feature.md` under `## What it should do`, with an ID from `lae next XX`:
 
@@ -35,7 +35,7 @@ Write one only where the answer changes what gets built and nothing in the proje
 - asked: 2026-12-02T09:00+01:00 chat
 ```
 
-`for:` is a person's slug from `project.md` (or `team`). Technical questions are never for the owner: decide them yourself and record a decision.
+`for:` is a person's slug from `project.md` (or `team`). When you put the questions to them, `lae ask XX-Q1 XX-Q2` stamps `asked:`; never write the time by hand. `lae questions --as-message` words them for the owner plainly, or with a greeting for a client, and every question offers keeping it open. Technical questions are never for the owner: decide them yourself and record a decision.
 
 ## 3. Ask once
 One message: a 3–5 line summary of what you understood, the requirements as a numbered list, the questions numbered with your recommendation. For a client's questions, offer `lae questions --for <slug> --as-message` as a message the owner can forward.
@@ -46,9 +46,9 @@ One message: a 3–5 line summary of what you understood, the requirements as a 
 - Then revise the affected requirements and add a line under `## Change log`.
 
 ## 5. Agreement
-When the owner (or the client who decides) agrees: `lae freeze XX spec --by <slug> --via chat --session <host:id> --quote "<their words>"`. Say which version was agreed and what's still assumed or open. A copy for the client: `lae export XX --for-client`.
+When the owner (or the client who decides) agrees: `lae freeze XX spec --by <slug> --via chat --session <host:id> --quote "<their words>"`; `--only XX-6,XX-7` when they agreed only those (the new ones of a change). Say which version was agreed and what's still assumed or open. An answered question agrees the requirements it `affects`, and an approved plan the ones its steps cover; nothing ever agrees what adoption wrote about existing work, which the owner confirms on its own. A copy for the client: `lae export XX --for-client`.
 
-Moving a feature along (`idea`, `defining`, `agreed`, `planned`, `building`, `paused`, `dropped`) is the owner's statement too: `lae stage XX building --by owner --via chat …`.
+Moving a feature along (`idea`, `defining`, `agreed`, `planned`, `building`, `paused`, `dropped`) is the owner's statement too: `lae stage XX building --by owner --via chat …`. A feature adoption found already built and live keeps the stage it has when you extend it: the page words its status from its requirements (built ones as built, new ones as being agreed or built), so don't move it back or ask the owner to.
 
 ## 6. Changing something agreed
 1. `lae impact XX-3`; tell the owner in plain words what else changes, including checks that will need re-running and confirmations that will no longer count.

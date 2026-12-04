@@ -170,6 +170,11 @@ class Engine:
                 out.append(c)
         return out
 
+    def _tested(self, meta: dict) -> list[str]:
+        """Delivered requirements a passing test run in the entry's evidence covers (work.tested_and_delivered)."""
+        from .work import tested_and_delivered
+        return tested_and_delivered(self.store, meta)
+
     def recorded_in(self, feature: Feature, c: Confirmation) -> gitops.Commit | None:
         """The commit that first contained a confirmation, so later changes are ordered by history, not by clock:
         commit times have one-second precision, and a checkpoint often lands in the same second."""
@@ -232,7 +237,8 @@ class Engine:
             if rid in (m.get("delivers") or []) and commit:
                 delivering.append((commit, doc))
             stamp = m.get("stamp") or {}
-            if rid in (m.get("checked") or []) and (stamp.get("hashes") or {}).get(rid):
+            # Checked by hand, or by a passing test run in its evidence: a passing test counts by itself.
+            if (rid in (m.get("checked") or []) or rid in self._tested(m)) and (stamp.get("hashes") or {}).get(rid):
                 if commit:
                     checks.append((commit.time, commit, doc, stamp["hashes"][rid]))
                 elif m.get("outcome") != "in-progress":
@@ -262,7 +268,10 @@ class Engine:
             return Result("problem", {**detail, "confirmation": last_conf})
         # 3 Check now fails: the newest failing run, unless a recognised runner passed after it (a passing script
         # or `true` doesn't clear a failure), or a person confirmed it works since.
-        for r in reversed(receipts):
+        # A requirement nobody has built or checked yet is being built: a test written first fails until the code
+        # exists (it isn't "Check now fails"), and a passing one isn't saved work yet (nor "Not started").
+        under_way = bool(receipts) and not (delivering or checks or confirmations)
+        for r in reversed(receipts if not under_way else []):
             if r.get("exit") != 0:
                 ran = ids.parse_time(r["started"])
                 if not (last_conf and last_conf.works and last_conf.time > ran):
@@ -332,7 +341,7 @@ class Engine:
         if pending:
             return Result("reported", {**detail, "confirmation": pending, "pending": True})
         # 11–14
-        if in_progress:
+        if in_progress or under_way:
             return Result("building", detail)
         if delivering:
             return Result("built", {**detail, "log": delivering[-1][1]})

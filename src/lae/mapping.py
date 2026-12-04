@@ -126,17 +126,41 @@ def files_of(store: Store, globs: list[str]) -> list[str]:
     return [f for f in gitops.tracked_files(store.p.root) if f in hit]
 
 
+OWNED = "owned:"
+
+
+def file_owner(store: Store) -> dict[str, str]:
+    """Each tracked file's part, the most specific one claiming it (`owners`), worked out once per store."""
+    if "_file_owners" not in store.__dict__:
+        store.__dict__["_file_owners"] = {f: claim[0] for f, claim in owners(store).items()}
+    return store.__dict__["_file_owners"]
+
+
 def fingerprint(store: Store, part: Doc) -> str:
-    return gitops.tree_hash(store.p.root, files_of(store, effective_paths(store, part)))
+    """The files this part owns, hashed (model.md §11). Only its own: a change to a file a more specific part owns,
+    or to a part inside it, leaves this page as it was, so a small change flags the one page it touches."""
+    pid = part.meta.get("id")
+    return OWNED + gitops.tree_hash(store.p.root, sorted(f for f, owner in file_owner(store).items() if owner == pid))
+
+
+def is_fresh(store: Store, part: Doc) -> bool | None:
+    """Whether a part's page was reviewed against its code as it is now; None when it never was. A page stamped
+    before pages followed only their own files keeps that older comparison until it is stamped again."""
+    reviewed = (part.meta.get("reviewed") or {}).get("fingerprint")
+    if not reviewed:
+        return None
+    if reviewed.startswith(OWNED):
+        return reviewed == fingerprint(store, part)
+    return reviewed == gitops.tree_hash(store.p.root, files_of(store, effective_paths(store, part)))
 
 
 def stale(store: Store) -> list[tuple[Doc, str]]:
     out = []
     for part in store.parts:
-        reviewed = part.meta.get("reviewed") or {}
-        if not reviewed.get("fingerprint"):
+        fresh = is_fresh(store, part)
+        if fresh is None:
             out.append((part, "never reviewed against the code"))
-        elif reviewed["fingerprint"] != fingerprint(store, part):
+        elif not fresh:
             out.append((part, "its code changed since the page was last reviewed"))
     return out
 
@@ -461,7 +485,12 @@ def coverage(store: Store) -> list[str]:
     # ignores belongs to a package manager. Other committed skills are the project's work and stay on the map.
     lae_owned = own_paths(store)
     ignored = skill_folders_ignored(store)
+    # Files not added to git yet count too, so a new file without a part shows before its checkpoint, not after it;
+    # those a part's `paths:` would claim once added are covered.
+    globs = [g for p in store.parts for g in p.meta.get("paths") or []]
+    new = [f for f in gitops.git(store.p.root, "ls-files", "--others", "--exclude-standard").splitlines()
+           if f and not any(claims(g, f) for g in globs)]
     # Hidden files at the top (.env.example, .editorconfig, tool settings) configure the project; they're no part of it.
-    return [f for f in gitops.tracked_files(store.p.root) if f not in covered and not gitops.matches(f, ignore)
+    return [f for f in gitops.tracked_files(store.p.root) + new if f not in covered and not gitops.matches(f, ignore)
             and not f.startswith((".lae/", ".git")) and not (f.startswith(".") and "/" not in f)
             and f not in lae_owned and not f.startswith(ignored)]

@@ -230,33 +230,89 @@ def search(store: Store, words: str) -> list[tuple[str, str, str]]:
     return hits
 
 
+# How many of each kind `lae context` lists before saying how many more there are.
+CONTEXT_CAP = {"parts": 5, "requirements": 12, "decisions": 8, "work": 5}
+
+
+def _whole_words(topic: str):
+    """A test that every word of the topic appears in a text as a whole word ("sum" doesn't find "summary")."""
+    import re
+    words = re.findall(r"\w+", topic.lower())
+
+    def test(text: str) -> int:
+        """0 when a word is missing; otherwise how many of the words the text has, for ranking."""
+        low = text.lower()
+        found = [bool(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", low)) for w in words]
+        return sum(found) if words and all(found) else 0
+    return test
+
+
+def _capped(kind: str, lines: list[str]) -> list[str]:
+    cap = CONTEXT_CAP[kind]
+    return lines[:cap] + ([f"… and {len(lines) - cap} more {kind} (narrow the topic)"] if len(lines) > cap else [])
+
+
 def context(store: Store, topic: str, max_chars: int) -> str:
-    """What the agent should know before touching a file, part or record (harness.md §1)."""
+    """What the agent should know before touching a file, part or record (harness.md §1). A feature key or folder
+    name, a requirement or question ID, or a part's id is resolved exactly first; anything else is matched by whole
+    words, best matches first, a bounded number of each kind."""
     out: list[str] = []
+    topic = topic.strip()
     topic_l = topic.lower()
-    parts = [p for p in store.parts if topic_l in (p.meta.get("id", "") + " " + p.meta.get("title", "")).lower()
-             or any(fnmatch.fnmatch(topic, g) for g in (p.meta.get("paths") or []))]
-    for p in parts:
-        out.append(f"## Part: {p.meta.get('title')} ({p.meta.get('id')})\n{p.meta.get('summary', '')}\n" + p.section("Watch out for"))
     engine = Engine(store)
+    feature = next((f for f in store.features if topic.upper() == f.key or topic_l == f.slug), None)
+    if feature:
+        out.append(f"## Feature: {feature.title} ({feature.key})\n{feature.doc.meta.get('summary') or ''}".rstrip())
+        out += _capped("requirements", [f"- {r.id} {r.title} [{engine.status(feature, r).label}]"
+                                        + (" (must never break)" if r.get("must") else "") for r in feature.reqs()])
+        out += [f"- Open question {q.id}: {q.title}" for q in feature.questions() if q.get("status") == "open"]
+        if feature.plan():
+            out.append(f"- Plan: {feature.plan().meta.get('title')}")
+        out += _capped("decisions", [f"- Decision {d.meta['id']}: {d.meta.get('title')}" for d in store.decisions
+                                     if d.meta.get("status") == "accepted" and {feature.key, feature.slug} & set(listed(d.meta.get("features")))])
+        out += context_workflows(store, feature.slug) + context_studies(store, feature.slug, {r.id for r in feature.reqs()})
+        return _bounded("\n".join(out), max_chars)
+    try:
+        doc, block = store.find_block(topic.upper())
+    except LaeError:
+        block = None
+    if block is not None:
+        owner = store.feature_of(block.id)
+        out.append(f"## {block.id} · {block.title}" + (f" (feature {owner.title})" if owner else ""))
+        if owner and block in owner.reqs():
+            out.append(f"Status: {engine.status(owner, block).label}")
+        out += [f"- {name}: {', '.join(block.items(name))}" for name in ("paths", "parts", "affects", "covers") if block.items(name)]
+        out += context_studies(store, "", {block.id})
+        return _bounded("\n".join(out), max_chars)
+    match = _whole_words(topic)
+    path_like = "/" in topic or "." in topic
+    parts = sorted(((match(p.meta.get("id", "") + " " + p.meta.get("title", "") + " " + p.meta.get("summary", "")), p)
+                    for p in store.parts), key=lambda x: -x[0])
+    parts = [p for n, p in parts if n or topic_l == p.meta.get("id")] + \
+        ([p for p in store.parts if path_like and any(fnmatch.fnmatch(topic, g) for g in (p.meta.get("paths") or []))])
+    parts = list({p.meta.get("id"): p for p in parts}.values())
+    out += _capped("parts", [f"## Part: {p.meta.get('title')} ({p.meta.get('id')})\n{p.meta.get('summary', '')}\n"
+                             + p.section("Watch out for") for p in parts])
+    part_ids = {p.meta.get("id") for p in parts}
+    reqs = []
     for f, r in store.all_reqs():
-        hay = " ".join([r.id, r.title] + r.items("paths") + r.items("parts"))
-        if topic_l in hay.lower() or any(topic.endswith(path) for path in r.items("paths")) or \
-                any(p.meta.get("id") in r.items("parts") for p in parts):
-            out.append(f"- {r.id} {r.title} [{engine.status(f, r).label}]" + (" (must never break)" if r.get("must") else ""))
-    for d in store.decisions:
-        if d.meta.get("status") == "accepted" and (topic_l in d.meta.get("title", "").lower() or
-                                                   any(p.meta.get("id") in (d.meta.get("parts") or []) for p in parts)):
-            out.append(f"- Decision {d.meta['id']}: {d.meta.get('title')} — {d.meta.get('summary', '')}")
+        n = match(" ".join([r.id, r.title] + r.items("paths") + r.items("parts")))
+        if n or (path_like and any(topic.endswith(path) for path in r.items("paths"))) or part_ids & set(r.items("parts")):
+            reqs.append((-(n + 2 * match(r.title)), r.id, f, r))
+    out += _capped("requirements", [f"- {r.id} {r.title} [{engine.status(f, r).label}]" + (" (must never break)" if r.get("must") else "")
+                                    for _n, _i, f, r in sorted(reqs, key=lambda x: (x[0], x[1]))])
+    out += _capped("decisions", [f"- Decision {d.meta['id']}: {d.meta.get('title')} — {d.meta.get('summary', '')}" for d in store.decisions
+                                 if d.meta.get("status") == "accepted" and (match(d.meta.get("title", "")) or part_ids & set(listed(d.meta.get("parts"))))])
     rules = [b for b in store.prefs() if b.get("status") == "adopted"]
     if rules:
         out.append("Preferences and house rules: " + "; ".join(f"{b.id} {b.title}" for b in rules))
-    recent = [d for d in store.log if topic_l in (d.meta.get("title", "") + " ".join(d.meta.get("parts") or [])).lower()][:5]
-    for d in recent:
-        out.append(f"- Work {d.meta['id']}: {d.meta.get('title')} ({d.meta.get('outcome')})")
-    out += context_workflows(store, topic_l) + context_studies(store, topic_l, {r.id for f, r in store.all_reqs()
-                                                                               if topic_l in (r.id + " " + r.title).lower()})
-    text = "\n".join(out) or f"Nothing in the records mentions `{topic}` yet."
+    out += _capped("work", [f"- Work {d.meta['id']}: {d.meta.get('title')} ({d.meta.get('outcome')})" for d in store.log
+                            if match(d.meta.get("title", "") + " " + " ".join(listed(d.meta.get("parts"))))])
+    out += context_workflows(store, topic_l) + context_studies(store, topic_l, {r.id for _n, _i, _f, r in reqs})
+    return _bounded("\n".join(out) or f"Nothing in the records mentions `{topic}` yet.", max_chars)
+
+
+def _bounded(text: str, max_chars: int) -> str:
     return text if len(text) <= max_chars else text[:max_chars - 40] + "\n… (more: narrow the topic)"
 
 
@@ -283,7 +339,7 @@ def context_studies(store: Store, topic_l: str, reqs: set[str]) -> list[str]:
     for d in store.studies:
         m = d.meta
         feature = str(m.get("feature") or "")
-        if topic_l in str(m.get("title", "")).lower() or (feature and topic_l in feature.lower()) or \
+        if (topic_l and topic_l in str(m.get("title", "")).lower()) or (feature and topic_l and topic_l in feature.lower()) or \
                 set(m.get("requirements") or []) & (reqs | {topic_l.upper()}):
             out.append(f"- Study {m.get('id')}: {m.get('title')} ({m.get('status')})"
                        + (f" — {m.get('short')}" if m.get("short") else "") + (f", decision {m['decision']}" if m.get("decision") else ""))
@@ -341,7 +397,9 @@ def questions_message(store: Store, person: str) -> str:
     name = store.people().get(person, {}).get("name", person)
     if not qs:
         return f"No open questions for {name}."
-    lines = [f"Hi {name},", "", "A few quick questions:" if len(qs) > 1 else "A quick question:", ""]
+    owner = person == "owner"
+    # To the owner, plainly: no greeting or thanks as if to a client. Keeping a question open is always an answer.
+    lines = ([] if owner else [f"Hi {name},", ""]) + ["A few quick questions:" if len(qs) > 1 else "A quick question:", ""]
     for i, (_f, q) in enumerate(qs, 1):
         lines.append(f"{i}. {q.title}")
         rec = None
@@ -350,11 +408,13 @@ def questions_message(store: Store, person: str) -> str:
             lines.append(f"   - {parts[0]}" + (f": {parts[1]}" if len(parts) > 1 else ""))
             if len(parts) > 2 and parts[2] == "recommended":
                 rec = parts[0]
+        lines.append("   - Or keep it open for now")
         if rec:
             lines.append(f"   My suggestion: {rec}.")
         lines.append("")
-    lines.append("Thanks!")
-    return "\n".join(lines)
+    if not owner:
+        lines.append("Thanks!")
+    return "\n".join(lines).rstrip() + "\n"
 
 
 REPORT_SECTIONS = (("Working on the live site", "working_live"), ("Ready for the next release", "working_next"),

@@ -316,7 +316,7 @@ def test_filling_in_a_saved_entry_afterwards_gives_its_requirements_their_proof(
     ev = repo.lae("list", "evidence", "--json")
     repo.git("add", "shop", "tests_shop")
     repo.lae("checkpoint", log)
-    assert repo.status("ORD-1") == "notstarted"
+    assert repo.status("ORD-1") == "building", "tested but not delivered yet: being built, not \"Not started\""
     import json
     ev_id = json.loads(ev)[0]["id"]
     repo.lae("log", "set", log, "--delivers", "ORD-1", "--checked", "ORD-1", "--evidence", ev_id)
@@ -342,7 +342,7 @@ def test_log_set_alone_repairs_already_saved_work(repo):
     log = new_log(repo, "Order page", type=["quality-of-life"], outcome="done")
     repo.git("add", "shop", "tests_shop")
     repo.lae("checkpoint", log)
-    assert repo.status("ORD-1") == "notstarted"
+    assert repo.status("ORD-1") == "building", "tested but not delivered yet"
     repo.lae("log", "set", log, "--delivers", "ORD-1", "--evidence", ev)
     assert repo.status("ORD-1") == "evidence"
     assert repo.git("status", "--porcelain", "--", ".lae").strip() == "", "the repair is committed as a record"

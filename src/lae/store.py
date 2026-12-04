@@ -267,7 +267,9 @@ class Store:
     def next_id(self, key: str, kind: str = "") -> str:
         """The next free number for a key: requirements, or Q (questions), S (steps), G (goals)."""
         used = set()
-        docs = [f.doc for f in self.features if f.key == key] + [d for d in self.plans() if d.meta.get("key") == key]
+        # Approved plan versions too: a new plan for a change must not reuse an earlier plan's step numbers.
+        docs = [f.doc for f in self.features if f.key == key] + [d for d in self.plans() if d.meta.get("key") == key] + \
+            [v for f in self.features if f.key == key for v in f.versions("plan")]
         for doc in docs:
             for b in doc.blocks():
                 parts = ids.split_keyed(b.id)

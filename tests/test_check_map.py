@@ -155,7 +155,7 @@ CASES = [
                      key_files="- kitchen/pack.py — packs each order\n- kitchen/boxes.py — the box sizes\n")),
      "`kitchen/boxes.py`, which git doesn't track yet"),
     ("files in no part", "warn", lambda r: add_files(r, "kitchen/oven.py", "kitchen/timer.py"),
-     "2 tracked file(s) belong to no part (`lae map coverage`"),
+     "2 file(s) belong to no part, new ones not added to git yet included (such as kitchen/oven.py"),
     ("files a parent claims that none of its parts do", "warn", lambda r: part(r, "kitchen", paths=["kitchen/**"])
      or add_files(r, "kitchen/oven.py"), "kitchen.md: 1 of its files belong to none of the parts inside it"),
     ("a file two parts claim equally", "warn", lambda r: part(r, "baking-list", paths=["kitchen/list.py", "kitchen/pack.py"]),
@@ -373,8 +373,9 @@ def test_of_two_equally_specific_globs_the_part_further_inside_owns_the_file(map
     assert not [line for line in map_lines(mapped) if "claimed equally" in line]
 
 
-def test_an_area_is_out_of_date_when_the_code_inside_it_changes(mapped):
-    """A part that became an area has no `paths:` of its own, so nothing it holds could make its page out of date."""
+def test_a_change_flags_the_page_of_the_part_that_owns_the_file_not_its_area(mapped):
+    """A 5-file change flagged 12 pages: every area around the parts, and parts whose globs reach a file a more
+    specific part owns. A page now follows the files its part owns."""
     mapped.git("add", "-A")
     mapped.git("commit", "-qm", "the map")
     mapped.lae("map", "stamp", "--all")
@@ -382,7 +383,7 @@ def test_an_area_is_out_of_date_when_the_code_inside_it_changes(mapped):
     mapped.write("shop/orders.py", "# changed\n")
     mapped.git("commit", "-qam", "change the order code")
     status = mapped.lae("map", "status")
-    assert "ordering: may be out of date" in status and "kitchen" not in status
+    assert "order-server: may be out of date" in status and "ordering" not in status and "kitchen" not in status
 
 
 def test_renaming_a_part_updates_every_record_that_names_it_and_leaves_history(mapped):

@@ -413,7 +413,8 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
                         f"{' and '.join(claimed[ties[0]])}); the most specific glob owns a file, so make one more specific.")
     uncovered = coverage(store)
     if uncovered:
-        warnings.append(f"{len(uncovered)} tracked file(s) belong to no part (`lae map coverage` lists them); give each a "
+        warnings.append(f"{len(uncovered)} file(s) belong to no part, new ones not added to git yet included (such as "
+                        f"{uncovered[0]}; `lae map coverage` lists them); give each a "
                         "part, or add generated, vendored and lock files to `map.ignore` in lae.yaml.")
 
     def connected(a: str, b: str) -> bool:

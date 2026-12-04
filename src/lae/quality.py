@@ -101,8 +101,24 @@ def resolve(root: Path, tool: Tool) -> list[str] | None:
     return [found] + tool.command[1:] if found else None
 
 
-def run(root: Path, local: Path) -> dict:
+# A house rule turning a kind of check down ("No type checker", "Don't add mypy"): never proposed as missing.
+REJECTS = {"format": r"format(ter|ting)?|black|prettier|ruff format", "lint": r"lint(er|ing)?|flake8|eslint|ruff check",
+           "types": r"type[- ]?check(er|ing)?|type hints?|mypy|pyright|tsc", "architecture": r"import[- ]linter|architecture",
+           "dependencies": r"pip-audit|dependency (audit|scan)"}
+
+
+def rejected_by(rules: list[str]) -> set[str]:
+    """The kinds of check the project's own rules turn down: a rule saying no, never or don't about that kind."""
+    out = set()
+    for rule in rules:
+        if re.search(r"(?i)\b(no|never|don't|do not|without|not use|avoid)\b", rule):
+            out |= {kind for kind, words in REJECTS.items() if re.search(rf"(?i)\b({words})\b", rule)}
+    return out
+
+
+def run(root: Path, local: Path, rejected: set[str] | None = None) -> dict:
     eco = ecosystems(root)
+    rejected = rejected or set()
     results = []
     covered: set[str] = set()
     for tool in TOOLS:
@@ -122,14 +138,18 @@ def run(root: Path, local: Path) -> dict:
         lines = [line for line in output.splitlines() if line.strip()]
         # gofmt lists files that need formatting and still exits 0.
         failed = code != 0 or (tool.name == "gofmt" and lines)
-        results.append({"kind": tool.kind, "tool": tool.name, "state": "problems" if failed else "ok", "exit": code,
+        # Set up, but the project leaves every file out of it: nothing was checked, so it doesn't "pass".
+        unused = not failed and re.search(r"(?i)no (python )?files (found|are present)|nothing to do|\b0 files?\b", output)
+        state = "problems" if failed else "unused" if unused else "ok"
+        results.append({"kind": tool.kind, "tool": tool.name, "state": state, "exit": code,
                         "seconds": round(time.monotonic() - start, 1), "summary": lines[-1][:200] if lines else "",
                         "output": output[-6000:]})
     missing = [k for k in ("format", "lint") if eco and k not in covered]
     if eco & {"python"} and "types" not in covered:
         missing.append("types")
+    missing = [k for k in missing if k not in rejected]  # never proposed against the project's own rules
     report = {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "ecosystems": sorted(eco), "checks": results,
-              "not_set_up": missing}
+              "not_set_up": missing, "rejected": sorted(rejected)}
     write_json(local / "quality.json", report)
     return report
 
@@ -141,11 +161,15 @@ def text(report: dict) -> str:
         return ("No checks ran: nothing checks this code automatically yet (no formatter, linter or type checker is set "
                 "up). lae-engineer says what to propose adding.")
     lines = ["Code health, from the project's own tools:"]
-    words = {"ok": "passes", "problems": "found problems", "unavailable": "set up, but the tool isn't installed here"}
+    words = {"ok": "passes", "problems": "found problems", "unavailable": "set up, but the tool isn't installed here",
+             "unused": "not used here (the project leaves every file out of it)"}
     for c in report["checks"]:
         lines.append(f"  {KINDS[c['kind']]:<19} {c['tool']}: {words[c['state']]}" + (f" ({c['summary']})" if c["state"] == "problems" and c.get("summary") else ""))
     for k in report["not_set_up"]:
         lines.append(f"  {KINDS[k]:<19} not set up")
+    for k in report.get("rejected") or []:
+        if k not in {c["kind"] for c in report["checks"]}:
+            lines.append(f"  {KINDS[k]:<19} not used here (a house rule says so)")
     if report["not_set_up"]:
         lines.append("Not set up means nothing checks it automatically; lae-engineer says what to propose adding.")
     return "\n".join(lines)

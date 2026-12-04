@@ -58,9 +58,11 @@ def first(text: str) -> str:
 
 
 def bullets(text: str) -> list[str]:
+    """A section's items: its bullet or numbered lines, or, written as prose, each of its paragraphs (all of them:
+    the page showed only the first, and lost what the owner most needed to read)."""
     items = [re.sub(r"^(\s*[-*]|\s*\d+\.)\s+", "", line).strip() for line in text.splitlines()
              if re.match(r"^\s*([-*]|\d+\.)\s+", line)]
-    return items or ([first(text)] if text.strip() else [])
+    return items or [" ".join(p.split()) for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
 
 
 class People:
@@ -124,10 +126,8 @@ def confirmation(block: Block, people: People) -> tuple[dict | None, dict | None
 
 def file_owners(store: Store) -> dict[str, str]:
     """Each tracked file's part, the most specific one claiming it (mapping.owners), worked out once per state."""
-    if "_file_owners" not in store.__dict__:
-        from ..mapping import owners
-        store.__dict__["_file_owners"] = {f: claim[0] for f, claim in owners(store).items()}
-    return store.__dict__["_file_owners"]
+    from ..mapping import file_owner
+    return file_owner(store)
 
 
 def implemented_in(store: Store, block: Block) -> list[str]:
@@ -524,8 +524,14 @@ def source_state(doc: Doc, people: People) -> dict:
         if q:
             ref = re.search(r"\b([A-Z]{2,4}-\d+)\b", line)
             quotes.append({"q": q[0], "r": ref.group(1) if ref else None})
+    said_by = listed(m.get("people"))
+    # Whose words these are, as the page heads them: the owner's own request isn't "From the client".
+    label = ("Your request" if said_by and set(said_by) <= {"owner"} else
+             "From the client" if people.client and people.client in said_by else
+             ("From " + ", ".join(people.name(p).capitalize() for p in said_by)) if said_by else "Note")
     return {"id": m["id"], "iso": (local(m.get("at") or m.get("created")) or "")[:10], "title": m.get("title"),
             "type": str(m.get("type") or "other").capitalize(), "date": short(m.get("at") or m.get("created")),
+            "label": label, "fromOwner": bool(said_by) and set(said_by) <= {"owner"},
             "people": ", ".join(people.name(p).capitalize() for p in m.get("people") or []) or "",
             "summary": m.get("summary") or first(doc.section("Summary")), "quotes": quotes}
 
@@ -563,7 +569,7 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
     """The map's parts, for the page to lay out itself (web-app.md, How it works): connections with their labels, key
     files with what each is responsible for, and the files each part holds: each file under its one owner
     (mapping.owners), so every file is listed once. `unmapped`: the files on no part (coverage.report)."""
-    from ..mapping import connections, effective_paths, file_roles, files_of, fingerprint, key_files, owners
+    from ..mapping import connections, effective_paths, file_roles, files_of, is_fresh, key_files, owners
     comps = {}
     parts = {p.meta["id"]: p for p in store.parts}
     # A part renamed with `lae map rename` keeps its old ids as aliases; older records still name it by them. An old
@@ -619,7 +625,7 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
     for pid, part in parts.items():
         m = part.meta
         reviewed = m.get("reviewed") or {}
-        fresh = bool(reviewed.get("fingerprint")) and reviewed["fingerprint"] == fingerprint(store, part)
+        fresh = bool(is_fresh(store, part))
         keys = keys_of[pid]
         files = shown[pid]
         # What Key files say about each file, by the rule `lae map files` uses: its own line or its folder's, or none needed.
@@ -1031,7 +1037,9 @@ def quality_state(store: Store) -> dict | None:
         return None
     return {"at": local(q.get("at")), "checks": [{"what": KINDS[c["kind"]], "tool": c["tool"], "state": c["state"],
                                                   "summary": c.get("summary") or ""} for c in q.get("checks", [])],
-            "notSetUp": [KINDS[k] for k in q.get("not_set_up", [])]}
+            "notSetUp": [KINDS[k] for k in q.get("not_set_up", [])],
+            # Kinds of check the project's own house rules turn down: shown as not used here, never as missing.
+            "notUsed": [KINDS[k] for k in q.get("rejected", [])]}
 
 
 def branch_state(store: Store) -> dict | None:
@@ -1085,6 +1093,40 @@ def health(store: Store, engine: Engine, results: dict, decisions: list[dict]) -
         if b.get("state") in ("open", None, ""):
             items.append(["warn" if b.get("level") != "risk" else "bad", b.title, b.get("plan") or "", b.get("detail") or ""])
     return items
+
+
+def history_events(store: Store, people: People) -> list[dict]:
+    """What History lists besides work and decisions: the owner's (or a client's) agreements and approvals, their
+    answers, and each change to a health finding, newest first."""
+    from ..statements import versions
+    events = []
+
+    def add(kind: str, at, by: str, title: str, ref: str, detail: str = "") -> None:
+        if at:
+            events.append({"kind": kind, "at": local(str(at)), "date": short(str(at)), "by": by,
+                           "who": people.who(by) if by else None, "title": title, "ref": ref, "detail": detail})
+    for f in store.features:
+        for kind, word in (("spec", "spec-agreed"), ("plan", "plan-approved")):
+            for v in f.versions(kind):
+                m = v.meta
+                what = (f"Agreed what {f.title} should do" if kind == "spec" else f"Approved the plan for {f.title}")
+                add(word, m.get("frozen_at"), m.get("frozen_by") or "", f"{what} (version {m.get('version')})",
+                    f"{f.key} {kind} v{m.get('version')}", "withdrawn" if m.get("withdrawn") else "")
+        for q in f.questions():
+            answered = str(q.get("answered") or "").split()
+            if len(answered) >= 2:
+                add("answer", answered[0], answered[1], q.title, q.id, q.get("answer") or "")
+    for flow in store.flows:
+        for v in versions(store, flow.meta.get("id"), "flow"):
+            add("flow-approved", v.meta.get("frozen_at"), v.meta.get("frozen_by") or "",
+                f"Approved the steps of {flow.meta.get('title')} (version {v.meta.get('version')})", flow.meta.get("id"))
+    adoption = store.adoption()
+    for b in adoption.blocks("Health") if adoption else []:
+        for line in b.items("history"):
+            parts = line.split()
+            if len(parts) >= 2:
+                add("health", parts[0], "", b.title, b.id, " ".join(parts[1:]))
+    return sorted(events, key=lambda e: e["at"], reverse=True)
 
 
 def build(store: Store) -> dict:
@@ -1165,6 +1207,7 @@ def _build(store: Store) -> dict:
         "outside": {"n": len(outside_commits), "who": ", ".join(sorted({c.author for c in outside_commits if c.author})) or "someone"} if outside_commits else None,
         "adoption": adoption_state(store),
         "sources": [source_state(d, people) for d in store.sources],
+        "historyEvents": history_events(store, people),
         "comps": comps, "mapFiles": map_files,
         "flows": list(flows.values()),
         "workflows": workflows_state(store, people, inbox),

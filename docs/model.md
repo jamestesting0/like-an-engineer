@@ -193,7 +193,7 @@ created: 2026-11-28T16:10:00+01:00
 | `source` | §4 grammar. `agent` shows as **Agent assumption** until someone agrees to it. |
 | `check` | Numbered plain steps a non-coder can follow; also the basis for automated tests |
 | `parts` | Where it lives, for people and the map |
-| `paths` | **Implementation paths.** Maintained by `lae checkpoint` as the files changed in the checkpoints that delivered the requirement. The agent may add a path; it never removes one silently. Used for staleness (§6.2). |
+| `paths` | **Implementation paths**, a list. `lae checkpoint` keeps the ones a requirement has and adds the files its checkpoint saved that belong to the requirement's parts (its own `parts:`, else its feature's); with no parts named and no paths yet, the checkpoint's files are its first paths. The agent may add a path; it never removes one silently. Used for staleness (§6.2). |
 | `confirmations` | §4 grammar; every entry kept, so problem history survives. An optional screenshot is stored in `attachments/` (tracked, so the owner is told; `--local` keeps it out of git). |
 | `history` | §4 grammar |
 
@@ -220,7 +220,7 @@ The CLI computes status. **The first rule that matches wins.** Definitions:
 | 8 | **Checked · evidence attached** | The latest committed check has a receipt, and there's no later change (or a re-check passed after it) |
 | 9 | **Reported working** | The latest committed check has no receipt (the agent's written report), and there's no later change |
 | 10 | **Worked before later changes** | A committed check or `works` confirmation with a matching hash exists, but later changes happened and no re-check passed since |
-| 11 | **Being built** | An `in-progress` log entry delivers R |
+| 11 | **Being built** | An `in-progress` log entry delivers R, or test runs cover R before anything built or checked it (a test written first fails until the code exists) |
 | 12 | **Built, not checked** | A committed, finished log entry delivers R, or (adopted project) code implementing R exists but nothing has checked it |
 | 13 | **Planned** | A step in the latest approved plan covers R |
 | 14 | **Not started** | Otherwise |
@@ -322,7 +322,7 @@ raw: local                 # tracked | local | none
 ## Questions raised
 ```
 
-The owner's own chat requests cite the session instead and need no client note. Raw client files stay outside git by default (§13).
+The owner's own request is saved as a note too (`type: chat`, `people: [owner]`), so its exact words stay with the requirements; the page heads it *Your request*, never *From the client*. A note's title is the request itself (“Show how long an order waited”), not who asked. Raw client files stay outside git by default (§13).
 
 ## 9. Decision (`decisions/DEC-….md`)
 
@@ -512,7 +512,7 @@ parts: [website, booking-server, database, email-sender]
 - **Step grammar:** 3–12 numbered lines of at most 25 words, each with a `[part]` tag, or a `[person or tool]` tag for a procedure. Two steps in a row in different parts follow a connection on the map (either way), so every hand-off is one the map shows. Branches are indented under the step they leave from: `- if <condition> → [part] …`, `- otherwise → [part] …`, or a loop back to an earlier step, `- if <condition> → back to 2` (also `back to step 2`), which needs no tag.
 - **Rows:** the diagram's rows are the flow's `parts:` plus any tag it leaves out, so every step is drawn. Steps without a tag share a last row, and `lae check` reports them.
 - **Versions:** approved flows freeze to `flows/versions/<id>-vN.md` (steps and `parts:`, so an old version is drawn as approved), and log entries cite `flow: <id>@v<N>`.
-- **Freshness:** a part's fingerprint is a SHA-256 over the git blob hashes of the files its effective paths name. When it changes, the page shows **May be out of date**. A feature or requirement linked to a part (`parts:`) follows the same files.
+- **Freshness:** a part's fingerprint is a SHA-256 over the git blob hashes of the files it owns (§11, Files): a change to a file another part owns, or to a part inside it, leaves its page as it was. `lae check` also counts new files not added to git yet among those without a part. When it changes, the page shows **May be out of date**. A feature or requirement linked to a part (`parts:`) follows the same files.
 - **Coverage:** `lae map coverage` lists files that belong to no part (project files such as the README, `map.ignore` and LAE's own records left out).
 - **Owner-facing text:** it speaks to the owner (“you”, “your”, never “the owner”) and calls the brief “the project guide”; a decision's or log entry's title names no code file or library (`lae check` flags each, along with code names). a part's `summary`, What it does and What people can do here, a flow's steps and branches, a log entry's title, summary, What changed, Try it yourself and How it was checked, and a health item's risk and plan are written for the owner, so they name no function, module or class and no LAE command; those go under How it works, Technical details, or a flow step's bracketed file aside `(server/bookings.py: check_spot)`. Commands people type, file paths and setting names are fine. Each line under What people can do here ends with who can use it, in at most 3 words (capitalised): (Anyone), (Members), (Staff), (Senior staff) or a short role. `lae check` warns with a count for each. A scheduled job's line says when it runs in words; its function's name goes under How it works.
 - **Key files:** every code file of the part (by extension, and scripts that start with `#!`), each on a line `- path — what it is responsible for` (also `path: text`), so the owner can see which file does what. Config, data, docs and pictures may have a line but needn't. A folder line (ending with `/`) covers a folder of 3 or more code files of one kind that isn't the whole part; a support part may describe by folder at any breadth. A package file such as `__init__.py` needs a line only when it does something (not when it is empty or only re-exports). `lae map files <part-id>` lists a part's files and which are undescribed; `--undescribed` lists every part's. The Files tab and a part's files show these.
@@ -620,6 +620,7 @@ not_read: {sessions: 0}
 ### HEALTH-1 · No backup off this computer yet
 - level: warn              # ok | info | warn
 - plan: nightly-backups    # the proposed fix in plain words, or a proposed system plan's id
+- fixed_by: LOG-261204-…    # set with `lae health set HEALTH-1 fixed --log <LOG-ID>` (or `--evidence <EV-ID>`); fixed needs it
 - detail: …                # optional: the technical detail (modules, functions, tools), kept out of the owner's view
 - state: open              # open | planned | fixed | accepted-risk
 ```

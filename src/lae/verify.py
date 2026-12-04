@@ -121,8 +121,38 @@ def summarise(runner: str | None, output: str, exit_code: int) -> tuple[int, str
     if runner and tests:
         if exit_code == 0:
             return tests, f"{passed} automated test{'s' if passed != 1 else ''} passed"
+        if failed > tests:  # unittest counts each failing subtest; "2 ran, 3 failed" read as nonsense
+            return tests, (f"{tests} automated test{'s' if tests != 1 else ''} ran; {failed} checks inside them failed "
+                           "(subtests counted)")
         return tests, f"{tests} automated tests ran, {failed or 'some'} failed"
     return 0, "Check command succeeded" if exit_code == 0 else "Check command failed"
+
+
+def interpreter(cmd: list[str]) -> str | None:
+    """What ran the tests, with its version ("Python 3.12.4", "Node v20.11.0"): a result can depend on it, and the
+    project's CI may use another one."""
+    import shutil
+    exe = cmd[0] if cmd else ""
+    name = Path(exe).name.lower()
+    if name.startswith(("python", "py.exe")) or name == "py":
+        probe = [exe, "--version"]
+    elif name in ("pytest", "py.test"):
+        found = shutil.which(exe)
+        first = Path(found).read_text(encoding="utf-8", errors="replace").splitlines()[:1] if found and Path(found).is_file() else []
+        shebang = first[0][2:].strip().split() if first and first[0].startswith("#!") else []
+        probe = shebang + ["--version"] if shebang else None
+    elif name in ("node", "npm", "npx", "jest", "vitest", "yarn", "pnpm"):
+        probe = ["node", "--version"]
+    else:
+        probe = None
+    if not probe:
+        return None
+    try:
+        r = subprocess.run(probe, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    said = (r.stdout or r.stderr).strip().splitlines()
+    return (("Node " if probe[0] == "node" else "") + said[0]) if said else None
 
 
 def redact(cmd: list[str]) -> str:
@@ -157,7 +187,8 @@ def run_check(store: Store, covers: list[str], cmd: list[str], steps: list[int] 
         "id": ev_id, "command": redact(cmd), "cwd": ".", "runner": runner, "tests": tests,
         "started": started, "started_ns": time.time_ns(), "ended": ids.now_iso(), "seconds": round(time.monotonic() - t0, 2),
         "exit": proc.returncode, "summary": summary,
-        "on": on if on != "local" else f"local:{gitops.git(root, 'config', 'user.name', check=False).strip() or 'this computer'}",
+        # Where it ran, never who: a git user name in a tracked receipt would publish it with the repository.
+        "on": on if on != "local" else "this computer", "interpreter": interpreter(cmd),
         "covers": covered,
         "head": gitops.git(root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip() or None,
         "lae_version": __version__, "output_sha256": hashlib.sha256(output.encode()).hexdigest(),

@@ -80,13 +80,52 @@ def tested_and_delivered(store: Store, meta: dict) -> list[str]:
     return out
 
 
+def requirement_paths(store: Store, feature, block, code_files: list[str]) -> list[str]:
+    """A requirement's `paths:` after a checkpoint that delivered it, as a list. The paths it has stay (an agent may
+    have picked them by hand). Files the checkpoint saved are added only when they belong to the requirement's parts
+    (its own `parts:`, else its feature's), so a file the work also touched elsewhere never makes it look changed
+    later. With no parts named and no paths yet, the checkpoint's files are its first paths."""
+    from .mapping import owners
+    from .store import listed
+    kept = block.items("paths")
+    named = block.items("parts") or (listed(feature.doc.meta.get("parts")) if feature else [])
+    if not named:
+        return sorted(set(kept) | set(code_files)) if not kept else kept
+    parents = {p.meta.get("id"): p.meta.get("parent") for p in store.parts}
+
+    def inside(pid: str | None) -> bool:
+        seen = set()
+        while pid and pid not in seen:
+            if pid in named:
+                return True
+            seen.add(pid)
+            pid = parents.get(pid)
+        return False
+    owner = {f: claim[0] for f, claim in owners(store).items()}
+    from .mapping import claims
+    globs = [(p.meta.get("id"), g) for p in store.parts for g in p.meta.get("paths") or []]
+
+    def part_of(f: str) -> str | None:
+        # A file new in this checkpoint isn't in git's list when the map last looked; its most specific glob decides.
+        if f in owner:
+            return owner[f]
+        from .mapping import specificity
+        hits = sorted(((specificity(g, f), pid) for pid, g in globs if claims(g, f)), reverse=True)
+        return hits[0][1] if hits else None
+    return sorted(set(kept) | {f for f in code_files if inside(part_of(f))})
+
+
+def proven(store: Store, meta: dict) -> list[str]:
+    """What a piece of work checked: by hand (`checked`), and by the passing test runs in its evidence."""
+    return list(dict.fromkeys((meta.get("checked") or []) + tested_and_delivered(store, meta)))
+
+
 def refresh_saved(store: Store, doc: Doc, saved: gitops.Commit) -> str | None:
     """Bring a saved entry's proof up to date after its record changed: stamp what it checked, give what it
     delivered the files of its checkpoint, and commit the records (never code)."""
     meta = doc.meta
-    meta["checked"] = list(dict.fromkeys((meta.get("checked") or []) + tested_and_delivered(store, meta)))
     stamp = meta.get("stamp") or {"at": ids.now_iso(), "hashes": {}}
-    for rid in meta["checked"]:
+    for rid in proven(store, meta):
         stamp["hashes"].setdefault(rid, text_hash(store.find_block(rid)[1]))
     meta["stamp"] = stamp
     doc.save()
@@ -95,8 +134,9 @@ def refresh_saved(store: Store, doc: Doc, saved: gitops.Commit) -> str | None:
     for rid in meta.get("delivers") or []:
         fdoc = load(store.find_block(rid)[0].path)
         block = fdoc.block(rid)
-        if code_files and not block.items("paths"):
-            block.fields["paths"] = ", ".join(sorted(code_files))
+        new = requirement_paths(store, store.feature_of(rid), block, code_files)
+        if code_files and new != block.items("paths"):
+            block.fields["paths"] = new
             fdoc.put_block(block)
             fdoc.save()
     return record_commit(store, [store.lae], f"update the record of {meta['id']}")
@@ -189,9 +229,8 @@ def checkpoint(store: Store, log_id: str, adopt: bool = False, no_commit: bool =
 
     # Stamp and maintain requirement paths, remembering the originals so a failed commit leaves nothing behind.
     touched: dict[Path, str] = {doc.path: doc.path.read_text(encoding="utf-8")}
-    meta["checked"] = list(dict.fromkeys((meta.get("checked") or []) + tested_and_delivered(store, meta)))
     hashes = {}
-    for rid in meta.get("checked") or []:
+    for rid in proven(store, meta):
         _d, block = store.find_block(rid)
         hashes[rid] = text_hash(block)
     meta["stamp"] = {"at": ids.now_iso(), "hashes": hashes}
@@ -206,10 +245,12 @@ def checkpoint(store: Store, log_id: str, adopt: bool = False, no_commit: bool =
         block = fdoc.block(rid)
         if not block:
             continue
-        touched.setdefault(fdoc.path, fdoc.path.read_text(encoding="utf-8"))
-        block.fields["paths"] = ", ".join(sorted(set(block.items("paths")) | set(code_files)))
-        fdoc.put_block(block)
-        fdoc.save()
+        new = requirement_paths(store, feature, block, code_files)
+        if new != block.items("paths"):
+            touched.setdefault(fdoc.path, fdoc.path.read_text(encoding="utf-8"))
+            block.fields["paths"] = new
+            fdoc.put_block(block)
+            fdoc.save()
     if no_commit:
         return None
 
@@ -220,8 +261,8 @@ def checkpoint(store: Store, log_id: str, adopt: bool = False, no_commit: bool =
     trailers = [f"LAE-Log: {log_id}"]
     if meta.get("delivers"):
         trailers.append("LAE-Delivers: " + ", ".join(meta["delivers"]))
-    if meta.get("checked"):
-        trailers.append("LAE-Checked: " + ", ".join(meta["checked"]))
+    if proven(store, meta):
+        trailers.append("LAE-Checked: " + ", ".join(proven(store, meta)))
     if meta.get("evidence"):
         trailers.append("LAE-Evidence: " + ", ".join(meta["evidence"]))
     trailers += [f"LAE-Allowed: {rel}" for rel in allowed if rel in staged]
