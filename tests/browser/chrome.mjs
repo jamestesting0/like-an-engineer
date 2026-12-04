@@ -21,7 +21,13 @@ export async function launchChrome(port, args) {
   const flags = ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run',
     '--no-default-browser-check', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), ...args, 'about:blank'];
   // On Linux and macOS Chrome gets a process group of its own, so stopping the group stops its helper processes too.
-  const chrome = spawn(CHROME, flags, { stdio: 'ignore', detached: process.platform !== 'win32' });
+  let chrome, exited = false;
+  const start = () => {
+    exited = false;
+    chrome = spawn(CHROME, flags, { stdio: 'ignore', detached: process.platform !== 'win32' });
+    chrome.on('exit', () => { exited = true; });
+  };
+  start();
   let cleaned = false;
   const cleanUp = () => {
     if (cleaned) return;
@@ -33,12 +39,16 @@ export async function launchChrome(port, args) {
   };
   process.on('exit', cleanUp);  // also runs after an uncaught error
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(1));
-  for (let i = 0; i < 300; i++) {  // CI machines can take many seconds to start Chrome
+  // A busy Windows CI machine can take most of a minute to start Chrome, and a Chrome that quits at once (its port
+  // still held by one just stopped) is started again once rather than waited on.
+  let restarted = false;
+  for (let i = 0; i < 600; i++) {
     try {
       const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page');
       if (target) return target;
     } catch { /* not listening yet */ }
+    if (exited && !restarted) { restarted = true; await sleep(1000); start(); }
     await sleep(100);
   }
-  throw new Error(`Chrome didn't open DevTools on port ${port} within 30 seconds.`);
+  throw new Error(`Chrome didn't open DevTools on port ${port} within 60 seconds${exited ? ' (it quit twice)' : ''}.`);
 }
