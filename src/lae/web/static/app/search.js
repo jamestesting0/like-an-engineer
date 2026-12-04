@@ -58,8 +58,9 @@ const slugify = x => x.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 function searchAll(q){
   const t = q.toLowerCase().replace(/^\/+/, '').trim(), has = (...xs) => xs.some(x => String(x || '').toLowerCase().replace(/`/g, '').includes(t));
   const roleOf = (c, f) => (c.keyFiles.find(([p]) => p === f) || [])[1] || '';
-  const files = Object.entries(D.comps).flatMap(([id, c]) => c.files.filter(f => has(f, roleOf(c, f))).map(f => ({href: `#/map/files/find/${encodeURIComponent(f.slice(f.lastIndexOf('/') + 1))}`, title: f, sub: `${c.title}${roleOf(c, f) ? ' · ' + roleOf(c, f) : ''}`})))
-    .concat((D.mapFiles?.unmapped || []).filter(f => has(f)).map(f => ({href: `#/map/files/find/${encodeURIComponent(f.slice(f.lastIndexOf('/') + 1))}`, title: f, sub: 'Not in any part'})));
+  const fileHref = f => `#/map/files/open/${encodeURIComponent(f)}`;
+  const files = Object.values(D.comps).flatMap(c => c.files.filter(f => has(f, roleOf(c, f))).map(f => ({href: fileHref(f), title: f, sub: `${c.title}${roleOf(c, f) ? ' · ' + roleOf(c, f) : ''}`})))
+    .concat((D.mapFiles?.unmapped || []).filter(f => has(f)).map(f => ({href: fileHref(f), title: f, sub: 'Not in any part'})));
   return [
     ['Features', D.features.filter(f => has(f.title, f.summary, f.key)).map(f => ({href:`#/features/${f.slug}`, title:f.title, sub:f.summary}))],
     ['Requirements', allReqs().filter(r => has(r.id, r.text)).map(r => ({href:`#/features/${r.feature.slug}/req/${r.id}`, id:r.id, title:r.text, sub:`${r.feature.title} · ${ST[delivery(r)].label}`}))],

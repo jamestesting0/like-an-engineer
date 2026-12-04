@@ -203,6 +203,21 @@ try {
     const recs = await run(`[...document.querySelectorAll('#main .opt .rec')].map(r => { const b = [...r.parentElement.querySelector('b').getClientRects()].at(-1), s = r.getClientRects();
       return s.length === 1 && Math.abs(s[0].top - b.top) < 4; })`);
     check('phone: "· recommended" stays beside its answer', recs.length > 0 && recs.every(Boolean), JSON.stringify(recs));
+    const place = await run(`(() => {
+      const group = document.getElementById('h-r-box');
+      group.open = true;
+      const a = group.querySelector('.rowlink');
+      a.scrollIntoView({block:'center'});
+      a.focus({preventScroll:true});
+      return { y:scrollY, href:a.getAttribute('href') };
+    })()`);
+    await press(`#h-r-box a[href="${place.href}"]`);
+    await settle();
+    check('the selected review opens', await run('location.hash') === place.href);
+    await run('history.back()');
+    await settle();
+    check('phone: Back restores the review’s scroll position and focus',
+      place.y > 0 && await run(`location.hash === '#/needs' && Math.abs(scrollY - ${place.y}) < 4 && document.activeElement.getAttribute('href') === ${q(place.href)}`));
     await wide();
   });
   // --- workflows ---
@@ -456,6 +471,45 @@ try {
 
   // Review 4's records: a decision's technical detail apart, its reason's source said once, the guide's counts
   // saying what they count, and a requirement linked to the part that implements it.
+  // The usability review (4 Dec): answers the server takes, every answer reversible, keys only in the review,
+  // "Add reason" on a decision opening that decision, and no claim that anything was sent. Saving is stubbed: the
+  // page's request is read, nothing is written.
+  await section('answers: the server’s words, undo, keys in the review, the right decision, honest waiting', async () => {
+    await run(`(() => { window.__sent = []; const f = window.fetch; window.__fetch = f; window.fetch = (u, o) => {
+      if (u === '/api/act') { window.__sent.push(JSON.parse(o.body)); return Promise.resolve(new Response(JSON.stringify({message:'Saved · waiting for agent'}), {status:200})); }
+      if (u === '/api/state' && window.__failRefresh) { window.__failRefresh = false; return Promise.reject(new Error('Refresh connection lost')); }
+      return f(u, o);
+    };
+      window.__learn = (a, b) => { D.adoption = D.adoption || { learned: [] }; D.adoption.learned = D.adoption.learned.filter(l => !l.id.startsWith('LRN-T')); D.adoption.learned.push({ id: 'LRN-T1', state: a, kind: 'Other', origin: 'Read in the code', text: 'Orders close at 6 pm', detail: 'shop/orders.py' }, { id: 'LRN-T2', state: b, kind: 'Other', origin: 'Read in the code', text: 'Cakes are kept for a day', detail: 'x' }); render(true); }; })()`);
+    await go('#/guide/learned'); await run(`__learn('open', 'right')`);
+    await press('[data-learn-wrong="LRN-T1"]');
+    const form = await run(`!!document.querySelector('form[data-learn-note="LRN-T1"] input')`);
+    await run(`window.__failRefresh = true; document.querySelector('form[data-learn-note="LRN-T1"] input').value = 'It closes at 5'; document.querySelector('form[data-learn-note="LRN-T1"] [type=submit]').click()`);
+    await settle();
+    const sent = await run(`window.__sent.at(-1)`);
+    check('“Not quite” asks what’s wrong and sends the server’s word, corrected, with the note', form && sent?.to === 'corrected' && sent.note === 'It closes at 5', JSON.stringify(sent));
+    check('a saved correction is still reported as saved if the refresh fails', (await text('#toast')).startsWith('Saved. The page couldn’t refresh.'));
+    await press('#toast .toast-undo');
+    await settle();
+    const undo = await run('window.__sent.at(-1)');
+    check('pressing Undo reopens the same answer', undo?.action === 'learn' && undo?.id === 'LRN-T1' && undo?.to === 'open', JSON.stringify(undo));
+    await run(`__learn('corrected', 'right')`);
+    check('…a corrected one reads “Not quite · waiting for agent”', await run(`[...document.querySelectorAll('#main .chip')].some(c => c.textContent === 'Not quite · waiting for agent')`));
+    await press('[data-learn="LRN-T2"][data-to="open"]'); await sleep(300);
+    check('a checked answer can be changed: Change sends it back to the review', (await run(`window.__sent.at(-1)`))?.to === 'open');
+    await run(`__learn('corrected', 'open'); document.activeElement?.blur(); window.__sent.length = 0`);
+    for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'r', code: 'KeyR', text: type === 'keyDown' ? 'r' : undefined });
+    await sleep(200);
+    check('a single key answers only while the review has the focus', await run(`window.__sent.length`) === 0);
+    await run(`D.adoption.learned = D.adoption.learned.filter(l => !l.id.startsWith('LRN-T')); window.fetch = window.__fetch`);
+    const dec = await run(`D.decisions.filter(d => d.reason === 'unknown').at(-1)?.id || null`);
+    if (dec) { await go(`#/decisions/${dec}`);
+      const href = await run(`[...document.querySelectorAll('#main a')].find(a => a.textContent.trim() === 'Add reason')?.getAttribute('href')`);
+      await go(href || '#/decisions/review');
+      check('“Add reason” on a decision opens the review at that decision', href === `#/decisions/review/${dec}` && await run(`document.querySelector('#main [data-review] a[href="#/decisions/${dec}"]') !== null`), href); }
+    check('what waits for the agent says it isn’t sent yet', await run(`(() => { const b = document.getElementById('bridge'); return b.hidden || /Not sent yet/.test(b.textContent) && !/Sent with/.test(b.textContent); })()`));
+  });
+
   await section('decisions, the guide’s counts and a requirement’s parts', async () => {
     const id = await run(`D.decisions.find(d => d.title === 'Keep the orders in a hosted database').id`);
     await go(`#/decisions/${id}`);
@@ -496,7 +550,8 @@ try {
     const secCount = await run(`document.querySelectorAll('#main .gread > .gsect').length`);
     check('phone: the guide names its section on one Sections button, whose list holds every section', gsel.cur === 'How to run it' && gsel.items > 3 && gsel.inView && !gsel.strip && secCount === 1, JSON.stringify(gsel));
     await press('#main .gsel-btn'); await press('#gsecpop [data-guide-sec="g-health"]');
-    check('…choosing one shows it and names it on the button', await run(`document.querySelector('#main .gsel-cur')?.textContent`) === 'Risks' && await run(`!!document.querySelector('#main #gs-g-health')`));
+    await sleep(300);
+    check('…choosing one shows it, names it on the button and puts it in the address', await run(`document.querySelector('#main .gsel-cur')?.textContent`) === 'Risks' && await run(`!!document.querySelector('#main #gs-g-health')`) && await run('location.hash') === '#/guide/g-health');
     await wide();
     await go('#/guide');
     const cov = await run(`(() => { const r = l => [...document.querySelectorAll('#main li')].find(li => li.querySelector('strong')?.textContent === l)?.textContent.replace(/\\s+/g, ' ').trim();

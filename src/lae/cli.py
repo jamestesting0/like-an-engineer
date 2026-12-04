@@ -1417,7 +1417,7 @@ def build_parser() -> argparse.ArgumentParser:
                        "what it means for the owner, in one plain line")
         add_said(s, by_required=False)
     s = p("learned", cmd_statement, help="review something LAE learned")
-    s.add_argument("state", choices=["right", "corrected", "adopted", "rejected"])
+    s.add_argument("state", choices=["right", "corrected", "adopted", "rejected", "open"])
     s.add_argument("id")
     s.add_argument("note", nargs="?")
     add_said(s)

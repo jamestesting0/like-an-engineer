@@ -599,6 +599,7 @@ try {
   await settle();
   check('a file opens its part on the map', await hash() === '#/map/part/for-the-bakery/order-list' && await selected() === 'order-list', `${await hash()} ${await selected()}`);
   await run(`UI.fileQ = ''`);
+  await run(`D.mapFiles.unmapped.push('archive/db.py')`);
   // Search everything (a usability review: "/challenge" found nothing; files and check steps weren't searched; it
   // waited for Enter while the other boxes were live). It searches as you type, ignoring a leading "/".
   const step = await run(`allReqs().find(r => r.check?.length).check[0].split(' ').slice(0, 3).join(' ')`);
@@ -609,6 +610,12 @@ try {
     check(`Search everything, as you type "${typed}", finds it under ${group}, the box keeping its focus`, (await hash()).startsWith('#/search/') && await run(`document.activeElement.id`) === 'gq'
       && await run(`(() => { const s = [...document.querySelectorAll('.sgroup')].find(g => g.querySelector('h2').firstChild.textContent.trim() === ${JSON.stringify(group)}); return !!s && (${JSON.stringify(want)} === null || [...s.querySelectorAll('.t')].some(t => t.textContent === ${JSON.stringify(want)})); })()`),
       await run(`location.hash + ' · ' + [...document.querySelectorAll('.sgroup h2')].map(h => h.textContent).join(', ')`));
+    if (want) {
+      await click(`#main a[href="#/map/files/open/${encodeURIComponent(want)}"]`);
+      await settle();
+      check('global search opens the exact file when two files share its name', JSON.stringify(await hits()) === JSON.stringify([want])
+        && await run(`document.querySelector('#fresults details[open] [data-copypath]')?.dataset.copypath`) === want);
+    }
   }
   await run(`document.getElementById('gq').value = ''; document.getElementById('gq').blur()`);
   await go('#/map/files/order-pages');

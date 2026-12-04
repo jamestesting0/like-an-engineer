@@ -9,13 +9,14 @@ import { launchChrome } from './chrome.mjs';
 
 const [login, shots] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const target = await launchChrome(9600 + Math.floor(Math.random() * 190), ['--window-size=1440,900']);
+const target = await launchChrome(0, ['--window-size=1440,900']);
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise(r => ws.addEventListener('open', r));
-let seq = 0; const pending = new Map(); const errors = [];
+let seq = 0, pageLoaded; const pending = new Map(); const errors = [];
 ws.addEventListener('message', ev => {
   const m = JSON.parse(ev.data);
   if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  if (m.method === 'Page.loadEventFired') { pageLoaded?.(); pageLoaded = undefined; }
   if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
 });
 const send = (method, params = {}) => new Promise(r => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
@@ -362,7 +363,7 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
   // mouse, and on touch, always).
   if (matchMedia('(hover: hover) and (pointer: fine)').matches) { const cols = new Map();
     for (const b of main.querySelectorAll('.btn.icon')) { const list = b.closest('ul, ol, .fbody'), use = b.querySelector('use')?.getAttribute('href');
-      if (!list || !use || diagram(b) || !vis(b) || !shown(b) || +getComputedStyle(b).opacity === 0) continue;
+      if (!list || !use || diagram(b) || !vis(b) || !shown(b) || closed.some(d => d.contains(b) && !d.querySelector(':scope > summary')?.contains(b))) continue;
       const k = [list, use, Math.round(b.getBoundingClientRect().left)]; let key = [...cols.keys()].find(x => x[0] === k[0] && x[1] === k[1] && x[2] === k[2]);
       if (!key) cols.set(key = k, []); cols.get(key).push(b); }
     for (const bs of cols.values()) if (bs.length > 3) add('icon-column', bs.at(-1), bs.length + ' identical icon buttons down one list, all shown'); }
@@ -458,6 +459,80 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
       for (const r of rules) { if (!r.selectorText || !r.selectorText.includes(':hover') || !/underline/.test(r.style.textDecoration + r.style.textDecorationLine)) continue;
         for (const sel of r.selectorText.split(',')) { const bare = sel.replace(/:hover/g, '').trim(); let hit; try { hit = titles.find(t => t.matches(bare)); } catch { continue; }
           if (hit) { add('hover-underline', hit, 'underlined under the mouse by ' + sel.trim()); break; } } } } }
+  // ----- The visual gate's rules (local review, 4 Dec): the measurable form of the owner's complaints. -----
+  const isFramed = el => { const s = getComputedStyle(el); if (s.display.startsWith('inline') || el.matches('button, .btn, input, select, textarea, .chip, .st, .cnt, .pill, code, kbd, .segc, .opt, label, .whotag, .mchip, .tabs, .tabs *, .pop, .mbox, .mbox *, .stepn, .trail a')) return false;
+    return ['Top', 'Right', 'Bottom', 'Left'].every(k => parseFloat(s['border' + k + 'Width']) > 0 && s['border' + k + 'Style'] !== 'none' && !/^rgba\(0, 0, 0, 0\)$/.test(s['border' + k + 'Color'])); };
+  const framedUp = el => { for (let x = el.parentElement; x && x !== main; x = x.parentElement) if (isFramed(x)) return x; return null; };
+  const textRects = el => { const out = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) { if (!t.textContent.trim() || t.parentElement.closest('.sr, svg') || !vis(t.parentElement)) continue;
+    const r = document.createRange(); r.selectNodeContents(t); out.push(...[...r.getClientRects()].filter(q => q.width > 1)); } return out; };
+  const textLeft = el => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) { if (!t.textContent.trim() || t.parentElement.closest('.sr, svg, .cnt, .chip, .st, .btn, time') || !vis(t.parentElement)) continue;
+    const r = document.createRange(); r.selectNodeContents(t); const q = [...r.getClientRects()].find(x => x.width > 0); if (q) return q.left; } return null; };
+
+  // G4. Table cells: one vertical-align per row, and their first lines centred within 1 px (cells side by side).
+  for (const tr of main.querySelectorAll('table tr')) { if (!vis(tr) || !shown(tr) || diagram(tr)) continue; const tds = [...tr.children].filter(vis); if (tds.length < 2) continue;
+    const top0 = tds[0].getBoundingClientRect().top; if (!tds.every(td => Math.abs(td.getBoundingClientRect().top - top0) < 2)) continue;
+    if (new Set(tds.map(td => getComputedStyle(td).verticalAlign)).size > 1) { add('table-cells', tr, 'cells with different vertical-align'); continue; }
+    // Where each cell's first line sits: its content top plus half its line (the line every inline in it shares).
+    const c = tds.filter(td => td.textContent.trim()).map(td => { const s = getComputedStyle(td), lh = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2; return td.getBoundingClientRect().top + parseFloat(s.borderTopWidth) + parseFloat(s.paddingTop) + lh / 2; });
+    if (c.length > 1 && Math.max(...c) - Math.min(...c) > 1.5) add('table-cells', tr, 'first lines ' + (Math.max(...c) - Math.min(...c)).toFixed(1) + 'px apart'); }
+
+  // G5. Stacked edges: cards stacked one above another (and a toolbar above its card), and framed siblings in one card,
+  // share their left and right edges within 1 px.
+  { const tops = [...main.querySelectorAll('.page > *, .page > .stack > *, .page > div > .panel, .coll, .gread > .gsect > .panel')].filter(e => vis(e) && shown(e) && !diagram(e) && (isFramed(e) || e.matches('.coll')) && !framedUp(e));
+    const pairs = (xs, why) => { for (let i = 0; i < xs.length; i++) for (let j = 0; j < xs.length; j++) { if (i === j) continue; const a = xs[i].getBoundingClientRect(), b = xs[j].getBoundingClientRect();
+      if (b.top < a.bottom - 1 || b.top - a.bottom > 40) continue; const ov = Math.min(a.right, b.right) - Math.max(a.left, b.left); if (ov < Math.min(a.width, b.width) * 0.5) continue;
+      if (Math.abs(a.left - b.left) > 1 || Math.abs(a.right - b.right) > 1) { add('stacked-edges', xs[j], why + ': ' + Math.round(b.left) + '–' + Math.round(b.right) + ' under ' + Math.round(a.left) + '–' + Math.round(a.right)); return; } } };
+    pairs(tops, 'a card not level with the one above it');
+    for (const card of main.querySelectorAll('.panel')) { if (!vis(card) || !shown(card) || diagram(card)) continue; const kids = [...card.querySelectorAll('*')].filter(e => vis(e) && isFramed(e) && framedUp(e) === card && !e.matches('li, tr, td, .req, .qcard'));
+      pairs(kids, 'a framed box in one card not level with the one above it'); } }
+
+  // G6. Inner inset: a disclosure's or a heading row's text starts where its card's text starts; a card's first child is
+  // as far from its top as from its sides (within 4 px).
+  for (const card of main.querySelectorAll('.panel')) { if (!vis(card) || !shown(card) || diagram(card) || card.matches('.mappanel, .canvaswrap, .fsec, .nextstep') || card.querySelector(':scope > .steps, :scope > div > .steps, :scope > .flowwrap, :scope > .entry.solo')) continue;
+    const own = [...card.querySelectorAll('summary, .panel-h, p, h2, h3, dl')].filter(e => vis(e) && shown(e) && framedUp(e) === card && !e.closest('li, td, .req, .qcard, .rec-side, .verrow, .need, .entry, .gnav'));
+    const base = own.find(e => e.matches('.panel-h, h2, h3, p'));
+    const x0 = base && textLeft(base);
+    if (x0 != null) for (const d of card.querySelectorAll('details:is(.more, .tech, .card) > summary')) { if (!vis(d) || !shown(d) || framedUp(d.parentElement) !== card || d.closest('li, td, dd, .entry, .req, .review-item')) continue; const x = textLeft(d); if (x != null && Math.abs(x - x0) > 1) { add('inner-inset', d, 'its text at ' + Math.round(x) + ', the card’s at ' + Math.round(x0)); break; } }
+    const r = card.getBoundingClientRect(), first = [...card.children].find(vis); if (!first || card.matches('details') || first.matches('img, .seg, .canvaswrap, table')) continue;
+    const tx = textLeft(card), ty = (() => { const w = document.createTreeWalker(card, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode()) && (!t.textContent.trim() || !vis(t.parentElement))); if (!t) return null; const rg = document.createRange(); rg.selectNodeContents(t); const q = [...rg.getClientRects()][0]; return q ? q.top : null; })();
+    if (tx != null && ty != null) { const cs = getComputedStyle(card), pad = parseFloat(cs.paddingLeft), side = pad > 0 ? pad + parseFloat(cs.borderLeftWidth) : tx - r.left, top = ty - r.top; if (top < side - 4 - 6 || top < 10) add('inner-inset', card, 'its first text ' + top.toFixed(0) + 'px from the top, ' + side.toFixed(0) + 'px from the side'); } }
+
+  // G8. Controls on one line: sibling tabs, switches and buttons in one bar centre within 1 px; a borderless button that
+  // starts a line starts its words where the text above starts.
+  for (const bar of main.querySelectorAll('.wfbar, .actions, .review-act, .rec-act, .coll, .head > .actions, .flowhead .actions')) { if (!vis(bar) || !shown(bar) || diagram(bar)) continue;
+    const kids = [...bar.children].filter(k => vis(k) && k.matches('button, a.btn, .tabs, .seg-switch, .segc, input, select, .sortgrp'));
+    const lines = []; for (const k of kids) { const r = k.getBoundingClientRect(), m = r.top + r.height / 2; const l = lines.find(x => Math.abs(x[0] - m) < r.height / 2); if (l) l[1].push(m); else lines.push([m, [m]]); }
+    for (const [, ms] of lines) if (ms.length > 1 && Math.max(...ms) - Math.min(...ms) > 1) { add('controls-line', bar, 'controls on one line centred ' + (Math.max(...ms) - Math.min(...ms)).toFixed(1) + 'px apart'); break; } }
+  for (const b of main.querySelectorAll('.btn.quiet:not(.icon)')) { if (!vis(b) || !shown(b) || diagram(b)) continue; const host = b.parentElement, prev = host.previousElementSibling;
+    if (!prev || [...host.children].find(vis) !== b || host.textContent.trim().indexOf(b.textContent.trim()) !== 0 || !vis(prev)) continue;
+    const above = textLeft(prev), mine = textLeft(b); if (above == null || mine == null) continue;
+    if (Math.abs(mine - above) > 1 && Math.abs(prev.getBoundingClientRect().left - host.getBoundingClientRect().left) < 2) add('quiet-inset', b, 'its words at ' + Math.round(mine) + ', the text above at ' + Math.round(above)); }
+
+  // G9. Wraps: no label in a button, chip, tab, dt or th takes two lines on a wide screen; no short text ends with one
+  // word alone on its last line; no toolbar badge sits alone on a line.
+  if ((window.__laeWidth || innerWidth) > 700) for (const el of main.querySelectorAll('button, a.btn, .chip, .st, .tabs a, dt, th')) { if (!vis(el) || !shown(el) || diagram(el) || el.matches('.rowlink, .req > button, .fsec-t, .fpart-t, .qtoggle, .steplist button')) continue;
+    const qs = textRects(el); if (!qs.length) continue; const h = Math.max(...qs.map(q => q.height)), ys = [...new Set(qs.map(q => Math.round(q.top + q.height / 2)))].sort((a, b) => a - b);
+    if (ys.at(-1) - ys[0] > h * 0.8) add('label-wrap', el, 'its label takes two lines'); }
+  for (const el of main.querySelectorAll('h1, h2, h3, p, li, dd, summary:not(.frow), .t, .frow .fr, .frow .fwhere, .evsource')) { if (!vis(el) || !shown(el) || diagram(el) || el.closest('pre, code, .mono, td, .chip') || el.querySelector('.cnt, .chip, .btn, ul, ol, p, .evsource')) continue; const t = words(el).trim().replace(/\s+/g, ' '); if (t.length < 20 || t.length > 160) continue;
+    const lastCode = [...el.querySelectorAll('code, .incode, .mono')].at(-1); if (lastCode && t.endsWith(lastCode.textContent.trim())) continue;  // a name ends it, and names don't break
+    const qs = textRects(el); if (!qs.length) continue; const h = Math.max(...qs.map(q => q.height)); const ys = [...new Set(qs.map(q => Math.round((q.top + q.height / 2) / (h * 0.5))))].sort((a, b) => a - b); if (ys.length < 2) continue;
+    const lastY = Math.max(...qs.map(q => q.top + q.height / 2)), w = qs.filter(q => q.top + q.height / 2 > lastY - h * 0.4).reduce((a, q) => a + q.width, 0), lastWord = t.split(' ').at(-1), words_ = t.split(' ');
+    const px = parseFloat(getComputedStyle(el).fontSize); if (qs.some(q => q.top + q.height / 2 < lastY - h * 0.5) && w < lastWord.length * px * 0.62 + 4 && words_.length > 3) add('orphan', el, JSON.stringify(lastWord) + ' alone on its last line'); }
+  for (const c of main.querySelectorAll('.coll .count, .coll .cnt')) { if (!vis(c) || !shown(c)) continue; const bar = c.closest('.coll'), r = c.getBoundingClientRect();
+    const others = [...bar.querySelectorAll('input, button, select')].filter(vis).map(x => x.getBoundingClientRect()); if (others.length && !others.some(o => o.top < r.bottom && o.bottom > r.top)) add('badge-alone', c, 'a toolbar badge on a line of its own'); }
+
+  // G10. Overlap and clipping: a toolbar over the canvas covers no part; nothing square paints over a rounded corner;
+  // nothing in a sideways-scrolling box is cut without a cue.
+  // (While "More parts" shows, the drawing runs on below the controls on purpose: the map is moved to reach it.)
+  for (const bar of document.querySelectorAll('.mapctl')) { if (!vis(bar) || vis(document.getElementById('morecue'))) continue; const b = bar.getBoundingClientRect();
+    for (const m of document.querySelectorAll('#canvas .mbox')) { const r = m.getBoundingClientRect(), cv = m.closest('.canvas').getBoundingClientRect(); if (r.bottom < cv.top || r.top > cv.bottom) continue;
+      if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) { add('overlap', bar, 'covers ' + name(m).slice(0, 40)); break; } } }
+  for (const p of main.querySelectorAll('.panel')) { if (!vis(p) || !shown(p)) continue; const s = getComputedStyle(p), rad = parseFloat(s.borderBottomLeftRadius); if (!rad || s.overflow !== 'visible') continue; const r = p.getBoundingClientRect();
+    for (const c of p.querySelectorAll(':scope > *, :scope > * > *')) { if (!vis(c)) continue; const cs = getComputedStyle(c), q = c.getBoundingClientRect(); if (!((rgba(cs.backgroundColor) || [0, 0, 0, 0])[3] > 0) && !(parseFloat(cs.borderBottomWidth) > 0 && cs.borderBottomStyle !== 'none')) continue;
+      const corner = (q.bottom > r.bottom - rad / 2 || q.top < r.top + rad / 2) && (q.left < r.left + rad / 2 || q.right > r.right - rad / 2);
+      if (corner && !(parseFloat(cs.borderBottomLeftRadius) || parseFloat(cs.borderTopLeftRadius) || parseFloat(cs.borderBottomRightRadius))) { add('corner', c, 'square corners over the rounded corner of ' + name(p).slice(0, 40)); break; } } }
+  for (const el of main.querySelectorAll('pre, .tabs, .gnav, table, .scrollx')) { if (!vis(el) || !shown(el) || diagram(el)) continue; const s = getComputedStyle(el);
+    if (!/auto|scroll/.test(s.overflowX) || el.scrollWidth <= el.clientWidth + 2) continue; if (s.maskImage !== 'none' || s.webkitMaskImage && s.webkitMaskImage !== 'none' || el.matches('.cue')) continue; add('clipped', el, 'scrolls sideways (' + el.scrollWidth + ' in ' + el.clientWidth + 'px) with no cue'); }
   closed.forEach(d => { d.open = false; });
   return out;
 })()`;
@@ -532,6 +607,28 @@ async function selectChecks(tested) {
   return found;
 }
 
+/* ----- hover (visual gate rule 7): a row's fill under the mouse is one rectangle, its badges still visible on it ----- */
+async function hoverChecks(tested){
+  const found = [];
+  for (const sel of ['.list > li:has(.rowlink)', 'table.reqs tr[data-href]', '.entry:has(.t a)']) {
+    if (tested.has('hover:' + sel)) continue;
+    const at = await run(`(() => { const r = [...document.querySelectorAll('#main ${sel}')].find(x => { const q = x.getBoundingClientRect(); return q.width > 2 && q.top > 60 && q.bottom < innerHeight - 10; }); if (!r) return null;
+      r.dataset.lintHover = '1'; const q = r.getBoundingClientRect(); return [q.left + 30, q.top + q.height / 2]; })()`);
+    if (!at) continue; tested.add('hover:' + sel);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0], y: at[1] }); await sleep(120);
+    const bad = await run(`(() => { const row = document.querySelector('[data-lint-hover]'); if (!row) return null; delete row.dataset.lintHover;
+      const rgba = c => { const m = c.match(/rgba?\\(([^)]+)\\)/); if (!m) return null; const v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v[3] ?? 1]; };
+      const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+      const fill = [getComputedStyle(row, '::before').backgroundColor, getComputedStyle(row).backgroundColor].map(rgba).find(c => c && c[3] > 0); if (!fill) return 'no fill under the mouse';
+      const out = []; for (const el of row.querySelectorAll('*')) { const c = rgba(getComputedStyle(el).backgroundColor); if (!c || c[3] === 0 || el.matches('.cnt, .chip, .st, .btn, .btn *, code, kbd, .seg, .seg *, img, svg *')) continue; out.push(el.tagName.toLowerCase() + '.' + el.className + ' paints its own fill'); break; }
+      for (const b of row.querySelectorAll('.cnt')) { const c = rgba(getComputedStyle(b).backgroundColor); if (!c) continue; const x = lum(c), y = lum(fill), r = (Math.max(x, y) + .05) / (Math.min(x, y) + .05); if (r < 1.15) { out.push('a count badge at ' + r.toFixed(2) + ':1 on the hover fill'); break; } }
+      return out.join('; '); })()`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    if (bad) found.push({ rule: 'hover-fill', el: sel, msg: bad });
+  }
+  return found;
+}
+
 /* ----- the crawl ----- */
 // A kind of page: its section, its depth and its last word when that is a tab ("plan"), not a record's id.
 const kindOf = h => { const s = h.replace(/^#\/?/, '').split('/'), last = s.at(-1); return [s[0], s.length, s.length > 1 && /^[a-z]{2,11}$/.test(last) ? last : ''].join(':'); };
@@ -548,7 +645,10 @@ const theme = t => send('Emulation.setEmulatedMedia', { features: [{ name: 'pref
 
 for (const w of [1440, 390]) {
   await width(w); await theme('light');
-  await send('Page.navigate', { url: w === 1440 ? login : login.replace(/\/login\?.*$/, '/') });
+  const navigation = new Promise(resolve => { pageLoaded = resolve; });
+  if (w === 1440) await send('Page.navigate', { url: login });
+  else await send('Page.reload');
+  await navigation;
   await loaded(); await sleep(200);
   if (w === 1440) {
     // Seeds: the sidebar, and a search for a word the project uses. The rest is followed from the pages themselves.
@@ -574,19 +674,24 @@ for (const w of [1440, 390]) {
     if (bad || after[0] !== '#/home' || after[1] !== 'main' || after[2]) { findings++; console.log(`FAIL skip-link #/home @${w} :: ${bad} ${JSON.stringify(after)}`); }
   }
   const tested = new Set();
-  for (const t of ['light', 'dark']) {
+  for (const t of ['light', 'dark']) { const tested2 = new Set();
     await theme(t);
     for (const route of routes) {
       await visit(route);
       const mode = `${w} ${t}`;
       await run(`window.__laeWidth = ${w}`);
       report(route, mode, await run(LINT));
+      if (shots) {
+        const height = Math.min(5000, await run('document.documentElement.scrollHeight'));
+        const clip = { x: 0, y: 0, width: w, height, scale: 1 };
+        const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip });
+        const name = route.slice(2).replace(/[^\w-]+/g, '_') || 'home';
+        writeFileSync(join(shots, [name, w, t].join('-') + '.png'), Buffer.from(shot.result.data, 'base64'));
+      }
       if (t === 'light') report(route, mode, await focusChecks(tested));
       if (t === 'light') report(route, mode, await selectChecks(tested));
+      report(route, mode, await hoverChecks(tested2));
       if (errors.length) { findings++; console.log(`FAIL script-error ${route} @${mode} :: ${errors.join(' | ')}`); }
-      if (shots) { const h = Math.min(5000, await run(`document.documentElement.scrollHeight`));
-        const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: w, height: h, scale: 1 } });
-        writeFileSync(join(shots, `${route.replace(/^#\//, '').replace(/[^\w-]+/g, '_') || 'home'}-${w}-${t}.png`), Buffer.from(shot.result.data, 'base64')); }
     }
   }
 }

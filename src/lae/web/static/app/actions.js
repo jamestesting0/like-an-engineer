@@ -4,6 +4,7 @@
 
 /* ===== Actions ===== */
 let toastTimer;
+function dismissToast(){ const t = document.getElementById('toast'); t.classList.remove('show'); t.querySelector('.toast-undo')?.remove(); }
 // A study's demonstration says how tall it is (server.py, DEMO_BASE); only its own frame is listened to, and only for a
 // height, kept between a short frame and most of a screen.
 addEventListener('message', e => {
@@ -11,8 +12,11 @@ addEventListener('message', e => {
   if (!f || e.source !== f.contentWindow || typeof h !== 'number' || !isFinite(h)) return;
   f.style.height = Math.round(Math.min(900, Math.max(120, h))) + 'px';
 });
-function toast(msg){ const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600); }
-async function act(payload, okMsg, btn, quiet){
+// `undo`: the action that takes the answer back, offered in the toast for a few seconds.
+function toast(msg, undo){ const t = document.getElementById('toast'); t.textContent = msg; clearTimeout(toastTimer);
+  if (undo) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small toast-undo'; b.textContent = 'Undo'; b.onclick = () => { dismissToast(); act(undo, 'Undone'); }; t.append(' ', b); }
+  t.classList.add('show'); toastTimer = setTimeout(dismissToast, undo ? 6000 : 2600); }
+async function act(payload, okMsg, btn, quiet, undo){
   // While a change is being saved the page says so (for screen readers, and for anything waiting on the result), and
   // the button that saves it says "Saving…" at once and takes no second click. `quiet`: the caller shows a refusal
   // beside the button instead of in a toast, so it shows once.
@@ -21,16 +25,17 @@ async function act(payload, okMsg, btn, quiet){
   // The row the button acts on steps back at once, before the save returns; a refusal brings it back.
   const row = (btn && !btn.form && btn.closest('li, tr')) || null;
   if (row) row.classList.add('saving');
-  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; } else toast('Saving…');
+  if (btn) { dismissToast(); btn.disabled = true; btn.textContent = 'Saving…'; } else toast('Saving…');
   try {
     const res = await fetch('/api/act', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
     const out = await res.json().catch(() => ({error:'LAE sent something unexpected. Reload the page.'}));
-    if (!res.ok || out.error) { row?.classList.remove('saving'); UI.lastError = out.error || 'Couldn’t save. Try again.'; if (res.status === 409) await reload(); if (!quiet) toast(UI.lastError); return false; }
+    if (!res.ok || out.error) { row?.classList.remove('saving'); UI.lastError = out.error || 'Couldn’t save. Try again.'; if (res.status === 409) await reload().catch(() => {}); if (!quiet) toast(UI.lastError); return false; }
     const form = btn && btn.form, k = form && formKey(form);
     if (k) { delete UI.drafts[k]; delete UI.shots[k]; form.dataset.saved = '1'; }
-    // Saved: said as soon as the server has it; the page then redraws from the saved records.
-    toast(okMsg || out.message || 'Saved'); if (btn) btn.textContent = 'Saved';
-    await reload(); return true;
+    toast(okMsg || out.message || 'Saved', undo); if (btn) btn.textContent = 'Saved';
+    try { await reload(); }
+    catch { row?.classList.remove('saving'); toast('Saved. The page couldn’t refresh.', undo); }
+    return true;
   } catch { row?.classList.remove('saving'); UI.lastError = 'LAE isn’t running, so nothing was saved. Ask your agent to run “lae open”.'; if (!quiet) toast(UI.lastError); return false; }
   finally { main.removeAttribute('aria-busy'); if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; } }
 }
@@ -62,7 +67,7 @@ document.addEventListener('click', e => {
   if (t.dataset.fstep) { if (!e.target.closest('a, details')) pickFlowStep(t); return; }
   if (t.dataset.flowview) { e.preventDefault(); setFlowView(t.dataset.flowview); return; }
   // On a phone the guide shows one section at a time: its list picks which.
-  if (t.dataset.guideSec && matchMedia('(max-width: 760px)').matches) { UI.guideSec = t.dataset.guideSec; render(true); return; }
+  if (t.dataset.guideSec && matchMedia('(max-width: 760px)').matches) { UI.guideSec = t.dataset.guideSec; document.getElementById('gsecpop')?.hidePopover?.(); location.hash = '#/guide/' + t.dataset.guideSec; return; }
   if (t.dataset.jump) { document.getElementById(t.dataset.jump)?.scrollIntoView({block:'start'}); return; }
   if (t.dataset.studyStep) { const [sl, n] = t.dataset.studyStep.split(':'); UI.studyStep[sl] = +n; studyKeep(); render(true); document.querySelector(`[data-study-step="${sl}:${n}"]`)?.focus(); return; }
   if (t.dataset.stepsAll) { const sl = t.dataset.stepsAll; UI.studyAll[sl] = !UI.studyAll[sl]; studyKeep(); render(true); document.querySelector(`[data-steps-all="${sl}"]`)?.focus(); return; }
@@ -150,7 +155,9 @@ document.addEventListener('click', e => {
   if (t.dataset.keepOpen) { act({action:'keep-open', id:t.dataset.keepOpen}, 'Kept open', t); return; }
   if (t.dataset.copyQ) { const q = openQs().find(x => x.q.id === t.dataset.copyQ).q; copy(`Hi ${D.project.client},\n\nA quick question about ${D.project.name}: ${q.text}\n\n${q.options.map(o => `- ${o.v}: ${o.c}`).join('\n')}\n\nMy suggestion: ${q.options.find(o => o.rec).v}.\n\nThanks!`, `Copied. Paste it into a message to ${D.project.client}.`); return; }
   if (t.dataset.draftRest) { act({action:'draft-reasons'}, null, t); return; }
-  if (t.dataset.learn) { act({action:'learn', id:t.dataset.learn, to:t.dataset.to}, null, t); return; }
+  if (t.dataset.learn) { const id = t.dataset.learn, to = t.dataset.to; act({action:'learn', id, to}, to === 'open' ? 'Back in the review' : null, t, false, to === 'open' ? null : {action:'learn', id, to:'open'}); return; }
+  if (t.dataset.learnWrong) { UI.learnWrong = t.dataset.learnWrong; render(true); document.getElementById('ln-' + UI.learnWrong)?.focus(); return; }
+  if (t.dataset.learnNoteCancel) { UI.learnWrong = null; render(true); return; }
   if (t.dataset.exportGuide) { download('/api/guide.html'); return; }
   if (t.dataset.pref) { act({action:'pref', id:t.dataset.pref, to:t.dataset.to}, null, t); return; }
   if (t.dataset.collSheet) { const k = t.dataset.collSheet; UI.collSheet[k] = !UI.collSheet[k]; render(true); document.querySelector(`[data-coll-sheet="${k}"]`)?.focus(); return; }
@@ -172,6 +179,8 @@ addEventListener('keydown', e => { if (!['Shift', 'Control', 'Alt', 'Meta'].incl
 document.getElementById('side').addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
 matchMedia('(max-width: 760px)').addEventListener('change', () => setMenu(false));
 document.addEventListener('pointerdown', e => { const cv = document.getElementById('canvas'); if (cv && !cv.contains(e.target)) UI.mapActive = false; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector(':popover-open')) { const open = Object.keys(UI.collSheet).filter(k => UI.collSheet[k]);
+  if (open.length || UI.studyAside || UI.learnWrong) { open.forEach(k => { UI.collSheet[k] = false; }); UI.studyAside = null; UI.learnWrong = null; render(true); e.preventDefault(); return; } } });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && document.getElementById('side').classList.contains('open')) { setMenu(false); document.getElementById('menu').focus(); return; }
   if (e.key === '/' && !e.target.closest?.('input,textarea,select,[contenteditable]')) { e.preventDefault(); document.getElementById('gq')?.focus(); return; }
@@ -181,7 +190,7 @@ document.addEventListener('input', e => { const f = e.target.closest?.('form[dat
 // A focused review: the arrow keys move between its items, an answer's key answers the one shown (never while typing).
 const reviewGo = (r, by) => { const k = r.dataset.review; UI.review[k] = Math.max(0, Math.min(+r.dataset.reviewN - 1, (UI.review[k] || 0) + by)); render(true); };
 document.addEventListener('keydown', e => {
-  const r = document.querySelector('[data-review]'); if (!r || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  const r = document.querySelector('[data-review]'); if (!r || !r.contains(document.activeElement) || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); reviewGo(r, e.key === 'ArrowRight' ? 1 : -1); return; }
   const b = r.querySelector(`[data-review-key="${CSS.escape(e.key.toLowerCase())}"]`); if (b) { e.preventDefault(); b.click(); } });
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-review-go]'); if (b) reviewGo(b.closest('[data-review]'), +b.dataset.reviewGo); });
@@ -226,6 +235,7 @@ const clearInvalid = e => { const box = e.target.closest?.('.opts, .segc, .dropz
 document.addEventListener('input', clearInvalid);
 document.addEventListener('change', clearInvalid);
 document.addEventListener('submit', async e => {
+  if (e.target.dataset.learnNote) { e.preventDefault(); const f = e.target, id = f.dataset.learnNote; if (await act({action:'learn', id, to:'corrected', note:f.querySelector('input').value.trim()}, null, f.querySelector('[type=submit]'), false, {action:'learn', id, to:'open'})) UI.learnWrong = null; return; }
   const f = e.target; e.preventDefault();
   if (f.id === 'gsearch') { const v = f.querySelector('input').value.trim(); if (v) location.hash = '#/search/' + encodeURIComponent(v); return; }
   const who = how => !how || how === 'you' ? {who:'owner', via:''} : {who:D.project.clientSlug, via:how.split(' · ')[1]};
@@ -296,7 +306,7 @@ setTheme(new URLSearchParams(location.search).get('theme') || saved);
 document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.keep) UI.openGroups[d.dataset.keep] = d.open; }, true);
 // While the records can't be read, every page shows that, never the last data that could be (it may be out of date).
 let FATAL = null;
-window.addEventListener('hashchange', () => FATAL ? fatal(FATAL) : render(false));
+window.addEventListener('hashchange', () => { if (FATAL) fatal(FATAL); else if (D) render(false); });
 function hydrate(){ NOW = Date.now(); D.errors = D.errors || {}; D.features.forEach(f => f.reqs.forEach(r => { r.feature = f; })); DC = new Map(); buildColl(); }
 function fatal(s){ document.querySelectorAll('#nav [aria-current]').forEach(a => a.removeAttribute('aria-current')); document.getElementById('main').innerHTML = `<h1>LAE couldn’t read the records</h1><p>${esc(s.fatal)}</p><p class="small soft">Ask your agent: “Run lae check and fix what it reports.” This page updates by itself once it’s fixed.</p>`; }
 let version = null, firstLoad = true;

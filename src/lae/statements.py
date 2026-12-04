@@ -521,8 +521,9 @@ def must(store: Store, item_id: str, said: Said) -> Doc:
 
 
 def learned(store: Store, lid: str, state: str, note: str, said: Said) -> Doc:
-    if state not in ("right", "corrected", "adopted", "rejected"):
-        raise LaeError("State must be right, corrected, adopted or rejected.")
+    # "open" takes an answer back: the statement waits in the review again.
+    if state not in ("right", "corrected", "adopted", "rejected", "open"):
+        raise LaeError("State must be right, corrected, adopted, rejected or open.")
     said.check(store)
     doc, block = store.find_block(lid)
     was = block.get("state") or "open"
@@ -530,8 +531,12 @@ def learned(store: Store, lid: str, state: str, note: str, said: Said) -> Doc:
     block.fields["reviewed"] = f"{ids.now_iso()} {said.by}" + (f" {quote(note)}" if note else "")
     doc.put_block(block)
     doc.save()
+    if state == "open":
+        for item in store.inbox:
+            if (item.meta.get("request"), item.meta.get("ref"), item.meta.get("status")) == ("learned-corrected", lid, "open"):
+                inbox_done(store, item.meta["id"])
     verdict = {"right": "confirmed what LAE learned", "corrected": "corrected what LAE learned", "adopted": "adopted as a house rule",
-               "rejected": "said this isn't a house rule"}[state]
+               "rejected": "said this isn't a house rule", "open": "took back the answer on what LAE learned"}[state]
     register(store, said, "learned", lid, f"{verdict}: {block.title}" + (f" ({note})" if note else ""), was=was)
     return doc
 

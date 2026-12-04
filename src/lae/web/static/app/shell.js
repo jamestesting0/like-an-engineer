@@ -30,7 +30,7 @@ function shell(route){
   document.getElementById('nav').innerHTML = NAV.map(x => x ? `<li><a class="nav" href="#/${x[0]}" ${cur===x[0]?'aria-current="page"':''}>${icon(x[2])}<span>${x[1]}</span>${x[0]==='needs' && n ? `<span class="count" aria-label="${n} items">${n}</span>` : ''}</a></li>` : '<li class="sep" role="separator"></li>').join('');
   const p = D.pending, rec = D.settings.recording;
   document.getElementById('bridge').innerHTML = p.length
-    ? `<strong>Waiting for agent · ${p.length}</strong><p>Sent with your next message.</p><ul><li>${rich(pendingText(p.at(-1)))}</li>${p.length > 1 ? `<li>and ${p.length - 1} more</li>` : ''}</ul>${iconButton('copy', 'Copy a message for your agent', 'id="copy-ai"', 'bridge-copy')}`
+    ? `<strong>Waiting for agent · ${p.length}</strong><p>Not sent yet: copy it to your agent.</p><ul><li>${rich(pendingText(p.at(-1)))}</li>${p.length > 1 ? `<li>and ${p.length - 1} more</li>` : ''}</ul>${iconButton('copy', 'Copy a message for your agent', 'id="copy-ai"', 'bridge-copy')}`
     : '';
   if (rec !== 'assisted') document.getElementById('bridge').insertAdjacentHTML('beforeend', `<p${p.length ? ' style="margin-top:8px"' : ''}>Recording: ${rec === 'paused' ? 'paused' : 'on request'}</p>`);
   // The card speaks only when something is waiting or recording isn't on: "seen everything" on every page was noise.
@@ -77,7 +77,7 @@ function render(keep){
   else if (route === 'plans') html = a ? vPlan(a) : vPlans();
   else if (route === 'history') html = vHistory(a);
   else if (route === 'activity') html = vEntry(a);
-  else if (route === 'decisions') html = vDecisions(a);
+  else if (route === 'decisions') html = vDecisions(a, b);
   // A part's level: #/map/part/<id>[/<selected>]; an old #/map/<id> still opens it, as the tabs Files and Flows win.
   else if (route === 'map') html = a === 'part' && (b || !D.comps.part) ? vMap(b || 'root', c, null, true) : vMap(a, b, c);
   else if (route === 'workflows') html = a ? vWorkflow(a, b, c) : vWorkflows();
@@ -88,6 +88,7 @@ function render(keep){
   else html = notFound();
   if (D.errors.updated) html = html.replace('<div class="page">', '<div class="page">' + BAR);
   const y = window.scrollY, focus = keep ? focusOf() : null;
+  if (!keep && lastRoute === 'needs' && route !== 'needs') UI.needsPlace = {y, focus:focusOf()};
   if (keep) saveDrafts();
   shell(route);
   // The sidebar's search box shows what was searched only on the results.
@@ -112,7 +113,7 @@ function render(keep){
   const tab = document.querySelector('.tabs [aria-current="page"]'); if (tab) tab.parentElement.scrollLeft = tab.offsetLeft - 16;
   if (keep) { window.scrollTo(0, y); refocus(focus); return; }
   setMenu(false);
-  const anchor = (b === 'req' && c) ? document.getElementById('req-' + c) : (['activity','needs','guide'].includes(route) && a) ? document.getElementById(a)
+  const anchor = (['activity','needs','guide'].includes(route) && a) ? document.getElementById(a)
     : route === 'history' && (b || a) ? document.getElementById(b || a) : null;
   // A study's sections are one page; `#/studies/<slug>/evidence` (and the others) opens it at that section.
   const section = route === 'studies' && b ? document.getElementById('study-' + b) : null;
@@ -120,7 +121,9 @@ function render(keep){
   // from a decision to the decisions list returns to where the list was left.
   const partDetail = route === 'map' && a !== 'flows' && (a === 'part' ? c : b) && single() ? document.getElementById('compdetail') : null;
   if (route === 'decisions' && a && lastHash === '#/history/decisions') UI.decListY = y;
+  const needsPlace = route === 'needs' && !a ? UI.needsPlace : null;
   if (anchor) anchor.scrollIntoView({block:'center'});
+  else if (needsPlace) window.scrollTo(0, needsPlace.y);
   else if (partDetail || section) (partDetail || section).scrollIntoView({block:'start'});
   else if (route === 'history' && a === 'decisions' && single() && lastHash.startsWith('#/decisions/') && UI.decListY != null) window.scrollTo(0, UI.decListY);
   // A workflow's page opened by a refresh goes back to where it was read.
@@ -133,5 +136,6 @@ function render(keep){
   lastRoute = route; lastHash = location.hash;
   // (Not while the owner types in Search everything, which searches as they type.)
   if (document.activeElement?.id !== 'gq') main.focus({preventScroll:true});
+  if (needsPlace) refocus(needsPlace.focus);
   if (route === 'features' && a === 'new') document.getElementById('idea')?.focus();
 }

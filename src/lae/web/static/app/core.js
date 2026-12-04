@@ -216,7 +216,7 @@ const reasonLabel = d => d.reason === 'study' ? `From the study, adopted by ${d.
 const needKey = it => it.kind + ':' + (it.q?.id || it.p?.key || it.fl?.id || it.wf?.id || it.f?.slug || it.r?.id || it.st?.slug || it.d?.id || '');
 // The page's groups, in its order. Within a group the most urgent card leads, so Home's first four cards are the
 // page's first four, in the same order.
-const NEED_GROUP = {question:0, client:1, plan:2, agree:2, study:2, workflow:2, decision:2, retry:3, try:3, trygroup:3, blocked:3, flow:4, flows:4, proc:4, procs:4, ack:4, playbook:4, learned:4, reasons:4, read:4};
+const NEED_GROUP = {blocked:-1, question:0, client:1, plan:2, agree:2, study:2, workflow:2, decision:2, retry:3, try:3, trygroup:3, flow:4, flows:4, proc:4, procs:4, ack:4, playbook:4, learned:4, reasons:4, read:4};
 const blocks = it => it.kind === 'question' ? it.q.affects.some(id => { const r = findReq(id); return r && ['building','planned'].includes(delivery(r)); }) || it.f.status === 'building' : it.kind === 'client' ? it.qs.some(x => blocks({kind:'question', ...x})) : it.kind === 'plan';
 function needSince(it){ return it.kind === 'question' ? it.q.asked : it.kind === 'plan' ? it.p.draftedAt : ['flow','proc'].includes(it.kind) ? it.fl.draft.writtenAt : ['flows','procs'].includes(it.kind) ? it.list.map(fl => fl.draft.writtenAt).sort()[0] : it.kind === 'client' ? it.qs.map(x => x.q.asked).filter(Boolean).sort()[0] : ['retry','try','blocked'].includes(it.kind) ? D.log.filter(l => l.delivers.includes(it.r.id)).map(l => l.date).sort().at(-1) : it.kind === 'playbook' ? it.since : ['study','read'].includes(it.kind) ? it.st.written : it.kind === 'workflow' ? it.wf.waiting.at : it.kind === 'decision' ? it.d.iso : it.kind === 'learned' ? (D.adoption && D.adoption.joinedIso) : null; }
 function needs(){
@@ -286,7 +286,8 @@ function focusOf(){
   if (!el || !el.closest('#main') || el.id === 'main') return null;
   const form = el.closest('form'), data = Object.keys(el.dataset)[0];
   return {id:el.id, form:form && formKey(form), i:form ? [...form.elements].indexOf(el) : -1, start:el.selectionStart, end:el.selectionEnd,
-    sel:data ? `${el.tagName}[data-${data.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(el.dataset[data])}"]` : null};
+    sel:data ? `${el.tagName}[data-${data.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(el.dataset[data])}"]`
+      : el.matches('a[href]') ? `a[href="${CSS.escape(el.getAttribute('href'))}"]` : null};
 }
 function refocus(f){
   if (!f) return;

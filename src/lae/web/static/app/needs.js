@@ -88,13 +88,16 @@ function qCard({q, f}, need, compact, grouped, inFeature){
 function vNeeds(){
   const n = needs(), answered = D.features.flatMap(f => (f.questions||[]).filter(q => q.status !== 'open').map(q => ({q, f})));
   const of = (...k) => n.filter(i => k.includes(i.kind));
-  const own = of('question'), appr = of('plan','agree','study','workflow','decision'), tries = of('retry','try','trygroup','blocked'), client = of('client')[0], review = of('flow','flows','proc','procs','ack','playbook','learned','reasons','read');
+  const blocked = of('blocked'), own = of('question'), appr = of('plan','agree','study','workflow','decision'), tries = of('retry','try','trygroup'), client = of('client')[0], review = of('flow','flows','proc','procs','ack','playbook','learned','reasons','read');
+  const optionalOnly = !(blocked.length || own.length || client || appr.length || tries.length);
   const panel = (id, title, items) => items.length ? `<section class="panel" aria-labelledby="${id}">${cardHead(title, '', id)}<ul class="list">${items.map(it => needRow(it, true)).join('')}</ul></section>` : '';
   // What blocks the work and what waits for your yes come first; reviews that only keep records right wait, folded,
   // at the end (open while one of them is in hand).
-  const reviews = review.length ? `<details class="panel group" data-keep="needs:review" id="h-r-box" ${UI.openGroups['needs:review'] || UI.acksAll || UI.ackConfirm ? 'open' : ''}><summary class="panel-h"><h2 id="h-r">Reviews when you have time ${countBadge(review.length, 'review')}</h2>${icon('chev','i chev')}</summary><ul class="list">${review.map(it => needRow(it, true)).join('')}</ul></details>` : '';
+  const reviewsOpen = UI.acksAll || UI.ackConfirm || (UI.openGroups['needs:review'] ?? optionalOnly);
+  const reviews = review.length ? `<details class="panel group" data-keep="needs:review" id="h-r-box" ${reviewsOpen ? 'open' : ''}><summary class="panel-h"><h2 id="h-r">Reviews when you have time ${countBadge(review.length, 'review')}</h2>${icon('chev','i chev')}</summary><ul class="list">${review.map(it => needRow(it, true)).join('')}</ul></details>` : '';
   return `<div class="page"><div class="head"><h1>Needs you</h1></div>
   ${UI.deferred.size ? `<p class="small soft" style="margin:-8px 0 16px">${plural(UI.deferred.size, 'thing')} put off until the next release ${action('Show again', { attrs: 'data-undefer="1"' })}</p>` : ''}<div class="stack">
+    ${panel('h-b', 'Waiting on you', blocked)}
     ${own.length ? `<section class="panel qgroup" aria-labelledby="h-q">${cardHead('Questions for you', '', 'h-q')}${own.map((x, i) => qCard(x, true, own.length > 3 && i >= 3, true)).join('')}</section>` : ''}
     ${client ? `<section class="panel qgroup" aria-labelledby="h-c" id="client" data-need="client" data-card="client:">${cardHead(`Questions for ${esc(D.project.client)}`, client.qs.length > 1 ? iconButton('copy', 'Copy all as one message', 'data-copy-client="1"') : '', 'h-c')}<p class="small soft qgroup-note">Ask them, then record their answers here.</p>${client.qs.map((x, i) => qCard(x, false, client.qs.length > 3 && i >= 3, true)).join('')}</section>` : ''}
     ${panel('h-p', 'Waiting for your go-ahead', appr)}

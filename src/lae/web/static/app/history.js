@@ -43,7 +43,7 @@ function entryFull(l){
     <div class="meta" style="margin-bottom:4px"><span class="kind">${esc(l.type)}</span>${hist ? chip('From project history', 'accent') : ''}${l.status==='in-progress' ? chip('In progress', 'info') : ''}${l.undoRequested ? chip('Undo requested · waiting for agent') : ''}${f ? `<a href="#/features/${f.slug}">${rich(f.title)}</a>` : ''}</div>
     ${l.release && /^Version \S+ is live \(.*\)\.$/.test(l.summary) ? '' /* `lae release` writes this summary; it repeats the title */ : `<p class="sum">${ownerRich(l.summary, {commands:true})}</p>`}
     ${l.workflow ? `<p class="proofline"><span class="t-muted">${icon('workflow')}</span><span>Followed the workflow <a href="#/workflows/${l.workflow.id}/versions/${l.workflow.version}">${wf ? rich(wf.title) : esc(l.workflow.id)}, version ${l.workflow.version}</a></span></p>` : ''}
-    ${l.image ? `<a href="/api/attachment/${encodeURIComponent(l.image)}" target="_blank" rel="noopener"><img class="shot" src="/api/attachment/${encodeURIComponent(l.image)}" alt="Screenshot you attached"></a>` : ''}
+    ${l.image ? `<a class="attachment" href="/api/attachment/${encodeURIComponent(l.image)}" target="_blank" rel="noopener"><img class="shot" src="/api/attachment/${encodeURIComponent(l.image)}" alt="Screenshot you attached"></a>` : ''}
     ${l.release ? `<p class="proofline"><span class="t-ok">${icon('live')}</span><span>${releaseWhere(l)} ${D.live && D.live.log === l.id ? 'since' : 'on'} ${fmtShort(l.date)}</span></p>` : ''}
     ${ev ? evLine(ev, 'Evidence attached:') : ''}
     ${l.how ? `<p class="proofline"><span class="t-ok">${glyph('reported')}</span><span><strong>Reported:</strong> ${ownerRich(l.how, {commands:true})}</span></p>` : ''}
@@ -177,8 +177,8 @@ function vPrefs(){
   </tbody></table>${many && retired ? `<p style="padding:12px 18px">${action(`${UI.showRetired ? 'Hide' : 'Show'} retired`, { aria: `${UI.showRetired ? 'Hide' : 'Show'} retired (${retired})`, attrs: 'data-retired="1"' })}</p>` : ''}</section></div>`;
 }
 /* History's Decisions: the ledger, an index beside the decision selected. `#/decisions/<id>` opens it selected. */
-function vDecisions(id){
-  if (id === 'review') return vReview();
+function vDecisions(id, sub){
+  if (id === 'review') return vReview(sub);
   if (id === 'preferences') return vPrefs();
   const prefs = `<p class="ldfoot">${action('See preferences', { aria: `See preferences: ${plural(D.prefs.length, 'preference or house rule', 'preferences and house rules')}`, href: '#/decisions/preferences' })}</p>`;
   if (!D.decisions.length) return `<div class="page">${historyHead('decisions')}<section class="panel">${emptyLine(`No decisions recorded yet. Your agent records important choices here, with the reason and what they mean for you.`)}${prefs}</section></div>`;
@@ -210,7 +210,7 @@ function decisionDetail(d, alone){
     ${d.status === 'proposed' ? decideRow(d) : ''}
     ${w ? `<p class="small soft" style="margin-top:6px">Withdrawn ${esc(w.date)} by ${w.by === 'you' ? 'you' : w.by === 'client' ? esc(D.project.client || 'your client') : esc(w.by)}${w.why ? `: ${rich(w.why)}` : ''}</p>` : ''}
     ${d.forYou ? `<section><h3>What this means for you</h3><p class="callout">${rich(d.forYou)}</p></section>` : ''}
-    <section><h3>Why</h3>${d.why && d.reason !== 'unknown' ? `<p>${studyRefs(rich(fileCode(d.why)))}</p>${d.whyFrom ? `<p class="small soft" style="margin-top:4px">${rich(fileCode(d.whyFrom))}</p>` : ''}` : `<p class="soft">If you know why, add it.</p><div class="actions" style="margin-top:10px">${action('Add reason', { href: '#/decisions/review' })}</div>`}</section>
+    <section><h3>Why</h3>${d.why && d.reason !== 'unknown' ? `<p>${studyRefs(rich(fileCode(d.why)))}</p>${d.whyFrom ? `<p class="small soft" style="margin-top:4px">${rich(fileCode(d.whyFrom))}</p>` : ''}` : `<p class="soft">If you know why, add it.</p><div class="actions" style="margin-top:10px">${action('Add reason', { href: `#/decisions/review/${d.id}` })}</div>`}</section>
     ${options.length ? `<section><h3>Other options considered</h3><ul style="margin:0;padding-left:18px">${options.map(o => `<li>${rich(o)}</li>`).join('')}</ul></section>` : ''}
     ${filled(d.revisit).length ? `<section><h3>Revisit if</h3>${d.revisit.length > 1 ? `<ul style="margin:0;padding-left:18px">${d.revisit.map(x => `<li>${rich(x)}</li>`).join('')}</ul>` : `<p>${rich(d.revisit[0])}</p>`}</section>` : ''}
     ${d.technical ? `${disclosure('Technical detail', richBlock(d.technical))}` : ''}
@@ -227,8 +227,10 @@ function decideRow(d){
     ${asking ? `<form id="dec-not" data-dec="${d.id}" class="note"><label class="lbl" for="dec-why">Why not?</label><textarea id="dec-why" rows="3"></textarea>
       <div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit" aria-label="Ask agent to change it">Ask agent</button><button class="btn quiet small" type="button" data-dec-not-cancel="${d.id}">Cancel</button></div></form>` : ''}</section>`;
 }
-function vReview(){
+function vReview(focus){
   const all = D.decisions.filter(d => d.reason === 'unknown' || d.reviewDraft);
+  // #/decisions/review/<id> opens the review at that decision (once: Skip then moves on from it).
+  if (focus && UI.reviewFocus !== focus) { UI.reviewFocus = focus; const i = all.findIndex(d => d.id === focus); if (i >= 0) UI.review.reasons = i; }
   const body = d => `<p class="meta"><span>${esc(d.decided)} · ${esc(d.date)}</span>${chip(d.reviewDraft ? 'Agent draft · added later' : 'Original reason unknown', 'warn')}</p>
     <h2 style="margin:8px 0 4px"><a class="tl" href="#/decisions/${d.id}">${rich(d.title)}</a></h2><p class="small soft" style="margin-bottom:12px">${rich(d.summary)}</p>
     <form id="review-form" novalidate><label class="lbl" for="rv-${d.id}">Why was this decided?</label><textarea id="rv-${d.id}" data-reason="${d.id}" rows="3" placeholder="${esc(bare(d.hint || 'Leave it empty and skip if you don’t remember.'))}">${esc(d.reviewDraft || '')}</textarea></form>`;

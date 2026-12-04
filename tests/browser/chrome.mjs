@@ -3,7 +3,7 @@
 // profile is tens of megabytes, and a Chrome left running keeps its memory and port. Only a script killed outright
 // (SIGKILL, such as a test's timeout) skips this; the pytest side (conftest.py) cleans up after that.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -44,7 +44,8 @@ export async function launchChrome(port, args) {
   let restarted = false;
   for (let i = 0; i < 600; i++) {
     try {
-      const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page');
+      const debugPort = port || Number(readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
+      const target = (await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()).find(t => t.type === 'page');
       if (target) return target;
     } catch { /* not listening yet */ }
     if (exited && !restarted) { restarted = true; await sleep(1000); start(); }

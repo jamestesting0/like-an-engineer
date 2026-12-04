@@ -21,7 +21,7 @@ function partFiles(id){
 // package file that only re-exports, anything that isn't code) say so quietly. Only the rest say "Not described yet".
 // A file's row: it opens in place to the file's whole path, with Copy (its path) and Show map (its part, when it has one),
 // each its icon, named in its tooltip.
-const fileOpen = (f, body, href) => `<details class="whole fdet"><summary class="frow">${body}</summary><div class="fopen"><span class="mono fwhole">${esc(f).replace(/\//g, '/<wbr>')}</span>${iconButton('copy', `Copy the path ${esc(f)}`, `data-copypath="${esc(f)}"`)}${href ? iconLink('map', `Show the part ${esc(f)} belongs to on the map`, href) : ''}</div></details>`;
+const fileOpen = (f, body, href, open = false) => `<details class="whole fdet"${open ? ' open' : ''}><summary class="frow">${body}</summary><div class="fopen"><span class="mono fwhole">${f.split('/').map((part, i, parts) => `<span>${esc(part)}${i + 1 < parts.length ? '/' : ''}</span>`).join('<wbr>')}</span>${iconButton('copy', `Copy the path ${esc(f)}`, `data-copypath="${esc(f)}"`)}${href ? iconLink('map', `Show the part ${esc(f)} belongs to on the map`, href) : ''}</div></details>`;
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-copypath]'); if (b) copy(b.dataset.copypath, 'Path copied');
   const m = e.target.closest?.('[data-filemore]'); if (m) { UI.fileHits = (UI.fileHits || 20) + 20; document.getElementById('filefind')?.dispatchEvent(new Event('input')); } });
 const NO_LINE = {'package file': 'Package file, nothing to describe', 'not code': 'Not code, no description needed'};
@@ -75,7 +75,7 @@ function fileList(c, href, level, bare){
 // opens at a time (initFiles), the filter opens those with a match, and `#/map/files/<part>` opens at that part.
 function vFiles(){
   // The search is in the address (#/map/files/find/<words>), so Back and a link keep it.
-  const found = location.hash.match(/^#\/map\/files\/find\/(.*)$/);
+  const found = location.hash.match(/^#\/map\/files\/(?:find|open)\/(.*)$/);
   if (found) UI.fileQ = decodeURIComponent(found[1]);
   const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('files')}`;
   if (!Object.keys(D.comps).length) return head + `${emptyCard(`The files appear once there’s a map. Your agent draws it as the project takes shape.`)}</div>`;
@@ -122,16 +122,16 @@ function markWords(el, words){
 function initFiles(){
   const q = document.getElementById('filefind');
   if (!q) return;
-  // While filtering, the matching files are rows of their own (a judge: the tree opened at every match), each its
-  // path, where it belongs and what it does, the row going to its part on the map; up to 60, then how many more.
   const apply = () => {
+    const exact = q.value === UI.fileQ && location.hash.startsWith('#/map/files/open/');
+    if (q.value !== UI.fileQ) UI.fileHits = 20;
     UI.fileQ = q.value;
     const words = q.value.toLowerCase().split(/\s+/).filter(Boolean), lis = [...document.querySelectorAll('.fsecs li[data-find]')];
     // Ranked (a usability review: alphabetical put test files first): the name, then what it does, then its folders;
     // what matched is marked in the row. Twenty at a time.
     const name = li => li.title.slice(li.title.lastIndexOf('/') + 1).toLowerCase(), said = li => (li.querySelector('.fr:not(.muted)')?.textContent || '').toLowerCase();
     const rank = li => words.every(w => name(li).includes(w)) ? 0 : words.every(w => name(li).includes(w) || said(li).includes(w)) ? 1 : 2;
-    const hits = words.length ? lis.filter(li => words.every(w => li.dataset.find.includes(w))).map((li, i) => [rank(li), i, li]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]) : [];
+    const hits = exact ? lis.filter(li => li.title === q.value) : words.length ? lis.filter(li => words.every(w => li.dataset.find.includes(w))).map((li, i) => [rank(li), i, li]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]) : [];
     if (!words.length) UI.fileHits = 20;
     const cap = UI.fileHits || 20;
     document.getElementById('filecount').textContent = words.length ? `${hits.length} of ${plural(lis.length, 'file')}` : plural(lis.length, 'file');
@@ -141,12 +141,12 @@ function initFiles(){
       return partT ? `${rich(area)} › ${rich(partT)}` : rich(area); };
     const row = li => { const href = li.querySelector('.fopen a.btn')?.getAttribute('href'), what = li.querySelector('.fr:not(.muted)')?.innerHTML || '';
       const body = `<span class="t mono fhit">${esc(li.title).replace(/\//g, '/<wbr>')}</span><span class="small soft fwhere">${where(li)}${what ? ` · ${what}` : ''}</span>`;
-      return `<li>${fileOpen(li.title, body, href)}</li>`; };
+      return `<li>${fileOpen(li.title, body, href, exact)}</li>`; };
     box.innerHTML = hits.length ? `<ul class="list fhits">${hits.slice(0, cap).map(row).join('')}</ul>${hits.length > cap ? `<div class="morerow">${action('Show more', { attrs: 'data-filemore="1"', aria: `Show ${Math.min(20, hits.length - cap)} more files` })}<span class="small muted">${cap} of ${hits.length}</span></div>` : ''}` : '';
     if (words.length) box.querySelectorAll('.fhit, .fwhere').forEach(el => markWords(el, words));
     box.hidden = !hits.length;
     const addr = words.length ? `#/map/files/find/${encodeURIComponent(q.value.trim())}` : '#/map/files';
-    if (location.hash.startsWith('#/map/files') && !/^#\/map\/files\/(?!find\/)[^/]/.test(location.hash) && location.hash !== addr) { history.replaceState(null, '', addr); lastHash = location.hash; }
+    if (!exact && /^#\/map\/files(?:$|\/(?:find|open)\/)/.test(location.hash) && location.hash !== addr) { history.replaceState(null, '', addr); lastHash = location.hash; }
     document.querySelector('.fsecs').hidden = words.length > 0;
     document.getElementById('filenone').hidden = !words.length || hits.length > 0;
     // Open: the area and part chosen.
@@ -157,7 +157,7 @@ function initFiles(){
   };
   q.addEventListener('input', apply);
   // A part's address opens its area at it.
-  const part = location.hash.split('/')[3];
+  const part = /^#\/map\/files\/([^/]+)$/.exec(location.hash)?.[1];
   if (part && D.comps[part]) { UI.fileArea = lineage(part)[0]; UI.filePart = part; }
   apply();
   // render() scrolls a newly opened page to the top after this runs.

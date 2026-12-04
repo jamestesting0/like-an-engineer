@@ -53,7 +53,7 @@ a:hover{color:var(--accent-hover);text-decoration-color:currentColor}
 .trail{display:flex;flex-wrap:wrap;gap:6px 20px}
 .trail a{text-decoration:none;color:var(--ink)}
 .trail a::after,.links a::after{content:' →';color:var(--ink3)}
-.reqs tbody tr:hover{background:var(--sunk)}
+
 .trail a:hover{text-decoration:underline}
 .links{list-style:none;margin:0;padding:0}
 .links a{display:block;padding:4px 0;color:var(--ink);text-decoration:none;font-weight:500}
@@ -174,11 +174,10 @@ nav .sep{height:1px;background:var(--line);margin:10px 8px}
 .rowlink:hover .t{color:inherit}
 /* A table whose rows open something is a long list: one surface, dividers, the row a box under the mouse. */
 table.reqs tr[data-href] td:last-child{position:relative;padding-right:44px}
-table.reqs td{line-height:var(--lh)}
+table.reqs td,table.ctable td{line-height:var(--lh);vertical-align:top}
+table :is(td, th) .id{vertical-align:middle}
 table.reqs tr[data-href] td:last-child::after{content:"";position:absolute;right:18px;top:calc(11px + var(--lh) / 2);width:7px;height:7px;margin-top:-4.5px;border-right:1.6px solid var(--ink3);border-bottom:1.6px solid var(--ink3);transform:rotate(-45deg)}
-table.reqs tr[data-href]:hover td{background:var(--neutral-soft)}
-table.reqs tr[data-href]:hover td:first-child{border-radius:8px 0 0 8px}
-table.reqs tr[data-href]:hover td:last-child{border-radius:0 8px 8px 0}
+table.reqs tr[data-href]:hover{background:var(--neutral-soft)}
 table.reqs tr[data-href]:hover td,table.reqs tr[data-href]:hover+tr td{border-top-color:transparent}
 table.reqs tr[data-href] a{color:inherit;text-decoration:none}
 /* Linked items (a trail of links under a record) are small hover cards too. */
@@ -275,7 +274,7 @@ a.id{text-decoration:none;color:var(--ink3)} a.id:hover{color:var(--ink)}
 /* needs you */
 /* Home's next step: the one thing to do now, first on the page, its main button at its end. */
 .nextstep{margin-bottom:var(--sect);border-color:color-mix(in srgb,var(--btn) 45%,var(--line))}
-.next-in{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:18px 20px}
+.next-in{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:4px 14px;align-items:start;padding:18px 20px}
 .next-in>svg.i{align-self:start;margin-top:1px;color:var(--ink2)}
 .next-txt h2{font-size:13px;line-height:20px;font-weight:500;color:var(--ink2);margin-bottom:2px}
 .next-t{font-size:16px;font-weight:600;line-height:24px}
@@ -392,6 +391,9 @@ a.id{text-decoration:none;color:var(--ink3)} a.id:hover{color:var(--ink)}
 .req.open .chev{transform:rotate(-90deg)}
 .req .body{display:none;padding:0 var(--row-x) 16px 90px}
 .req.open .body{display:block}
+.panel.req-focus{display:block;padding:var(--row-x)}
+.req-focus>.req{border:0}
+.req-focus .req>.body{padding:0}
 .kv{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px 18px;font-size:15px}
 .kv dt{color:var(--ink3);font-size:13px;padding-top:1px}
 .kv dd{margin:0}
@@ -430,6 +432,7 @@ details.more{margin-top:10px}
 .entry.solo::before,.entry.solo::after{content:none}
 /* One measure for every paragraph of a piece of work's page. */
 .entry.solo :is(.sum, .proofline, p){max-width:75ch}
+.attachment{text-decoration:none}
 /* On a phone a branch's part heads its line, as a step's does, so its words wrap evenly. */
 @media (max-width:599px){.fl-if .fl-part{display:flex;width:max-content;max-width:100%;margin:0 0 4px}}
 .entry time{white-space:nowrap}
@@ -437,6 +440,7 @@ details.more{margin-top:10px}
 .proofline{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px}
 .proofline>span:first-child:has(>svg){display:flex;align-items:center;height:1lh;flex:none}
 .proofline>span{min-width:0}
+.evsource{display:block;text-wrap:balance}
 .proofline>span:first-child svg{width:14px;height:14px}
 .cp{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
 
@@ -709,12 +713,12 @@ details.under ul{margin:4px 0 0;padding-left:18px}
 /* Beside a part's own page the details start with its connections (their name is for screen readers). */
 #compdetail>h2.sr+section{margin-top:0}
 /* The rest of a part's details, behind one "More". */
-#compdetail .pmore{margin-top:20px;border-top:1px solid var(--line2);padding-top:12px}
+#compdetail .pmore{margin-top:20px;border-top:1px solid var(--line2);border-radius:0;padding-top:12px}
 #compdetail .pmore>summary{font-size:15px;margin-top:0}
 #compdetail .pmore>section:first-of-type{margin-top:10px}
 .mstory{margin-top:22px;padding:4px 20px 8px}
 table.ctable{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5}
-table.ctable td{padding:12px 16px 12px 0;border-top:1px solid var(--line2);vertical-align:baseline}
+table.ctable td{padding:12px 16px 12px 0;border-top:1px solid var(--line2);vertical-align:top}
 table.ctable td.cwhat{width:32%}
 table.ctable td.cwho{width:11em;text-align:right;padding-right:0;vertical-align:top}
 .whotag{display:inline-block;max-width:100%;box-sizing:border-box;padding:1px 9px;border:1px solid transparent;border-radius:999px;background:var(--neutral-soft);color:var(--ink2);font-size:13px;line-height:20px;text-align:left}
@@ -744,17 +748,19 @@ ul.cando>li::before{content:'·';display:inline-block;width:12px;text-indent:0;c
 .fdet>summary.frow:hover,.fdet[open]>summary.frow{background:var(--neutral-soft)}
 .fopen{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 0 12px}
 .fopen .fwhole{flex:1 1 100%;color:var(--ink)}
+.fwhole>span{display:inline-block;max-width:100%;overflow-wrap:anywhere}
 .fhits{list-style:none;margin:0;padding:4px var(--row-x) 8px}
 .fhits>li{border-top:1px solid var(--line2)}
 .fhits>li:first-child{border-top:0}
 .fhits summary.frow{display:flex;flex-direction:column;gap:2px;padding-block:var(--row-y)}
 /* A search's matches: one row each, its path whole. */
 .fresults .fhit{font-size:var(--fs-meta);overflow-wrap:anywhere}
+.sresults .t{overflow-wrap:anywhere}
 .fresults .morerow{padding:0 var(--row-x) var(--row-x)}
 .frow .fn{overflow-wrap:break-word;color:var(--ink)}
-.frow .fr{color:var(--ink2)}
+.frow .fr{color:var(--ink2);text-wrap:balance}
 .frow .fr.muted{color:var(--ink3);font-style:italic}
-details.fmore summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--ink2);border-top:1px solid var(--line2)}
+details.fmore>summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--ink2);border-top:1px solid var(--line2)}
 .fbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 16px}
 .fbar .search{flex:1 1 260px;max-width:420px;font:inherit;font-size:15px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--raise);color:var(--ink)}
 .fsecs{display:grid;gap:18px}
@@ -849,7 +855,7 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--in
 .fl-body>details{margin-right:-10px}
 /* A step's words use the card's width (a column of 72 characters left a third of it empty). */
 .fl-text{max-width:none}
-.fl-act{float:right;min-width:128px;height:22px;margin:0 0 0 12px;padding-right:12px;text-align:right}
+.fl-act{float:right;min-width:44px;height:22px;margin:0 0 0 12px;padding-right:12px;text-align:right}
 .fl-part{display:inline-flex;align-items:center;margin-right:4px;padding:0 9px;border:1px solid transparent;border-radius:999px;background:var(--neutral-soft);color:var(--ink);font-size:13px;font-weight:600;line-height:20px;text-decoration:none;white-space:nowrap;vertical-align:1px}
 a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
 .fl-body details.more p{margin-top:2px}
@@ -887,7 +893,6 @@ a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
 table.reqs{width:100%;border-collapse:collapse;font-size:15px}
 table.reqs th{text-align:left;font-size:13px;color:var(--ink3);font-weight:600;padding:10px 14px;border-bottom:1px solid var(--line)}
 table.reqs td{padding:11px 14px;border-top:1px solid var(--line2);vertical-align:top}
-table.reqs tr:hover td{background:var(--sunk)}
 /* A choice of two to four: a segmented control. Its radios are real (arrow keys move the choice, forms read them) and
    hidden; the chosen segment has the selected look. */
 .segc{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:2px;min-height:var(--ctl);border:1px solid var(--field);border-radius:9px;background:var(--sunk);vertical-align:middle}
@@ -939,7 +944,8 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
 .ico>span>svg.i{width:16px;height:16px}
 
 /* A row whose action is being saved (actions.js, act): it steps back at once, and the redraw replaces it. */
-.saving{opacity:.45;pointer-events:none;transition:opacity .12s}
+.saving{opacity:.72;pointer-events:none;transition:opacity .12s}
+.saving .btn:disabled{opacity:1}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (max-width:1080px){
   .grid2,.ld,.mapgrid{grid-template-columns:minmax(0,1fr)}
@@ -991,7 +997,7 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
   .detail{padding:20px 18px}
   #compdetail,.mappanel{scroll-margin-top:76px}
   .canvas{height:380px}
-  .coll .count,.coll .collend{margin-left:0;width:100%}
+  .coll .collend{margin-left:0;width:100%}
   /* On a phone the open filters stack the full width. */
   .coll .search{flex:1 1 0;min-width:0;max-width:none}
   .collfilters.open{display:grid}
@@ -1091,7 +1097,7 @@ table.reqs tr[data-href]{cursor:pointer}
 .rb+.rb{margin-top:8px}
 /* A guide section in labelled rows: the label in a narrow column, stacked above on a phone. */
 .lrows{margin:0}
-.lrow{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:4px 20px;padding:12px 0;border-top:1px solid var(--line2)}
+.lrow{display:grid;grid-template-columns:15rem minmax(0,1fr);gap:4px 20px;padding:12px 0;border-top:1px solid var(--line2)}
 .lrow:first-child{border-top:0;padding-top:2px}
 .lrow dt{font-weight:600;font-size:15px;line-height:1.6}
 .lrow dd{margin:0;max-width:75ch}
@@ -1236,7 +1242,7 @@ h4.rb{font-size:13px;font-weight:600;color:var(--ink2);margin:0}
 .detail .decided{margin-top:12px}
 .wfbar{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:flex-end;gap:6px 14px;border-bottom:1px solid var(--line);margin:22px 0 16px}
 .wfbar .tabs{border-bottom:0;margin:0 auto 0 0}
-.wfbar>.small,.wfbar>.seg-switch{margin-bottom:7px}
+.wfbar>.small,.wfbar>.seg-switch{margin-bottom:0}
 .wfbar.notabs{border-bottom:0;margin:16px 0 10px}
 .wfbar.notabs>*{margin-bottom:0}
 /* On a phone the tabs keep their full width: when Map and Steps don't fit beside them, they move to a line above, so
@@ -1357,3 +1363,43 @@ table.cmp .sel{background:var(--sel)}
 .entry:has(>div>details.more):hover::before{background:var(--neutral-soft)}
 /* The map list: a name, its count and its comma stay together on one line. */
 .mcardc .nowrap{white-space:nowrap}
+
+/* ----- The visual gate (4 Dec): shared fixes ----- */
+/* A panel clips what it holds to its rounded corners (a square band or canvas never paints over them). */
+.panel{overflow:clip}
+/* A disclosure inside a card is a row of that card: no frame of its own, its words on the card's text edge, a hover box
+   drawn behind the row. */
+.panel details:is(.more, .tech, .card):not(.crow){border:0;background:none;margin-inline:0}
+.panel details:is(.more, .tech, .card):not(.crow):has(>summary:hover){background:none}
+.panel details:is(.more, .tech, .card):not(.crow)>summary{margin-inline:-8px;padding:8px}
+.panel details:is(.more, .tech, .card):not(.crow)>summary:hover{background:var(--neutral-soft)}
+.panel details:is(.more, .tech, .card):not(.crow)>:not(summary){margin-inline:0}
+/* A list that opens a card without a heading starts as far from the card's top as from its sides. */
+.panel>.list:first-child:has(.rowlink){padding-top:var(--row-x)}
+/* One width per page: no list or review card narrower than the toolbar and cards around it. */
+.ld,.review{max-width:none}
+/* The workflow bar's tabs and Map/Steps switch on one line. */
+.wfbar{align-items:center}
+/* A toolbar's count stays on the search's line on a phone. */
+@media (max-width:599px){.coll .search{flex:1 1 0;min-width:0}}
+/* On a phone a long command scrolls sideways, its right edge faded so it shows there is more. */
+@media (max-width:760px){pre.cmds{mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}}
+/* Lines end with more than one word. */
+:is(p, li, dd, summary, .t, .why, .lede, .hint, .fl-text){text-wrap:balance}
+/* A table's cells start on one line; a reference in a cell reads as a link in the line, not a button box. */
+table :is(td, th){vertical-align:top}
+td .btn.ref{display:inline;min-height:0;padding:0 4px;line-height:var(--lh);margin-left:-4px}
+/* A disclosure inside a card's body keeps its words on the card's text edge at every width. */
+.panel details:is(.more, .tech, .card):not(.crow)>summary{margin-inline:-8px!important;padding-inline:8px}
+/* Labels keep to one line: a key-value list's label column is as wide as its longest label (up to 260 px), an option
+   table's row labels don't wrap. */
+@media (min-width:761px){.kv{grid-template-columns:fit-content(260px) minmax(0,1fr)}}
+table.reqs.options th{white-space:nowrap}
+/* The single-key answers are for a keyboard: hidden on touch. */
+@media (pointer:coarse){.review kbd{display:none}}
+.toast-undo{margin-left:10px;min-height:28px}
+.toast.show .toast-undo{pointer-events:auto}
+/* 44 px targets on a phone: the need-you pill, the crumb back, a record's linked chips. */
+@media (max-width:760px){.top .count{min-height:44px;display:inline-flex;align-items:center}.crumb{min-height:44px}.trail a{min-height:44px}}
+table.reqs tbody th,table.cmp tbody th{white-space:nowrap}
+@media (max-width:760px){td .btn.ref{display:inline-flex;min-height:44px}}

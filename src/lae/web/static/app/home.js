@@ -17,9 +17,9 @@ function vHome(){
     rest = [act && `${act} more in progress`, by('built') && `${by('built')} more built`, by('done') && `${by('done')} done`, by('idea') && plural(by('idea'), 'idea'), by('paused','dropped') && `${by('paused','dropped')} paused or dropped`].filter(Boolean).join(' · '); }
   // Home answers three things at a glance: the one next step, what else needs you (chores folded into one row), what
   // changed. Records to keep right (NEED_GROUP 4) are one row, "N things to review", not four rows of their own.
-  const main = n.filter(it => NEED_GROUP[it.kind] < 4), chores = n.filter(it => NEED_GROUP[it.kind] === 4), next = main[0] || chores[0];
-  const rest4 = (next && main[0] ? main.slice(1) : main).slice(0, 3);
-  const choreRow = chores.length && !(next && !main.length && chores.length === 1) ? `<li><a class="rowlink" href="#/needs"><div class="need">${icon('check')}<div><span class="t">${plural(chores.length - (main.length ? 0 : 1), 'thing')} to review</span><p class="why">When you have time</p></div></div></a></li>` : '';
+  const main = n.filter(it => NEED_GROUP[it.kind] < 4), chores = n.filter(it => NEED_GROUP[it.kind] === 4), next = main[0];
+  const rest4 = main.slice(1, 4);
+  const choreRow = next && chores.length ? `<li><a class="rowlink" href="#/needs"><div class="need">${icon('check')}<div><span class="t">${plural(chores.length, 'thing')} to review</span><p class="why">When you have time</p></div></div></a></li>` : '';
   const nextCard = next ? (([ic, href, title, why]) => `<section class="panel nextstep" aria-labelledby="h-next" data-need="${next.kind}" data-card="${esc(needKey(next))}"><div class="next-in">${icon(ic)}<div class="next-txt"><h2 id="h-next">Next for you</h2><p class="next-t">${title}</p>${why ? `<p class="why">${why}</p>` : ''}</div><a class="btn primary" href="${href}" aria-label="${NEED_VERB[next.kind] || 'Open'}: ${plainOf(title)}">${NEED_VERB[next.kind] || 'Open'}</a></div></section>`)(needParts(next)) : '';
   const others = [...rest4.map(it => needRow(it)), choreRow].filter(Boolean);
   // What changed: since your last look when there's something new (and Mark seen), else the latest work.
@@ -31,7 +31,7 @@ function vHome(){
   return `<div class="page">
   <div class="head"><div><h1>${esc(D.project.name)}</h1><p class="lede">${rich(D.project.summary)}</p>${liveLine()}</div>
     <span class="actions">${D.project.client ? `<a class="btn" href="#/report" aria-label="Write update for ${esc(D.project.client)}">Write update</a>` : ''}<a class="btn" href="#/features/new">Add idea</a><a class="btn quiet" href="#/problem">Report problem</a></span></div>
-  ${nextCard || `<section class="panel nextstep done" aria-labelledby="h-next"><div class="next-in">${icon('check')}<div class="next-txt"><h2 id="h-next">Nothing needs you right now</h2><p class="why">Your agent asks here when it does.</p></div></div></section>`}
+  ${nextCard || `<section class="panel nextstep done" aria-labelledby="h-next"><div class="next-in">${icon('check')}<div class="next-txt"><h2 id="h-next">${chores.length ? 'Nothing urgent' : 'Nothing needs you right now'}</h2><p class="why">${chores.length ? `${plural(chores.length, 'thing')} to review when you have time` : 'Your agent asks here when it does.'}</p></div>${chores.length ? action('See reviews', { href: '#/needs' }) : ''}</div></section>`}
   <div class="grid2">
     <div class="stack">
       ${others.length ? `<section class="panel" aria-labelledby="h-needs">${cardHead('Also needs you', n.length > 1 ? iconLink('go', `See all ${n.length} in Needs you`, '#/needs') : '', 'h-needs')}

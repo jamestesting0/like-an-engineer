@@ -138,6 +138,29 @@ def test_the_owners_problem_report_is_recorded_committed_and_queued_for_the_agen
     assert " via app " in line and " recorded " not in line, "the owner's own click needs no acknowledgement"
 
 
+def test_reopening_a_learned_answer_withdraws_only_its_pending_correction(server):
+    repo, port, token = server
+    headers = auth(port, token, post=True)
+    ids = [
+        json.loads(repo.lae("new", "learned", title, "--plain", title, "--json"))["id"]
+        for title in ("Orders close at five", "Pickup closes at six")
+    ]
+    for item in ids:
+        status, body, _ = request(port, "POST", "/api/act", {
+            "action": "learn", "id": item, "to": "corrected", "note": "The closing time changed.",
+        }, headers)
+        assert status == 200, body
+    status, body, _ = request(port, "POST", "/api/act", {
+        "action": "learn", "id": ids[0], "to": "open",
+    }, headers)
+    assert status == 200, body
+    _, body, _ = request(port, "GET", "/api/state", headers=headers)
+    state = json.loads(body)
+    learned = {item["id"]: item["state"] for item in state["adoption"]["learned"]}
+    assert learned == {ids[0]: "open", ids[1]: "corrected"}
+    assert [item["ref"] for item in state["pending"] if item["request"] == "learned-corrected"] == ids[1:]
+
+
 def test_a_clients_answer_relayed_by_the_owner_names_its_channel(server):
     repo, port, token = server
     brief = repo.root / ".lae/project.md"

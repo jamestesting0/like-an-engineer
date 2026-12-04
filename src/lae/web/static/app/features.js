@@ -56,17 +56,16 @@ function reqTable(){
 }
 // The chips split the requirements without overlap: "Ready to try" holds what works but nobody has tried yet.
 const BUCKET = {attention:k => ['failing','problem','recheck','stale','unsaved','built'].includes(k), try:k => ['evidence','reported'].includes(k), confirmed:k => ['confirmed','stillpassing'].includes(k), progress:k => ['building','planned'].includes(k), notstarted:k => ['notstarted','undone'].includes(k)};
-function reqList(f, focus, sub){
+function reqList(f, sub){
   const sl = f.slug, big = f.reqs.length > 12;
   if (sub && BUCKET[sub]) UI.reqFilter[sl] = sub;
-  let cur = big ? (UI.reqFilter[sl] || 'all') : 'all', rs = cur === 'all' ? f.reqs : f.reqs.filter(r => BUCKET[cur](delivery(r)));
-  if (focus && !rs.some(r => r.id === focus)) { cur = UI.reqFilter[sl] = 'all'; rs = f.reqs; }
-  const lim = Math.max(UI.reqLimit[sl] || 25, focus ? rs.findIndex(r => r.id === focus) + 1 : 0), shown = rs.slice(0, lim);
+  const cur = big ? (UI.reqFilter[sl] || 'all') : 'all', rs = cur === 'all' ? f.reqs : f.reqs.filter(r => BUCKET[cur](delivery(r)));
+  const shown = rs.slice(0, UI.reqLimit[sl] || 25);
   const chips = big ? `<div class="chips" role="group" aria-label="Show requirements">${[['all','All'],['attention','Needs attention'],['try','Ready to try'],['confirmed','Confirmed'],['progress','Being built or planned'],['notstarted','Not started']]
     .map(([k, l]) => [k, l, k === 'all' ? f.reqs.length : f.reqs.filter(r => BUCKET[k](delivery(r))).length]).filter(([k,, n]) => k === 'all' || n)
     .map(([k, l, n]) => `<button type="button" class="chipbtn" data-reqfilter="${sl}:${k}" aria-pressed="${cur === k}">${l}${countBadge(n, 'requirement')}</button>`).join('')}</div>` : '';
   const same = plainOf(fchip(f));
-  return `${chips}<section class="panel">${shown.map(r => reqItem(r, r.id === focus, same)).join('') || emptyLine(`No requirements match.`)}</section>${moreRow('req:' + sl, shown.length, rs.length, 25)}${f.notIncluded.length ? `<div class="small soft notincl" style="margin-top:14px"><strong>Not included</strong>${f.notIncluded.length > 1 ? `<ul>${f.notIncluded.map(x => `<li>${rich(x)}</li>`).join('')}</ul>` : `<p>${rich(f.notIncluded[0])}</p>`}</div>` : ''}`;
+  return `${chips}<section class="panel">${shown.map(r => reqItem(r, same)).join('') || emptyLine(`No requirements match.`)}</section>${moreRow('req:' + sl, shown.length, rs.length, 25)}${f.notIncluded.length ? `<div class="small soft notincl" style="margin-top:14px"><strong>Not included</strong>${f.notIncluded.length > 1 ? `<ul>${f.notIncluded.map(x => `<li>${rich(x)}</li>`).join('')}</ul>` : `<p>${rich(f.notIncluded[0])}</p>`}</div>` : ''}`;
 }
 // What a client said, quote by quote, and the requirement each became.
 const quoteRow = q => { const r = findReq(q.r);
@@ -83,6 +82,13 @@ const FEATURE_TAB = {client:'reqs', questions:'reqs', activity:'history', decisi
 function vFeature(slug, tab, focus, vnum, sub){
   const f = feat(slug); if (!f) return notFound();
   if (badFeature(f)) return `<div class="page"><a class="crumb" href="#/features">${icon('back')}Features</a><div class="head"><h1>${rich(f.title)}</h1></div><section class="panel detail">${errRow(f)}</section></div>`;
+  if (focus) {
+    const r = f.reqs.find(r => r.id === focus);
+    if (!r) return notFound();
+    return `<div class="page"><a class="crumb" href="#/features/${f.slug}/reqs">${icon('back')}${rich(f.title)}</a>
+      <div class="head"><div><h1>${rich(r.text)}</h1><p class="meta"><span class="id">${r.id}</span>${status(delivery(r))}${untried(delivery(r), r)}${r.src.agent ? chip('Agent assumption', 'warn') : ''}</p></div></div>
+      <section class="panel req-focus">${reqItem(r, '', true)}</section></div>`;
+  }
   const plan = D.plans.find(p => p.key === f.key), qs = (f.questions||[]).map(q => ({q, f}));
   const logs = D.log.filter(l => l.feature === slug), decs = D.decisions.filter(d => d.feature === slug), sts = (D.studies || []).filter(st => st.feature === slug);
   const events = (D.historyEvents || []).filter(e => e.kind !== 'spec-agreed' && String(e.ref || '').startsWith(f.key + ' ')), notes = notesOf(f);
@@ -94,7 +100,7 @@ function vFeature(slug, tab, focus, vnum, sub){
   tab = FEATURE_TAB[tab] || tab;
   tab = tabs.some(([k]) => k === tab) ? tab : 'reqs';
   let body = '';
-  if (tab === 'reqs') body = featureReqs(f, qs, notes, focus, sub);
+  if (tab === 'reqs') body = featureReqs(f, qs, notes, sub);
   if (tab === 'plan') body = planBody(plan, false, f);
   if (tab === 'history') body = vnum ? versionView(f, vnum) : featureHistory(f, logs, decs, events);
   if (tab === 'research') body = `<section class="panel"><ul class="list">${sts.map(st => studyRow(st)).join('')}</ul></section>`;
@@ -110,14 +116,14 @@ function vFeature(slug, tab, focus, vnum, sub){
 }
 // Requirements: the questions waiting for an answer first, then where it stands (its bar and line) and what it should
 // do; a draft to agree, what the client said (or you asked) behind it, the answered questions and why it's wanted.
-function featureReqs(f, qs, notes, focus, sub){
+function featureReqs(f, qs, notes, sub){
   const open = qs.filter(x => x.q.status === 'open'), answered = qs.filter(x => x.q.status !== 'open');
   const stand = Object.values(counts(f)).filter(Boolean).length > 1 ? `<div style="margin:0 0 18px">${seg(f)}<p class="small soft" style="margin-top:6px">${standLine(f)}</p></div>` : '';
   const said = notes.length ? `<section class="panel" style="margin-top:22px" aria-labelledby="h-said-${f.slug}">${cardHead(notesHeading(notes.map(n => n.x)), '', `h-said-${f.slug}`)}<ul class="list">${notes.map(({x, quotes}) => `<li><p class="meta">${icon('note', 'i')}<span><a href="#/notes/${x.id}">${rich(x.title)}</a> · ${noteMeta(x)}</span></p><ul class="list flat">${quotes.map(quoteRow).join('')}</ul></li>`).join('')}</ul></section>` : '';
   const why = f.why || f.usage.length ? `<div style="margin-top:18px">${disclosure('Why and how people will use it', `<p>${rich(f.why)}</p>${f.usage.length ? `<ul style="margin:8px 0 0;padding-left:18px">${f.usage.map(u => `<li>${rich(u)}</li>`).join('')}</ul>` : ''}`)}</div>` : '';
   return `${open.length ? `<div class="stack" style="margin-bottom:22px">${open.map(x => qCard(x, false, false, false, true)).join('')}</div>` : ''}
     ${stand}${f.draftChanges ? `<section class="panel" style="margin-bottom:18px">${agreeRow(f)}</section>` : ''}
-    ${f.reqs.length ? reqList(f, focus, sub) : emptyCard('Waiting for agent: requirements and questions will appear here.')}
+    ${f.reqs.length ? reqList(f, sub) : emptyCard('Waiting for agent: requirements and questions will appear here.')}
     ${said}${answered.length ? `<div class="stack" style="margin-top:22px">${answered.map(x => qCard(x, false, false, false, true)).join('')}</div>` : ''}${why}`;
 }
 // A feature's history: its work, decisions, agreed versions and your approvals, newest first, as on the History page.
@@ -199,8 +205,8 @@ function proofWords(r, k){
   return 'Nothing to check yet.';
 }
 // `same`: the feature's own status; a row shows its status only where it differs (the header already says it).
-function reqItem(r, open, same){
-  open = open || UI.openReqs.has(r.id);
+function reqItem(r, same, standalone = false){
+  const open = standalone || UI.openReqs.has(r.id);
   const k = delivery(r), trail = [];
   D.plans.forEach(p => p.steps.forEach(s => { if (s.covers.includes(r.id)) trail.push(`<a href="#/plans/${p.key}">Plan step: ${rich(s.title)}</a>`); }));
   D.log.filter(l => l.delivers.includes(r.id)).forEach(l => trail.push(`<a href="#/activity/${l.id}">Work: ${l.origin || (r.agreement === 'learned' && !l.checked.length) ? 'built before LAE' : `${l.checked.includes(r.id) ? 'checked' : 'built'} ${fmtShort(l.date)}`}</a>`));
@@ -210,23 +216,23 @@ function reqItem(r, open, same){
   // A feature nothing was agreed for yet says so once, in its header; a row says it only beside agreed ones.
   const sub = [proposal(r) && r.feature.versions.length ? agreeChip(r) : '', r.changed ? `<span>Changed ${fmtShort(r.changed)}, agreed again</span>` : '', r.src.agent ? chip('Agent assumption', 'warn') : ''].join('');
   return `<div class="req ${open ? 'open' : ''}" id="req-${r.id}">
-    <button type="button" aria-expanded="${open}" aria-controls="rb-${r.id}" data-toggle-req="${r.id}">
+    ${standalone ? '' : `<button type="button" aria-expanded="${open}" aria-controls="rb-${r.id}" data-toggle-req="${r.id}">
       <span class="id-col"><span class="id">${r.id}</span></span>
       <span class="txt-col"><span class="rt">${rich(r.text)}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span>
       <span class="st-col">${same && ST[k].label === same ? '' : `${status(k)}${untried(k, r)}`}</span>${icon('chev','i chev')}
-    </button>
+    </button>`}
     <div class="body" id="rb-${r.id}">
       <dl class="kv">
         ${r.agreement === 'learned' ? '' : `<dt>Agreed?</dt><dd>${r.agreement === 'agreed' ? `Yes, in version ${r.feature.versions[0]?.v ?? 1}` : agreeChip(r)}${r.changed ? ` · changed ${fmtShort(r.changed)} (<a href="#/features/${r.feature.slug}/versions">see versions</a>)` : ''}</dd>`}
-        <dt>How to check</dt><dd><ol>${r.check.map(s => `<li>${rich(s)}</li>`).join('')}</ol></dd>
+        <dt>How to check</dt><dd><ol>${r.check.map(s => `<li>${rich(s)}</li>`).join('')}</ol>
+      ${['evidence','reported','built','recheck','stale','unsaved'].includes(k) ? `<div class="actions" style="margin-top:12px"><button class="btn primary small" type="button" data-works="${r.id}" aria-expanded="false">It works</button><button class="btn small" type="button" data-wrong="${r.id}">Something’s wrong</button></div>
+      <form data-works-form="${r.id}" hidden novalidate class="actions" style="margin-top:12px;gap:10px 12px">${D.project.client ? `<label class="lbl" for="ww-${r.id}" style="margin:0">Who tried it?</label><select id="ww-${r.id}" name="who"><option value="you">I did</option><option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · message">${esc(D.project.client)}, by message</option><option value="client · in-person">${esc(D.project.client)}, in person</option></select>` : '<input type="hidden" name="who" value="you">'}
+        <span class="lbl" id="wo-${r.id}" style="margin:0">Where?</span>${segc('on', D.live ? 'live' : 'local', [['live', 'On the live version'], ['local', 'On my computer']], 'wo-' + r.id)}<button class="btn primary" type="submit">Save</button></form>
+      <form data-problem="${r.id}" hidden novalidate style="margin-top:12px;max-width:640px"><label class="lbl" for="p-${r.id}">What happened?</label>${shotBox('p:' + r.id, 'p-' + r.id, 'e.g. I pressed Cancel but the booking is still there')}<div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Report problem</button></div></form>` : ''}</dd>
         <dt>Came from</dt><dd>${r.src.quote ? `<p class="quote">“${rich(r.src.quote)}”</p><p class="small soft" style="margin-top:4px">${sourceText(r.src)}</p>` : sourceText(r.src)}</dd>
         <dt>Proof</dt><dd>${proofText(r, k)}${showsConfirmation(r, k) ? `<div class="actions" style="margin-top:8px"><button class="btn small quiet" type="button" data-takeback="${r.id}">Take back</button></div>` : ''}</dd>
         ${D.live ? `<dt>Live</dt><dd>${liveText(r)}</dd>` : ''}
         ${trail.length ? `<dt>Linked</dt><dd><div class="trail">${trail.join('')}</div></dd>` : ''}
       </dl>
-      ${['evidence','reported','built','recheck','stale','unsaved'].includes(k) ? `<div class="actions" style="margin-top:16px"><button class="btn primary small" type="button" data-works="${r.id}" aria-expanded="false">It works</button><button class="btn small" type="button" data-wrong="${r.id}">Something’s wrong</button></div>
-      <form data-works-form="${r.id}" hidden novalidate class="actions" style="margin-top:12px;gap:10px 12px">${D.project.client ? `<label class="lbl" for="ww-${r.id}" style="margin:0">Who tried it?</label><select id="ww-${r.id}" name="who"><option value="you">I did</option><option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · message">${esc(D.project.client)}, by message</option><option value="client · in-person">${esc(D.project.client)}, in person</option></select>` : '<input type="hidden" name="who" value="you">'}
-        <span class="lbl" id="wo-${r.id}" style="margin:0">Where?</span>${segc('on', D.live ? 'live' : 'local', [['live', 'On the live version'], ['local', 'On my computer']], 'wo-' + r.id)}<button class="btn primary" type="submit">Save</button></form>
-      <form data-problem="${r.id}" hidden novalidate style="margin-top:12px;max-width:640px"><label class="lbl" for="p-${r.id}">What happened?</label>${shotBox('p:' + r.id, 'p-' + r.id, 'e.g. I pressed Cancel but the booking is still there')}<div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Report problem</button></div></form>` : ''}
     </div></div>`;
 }

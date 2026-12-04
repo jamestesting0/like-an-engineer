@@ -228,7 +228,7 @@ function vMap(scope, sel, extra, part){
   // An address naming no part says so (it once showed the whole system as if it were the part asked for).
   scope = scope || 'root';
   const missing = scope !== 'root' && !D.comps[scope] ? scope : sel && sel !== 'root' && !D.comps[sel] ? sel : null;
-  if (missing) return head + emptyCard(`No part called “${esc(decodeURIComponent(missing))}” is on the map. It may have been renamed or removed.`, action('Show map', { href: '#/map/root', aria: 'Show map: the whole system' })) + '</div>';
+  if (missing) return head + emptyCard(`No part called “${esc(decodeURIComponent(missing))}” is on the map. It may have been renamed or removed.`, iconLink('map', 'Show the whole system on the map', '#/map/root')) + '</div>';
   if (scope !== 'root' && !children(scope).length) return head + partFiles(scope) + '</div>';
   const G = scopeGraph(scope), named = G.members.includes(sel);
   // Nothing is chosen for the owner (judges, round 0): a level opens with no part selected and its details say what

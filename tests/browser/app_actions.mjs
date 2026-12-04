@@ -225,8 +225,13 @@ await step('the Plans list files a plan being changed where its approved version
   await run('reload()');
 }, () => (filed?.[0] === 'In progress' && filed[1].includes('of 2 steps done · being changed')) || console.log(filed));
 
-await step('“It works” asks where, starting from your computer while nothing is live', async () => {
+await step('“It works” sits beside the check steps and starts from your computer while nothing is live', async () => {
   await go('#/features/order-a-cake/req/ORD-3');
+  if (!await run(`document.querySelectorAll('#main .req').length === 1 && document.querySelector('#main .req.open').id === 'req-ORD-3'`)) {
+    throw new Error('The linked requirement did not open on its own');
+  }
+  const section = await run(`document.querySelector('[data-works="ORD-3"]').closest('dd')?.previousElementSibling.textContent`);
+  if (section !== 'How to check') throw new Error('Result action is outside the check steps');
   await click('[data-works="ORD-3"]');
 }, async s => !s.live && await run(`document.querySelector('[data-works-form="ORD-3"] [name=on]:checked').value`) === 'local');
 
