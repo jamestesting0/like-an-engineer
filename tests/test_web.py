@@ -1022,6 +1022,11 @@ def pages_extras(root):
     edit(next((root / ".lae/sources").rglob(f"{src}*.md")), "## What was said\n", "## What was said\n- \"Can people ask for a name on the cake?\" (Lena)\n")
     lae("new", "decision", "Keep the orders in one file", "--summary", "Orders are kept in `orders.db`, one file next to the code.",
         "--why", "One file is easy to back up.")
+    # A reason that opens with where it came from, and the libraries kept under Technical details, no other option.
+    lae("new", "decision", "Keep the orders in a hosted database", "--summary", "Orders move to a database the host runs.",
+        "--why", "`docs/history.md`: the shop outgrew a file on one computer.")
+    hosted = next(p for p in (root / ".lae/decisions").glob("DEC-*.md") if "Keep the orders in a hosted database" in p.read_text(encoding="utf-8"))
+    edit(hosted, "## Technical details\n", "## Technical details\n- Cakebase 4 through the `crumbly` driver.\n- Its address is in `shop/settings.py`.\n")
     lae("new", "flow", "Lena changes a cake’s price")
     flow = next((root / ".lae/map/flows").glob("lena-changes-a-cake*.md"))
     set_meta(flow, parts=["order-pages", "order-server", "email-sender"], summary="How a new price reaches the order page and the bakery.")

@@ -441,6 +441,32 @@ try {
     check('light theme: the selected sidebar item stands out from the sidebar (1.15:1 or more)', nav >= 1.15, String(nav));
     await theme('light');
   });
+
+  // Review 4's records: a decision's technical detail apart, its reason's source said once, the guide's counts
+  // saying what they count, and a requirement linked to the part that implements it.
+  await section('decisions, the guide’s counts and a requirement’s parts', async () => {
+    const id = await run(`D.decisions.find(d => d.title === 'Keep the orders in a hosted database').id`);
+    await go(`#/decisions/${id}`);
+    const dec = await run(`(() => { const a = document.querySelector('#main article'), t = a.textContent, why = [...a.querySelectorAll('section')].find(s => s.querySelector('h3')?.textContent === 'Why');
+      const tech = [...a.querySelectorAll('details')].find(d => d.querySelector('summary')?.textContent === 'Technical detail');
+      return { from: t.split('From your docs (docs/history.md)').length - 1, reason: why?.querySelector('p')?.textContent, options: [...a.querySelectorAll('h3')].some(h => h.textContent === 'Other options considered'),
+        tech: tech ? [tech.textContent, !!tech.querySelector('li code')] : null }; })()`);
+    check('a decision says where its reason came from once, not inside the reason', dec.from === 1 && dec.reason === 'The shop outgrew a file on one computer.', JSON.stringify(dec));
+    check('…keeps its libraries behind Technical detail', dec.tech && dec.tech[0].includes('Cakebase 4') && dec.tech[1], JSON.stringify(dec.tech));
+    check('…and has no “Other options considered” when none were', !dec.options);
+    await go('#/history');
+    const row = await run(`document.querySelector('#main #${id} .why')?.textContent || ''`);
+    check('History’s reason line names the source once, beside the reason', row.split(/from your docs \(docs\/history\.md\)/i).length === 2 && row.includes('The shop outgrew'), row);
+    await go('#/guide');
+    const cov = await run(`(() => { const r = l => [...document.querySelectorAll('#main li')].find(li => li.querySelector('strong')?.textContent === l)?.textContent.replace(/\\s+/g, ' ').trim();
+      return [r('Unsaved work'), r('Code'), D.coverage.unsavedRecords, D.coverage.filesOffMap]; })()`);
+    check('Unsaved work counts the code, and LAE’s unsaved records apart', cov[0]?.includes('in the code') && (!cov[2] || cov[0].includes(`${cov[2]} LAE record`)), JSON.stringify(cov));
+    check('Code says how many files belong to no part by design', cov[3] > 0 && cov[1]?.includes(`${cov[3]} more files`), JSON.stringify(cov));
+    const req = await run(`(() => { const r = D.features.flatMap(f => f.reqs.map(r => ({...r, slug: f.slug}))).find(r => r.inParts.length); return r && [r.id, r.slug, partHref(r.inParts[0])]; })()`);
+    await go(`#/features/${req[1]}`);
+    const linked = await run(`[...document.querySelectorAll('#rb-${req[0]} .trail a')].filter(a => a.textContent.startsWith('Part:')).map(a => a.getAttribute('href'))`);
+    check('a requirement’s Linked row leads with the part that implements it', linked[0] === req[2], JSON.stringify([req, linked]));
+  });
   check('no script errors', !errors.length, errors.join(' | '));
   ws.close();
 } catch (e) {

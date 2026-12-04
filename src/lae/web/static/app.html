@@ -1758,7 +1758,9 @@ function reqItem(r, open){
   const k = delivery(r), trail = [];
   D.plans.forEach(p => p.steps.forEach(s => { if (s.covers.includes(r.id)) trail.push(`<a href="#/plans/${p.key}">Plan step: ${rich(s.title)}</a>`); }));
   D.log.filter(l => l.delivers.includes(r.id)).forEach(l => trail.push(`<a href="#/activity/${l.id}">Work: ${l.origin || (r.agreement === 'learned' && !l.checked.length) ? 'built before LAE' : `${l.checked.includes(r.id) ? 'checked' : 'built'} ${fmtShort(l.date)}`}</a>`));
-  Object.entries(D.comps).filter(([id,c]) => !c.parent && c.features.includes(r.feature.slug)).slice(0,2).forEach(([id,c]) => trail.push(`<a href="${partHref(id)}">Part: ${rich(c.title)}</a>`));
+  // The parts that implement it, most specific first; without them, the areas its feature belongs to.
+  (r.inParts?.length ? r.inParts.filter(id => D.comps[id]).slice(0, 3) : Object.entries(D.comps).filter(([id,c]) => !c.parent && c.features.includes(r.feature.slug)).slice(0,2).map(([id]) => id))
+    .forEach(id => trail.push(`<a href="${partHref(id)}">Part: ${rich(D.comps[id].title)}</a>`));
   // A feature nothing was agreed for yet says so once, in its header; a row says it only beside agreed ones.
   const sub = [proposal(r) && r.feature.versions.length ? agreeChip(r) : '', r.changed ? `<span>Changed ${fmtShort(r.changed)}, agreed again</span>` : '', r.src.agent ? '<span>Agent assumption</span>' : ''].join('');
   return `<div class="req ${open ? 'open' : ''}" id="req-${r.id}">
@@ -1937,7 +1939,7 @@ function decisionEntry(d){
   return `<article class="entry" data-kind="decision" id="${d.id}"><time datetime="${d.at}">${fmtTime(d.at)}</time><div>
     <p class="t"><a href="#/decisions/${d.id}">${rich(d.title)}</a></p>
     <div class="proof"><span class="kind">Decision${d.feature ? ` · ${rich(feat(d.feature).title)}` : ''}</span>${decStateChip(d)}</div>
-    <p class="why"><span class="t-${tone}">${reasonLabel(d)}</span>${d.why ? ` · ${studyRefs(rich(fileCode(wordCut(d.why, 130))))}` : ''}</p>
+    <p class="why"><span class="t-${tone}">${reasonLabel(d)}${d.whyFrom ? `, ${rich(fileCode(d.whyFrom[0].toLowerCase() + d.whyFrom.slice(1)))}` : ''}</span>${d.why ? ` · ${studyRefs(rich(fileCode(wordCut(d.why, 130))))}` : ''}</p>
   </div></article>`;
 }
 function vEntry(id){
@@ -1985,9 +1987,10 @@ function decisionDetail(d, alone){
     ${d.status === 'proposed' ? decideRow(d) : ''}
     ${w ? `<p class="small soft" style="margin-top:6px">Withdrawn ${esc(w.date)} by ${w.by === 'you' ? 'you' : w.by === 'client' ? esc(D.project.client || 'your client') : esc(w.by)}${w.why ? `: ${rich(w.why)}` : ''}</p>` : ''}
     ${d.forYou ? `<section><h3>What this means for you</h3><p class="callout">${rich(d.forYou)}</p></section>` : ''}
-    <section><h3>Why</h3>${d.why ? `<p>${studyRefs(rich(fileCode(d.why)))}</p>` : `<p class="soft">The reason wasn’t recorded when this was decided.</p><div class="actions" style="margin-top:10px"><a class="btn small" href="#/decisions/review">Add reasons</a></div>`}</section>
+    <section><h3>Why</h3>${d.why ? `<p>${studyRefs(rich(fileCode(d.why)))}</p>${d.whyFrom ? `<p class="small soft" style="margin-top:4px">${rich(fileCode(d.whyFrom))}</p>` : ''}` : `<p class="soft">The reason wasn’t recorded when this was decided.</p><div class="actions" style="margin-top:10px"><a class="btn small" href="#/decisions/review">Add reasons</a></div>`}</section>
     ${d.options.length ? `<section><h3>Other options considered</h3><ul style="margin:0;padding-left:18px">${d.options.map(o => `<li>${rich(o)}</li>`).join('')}</ul></section>` : ''}
     ${d.revisit.length ? `<section><h3>Revisit if</h3>${d.revisit.length > 1 ? `<ul style="margin:0;padding-left:18px">${d.revisit.map(x => `<li>${rich(x)}</li>`).join('')}</ul>` : `<p>${rich(d.revisit[0])}</p>`}</section>` : ''}
+    ${d.technical ? `<details class="more"><summary>Technical detail</summary>${richBlock(d.technical)}</details>` : ''}
     ${related.length ? `<section><h3>Related</h3><div class="trail">${related.join('')}</div></section>` : ''}
   </article>`;
 }
@@ -2827,7 +2830,7 @@ function vGuide(sub){
 function coveragePanel(){
   const C = D.coverage; if (!C) return '';
   const S = C.sessions, all = S.recorded + S.talk + S.running + S.open;
-  const row = (ok, label, text, which) => `<li><div class="proofline" style="margin:0"><span class="${ok ? 't-ok' : 't-warn'}">${icon(ok ? 'check' : 'alert')}</span><div><strong style="font-weight:600">${label}</strong> · ${text}${which ? `<details class="more"><summary>Which</summary>${which}</details>` : ''}</div></div></li>`;
+  const row = (ok, label, text, which, note) => `<li><div class="proofline" style="margin:0"><span class="${ok ? 't-ok' : 't-warn'}">${icon(ok ? 'check' : 'alert')}</span><div><strong style="font-weight:600">${label}</strong> · ${text}${note ? `<p class="small soft" style="margin-top:2px">${note}</p>` : ''}${which ? `<details class="more"><summary>Which</summary>${which}</details>` : ''}</div></div></li>`;
   // "Conversations · all 5 with your agents not written up yet": the word and the number said once.
   const parts = [S.recorded && `${S.recorded} written up`, S.talk && `${S.talk} with nothing to write up`, S.running && `${S.running} in progress`, S.open && `${S.open} not written up yet`].filter(Boolean);
   const nr = C.noRequirement.length, catchUp = {assisted:'at its next natural pause', 'on-request':'when you ask it to', paused:'once you turn recording back on'}[D.settings.recording];
@@ -2835,9 +2838,11 @@ function coveragePanel(){
     <ul class="list">
       ${row(!S.open, 'Conversations', !all ? 'none yet' : parts.length === 1 ? `${all === 1 ? 'the one' : 'all ' + all} with your agents ${parts[0].replace(/^\d+ /, '')}` : `${all} with your agents: ${parts.join(', ')}`)}
       ${row(!C.outsideOpen, 'Saved changes', C.outsideOpen ? `${C.outsideOpen} made without LAE ${C.outsideOpen > 1 ? 'aren’t' : 'isn’t'} written up yet` : `${C.commits === 1 ? 'the only one is' : `all ${C.commits} are`} written up`)}
-      ${row(!C.unsaved, 'Unsaved work', C.unsaved ? `${plural(C.unsaved, 'file')} changed and not saved yet` : 'none')}
+      ${row(!C.unsaved, 'Unsaved work', C.unsaved ? `${plural(C.unsaved, 'file')} in the code changed and not saved yet` : 'none in the code', '',
+        C.unsavedRecords && `${plural(C.unsavedRecords, 'LAE record')} not saved yet`)}
       ${row(!C.unmappedN, 'Code', C.unmappedN ? `${plural(C.unmappedN, 'file')} ${C.unmappedN > 1 ? 'aren’t' : 'isn’t'} on the map yet` : `all ${plural(C.files, 'file')} are on the map today`,
-        C.unmappedN && `<p class="mono" style="margin-top:4px">${C.unmapped.map(esc).join(', ')}${C.unmappedN > C.unmapped.length ? `, and ${C.unmappedN - C.unmapped.length} more` : ''}</p>`)}
+        C.unmappedN && `<p class="mono" style="margin-top:4px">${C.unmapped.map(esc).join(', ')}${C.unmappedN > C.unmapped.length ? `, and ${C.unmappedN - C.unmapped.length} more` : ''}</p>`,
+        C.filesOffMap > 0 && `${C.filesOffMap} more ${C.filesOffMap === 1 ? 'file is' : 'files are'} about the whole project (the README, settings and the like) and belong to no part, by design`)}
       ${row(!nr, 'Work', nr ? `${plural(nr, 'piece')} of work changed the code without a requirement behind ${nr > 1 ? 'them' : 'it'}` : 'every code change has a requirement behind it',
         nr && `<ul class="small" style="margin:4px 0 0;padding-left:18px">${C.noRequirement.map(x => `<li><a href="#/activity/${esc(x.id)}">${rich(x.title)}</a></li>`).join('')}</ul>`)}
     </ul>

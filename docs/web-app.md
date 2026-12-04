@@ -81,7 +81,7 @@ The page to read first, and the one to hand to anyone new (`adoption.md` §5). I
 - **How it got here:** a timeline of milestones from git episodes, past sessions, log entries and releases, including when LAE joined: the project's own history first (adoption writes it up after joining, but it happened before), then LAE joining, then LAE's work.
 - **Things to know:** key decisions, adopted preferences and house rules, except those the playbook already lists under *Always* or *Never*.
 - **Risks and safeguards** (named apart from Code health, the project's own checks): each finding in plain words with the same amber mark, with its proposed plan as a link to that plan; a finding LAE and the agent both report (no backup) is listed once.
-- **What LAE has covered** (`harness.md` §8): conversations, changes, unsaved work, code and work, each one plain line ("3 files aren't on the map yet"), with the files or pieces of work behind **Which**.
+- **What LAE has covered** (`harness.md` §8): conversations, changes, unsaved work, code and work, each one plain line ("3 files aren't on the map yet"), with the files or pieces of work behind **Which**. Unsaved work counts the project's code ("none in the code"), and LAE's own unsaved records quietly beneath it ("37 LAE records not saved yet"); Code says, as quietly, how many more files are about the whole project and belong to no part by design, so its total and git's agree.
 - **What LAE learned** (when the project was adopted):
   - while adoption is still running, "Still learning: 3 of 10 steps done"; what it read and what's left sit behind **How LAE learned this project**;
   - items to check, each with its origin label ("Read in the code", "From git history", "Said in a past session", "Agent assumption") and its kind when it has one; each leads with its meaning in plain words (`plain`) when the agent wrote one, the original wording behind **Technical detail**; house rules and preferences likewise;
@@ -136,7 +136,7 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
   - **Came from** (quote, who, link to the client note or chat);
   - **Proof:** always with its age and where it was seen ("Confirmed by Dana · 3 weeks ago · on the live version"); confirmed by whom, when and how, marked **Recorded by your agent** when the agent recorded it from chat; or checked with evidence, with the check steps the tests cover and those they don't; with an **Evidence** disclosure showing the command, output, exit code and checkpoint; or reported by the agent, quoted with "No output was captured"; or "tested before the last edits"; or why it isn't checked; or the reported problem with its screenshot;
   - **Live:** "Live since v0.3" or "Not live yet";
-  - **Linked:** plan step, pieces of work, parts of the system;
+  - **Linked:** plan step, pieces of work, parts of the system (the parts whose files implement it, most specific first; without them, the areas its feature belongs to);
   - actions when ready: **It works** (asks who tried it and where: you, or Dana by email, call, message or in person; on your computer, or the live version, which is the default once something has been released) · **Something's wrong** (inline text, an optional screenshot, where, **Report problem**) · **Take back** on a confirmation that was wrong, always beside it (an "it works" your agent recorded from a chat and you haven't checked yet is shown in the proof, whatever the status, and the status line says "you said it works · see Needs you" instead of "nobody has tried it yet").
 - **Plan tab** of a feature built before LAE: "Built before LAE, so it has no plan."
 - **Feature menu:** **Pause** or **Drop** the feature, or delete an idea, each with a short reason (`lae stage`, `lae drop`).
@@ -171,7 +171,7 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
 
 ### History
 What happened and why, in one place: the work the agent did and the decisions made along the way (`UI-CLARITY-REQUIREMENTS.md` §5.2, §5.3). Three filters as tabs:
-- **All** (the default): a timeline of work with decisions at their time, grouped by day, newest first. A decision's row has the decision icon, its title, and its reason line: the reason label ("Reason given at the time", "Original reason unknown", …) and the reason. A decision only proposed isn't history yet; it waits in Needs you and under Decisions. Search, sort (date, title) and direction; 30 at a time.
+- **All** (the default): a timeline of work with decisions at their time, grouped by day, newest first. A decision's row has the decision icon, its title, and its reason line: the reason label ("Reason given at the time", "Original reason unknown", …) with where the reason came from ("Reason given at the time, from your docs (`docs/architecture.md`)"), and the reason. A decision only proposed isn't history yet; it waits in Needs you and under Decisions. Search, sort (date, title) and direction; 30 at a time.
 - **Work:** the pieces of work alone, as below.
 - **Decisions:** the ledger, as below.
 
@@ -198,7 +198,7 @@ A piece of work keeps its page at `#/activity/<LOG>`, and a decision its place a
 - **Index and reading pane:**
   - ID, who decided and when ("You decided", "Agent decided", "Found in the code"; a proposed decision is nobody's yet, so it says "Your agent recommends this", here and on its plan), the reason label ("Reason given at the time", "Your reason · added later", "Agent draft · added later", "Original reason unknown", "From the study, adopted by you"), **Withdrawn** with "Withdrawn <date> by <who>: <why>", and **Learned from the code** for adopted decisions;
   - summary, then, on a proposed decision, **Waiting for your decision** beside **Accept** and **Not this**. Accept records the owner's yes (as `lae decision accept` does) and tells the agent; it's refused if the recommendation changed since the page loaded. Not this asks why and sends that to the agent; the decision stays proposed, showing "You said not this: …" with "Waiting for agent", until the agent answers;
-  - **What this means for you**, Why, Other options considered (for a decision adopted from a study, the options it didn't choose), Revisit if (every sign, as a list);
+  - **What this means for you**, Why (with where the reason came from once, quietly beneath it, never inside the reason), Other options considered (for a decision adopted from a study, the options it didn't choose; no heading when there were none), Revisit if (every sign, as a list), and the libraries, versions and files behind **Technical detail**;
   - Related (labelled **Feature:** / **Study:** / **Part of the system:**).
 - **In one column** (below 1080 px) the index and a decision are separate views: tapping a decision opens it on its own with **History** to go back, and coming back returns to where the list was left.
 - **Add reasons (n)** is the one primary review action, beside the History title while Decisions is open. It opens **one batch view** of all decisions without a reason:
