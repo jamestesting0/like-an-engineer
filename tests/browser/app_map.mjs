@@ -603,7 +603,7 @@ try {
     const via = await run(`(() => { const s = [...document.querySelectorAll('#compdetail h3')].find(h => /^Reached through/.test(h.textContent))?.closest('section'); if (!s) return null;
       const rows = [...s.querySelectorAll(':scope > ul > li')], lead = rows.map(li => [...(li.querySelector('summary') || li).children].map(x => x.textContent.trim()).join(' · '));
       return {n: +s.querySelector('h3 .n')?.textContent, rows: rows.length, lead, opens: rows.every(li => li.querySelector('details > summary') && li.querySelector('details ul li'))}; })()`);
-    // An owner's review found "/match helper reset-chat" in file descriptions shown as a chip for "/match" and plain
+    // An owner's review found "/orders list today" in file descriptions shown as a chip for "/orders" and plain
     // words after it. A command the project's pages name whole is one chip wherever text mentions it.
     const slash = await run(`rich('Handles /class join for students and /self host live, not /opt/data or a bare /class.')`);
     check('large map: a command of several words that the project names is one code chip in any text', slash.includes('<code>/class join</code> for')
