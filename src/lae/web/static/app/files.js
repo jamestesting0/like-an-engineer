@@ -4,12 +4,14 @@
 
 // Every file that needs a line has one (a package file that only re-exports, or a file that isn't code, needs none).
 const allDescribed = c => c.fileCount > 0 && c.described > 0 && c.described >= c.fileCount - (c.needNone || 0);
-// A part with no parts inside opens to its files: grouped by folder, each with what it's responsible for.
+// A part with no parts inside opens to its files: its title and summary first (its page's main column names it), what
+// it does and what people can do there, then its files grouped by folder, each with what it's responsible for. The
+// details beside it hold its connections and the rest.
 function partFiles(id){
   const c = D.comps[id], described = c.described;
-  const tool = `<div class="maptool"><span class="scope"><a class="btn small" href="${partHref(id)}" aria-label="Up one level">${icon('up')}Up</a>${crumbs(id)}</span></div>`;
-  return `<div class="mapgrid"><section class="panel mappanel" aria-labelledby="files-h"><h2 id="files-h" class="sr">Files of ${esc(c.title)}</h2>${tool}
-    <div class="mfiles" id="mfiles">${partStory(c)}${c.does || c.canDo ? '<h3 class="mfiles-h">Files</h3>' : ''}${c.fileCount ? `<p class="small soft fsum mfilesline">${[plural(c.fileCount, 'file'), allDescribed(c) ? 'all described by your agent' : described ? `${described} described by your agent` : '', c.files.length < c.fileCount ? `${c.files.length} listed here` : ''].filter(Boolean).join(' · ')}${action('Show in Files', 'go', { href: `#/map/files/${id}` })}</p>${fileList(c, '', 3)}` : '<p class="soft">No files belong to this part yet.</p>'}${authoredSections(c, id, false)}</div></section>
+  const tool = `<div class="maptool"><span class="scope"><a class="btn small upbtn" href="${partHref(id)}" aria-label="Up one level" title="Up one level">${icon('up')}<span class="bt">Up</span></a>${crumbs(id)}</span></div>`;
+  return `<div class="mapgrid"><section class="panel mappanel" aria-labelledby="files-h">${tool}
+    <div class="mfiles" id="mfiles"><div class="mhead"><h2 id="files-h">${rich(c.title)}</h2><p class="soft">${rich(c.summary)}</p>${staleNote(c)}</div>${partStory(c)}<h3 class="mfiles-h">Files</h3>${c.fileCount ? `<p class="small soft fsum">${[plural(c.fileCount, 'file'), allDescribed(c) ? 'all described by your agent' : described ? `${described} described by your agent` : '', c.files.length < c.fileCount ? `${c.files.length} listed here` : ''].filter(Boolean).join(' · ')}</p>${fileList(c, '', 3)}` : '<p class="soft">No files belong to this part yet.</p>'}${authoredSections(c, id, false)}</div></section>
     <article class="panel detail" id="compdetail" aria-labelledby="ct">${compDetail(id, parentOf(id), true)}</article></div>`;
 }
 // Files grouped by folder. A folder of more than 15 files shows the described ones and folds the rest away.
@@ -30,16 +32,32 @@ function fileList(c, href, level, bare){
   bare = bare || none;
   const groups = new Map();
   c.files.forEach(f => { const dir = f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : ''; if (!groups.has(dir)) groups.set(dir, []); groups.get(dir).push(f); });
-  const row = f => { const r = role.get(f), body = `<span class="fn mono">${esc(f.slice(f.lastIndexOf('/') + 1)).replace(/[_-]/g, '$&<wbr>').replace(/\.(?=[^.]+$)/, '<wbr>.')}</span>${bare || covered[f] ? '' : r ? `<span class="fr">${rich(r)}</span>` : `<span class="fr muted">${noLine[f] ? NO_LINE[noLine[f]] || 'No description needed' : 'Not described yet'}</span>`}`;
-    return `<li data-find="${esc((f + ' ' + (r || (covered[f] && folderRole(f.slice(0, f.lastIndexOf('/')))) || '')).toLowerCase())}" title="${esc(f)}">${href ? `<a class="frow" href="${href}">${body}</a>` : `<div class="frow">${body}</div>`}</li>`; };
+  const dirs = [...groups.keys()].sort();
+  // A compact tree (owner review): the folders' common start is said once, as the first heading, and each folder under
+  // it by the rest of its path; a folder with one file is one row, "templates/orders.html", under no heading of its own.
+  const common = dirs.map(d => d ? d + '/' : '').reduce((a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return a.slice(0, i); });
+  const pre = common.slice(0, common.lastIndexOf('/') + 1), rel = d => (d ? d + '/' : '').slice(pre.length);
+  // `lead`: the folder path a collapsed row puts before the file's name; such a row says what its folder's line says
+  // when it has no line of its own.
+  const row = (f, lead = '') => { const dir = f.slice(0, Math.max(0, f.lastIndexOf('/'))), r = role.get(f) || (lead && covered[f] ? folderRole(dir) : null);
+    const body = `<span class="fn mono">${esc(lead + f.slice(f.lastIndexOf('/') + 1)).replace(/[_/-]/g, '$&<wbr>').replace(/\.(?=[^.]+$)/, '<wbr>.')}</span>${bare || (covered[f] && !lead) ? '' : r ? `<span class="fr">${rich(r)}</span>` : `<span class="fr muted">${noLine[f] ? NO_LINE[noLine[f]] || 'No description needed' : 'Not described yet'}</span>`}`;
+    return `<li data-find="${esc((f + ' ' + (r || (covered[f] && folderRole(dir)) || '')).toLowerCase())}" title="${esc(f)}">${href ? `<a class="frow" href="${href}">${body}</a>` : `<div class="frow">${body}</div>`}</li>`; };
   // A folder's path, kept to its last 32 characters (from a "/"), the whole path on hover.
   const path = d => { const full = d + '/'; if (full.length <= 34) return `<span class="mono fpath">${esc(full)}</span>`;
     const tail = full.slice(-33), cut = tail.indexOf('/'); return `<span class="mono fpath" title="${esc(full)}">…${esc(cut >= 0 && cut < tail.length - 1 ? tail.slice(cut) : tail)}</span>`; };
+  const H = `h${level + 1}`, heading = (d, shown) => { const fr = headingRole(d); return `<${H} class="fdir">${shown}${fr ? `<span class="fr">${rich(fr)}</span>` : ''}</${H}>`; };
   // Its own line first, then those its folder's line covers, those that need none, and last the ones waiting for a line.
   const rank = f => role.has(f) ? 0 : covered[f] ? 1 : noLine[f] ? 2 : 3, described = fs => [...fs].sort((a, b) => rank(a) - rank(b));
-  return (none ? '<p class="small muted fnone">Not described yet: your agent adds what each file is for when it next updates the map.</p>' : '') + [...groups.keys()].sort().map(dir => {
-    const fs = groups.get(dir), fr = headingRole(dir), many = fs.length > 15, shown = many ? fs.filter(f => role.has(f)) : described(fs), rest = many ? fs.filter(f => !role.has(f)) : [];
-    return `<div class="fgroup"><h${level + 1} class="fdir">${dir ? path(dir) : '<span>Project folder</span>'}${fr ? `<span class="fr">${rich(fr)}</span>` : ''}</h${level + 1}>${shown.length ? `<ul class="flist">${shown.map(row).join('')}</ul>` : ''}${rest.length ? `<details class="fmore"><summary>${plural(rest.length, shown.length ? 'more file' : 'file')}</summary><ul class="flist">${rest.map(row).join('')}</ul></details>` : ''}</div>`;
+  const top = pre ? heading(pre.slice(0, -1), path(pre.slice(0, -1))) : dirs.length > 1 && dirs[0] === '' ? heading('', '<span>Project folder</span>') : '';
+  // Under the common start: its own files, then each folder of one file as a row, then the folders with headings.
+  const alone = d => groups.get(d).length === 1 && rel(d);
+  const loose = dirs.filter(alone).map(d => row(groups.get(d)[0], rel(d))).join(''), looseRows = loose ? `<div class="fgroup floose"><ul class="flist">${loose}</ul></div>` : '';
+  const order = [...dirs.filter(d => !alone(d) && !rel(d)), null, ...dirs.filter(d => !alone(d) && rel(d))];
+  return (none ? '<p class="small muted fnone">Not described yet: your agent adds what each file is for when it next updates the map.</p>' : '') + top + order.map(dir => {
+    if (dir === null) return looseRows;
+    const fs = groups.get(dir), sub = rel(dir), many = fs.length > 15, shown = many ? fs.filter(f => role.has(f)) : described(fs), rest = many ? fs.filter(f => !role.has(f)) : [];
+    const head = sub ? heading(dir, path(sub.slice(0, -1))) : !pre && !top ? heading(dir, dir ? path(dir) : '<span>Project folder</span>') : '';
+    return `<div class="fgroup${head ? '' : ' floose'}">${head}${shown.length ? `<ul class="flist">${shown.map(f => row(f)).join('')}</ul>` : ''}${rest.length ? `<details class="fmore"><summary>${plural(rest.length, shown.length ? 'more file' : 'file')}</summary><ul class="flist">${rest.map(f => row(f)).join('')}</ul></details>` : ''}</div>`;
   }).join('');
 }
 // Which files are responsible for what, by top-level part and then by part (UI-CLARITY-REQUIREMENTS.md §6.1: the
@@ -101,6 +119,13 @@ function initFiles(){
       if (g.matches('details') && words.length && any) g.open = true;
     });
     document.getElementById('filecount').textContent = words.length ? `${n} of ${plural(all, 'file')}` : plural(all, 'file');
+    // While filtering, each area's, group's and part's count is how many of its files match ("40 files" beside one
+    // match read as if all of them did).
+    document.querySelectorAll('.fsecs .fsec-c, .fsecs .fgrp-h .fcount, .fsecs .fpart-h .fcount').forEach(el => {
+      if (!FILE_TEXT.has(el)) FILE_TEXT.set(el, el.innerHTML);
+      const m = el.closest('.fpart, .fgrp, .fsec').querySelectorAll('li[data-find]:not([hidden])').length;
+      el.innerHTML = words.length ? countBadge(m, ['matching file', 'matching files']) : FILE_TEXT.get(el);
+    });
     // What matched, marked in each shown file's name and what it does.
     document.querySelectorAll('.fsecs li[data-find] .fn, .fsecs li[data-find] .fr').forEach(el => {
       if (!FILE_TEXT.has(el)) FILE_TEXT.set(el, el.innerHTML);

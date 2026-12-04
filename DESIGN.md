@@ -245,7 +245,7 @@ The surface is flat. Hierarchy comes from borders, tint and spacing.
 ### Shadow Vocabulary
 - **Toast:** `0 8px 24px rgb(0 0 0 / .18)`.
 - **Mobile menu:** `8px 0 32px rgb(0 0 0 / .18)`.
-- **Map cue:** none; the "More parts →" button sits in the legend bar below the canvas, never over it.
+- **Map controls and popovers:** the map's own controls on its corner (zoom, full screen, More parts) `0 1px 3px rgb(16 20 18 / .14)`, as they sit over the canvas; a popover (the map's Key) `0 10px 30px rgb(16 20 18 / .22)`.
 
 Nothing else casts a shadow.
 
@@ -273,6 +273,7 @@ Every page builds from one shared set of components (`src/lae/web/static/app/com
 | List row | `listRow({href, id, title, sub})` | a row that opens its record: an ID chip, the title at weight 600, one quiet line |
 | Empty state | `emptyCard(text, action)`, `emptyLine(text)` | what will appear and how, when there is nothing to show |
 | Focused review | `focusReview({key, label, items, body, answers})` | a long list of one question, asked one item at a time |
+| Popover | `popover(id, trigger, body, {cls, label})` | a small panel a button opens over the page (the map's Key, what may be out of date); Esc or a click outside closes it |
 | Date | `fmtAt(iso)` | "Today, 10:04", "4 Dec, 10:04"; a bare time only under a heading naming the day |
 
 ### Selection

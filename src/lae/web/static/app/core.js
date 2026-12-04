@@ -256,7 +256,7 @@ const UI = {
     decisions:{q:'', sort:'date', dir:'desc', reason:'all', by:'all', feature:'all'},
     reqs:{q:'', sort:'id', dir:'asc', status:'all', feature:'all', agreement:'all'}
   },
-  visit:false, since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, flowView:matchMedia('(max-width: 700px)').matches ? 'steps' : 'map', mapView:matchMedia('(max-width: 599px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, studyAll:{}, studyPick:{}, studyAside:null, decNot:null, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
+  visit:false, since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, mapView:matchMedia('(max-width: 599px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, studyAll:{}, studyPick:{}, studyAside:null, decNot:null, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
   openQ:new Set(), openGroups:{}, shots:{}, review:{}, collSheet:{}, reqFilter:{}, reqLimit:{}, actLimit:20, histLimit:30, allLimit:50, decLimit:30, historyFilter:null, showReplaced:false, showRetired:false, learnedAll:false
 };
 // A study's chosen step, and Show all steps, are kept in the browser tab: a refresh keeps them, as a workflow's page does.

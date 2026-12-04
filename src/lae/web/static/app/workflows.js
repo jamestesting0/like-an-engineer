@@ -13,7 +13,11 @@ const usesWords = n => n ? plural(n, 'recorded use') : 'No recorded uses yet';
 // step as well, so Back returns to it.
 const WFKEEP = 'lae-workflows';
 UI.wf = (() => { const blank = {sel:{}, cam:{}, notes:{}, open:{}, y:{}}; try { return {...blank, ...JSON.parse(sessionStorage.getItem(WFKEEP) || '{}')}; } catch { return blank; } })();
-if (UI.wf.view) UI.flowView = UI.wf.view;
+// Map or Steps: on a phone Steps unless the owner chose the map there (a map's lanes are mostly empty at that width);
+// a choice made at one width isn't taken to the other.
+const wfNarrow = () => matchMedia('(max-width: 700px)').matches;
+const wfView = () => UI.wf[wfNarrow() ? 'viewNarrow' : 'view'] || (wfNarrow() ? 'steps' : 'map');
+const setFlowView = v => { UI.wf[wfNarrow() ? 'viewNarrow' : 'view'] = v; wfKeep(); render(true); };
 // A refusal shows once, beside the version row whose button was pressed: {row: 'waiting' | 'inuse' | 'aside', text}.
 UI.wfRefused = {};
 const wfKeep = () => { try { sessionStorage.setItem(WFKEEP, JSON.stringify(UI.wf)); } catch {} };
@@ -79,7 +83,7 @@ function wfLanes(steps){
 /* The workflow's diagram (workflows.md §8): one row per person or tool, steps left to right. A branch's outcome sits
    in its step's column, in the row of whoever does it, and a loop ("back to 3") runs above the rows into the step it
    returns to. Every line runs through gaps between boxes, so none crosses a box. */
-const WLW = 108, WG = 34, WBH = 86, WSG = 18, WPAD = 12, WEND = 16;   // WEND: room after the last step
+const WLW = 108, WG = 34, WSG = 18, WPAD = 12, WEND = 16;   // WEND: room after the last step
 function wfSvg(title, steps, sel, changed){
   const lanes = wfLanes(steps), L = who => lanes.indexOf(who), n = steps.length;
   const main = document.getElementById('main'), cs = main && getComputedStyle(main);
@@ -89,6 +93,12 @@ function wfSvg(title, steps, sel, changed){
   steps.forEach((s, i) => { const used = {}, slot = l => (used[l] = (used[l] || 0) + 1) - 1;
     boxes.push({s, i, lane:L(s.who), slot:slot(L(s.who))});
     s.branches.forEach(b => { if (!('back_to' in b)) { const l = L(b.who || s.who); boxes.push({s, i, b, lane:l, slot:slot(l)}); } }); });
+  // Every box's words whole, never cut with "…": they wrap to as many lines as they take, and every box is as tall as
+  // the tallest (three lines at least), so the rows stay even.
+  boxes.forEach(x => { x.text = wrapText((x.b ? x.b.text : x.s.text).replaceAll('`', ''), BW - 24, undefined, Infinity);
+    x.cond = x.b ? wrapText('If ' + x.b.if, BW - 24, '500 12.5px', Infinity) : [];
+    x.top = x.b ? 45 + 16 * (x.cond.length - 1) : 42; });
+  const WBH = Math.max(86, ...boxes.map(x => x.top + 17 * (x.text.length - 1) + (x.b ? 7 : 10)));
   const slots = lanes.map((_, l) => Math.max(1, ...boxes.filter(x => x.lane === l).map(x => x.slot + 1)));
   const laneH = l => WPAD * 2 + slots[l] * WBH + (slots[l] - 1) * WSG;
   const loops = steps.flatMap((s, i) => s.branches.filter(b => b.back_to >= 1 && b.back_to < s.n).map(b => ({from:i, to:b.back_to - 1, label:b.if})))
@@ -119,9 +129,9 @@ function wfSvg(title, steps, sel, changed){
     return line([...start, ...end], 'edge loop') + `<text class="el" x="${lx}" y="${cy - 6}" text-anchor="middle">${esc(label)}</text>`; }).join('');
   const lines = (ls, x, y) => `<text x="${x}" y="${y}">${ls.map((t, j) => `<tspan x="${x}" dy="${j ? 17 : 0}">${esc(t)}</tspan>`).join('')}</text>`;
   const box = x => { const s = x.s, rect = `<rect x="${x.x}" y="${x.y}" width="${BW}" height="${WBH}" rx="9"/>`;
-    if (x.b) return `<g class="fstep wstep branch" data-wstep="${s.n}"><title>If ${esc(bare(x.b.if))} → ${x.b.who ? esc(x.b.who) + ': ' : ''}${esc(bare(x.b.text))}</title>${rect}<text class="cond" x="${x.x + 12}" y="${x.y + 22}">${esc(wrapText('If ' + x.b.if, BW - 24, '500 12.5px', 1)[0])}</text>${lines(wrapText(x.b.text.replaceAll('`', ''), BW - 24, undefined, 3), x.x + 12, x.y + 45)}</g>`;
+    if (x.b) return `<g class="fstep wstep branch" data-wstep="${s.n}"><title>If ${esc(bare(x.b.if))} → ${x.b.who ? esc(x.b.who) + ': ' : ''}${esc(bare(x.b.text))}</title>${rect}<text class="cond" x="${x.x + 12}" y="${x.y + 22}">${x.cond.map((t, j) => `<tspan x="${x.x + 12}" dy="${j ? 16 : 0}">${esc(t)}</tspan>`).join('')}</text>${lines(x.text, x.x + 12, x.y + x.top)}</g>`;
     const on = s.n === sel, said = `Step ${s.n}, ${s.who || 'no one named'}: ${s.text}${s.does ? ' Leaves this computer.' : ''}${changed.has(s.n) ? ' Changed.' : ''}`;
-    return `<g class="fstep wstep${s.does ? ' leaves' : ''}${on ? ' sel' : ''}" data-wstep="${s.n}" tabindex="0" role="button" aria-pressed="${on}" aria-label="${esc(bare(said))}"><title>${esc(bare(s.text))}</title>${rect}<text class="n" x="${x.x + 12}" y="${x.y + 20}">${s.n}</text>${s.does ? `<use href="#i-leaves" class="lv" x="${x.x + 26}" y="${x.y + 7}" width="16" height="16"/>` : ''}${changed.has(s.n) ? `<text class="tag" x="${x.x + BW - 12}" y="${x.y + 20}" text-anchor="end">Changed</text>` : ''}${lines(wrapText(s.text.replaceAll('`', ''), BW - 24, undefined, 3), x.x + 12, x.y + 42)}</g>`; };
+    return `<g class="fstep wstep${s.does ? ' leaves' : ''}${on ? ' sel' : ''}" data-wstep="${s.n}" tabindex="0" role="button" aria-pressed="${on}" aria-label="${esc(bare(said))}"><title>${esc(bare(s.text))}</title>${rect}<text class="n" x="${x.x + 12}" y="${x.y + 20}">${s.n}</text>${s.does ? `<use href="#i-leaves" class="lv" x="${x.x + 26}" y="${x.y + 7}" width="16" height="16"/>` : ''}${changed.has(s.n) ? `<text class="tag" x="${x.x + BW - 12}" y="${x.y + 20}" text-anchor="end">Changed</text>` : ''}${lines(x.text, x.x + 12, x.y + x.top)}</g>`; };
   const rows = lanes.map((_, l) => `<g class="lane"><rect x="0" y="${laneY[l]}" width="100%" height="${laneH(l)}"/></g>`).join('');
   // The row names form their own column, drawn last: render() keeps it in view while the diagram scrolls sideways.
   const names = `<g class="lanelab">${CH ? `<rect x="0" y="0" width="${WLW}" height="${CH}"/>` : ''}${lanes.map((who, l) => { const ls = wrapText(who || 'No one named', WLW - 28), mid = laneY[l] + laneH(l) / 2;
@@ -146,7 +156,7 @@ function wfFlow(w, steps, key, sel, top = ''){
   if (!steps.length) return `<section class="panel">${top}${emptyLine(`No steps yet. Your agent writes them.`)}</section>`;
   const n = steps.some(s => s.n === sel) ? sel : steps[0].n;
   // The list marks the selected step too, and a click or Enter on another selects it, as on the map.
-  if (UI.flowView === 'steps') return `<section class="panel" aria-label="Steps">${top}<div style="padding:4px 20px 14px"><ol class="steps wfsteps" data-wf="${key}">${steps.map(s => `<li data-wstep="${s.n}" tabindex="0"${s.n === n ? ' class="sel" aria-current="step"' : ''}><span>${rich(s.text)}${changed.has(s.n) ? ' ' + chip('Changed', 'accent') : ''}${s.branches.map(b => `<br><span class="small soft">${branchText(b)}</span>`).join('')}${s.does ? `<br><span class="small lvline">${icon('leaves')}<span>${rich(cap(s.does))}, only after ${rich(s.stop)}</span></span>` : ''}</span><span class="who">${esc(s.who || 'No one named')}</span></li>`).join('')}</ol></div></section>`;
+  if (wfView() === 'steps') return `<section class="panel" aria-label="Steps">${top}<div style="padding:4px 20px 14px"><ol class="steps wfsteps" data-wf="${key}">${steps.map(s => `<li data-wstep="${s.n}" tabindex="0"${s.n === n ? ' class="sel" aria-current="step"' : ''}><span>${rich(s.text)}${changed.has(s.n) ? ' ' + chip('Changed', 'accent') : ''}${s.branches.map(b => `<br><span class="small soft">${branchText(b)}</span>`).join('')}${s.does ? `<br><span class="small lvline">${icon('leaves')}<span>${rich(cap(s.does))}, only after ${rich(s.stop)}</span></span>` : ''}</span><span class="who">${esc(s.who || 'No one named')}</span></li>`).join('')}</ol></div></section>`;
   return `<section class="panel" aria-label="Map">${top}<div class="flowwrap" data-wf="${key}">${wfSvg(w.title, steps, n, changed)}</div>
     ${leaves ? `<div class="legend"><span><svg class="i lv" style="width:15px;height:15px"><use href="#i-leaves"/></svg>Leaves this computer</span></div>` : ''}
     <div class="wfdetail" id="wfdetail" aria-live="polite">${wfStepDetail(w, steps, n)}</div></section>`;
@@ -180,29 +190,23 @@ function vWorkflows(){
   const ws = WFS(), procs = procedures();
   const head = '<div class="page"><div class="head"><h1>Workflows</h1></div>';
   if (!ws.length && !procs.length) return head + emptyCard(`No workflows yet. When a job works out, ask your agent to remember how it was done, for example “Remember how we put it live.”`) + '</div>';
-  const row = (w, status) => `<li><a class="rowlink" href="#/workflows/${w.id}"><span class="t">${rich(w.title)}</span><p class="small soft">${[status,
-    w.run === 'on-request' ? 'Only when you ask' : `When ${rich(w.when)}`, w.people.map(esc).join(' · '), usesWords(w.activity.length)].filter(Boolean).join(' · ')}</p></a></li>`;
+  // A row: its title, then its state as a chip and when your agent uses it.
+  const row = (w, status) => listRow({href: `#/workflows/${w.id}`, title: rich(w.title), sub: `${status} ${w.run === 'on-request' ? 'Only when you ask' : `When ${rich(w.when)}`}`});
   const group = (key, title, list, status, folded) => list.length ? groupBox('wf:' + key, title, countBadge(list.length, 'workflow'), `<ul class="list wflist">${list.map(w => row(w, status(w))).join('')}</ul>`, folded) : '';
   const [waiting, inUse, drafts, gone] = wfGroups(ws);
   const flowState = fl => fl.draft ? 'Waiting for approval' : fl.versions.length ? `Version ${fl.versions[0].v}` : '';
   // A workflow in use is listed once, under In use; a new version waiting for you reads as a call to look.
   return head + `<div class="stack">
-    ${group('waiting', 'Waiting for you', waiting, () => '')}
-    ${group('inuse', 'In use', inUse, w => `Version ${w.installed.version}${w.waiting ? ` · <span class="chip warn wfwait">version ${w.waiting.version} waiting for you</span>` : w.aside ? ` · version ${w.aside.version} set aside` : ''}`)}
-    ${group('drafts', 'Not in use yet', drafts, w => w.statusWords)}
-    ${procs.length ? `<section class="panel">${cardHead(`Documented procedures ${countBadge(procs.length, 'procedure')}`)}<p class="small soft wfgroup-note">Steps written down before workflows. Not installed for your agent.</p><ul class="list wflist">${procs.map(fl => `<li><a class="rowlink" href="#/workflows/${fl.id}"><span class="t">${rich(fl.title)}</span><p class="small soft">${[flowState(fl), fl.lanes.filter(Boolean).map(esc).join(' · ')].filter(Boolean).join(' · ')}</p></a></li>`).join('')}</ul></section>` : ''}
-    ${group('gone', 'Retired and declined', gone, w => w.statusWords, true)}</div></div>`;
+    ${group('waiting', 'Waiting for you', waiting, w => chip(`Version ${w.waiting.version} to approve`, 'warn'))}
+    ${group('inuse', 'In use', inUse, w => w.waiting ? chip(`Version ${w.waiting.version} waiting for you`, 'warn') : chip(`Version ${w.installed.version}${w.aside ? ` · version ${w.aside.version} set aside` : ''}`, 'ok'))}
+    ${group('drafts', 'Not in use yet', drafts, w => chip(esc(w.statusWords)))}
+    ${procs.length ? `<section class="panel">${cardHead(`Documented procedures ${countBadge(procs.length, 'procedure')}`)}<p class="small soft wfgroup-note">Steps written down before workflows. Not installed for your agent.</p><ul class="list wflist">${procs.map(fl => listRow({href: `#/workflows/${fl.id}`, title: rich(fl.title), sub: `${flowState(fl) ? chip(flowState(fl), fl.draft ? 'warn' : '') + ' ' : ''}${fl.lanes.filter(Boolean).map(esc).join(' · ')}`})).join('')}</ul></section>` : ''}
+    ${group('gone', 'Retired and declined', gone, w => chip(esc(w.statusWords), 'muted'), true)}</div></div>`;
 }
-/* The way back to the list, and a selector that shows the workflow open and switches to another (UI-CLARITY §5.6),
-   grouped as the list is. */
-function wfTop(id){
-  const ws = WFS(), [waiting, inUse, drafts, gone] = wfGroups(ws), groups = [['Waiting for you', waiting], ['In use', inUse],
-    ['Not in use yet', drafts], ['Documented procedures', procedures()], ['Retired and declined', gone]].filter(([, l]) => l.length);
-  const pick = ws.length + procedures().length > 1 ? `<span class="wfpick"><label class="lbl" for="wfsel">Workflow</label><select id="wfsel">${groups.map(([g, l]) => `<optgroup label="${g}">${l.map(x => `<option value="${x.id}" ${x.id === id ? 'selected' : ''}>${esc(bare(x.title))}</option>`).join('')}</optgroup>`).join('')}</select></span>` : '';
-  return `<div class="wftop"><a class="crumb" href="#/workflows">${icon('back')}Workflows</a>${pick}</div>`;
-}
+/* The way back to the list. The page names its workflow once, in its title (a selector beside it named it again). */
+const wfTop = () => `<div class="wftop"><a class="crumb" href="#/workflows">${icon('back')}Workflows</a></div>`;
 function vProcedure(fl, vtag){
-  return `<div class="page">${wfTop(fl.id)}<div class="head"><div><h1>${rich(fl.title)}</h1><p class="lede">A documented procedure: steps only, not installed for your agent.</p></div></div>${flowPanel(fl, vtag, true)}</div>`;
+  return `<div class="page">${wfTop()}<div class="head"><div><h1>${rich(fl.title)}</h1><p class="lede">A documented procedure: steps only, not installed for your agent.</p></div></div>${flowPanel(fl, vtag)}</div>`;
 }
 function vWorkflow(id, tab, extra){
   const w = wfOf(id); if (!w) { const fl = procedures().find(x => x.id === id); return fl ? vProcedure(fl, tab) : notFound(); }
@@ -230,17 +234,17 @@ function vWorkflow(id, tab, extra){
     (w.learnedFrom || w.checkedRuns) && `<section><h3>Learned from</h3>${w.learnedFrom ? `<p>${rich(cap(w.learnedFrom.replace(/\.$/, '')))}.</p>` : ''}${w.checkedRuns ? `<p class="small soft" style="margin-top:4px">${rich(w.checkedRuns)}</p>` : ''}</section>`,
     changing && `<section class="wide"><h3>What version ${w.waiting.version} would change</h3>${wfChanges(changes, shown, w)}</section>`].filter(Boolean);
   const copies = w.copies.filter(c => c.state !== 'same'), COPY = {changed:'Changed outside LAE', missing:'Missing', unexpected:'Not written by LAE'};
-  return `<div class="page">${wfTop(id)}
+  return `<div class="page">${wfTop()}
     <div class="head"><div><h1>${rich(w.title)}</h1><p class="lede">${rich(w.sentence)}</p>
       ${w.antigravity ? `<p class="small t-warn" style="margin-top:6px;display:flex;gap:6px;align-items:center">${icon('alert')}Antigravity may still use it on its own.</p>` : ''}
       <p class="small soft" style="margin-top:6px">${[uses, (w.notTried ? 'Requested by you · not tried here yet' : w.untried && 'Not tried here yet')].filter(Boolean).join(' · ')}</p></div></div>
     <section class="panel">${wfVersionRows(w)}${facts.length ? `<div class="wfhead">${facts.join('')}</div>` : ''}</section>
     <div class="wfbar${tabs.length > 1 ? '' : ' notabs'}">${tabs.length > 1 ? tabBar('Workflow', tabs.map(([k, l]) => [k, `#/workflows/${id}/${k}`, l]), tab) : ''}
       ${tab === 'flow' && !old && w.waiting && w.installed ? `<span class="small soft">Showing version ${w.waiting.version}, waiting for you</span>` : ''}
-      ${tab === 'flow' || old ? `<nav class="seg-switch" aria-label="Workflow view">${['map', 'steps'].map(v => `<a href="${old ? `#/workflows/${id}/versions/${old.version}` : `#/workflows/${id}/flow${sel ? '/' + sel : ''}`}" data-flowview="${v}" ${UI.flowView === v ? 'aria-current="page"' : ''}>${cap(v)}</a>`).join('')}</nav>` : ''}</div>${body}
+      ${tab === 'flow' || old ? `<nav class="seg-switch" aria-label="Workflow view">${['map', 'steps'].map(v => `<a href="${old ? `#/workflows/${id}/versions/${old.version}` : `#/workflows/${id}/flow${sel ? '/' + sel : ''}`}" data-flowview="${v}" ${wfView() === v ? 'aria-current="page"' : ''}>${cap(v)}</a>`).join('')}</nav>` : ''}</div>${body}
     <details class="tech" data-keep="wfreads:${id}" ${UI.openGroups['wfreads:' + id] ? 'open' : ''}><summary>What your agent reads${w.changedOutside ? ' ' + chip('Changed outside LAE', 'warn') : ''}</summary>
       ${copies.length ? `<ul class="wfcopies">${copies.map(c => `<li><span class="mono">${esc(c.path)}</span> · ${COPY[c.state]}</li>`).join('')}</ul><p class="small soft">LAE never overwrites an edited copy. Your agent can turn the edit into the next version for you to approve.</p>` : ''}
-      <pre style="margin-top:10px">${esc(w.skillText)}</pre></details></div>`;
+      <div class="wfreads">${richBlock(w.skillText.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''))}</div></details></div>`;
 }
 /* A decision on a workflow's page. A refusal (stale page, a copy edited by hand, LAE not running) shows once, in
    the version row whose button was pressed; the next try clears it. */

@@ -477,14 +477,15 @@
     // owner moves down, rather than columns cut at the canvas's edge.
     const widestAll = Math.max(...[nodes, ...spec.rows.map(r => r.nodes)].flat().map(n => n.w));
     const narrow = (2 * widestAll + MIN_GAP) * READABLE + 2 * Math.min(pad, FOCUS_PAD) > view[0];
+    // `small`: every box at its size without its summary (narrower too, when its title allows), the rows' as well.
     const grid = small => {
-      const core = small ? nodes.map(n => ({...n, ...n.small})) : nodes;
-      const widest = Math.max(...[core, ...spec.rows.map(r => r.nodes)].flat().map(n => n.w));
+      const shrink = ns => small ? ns.map(n => ({...n, ...n.small})) : ns, core = shrink(nodes), rowsOf = spec.rows.map(r => ({...r, nodes: shrink(r.nodes)}));
+      const widest = Math.max(...[core, ...rowsOf.map(r => r.nodes)].flat().map(n => n.w));
       let best = null;
       for (let columns = 1; columns <= (narrow ? 1 : Math.min(6, Math.max(1, core.length))); columns++) {
         const {across, downs} = gaps(columns);
         const all = {core: {nodes: [], edges: []}, rows: [{key: 'core', title: '', nodes: core, edges: [], across, downs},
-          ...spec.rows.map(r => ({...r, edges: [], across}))]};
+          ...rowsOf.map(r => ({...r, edges: [], across}))]};
         const L = compose(all, {...opts, wrap: columns * widest + (columns - 1) * across, grid: {across, rowGap: ROWS_APART}});
         // Its boxes all fit across at 85 % (the view less Fit's 16 px margins; they keep 4 px from the canvas's sides), so
         // Fit never cuts a box at the canvas's sides. One column always counts.

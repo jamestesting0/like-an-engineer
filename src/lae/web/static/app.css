@@ -239,6 +239,14 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
    readers, in hidden words. */
 .cnt{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--neutral-soft);color:var(--ink2);font-size:12px;font-weight:600;line-height:1;vertical-align:middle;white-space:nowrap}
 
+/* A popover (components.js popover()): a small panel over the page, under the button that opens it. */
+.pop{inset:auto;margin:0;box-sizing:border-box;width:max-content;max-width:min(360px,calc(100vw - 16px));padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--raise);color:var(--ink);box-shadow:0 10px 30px rgb(16 20 18 / .22);font-size:13.5px;line-height:1.45;overflow:auto}
+.pop-h{margin:0 0 8px;font-weight:600}
+.poplist{list-style:none;margin:0 0 10px;padding:0}
+.poplist li{display:flex;flex-direction:column;gap:1px;padding:5px 0}
+.poplist a{font-weight:600;text-decoration:none;color:var(--ink)}
+.poplist a:hover{color:var(--accent-ink)}
+
 /* collections */
 .coll{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
 /* Narrow enough that "3 of 19 · Clear filters" stays on the row's end beside every filter. */
@@ -339,11 +347,13 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
    scrolls on its own (its text was sliced at the bottom): it grows, and holds still once its end is in view
    (stickPanel() sets its top). */
 @media (min-width:1081px){.mapgrid>#compdetail{position:sticky;top:20px}}
-.legend .more-cue{margin-left:auto}
-.legend .more-cue + .zoomctl{margin-left:0}
 .hint-touch{display:none}
 @media (pointer:coarse){.hint-touch{display:inline}.hint-mouse{display:none}}
-.canvas{position:relative;height:clamp(380px,calc(100vh - 276px - var(--band,0px)),780px);background:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);overflow:hidden;overflow:clip;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.canvaswrap{position:relative}
+/* The map's own controls on its lower right corner, over the canvas (Fit keeps the drawing above them). */
+.mapctl{position:absolute;right:10px;bottom:10px;z-index:2;display:flex;align-items:center;gap:6px}
+.mapctl .btn{background:var(--raise);box-shadow:0 1px 3px rgb(16 20 18 / .14)}
+.canvas{position:relative;height:clamp(380px,calc(100vh - 218px - var(--band,0px)),860px);background:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);overflow:hidden;overflow:clip;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
 .canvas.dragging{cursor:grabbing}
 .maptool{display:flex;align-items:center;gap:8px;padding:6px 14px}
 .maptool .scope{display:flex;align-items:center;gap:10px;font-size:14px;margin-right:auto;flex:1 1 auto;min-width:0}
@@ -352,17 +362,40 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .maptool .crumbs{min-width:0;line-height:1.35}
 .maptool>*{flex:none}
 .maptool>.scope{flex:1 1 auto}
-@media (max-width:599px){.maptool{flex-wrap:wrap}}
-.zoomctl{display:inline-flex;align-items:center;gap:6px}
-.zoomctl .zoom{font-size:12.5px;color:var(--ink3);min-width:40px;text-align:center}
+/* Zoom out, Fit (its percentage) and zoom in: one control. */
+.zoomctl{display:inline-flex;align-items:center;border-radius:9px;box-shadow:0 1px 3px rgb(16 20 18 / .14)}
+.mapctl .zoomctl .btn{box-shadow:none;border-radius:0;margin-left:-1px}
+.zoomctl .btn:first-child{border-radius:9px 0 0 9px;margin-left:0}
+.zoomctl .btn:last-child{border-radius:0 9px 9px 0}
+.zoomctl .zoom{min-width:78px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.zoomctl .btn:hover,.zoomctl .btn:focus-visible{position:relative;z-index:1}
+/* The toolbar's buttons say their words beside their icons; on a phone, the icons alone (named for screen readers),
+   and the breadcrumb is the level's own name, so the toolbar keeps to one row. */
+/* What may be out of date: a warning chip, as tall as the buttons beside it. */
+.maptool .chip{flex:none;font:inherit;font-size:12.5px;font-weight:550;cursor:pointer;height:36px;box-sizing:border-box}
+.maptool .chip:hover{border-color:currentColor}
+.findbtn{display:none}
+@media (min-width:600px){.findpop{display:contents}}
+@media (max-width:599px){
+  .maptool{gap:6px;padding:6px 10px}
+  .maptool .bt{display:none}
+  .maptool .btn:has(.bt){width:44px;padding:0}
+  .maptool .crumbs>:not(strong){display:none}
+  .maptool .chip{height:44px;padding:2px 12px}
+  .findbtn{display:inline-flex}
+  /* While the diagram shows, Find is in the list view (the toolbar's row is full). */
+  .mappanel:has(#canvas) .findbtn{display:none}
+  .findpop{width:min(340px,calc(100vw - 16px));overflow:visible}
+  .findpop .findwrap,.findpop .search{display:block;width:100%;max-width:none}
+}
 .crumbs a{color:var(--ink2)}
 .crumbs a:hover{color:var(--ink);text-decoration:underline}
 .crumbs strong{font-weight:600}
-.legend{display:grid;gap:4px;padding:4px 14px 6px;font-size:12.5px;color:var(--ink2)}
-.legend .lg,.legend .lg2{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px}
-.legend .lg2 .zoomctl{margin-left:auto}
-.legend svg{vertical-align:-1px;margin-right:6px}
-.legend svg.i{width:15px;height:15px;vertical-align:-3px}
+/* The key to the map, in its popover. */
+.keylist{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px}
+.keylist li{display:flex;align-items:center;gap:10px}
+.keylist svg,.keyarr{flex:none;min-width:30px;color:var(--ink3);font-weight:600;white-space:nowrap}
+.pop .hint-mouse,.pop .hint-touch{margin:0}
 /* The stage is drawn at 100 % and moved and scaled as one; boxes and labels are HTML so text wraps and is measured. */
 .mstage{position:absolute;left:0;top:0;transform-origin:0 0;visibility:hidden}
 .mstage.placed{visibility:visible}
@@ -375,7 +408,8 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .medge.reach{stroke-width:1.5;stroke-dasharray:5 4}
 .marr{fill:var(--ink3)}
 .marr.on{fill:var(--ink)}
-.mlabel{position:absolute;max-width:180px;padding:1px 8px 2px;border-radius:9px;background:var(--canvas);color:var(--ink2);font:500 13px/17px var(--font);text-align:center;white-space:normal;overflow-wrap:anywhere;pointer-events:none;transition:opacity .15s}
+/* A line's label is a pill the line runs into and out of, on the line: never a gap in it. */
+.mlabel{position:absolute;max-width:180px;padding:0 7px 1px;border:1px solid var(--line);border-radius:9px;background:var(--raise);color:var(--ink2);font:500 13px/17px var(--font);text-align:center;white-space:normal;overflow-wrap:anywhere;pointer-events:none;transition:opacity .15s}
 .mlabel.on{color:var(--ink);font-weight:650}
 .mlabel.dim{color:var(--ink3)}
 .canvas.busy .mlabel:not(.on){visibility:hidden}
@@ -400,8 +434,8 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .mbox.tagged .mkt{display:none}
 .mband-t{position:absolute;margin:0;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3);white-space:nowrap}
 .canvas.focus .mlabel{display:none}
-.mfocus-note{display:none}
-.mappanel:has(.canvas.focus) .mfocus-note{display:inline}
+.keylist .mfocus-note{display:none}
+.mappanel:has(.canvas.focus) .keylist .mfocus-note{display:flex}
 .mchips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 14px 10px;font-size:13px}
 .mchipband{padding-top:8px;background:var(--canvas);border-top:1px solid var(--line2)}
 .mchipband .mchips{padding:0 14px 8px}
@@ -417,10 +451,10 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .mchip.on{background:var(--sel);color:var(--ink);font-weight:600}
 .mchip.dim{color:var(--ink2);background:none;border-color:var(--line2)}
 /* The map's controls: one height per row (36 px, 44 on a phone), centres lined up (DESIGN.md, Detail standard). */
-.maptool .btn,.maptool .search,.zoomctl .btn,.flowhead .btn{height:36px;box-sizing:border-box}
-.zoomctl .btn.icon,.maptool .btn.icon,.flowhead .btn.icon{width:36px;justify-content:center;padding:0}
-.zoomctl .zoom{line-height:36px}
-@media (max-width:599px){.maptool .btn,.maptool .search,.zoomctl .btn,.flowhead .btn{height:44px}.zoomctl .btn.icon,.maptool .btn.icon,.flowhead .btn.icon{width:44px}}
+.maptool .btn,.maptool .search,.mapctl .btn,.flowhead .btn{height:36px;box-sizing:border-box}
+.mapctl .btn.icon,.maptool .btn.icon,.flowhead .btn.icon{width:36px;justify-content:center;padding:0}
+@media (max-width:599px){.maptool .btn,.maptool .search,.mapctl .btn,.flowhead .btn{height:44px}.mapctl .btn.icon,.maptool .btn.icon,.flowhead .btn.icon{width:44px}
+  .mapctl .bt,.zoomctl #zoomlbl{display:none}.mapctl .btn.small{width:44px;min-width:0;padding:0}}
 .canvas:focus,.mbox:focus:not(:focus-visible){outline:none}
 .flowhead{display:flex;align-items:center;gap:10px 16px;padding:12px 20px}
 .flowhead-t{flex:1 1 auto;min-width:0}
@@ -433,6 +467,8 @@ body.fullmap .flowcard .fl-text{font-size:18px;max-width:none}
 body.fullmap .flowcard .fl-part{font-size:15px;line-height:24px}
 body.fullmap .flowcard .fl-if{font-size:16px;max-width:none}
 body.fullmap .flowcard .flowhead h2{font-size:22px}
+/* A flow's name is on its pill; in full screen, where the pill isn't, its heading shows. */
+body.fullmap .flowcard h2.fs-show{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal}
 /* Full screen: the diagram fills the window, its details a sheet beside it (below it in one column) that can be hidden. */
 body.fullmap{overflow:hidden}
 body.fullmap .fullable{position:fixed;inset:0;z-index:80;margin:0;padding:12px;box-sizing:border-box;background:var(--bg);overflow:auto;border-radius:0}
@@ -443,6 +479,7 @@ body.fullmap .mapcol{display:flex;flex-direction:column;min-height:0}
 body.fullmap .mapcol>.mappanel{flex:1 1 auto}
 body.fullmap .mstory{display:none}
 body.fullmap .mappanel{display:flex;flex-direction:column;min-height:0}
+body.fullmap .mappanel .canvaswrap{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
 body.fullmap .mappanel .canvas{flex:1 1 auto;height:auto;min-height:0}
 body.fullmap .mapgrid>#compdetail{overflow:auto;min-height:0;position:static}
 /* In full screen the details sheet scrolls on its own: while there's more below, its foot fades. */
@@ -457,6 +494,12 @@ body.fullmap .mapgrid>#compdetail.more{-webkit-mask-image:linear-gradient(#000 c
 .conns>li{padding:5px 0;line-height:1.4}
 /* A connection's row: the row that opens to its links, and its map button beside it. */
 .conns>li:has(>.btn.icon){display:flex;align-items:flex-start;gap:4px}
+/* A column of the same map button beside every row was repeated UI: with a mouse it shows on the row it's on (or the
+   one the keyboard is in); on touch, always. The same for a part's row in Files. */
+@media (hover:hover) and (pointer:fine){
+  .conns>li>.btn.icon,.fpart-h>.btn.icon{opacity:0;transition:opacity .12s}
+  .conns>li:hover>.btn.icon,.conns>li:focus-within>.btn.icon,.fpart-h:hover>.btn.icon,.fpart-h:focus-within>.btn.icon{opacity:1}
+}
 .conns>li>details.crow{flex:1 1 auto;min-width:0}
 .conns>li>.btn.icon{flex:none;margin:-4px -6px -4px 0}
 .conns .cw{color:var(--ink3);margin-right:2px}
@@ -475,6 +518,8 @@ details.under summary{cursor:pointer;color:var(--ink3)}
    names wrapped in the narrow panel, or the count fell onto a line of its own). */
 .conns.thru details.crow>summary{grid-template-columns:auto minmax(0,1fr)}
 .conns.thru .thru-n{grid-column:2;font-size:13px}
+/* A row through one part opens to nothing: its name lines up with the names of the rows that open. */
+.conns.thru .trow{display:flex;flex-direction:column;padding-left:var(--chev-w,17px)}
 /* A lone quiet button under a list starts its words on the list's edge (its padding and border hang outside it). */
 #compdetail .conns + .btn.quiet,#compdetail .mcan > .btn.quiet{margin-left:-7px}
 /* A link's arrow stays with its last word. */
@@ -499,6 +544,20 @@ details.under ul{margin:4px 0 0;padding-left:18px}
 .mdoes h3,.mcando h3,.mfiles-h{font-size:15px;font-weight:650;margin:0 0 8px}
 .mdoes .prose p{margin:0 0 8px;line-height:1.5;font-size:15px;max-width:72ch}
 .mfiles-h{margin-top:8px}
+/* A part's own page names it at the top of its main column. */
+.mhead{margin:10px 0 4px}
+.mhead h2{font-size:22px;letter-spacing:-.015em;margin:0 0 4px}
+.mhead .soft{max-width:72ch}
+/* What people can do: the runs after the first under small headings; maintainers' commands folded away. */
+.mcando .crun{font-size:13.5px;color:var(--ink3);font-weight:600;margin:16px 0 2px}
+.mcando details.crun{margin:12px 0 0}
+.mcando details.crun>summary{color:var(--ink2)}
+/* Beside a part's own page the details start with its connections (their name is for screen readers). */
+#compdetail>h2.sr+section{margin-top:0}
+/* The rest of a part's details, behind one "More". */
+#compdetail .pmore{margin-top:20px;border-top:1px solid var(--line2);padding-top:12px}
+#compdetail .pmore>summary{font-size:14px;margin-top:0}
+#compdetail .pmore>section:first-of-type{margin-top:10px}
 .mstory{margin-top:22px;padding:4px 20px 8px}
 table.ctable{width:100%;border-collapse:collapse;font-size:14px;line-height:1.5}
 table.ctable td{padding:12px 16px 12px 0;border-top:1px solid var(--line2);vertical-align:baseline}
@@ -514,6 +573,9 @@ ul.cando>li::before{content:'·';display:inline-block;width:12px;text-indent:0;c
 
 .fsum{margin:8px 0 2px}
 .fgroup{margin-top:16px}
+/* A folder with one file is a row of its own ("templates/orders.html"), under the heading before it. */
+.fgroup.floose{margin-top:0}
+.fgroup.floose+.fgroup:not(.floose),.fgroup.floose:first-child{margin-top:16px}
 .fdir{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-size:13.5px;font-weight:600;color:var(--ink);margin:0 0 4px}
 .fdir .fr{font-weight:400;color:var(--ink2)}
 .flist{list-style:none;margin:0;padding:0}
@@ -610,8 +672,7 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .fl-part{display:inline-flex;align-items:center;margin-right:4px;padding:0 9px;border:1px solid transparent;border-radius:999px;background:var(--neutral-soft);color:var(--ink);font-size:13px;font-weight:600;line-height:20px;text-decoration:none;white-space:nowrap;vertical-align:1px}
 a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
 .fl-body details.more p{margin-top:2px}
-.fl-show{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:550;text-decoration:none}  /* a quiet action: its icon and words, never underlined */
-.fl-show svg.i{width:16px;height:16px}
+.fl-act .fl-show{margin-top:-5px}
 .fl-step[tabindex]{cursor:pointer;outline:none}
 /* The mouse on a step shows it can be chosen; it never hides that a step is chosen. */
 .fl-step[tabindex]:not(.sel):not(.hi):hover{background:var(--sunk)}
@@ -631,7 +692,7 @@ a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
   /* On a phone the column is a 44 px button with the map icon; its name is said to screen readers. */
   /* On the part's line: a 44 px button standing on that line's middle, the words under it the row's whole width. */
   .fl-act{min-width:44px;height:44px;margin:-10px 0 0 8px;padding-right:8px}
-  .fl-show{width:44px;height:44px;justify-content:center}
+  .fl-act .fl-show{width:44px;height:44px;margin-top:0;padding:0;justify-content:center}
   .fl-show-t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
 
@@ -936,9 +997,10 @@ h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
 .wfsteps li:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .wftop{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:12px}
 .wftop .crumb{margin:0}
-.wfpick{display:flex;align-items:center;gap:10px;min-width:0}
-.wfpick .lbl{margin:0}
-.wfpick select{max-width:min(420px,100%);text-overflow:ellipsis}
+/* What the agent reads, rendered. */
+.wfreads{margin-top:10px;max-width:80ch}
+.wfreads h4.rb{font-size:14px;margin:14px 0 4px}
+.wfreads p.rb{margin:0 0 6px}
 .wfsteps .lvline{display:inline-flex;gap:6px;align-items:flex-start}
 .wfcopies{margin:8px 0;padding-left:18px;font-size:13.5px}
 .wfgroup-note{padding:0 20px 10px;margin-top:-6px}
@@ -958,8 +1020,7 @@ h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
 .wfbar.notabs>*{margin-bottom:0}
 /* On a phone the tabs keep their full width: when Map and Steps don't fit beside them, they move to a line above, so
    no tab is faded or cut. */
-@media (max-width:760px){.wfhead{grid-template-columns:minmax(0,1fr);padding:14px 16px 16px}.wfdetail{padding:14px 16px 16px}.wfgroup-note{padding:0 16px 10px}.wfbar{flex-wrap:wrap-reverse;align-items:flex-start}.wfbar .tabs{flex-shrink:0;mask-image:none;overflow:visible}.wfbar>.small{display:none}
-  .wfpick{flex:1 1 100%}.wfpick select{flex:1;min-width:0;max-width:none}}
+@media (max-width:760px){.wfhead{grid-template-columns:minmax(0,1fr);padding:14px 16px 16px}.wfdetail{padding:14px 16px 16px}.wfgroup-note{padding:0 16px 10px}.wfbar{flex-wrap:wrap-reverse;align-items:flex-start}.wfbar .tabs{flex-shrink:0;mask-image:none;overflow:visible}.wfbar>.small{display:none}}
 
 /* study page (studies.md §4) */
 .study-sec,.study-sec li[id]{scroll-margin-top:20px}

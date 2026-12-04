@@ -350,6 +350,16 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS}
   // 23. No block of text that is only punctuation (a guide row once showed ":" alone).
   for (const el of main.querySelectorAll('p, dd, td, li, div, span')) { if (!vis(el) || !shown(el) || diagram(el) || el.children.length || el.closest('pre, code, .mono, .diff, .wfdiff')) continue;
     if (/^[\s:;,.·—–-]+$/.test(el.textContent) && el.textContent.trim()) add('punct-only', el, JSON.stringify(el.textContent.trim()) + ' alone'); }
+
+  // 24. No column of the same icon button where a mouse can point: more than three shown at once down one list, each
+  // with the same icon (a map button beside every connection row read as repeated UI; it shows on the row under the
+  // mouse, and on touch, always).
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) { const cols = new Map();
+    for (const b of main.querySelectorAll('.btn.icon')) { const list = b.closest('ul, ol, .fbody'), use = b.querySelector('use')?.getAttribute('href');
+      if (!list || !use || diagram(b) || !vis(b) || !shown(b) || +getComputedStyle(b).opacity === 0) continue;
+      const k = [list, use, Math.round(b.getBoundingClientRect().left)]; let key = [...cols.keys()].find(x => x[0] === k[0] && x[1] === k[1] && x[2] === k[2]);
+      if (!key) cols.set(key = k, []); cols.get(key).push(b); }
+    for (const bs of cols.values()) if (bs.length > 3) add('icon-column', bs.at(-1), bs.length + ' identical icon buttons down one list, all shown'); }
   closed.forEach(d => { d.open = false; });
   return out;
 })()`;

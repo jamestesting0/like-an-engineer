@@ -78,7 +78,11 @@ const listed = await run(`Object.fromEntries([...document.querySelectorAll('#mai
   .map(x => [x.querySelector('h2').firstChild.textContent.trim(), [...x.querySelectorAll('a.rowlink')].map(a => [a.querySelector('.t').textContent, a.querySelector('p').textContent])]))`);
 check('each workflow is listed once: one in use with a new version waiting is under In use, and says so', listed['Waiting for you'].map(([t]) => t).join() === 'Put a new version live'
   && await run(`document.querySelectorAll('#main a[href="#/workflows/add-a-cake"]').length`) === 1
-  && listed['In use'].some(([t, line]) => t === 'Add a cake to the order page' && line.startsWith('Version 1 · version 2 waiting for you')), JSON.stringify(listed));
+  && listed['In use'].some(([t, line]) => t === 'Add a cake to the order page' && line.startsWith('Version 2 waiting for you')), JSON.stringify(listed));
+// An audit read "· You · Your agent · Render · No recorded uses yet" on every row.
+check('…each row its state as a chip, then when your agent uses it, and nothing more', await run(`[...document.querySelectorAll('#main .wflist a.rowlink')].filter(a => a.getAttribute('href').startsWith('#/workflows/') && !a.closest('section, details')?.querySelector('.wfgroup-note')).every(a => {
+    const p = a.querySelector('p'); return p.firstElementChild?.matches('.chip') && p.querySelectorAll('.chip').length === 1 && /^ (When |Only when you ask)/.test(p.textContent.slice(p.firstElementChild.textContent.length)) && !/recorded use|· You ·/.test(p.textContent); })`),
+  JSON.stringify(listed));
 await go('#/map/flows');
 check('How it works no longer offers the procedure', !(await run(`document.querySelector('#main').innerText`)).includes('The bakery packs the morning orders'));
 await go('#/map/flows/the-bakery-packs-the-morning-orders');
@@ -117,15 +121,14 @@ await press('.wfhead .wide details summary');
 await go('#/workflows');
 check('…and the list says when the version in use applies', (await run(`document.querySelector('#main a[href="#/workflows/add-a-cake"]').innerText`)).includes('When you ask to add a new cake to the menu'));
 await go('#/workflows/add-a-cake');
-check('the selector at the top shows the workflow open', await run(`document.getElementById('wfsel').selectedOptions[0].textContent`) === await text('#main h1'));
-await run(`document.getElementById('wfsel').focus()`);
-await key('p', 'KeyP', 80);
-// Typing into a select opens the system's menu, which hides the page and stops its scroll events until it's in front.
-await send('Page.bringToFront'); await sleep(200);
-// "p" picks the next title starting with P after the one open, so which one depends on the selector's order.
-const picked = await run(`document.getElementById('wfsel').selectedOptions[0].textContent`);
-check('…and choosing another opens it', /^P/.test(picked) && await run('location.hash') === '#/workflows/' + await run(`document.getElementById('wfsel').value`)
-  && await text('#main h1') === picked, `${await run('location.hash')} ${picked}`);
+// An audit counted the workflow's name three times at the top: the way back, a selector and the title.
+check('the page names its workflow once, in its title, under the way back to the list', !await run(`!!document.querySelector('#main select')`)
+  && await run(`document.querySelector('.wftop').innerText.trim()`) === 'Workflows' && await text('#main h1') === 'Add a cake to the order page');
+await press('#main details.tech > summary');
+check('"What your agent reads" is its instructions rendered, without the header block at their top', await run(`(() => { const d = document.querySelector('#main details.tech .wfreads');
+  return !!d && !/^---|^name:|^description:/m.test(d.innerText) && !!d.querySelector('h4, p') && !d.querySelector('pre:not(.cmds)'); })()`),
+  await run(`document.querySelector('#main details.tech')?.innerText.slice(0, 300)`));
+await press('#main details.tech > summary');
 
 // The selected step in the Steps list had the "Changed" chip's own tint, so the chip vanished into it.
 await go('#/workflows/add-a-cake/flow/4');
@@ -145,6 +148,13 @@ await run(`document.querySelector('.wstep[data-wstep="3"][tabindex]').focus()`);
 await key('Enter', 'Enter', 13);
 check('Enter on a step selects it', await selected() === '3' && (await text('#wfdetail')).includes('If the build fails → Your agent stops and tells you what failed'), await text('#wfdetail'));
 check('a loop is drawn back to the step it returns to', (await run(`[...document.querySelectorAll('.flowwrap text.el')].map(t => t.textContent)`)).includes('If it looks wrong · back to 3'));
+// An audit found steps cut with "…" ("Say which version to put live, or the…"). Every box holds its words whole.
+await run(`WFS().find(w => w.id === 'put-it-live').steps[0].text = 'Say which version to put live, or the latest one, and the day it may go out, and who should hear about it once it has gone out'; render(true)`); await sleep(300);
+check('a step\'s words are never cut: each box holds them whole, inside it', await run(`[...document.querySelectorAll('.flowwrap .wstep')].every(g => { const s = WFS().find(w => w.id === 'put-it-live').steps.find(x => String(x.n) === g.dataset.wstep);
+  const said = [...g.querySelectorAll(':scope > text:not(.n):not(.tag):not(.cond) tspan')].map(t => t.textContent).join(' '), r = g.querySelector('rect').getBBox(), t = g.querySelector(':scope > text:not(.n):not(.tag):not(.cond)').getBBox();
+  return !said.includes('…') && (g.classList.contains('branch') || said === s.text.replaceAll('\u0060', '')) && t.y + t.height <= r.y + r.height; })`),
+  await run(`[...document.querySelectorAll('.flowwrap .wstep')].map(g => [...g.querySelectorAll('tspan')].map(t => t.textContent).join(' ')).join(' | ')`));
+await reload();
 
 // --- the diagram's scroll position and the selection survive a refresh and Back ---
 await screen(900, 1000);
@@ -282,6 +292,9 @@ check('…and the list files it under Not in use yet', await run(`(() => { const
 await screen(390, 844, true);
 await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 await go('#/workflows/add-a-cake/flow');
+// An audit found the map on a phone: mostly empty lanes, its second step cut at the edge. The map chosen at desk width
+// above isn't taken to a phone.
+check('phone: Steps by default, though the map was chosen on a wider screen', await run(`document.querySelector('[data-flowview="steps"]').getAttribute('aria-current')`) === 'page' && await run(`!!document.querySelector('.wfsteps')`));
 // Closed again, as a refresh leaves it, so the page is as long before the refresh below as after it.
 if (await run(`document.querySelector('#main details.tech').open`)) await press('#main details.tech > summary');
 const sw = await rect('[data-flowview="map"]'); await tap(sw[0] + sw[2] / 2, sw[1] + sw[3] / 2);

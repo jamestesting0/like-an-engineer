@@ -52,7 +52,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button, g.wstep, li[data-wstep], [data-fstep][tabindex], [data-flowview], [data-mapview]'); if (!t) return;
   // A flow's step is selected by a click anywhere on it but its links and its technical detail.
   if (t.dataset.fstep) { if (!e.target.closest('a, details')) pickFlowStep(t); return; }
-  if (t.dataset.flowview) { e.preventDefault(); UI.flowView = UI.wf.view = t.dataset.flowview; wfKeep(); render(true); return; }
+  if (t.dataset.flowview) { e.preventDefault(); setFlowView(t.dataset.flowview); return; }
   if (t.dataset.jump) { document.getElementById(t.dataset.jump)?.scrollIntoView({block:'start'}); return; }
   if (t.dataset.studyStep) { const [sl, n] = t.dataset.studyStep.split(':'); UI.studyStep[sl] = +n; studyKeep(); render(true); document.querySelector(`[data-study-step="${sl}:${n}"]`)?.focus(); return; }
   if (t.dataset.stepsAll) { const sl = t.dataset.stepsAll; UI.studyAll[sl] = !UI.studyAll[sl]; studyKeep(); render(true); document.querySelector(`[data-steps-all="${sl}"]`)?.focus(); return; }
@@ -196,7 +196,6 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.id === 'flowsel') { location.hash = '#/map/flows/' + el.value; return; }
-  if (el.id === 'wfsel') { location.hash = '#/workflows/' + el.value; return; }
   if (el.type === 'radio' && el.name.startsWith('a-')) { const f = el.form, b = f.querySelector('button[type=submit]'), q = D.features.flatMap(x => x.questions || []).find(x => x.id === f.dataset.q); if (q && q.for !== 'client') b.innerHTML = `${icon('check')}Save: ${rich(el.value === '__own' ? 'my own answer' : el.value)}`; return; }
   if (el.dataset.coll && el.dataset.key !== 'q') { UI.coll[el.dataset.coll][el.dataset.key] = el.value; resetLimits(el.dataset.coll); render(true);
     (el.type === 'radio' ? document.querySelector(`input[name="${el.name}"]:checked`) : document.getElementById(el.id))?.focus(); return; }

@@ -47,6 +47,22 @@ const action = (label, ic, { href, attrs = '', cls = '' } = {}) => href
   : `<button class="btn quiet small${cls ? ' ' + cls : ''}" type="button"${attrs ? ' ' + attrs : ''}>${icon(ic)}${label}</button>`;
 // Navigation on a heading row: an icon button, its tooltip and accessible name saying where it goes.
 const iconLink = (ic, label, href, attrs = '') => `<a class="btn icon quiet small" href="${href}" title="${label}" aria-label="${label}"${attrs ? ' ' + attrs : ''}>${icon(ic)}</a>`;
+// A popover: a button that opens a small panel under it, over the page (the browser's Popover API: Esc, a click
+// outside or the button again closes it). `trigger`: the button's inside; `cls`: its classes; `label`: its accessible
+// name and tooltip, for a button whose inside is an icon or a few words; `panel`: classes for the panel.
+const popover = (id, trigger, body, { cls = 'btn small', label = '', panel = '' } = {}) =>
+  `<button class="${cls}" type="button" popovertarget="${id}"${label ? ` title="${label}" aria-label="${label}"` : ''}>${trigger}</button><div class="pop${panel ? ' ' + panel : ''}" id="${id}" popover>${body}</div>`;
+// A popover opens under its button, starting at the button's left edge when the button is in the left half of the
+// window and ending at its right edge otherwise, so it never needs measuring first; it follows the page as it scrolls.
+function placePop(p){
+  const b = document.querySelector(`[popovertarget="${CSS.escape(p.id)}"]`); if (!b) return;
+  const r = b.getBoundingClientRect(), left = r.left + r.width / 2 < innerWidth / 2;
+  Object.assign(p.style, {top: r.bottom + 6 + 'px', bottom: 'auto', left: left ? r.left + 'px' : 'auto', right: left ? 'auto' : innerWidth - r.right + 'px',
+    maxWidth: Math.min(360, left ? innerWidth - r.left - 8 : r.right - 8) + 'px', maxHeight: Math.max(120, innerHeight - r.bottom - 14) + 'px'});
+}
+document.addEventListener('beforetoggle', e => { if (e.target.classList?.contains('pop') && e.newState === 'open') placePop(e.target); }, true);
+addEventListener('scroll', () => document.querySelectorAll('.pop:popover-open').forEach(placePop), {passive: true, capture: true});
+addEventListener('resize', () => document.querySelectorAll('.pop:popover-open').forEach(placePop));
 
 // A choice of two to four, as a segmented control: `opts` are [value, label, hint, disabled].
 const segc = (name, cur, opts, labelledby, attrs = '') => `<div class="segc" role="radiogroup" aria-labelledby="${labelledby}">${opts.map(([v, l, , dis]) => `<label><input type="radio" name="${name}" value="${esc(v)}" ${cur === v ? 'checked' : ''} ${dis ? 'disabled' : ''} ${attrs}>${boldSafe(l)}</label>`).join('')}</div>`;

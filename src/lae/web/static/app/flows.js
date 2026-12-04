@@ -4,9 +4,11 @@
 
 const measureCtx = document.createElement('canvas').getContext('2d');
 const textW = (t, font = '500 14.5px') => { measureCtx.font = `${font} ${getComputedStyle(document.body).fontFamily}`; return measureCtx.measureText(t).width; };
-function wrapText(t, maxW, font, max = 2){ const W = x => textW(x, font), lines = ['']; t.split(' ').forEach(w => {
-  if (W(w) > maxW) { while (w.length > 1 && W(w + '…') > maxW) w = w.slice(0, -1); w += '…'; }  // one word wider than the box
-  const cur = lines.at(-1), next = cur ? cur + ' ' + w : w; if (cur && W(next) > maxW) lines.push(w); else lines[lines.length - 1] = next; });
+// Words wrapped to lines `maxW` wide; past `max` lines the last ends in "…" (Infinity: every line, nothing cut). A word
+// wider than a line is broken where it reaches the edge.
+function wrapText(t, maxW, font, max = 2){ const W = x => textW(x, font), lines = [''], words = [];
+  t.split(' ').forEach(w => { while (W(w) > maxW && w.length > 1) { let k = w.length - 1; while (k > 1 && W(w.slice(0, k)) > maxW) k--; words.push(w.slice(0, k)); w = w.slice(k); } words.push(w); });
+  words.forEach(w => { const cur = lines.at(-1), next = cur ? cur + ' ' + w : w; if (cur && W(next) > maxW) lines.push(w); else lines[lines.length - 1] = next; });
   if (lines.length > max) { let l = lines[max - 1].replace(/…$/, ''); while (l.includes(' ') && W(l + '…') > maxW) l = l.slice(0, l.lastIndexOf(' ')); lines[max - 1] = l + '…'; }
   return lines.slice(0, max); }
 function laneName(fl, c){
@@ -21,18 +23,22 @@ function laneName(fl, c){
 function flowList(fl, steps, branches, {base = null, sel = null, hi = null} = {}){
   const name = c => laneName(fl, c), chip = c => Object.hasOwn(D.comps, c) ? `<a class="fl-part" href="${partHref(c)}">${esc(name(c))}</a>` : `<span class="fl-part">${esc(name(c))}</span>`;
   const stepHref = n => base ? `${base}/${n}` : null;
+  // A part is named where its run of steps starts: a step (or a branch) by the part named just before it, on the
+  // step or branch above, doesn't repeat it.
+  let last = null;
+  const once = c => { const same = c === last; last = c; return same ? '' : chip(c) + ' '; };
   const rows = steps.map((s, i) => {
     const n = i + 1, on = sel === n, cls = on ? ' sel' : hi == null ? '' : i === hi ? ' hi' : ' dim';
     // "Show on map" sits at the right of the step's first line, in room every step keeps there, so selecting a step
     // moves nothing below it, and the words below that line use the row's whole width (on a phone, the part's line).
-    const show = !base ? '' : `<span class="fl-act">${on && Object.hasOwn(D.comps, s.c) ? `<a class="fl-show" href="${partHref(s.c)}" aria-label="Show ${esc(name(s.c))} on the map">${icon('map')}<span class="fl-show-t">Show on map</span></a>` : ''}</span>`;
+    const show = !base ? '' : `<span class="fl-act">${on && Object.hasOwn(D.comps, s.c) ? action('<span class="fl-show-t">Show on map</span>', 'map', { href: partHref(s.c), cls: 'fl-show', attrs: `aria-label="Show ${esc(name(s.c))} on the map"` }) : ''}</span>`;
     // The code's own names in a step go to its Technical detail.
     const [said, names] = ownerWords(s.text), tech = [...s.tech, ...names];
     const step = `<div class="fl-row fl-step${cls}" data-fstep="${n}"${base ? ' tabindex="0"' : ''}${on ? ' aria-current="step"' : ''}><span class="stepn">${n}</span>
-      <div class="fl-body">${show}<p class="fl-text">${chip(s.c)} <span class="fl-say">${rich(said)}</span>${s.added ? ' ' + chip('New or reworded in this version', 'accent') : ''}</p>
+      <div class="fl-body">${show}<p class="fl-text">${once(s.c)}<span class="fl-say">${rich(said)}</span>${s.added ? ' ' + chip('New or reworded in this version', 'accent') : ''}</p>
         ${tech.length ? `${disclosure('Technical detail', `<p class="mono">${tech.map(esc).join('<br>')}</p>`)}` : ''}</div></div>`;
     const branchRows = branches.filter(b => b.after === i).map(b => `<div class="fl-row fl-branch${b.back != null ? ' loop' : ''}"><span></span>
-      <div class="fl-if"><p class="fl-cond">${b.back != null ? icon('undo') : ''}${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? action(`Back to step ${b.back}`, 'up', { href: stepHref(b.back) }) : `Back to step ${b.back}`) : `${chip(b.c)} ${rich(b.t)}`}</p></div></div>`).join('');
+      <div class="fl-if"><p class="fl-cond">${b.back != null ? icon('undo') : ''}${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? action(`Back to step ${b.back}`, 'up', { href: stepHref(b.back) }) : `Back to step ${b.back}`) : `${once(b.c)}${rich(b.t)}`}</p></div></div>`).join('');
     return `<li>${step}${branchRows}</li>`; }).join('');
   return `<div class="flowlist"${base ? ` data-base="${base}"` : ''}><ol aria-label="${esc(bare(fl.title))}: ${plural(steps.length, 'step')}">${rows}</ol></div>`;
 }
@@ -54,9 +60,8 @@ function vFlows(id, extra){
   return head + picker + flowPanel(fl, extra) + '</div>';
 }
 /* A flow's version rows and its steps. `extra`: `v<n>` opens an approved version, read-only; a number selects that
-   step of the latest. `alone`: the flow is the whole page (a documented procedure under Workflows), so the page's
-   title already names it. */
-function flowPanel(fl, extra, alone){
+   step of the latest. */
+function flowPanel(fl, extra){
   const want = /^v\d+$/.test(extra || '') ? +extra.slice(1) : null, sel = /^\d+$/.test(extra || '') ? +extra : null;
   const old = want ? fl.versions.find(x => x.v === want && (fl.draft || x !== fl.versions[0])) : null;
   const shownV = old ? old.v : fl.draft ? fl.draft.v : fl.versions.length ? fl.versions[0].v : 0;
@@ -74,11 +79,14 @@ function flowPanel(fl, extra, alone){
     else if (fl.versions.length) { const x = fl.versions[0];
       ver = `${verLine(x)}${used.length ? ` · used by ${used.map(l => `<a href="#/activity/${l.id}">${rich(l.title)}</a>`).join(', ')}` : ''}`;
       acts = fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">${icon('undo')}Withdraw approval</button>` : ''; }
-    if (fl.learned) rows += `<div class="verrow"><span class="soft">How it works today, read from the code by your agent${fl.learned !== 'now' ? ` when LAE started (${fmtShort(fl.learned)})` : ''}. If a step is wrong, tell your agent.</span></div>`;
+    // A flow read from the code says so in its header line, once (said in a row of its own, on every flow, it read
+    // as the flow's introduction).
+    if (fl.learned && !ver) ver = `Read from the code by your agent${fl.learned !== 'now' ? ` when LAE started, ${fmtShort(fl.learned)}` : ''}`;
     rows += fl.versions.slice(fl.draft ? 0 : 1).map(x => `<div class="verrow"><span>${verLine(x).replace('</strong> ·', '</strong> <span class="soft">·')}</span></span><span class="actions"><a class="btn small quiet" href="${flowHref(fl)}/v${x.v}">${icon('go')}View</a>${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
   }
-  // A procedure's page already has its title, so there the heading is for screen readers.
-  return `<section class="panel fullable flowcard" aria-labelledby="fl-h"><div class="flowhead"><div class="flowhead-t"><h2 id="fl-h"${alone ? ' class="sr"' : ''}>${rich(fl.title)}</h2>${ver ? `<p class="small soft">${ver}</p>` : ''}</div><span class="actions">${acts}${fullButton()}</span></div>
+  // The flow's name is on the pill above it (or a procedure's page title), so its heading is for screen readers, and
+  // shows in full screen, where the pill isn't.
+  return `<section class="panel fullable flowcard" aria-labelledby="fl-h"><div class="flowhead"><div class="flowhead-t"><h2 id="fl-h" class="sr fs-show">${rich(fl.title)}</h2>${ver ? `<p class="small soft">${ver}</p>` : ''}</div><span class="actions">${acts}${fullButton()}</span></div>
     ${fl.summary ? `<p class="fl-summary">${rich(fl.summary)}</p>` : ''}${rows}
     ${steps.length ? flowList(old ? {...fl, lanes:old.lanes} : fl, steps, branches, {base:old ? null : flowHref(fl), sel}) : '<p class="soft" style="padding:4px 20px 18px">No steps yet. Your agent writes them when it describes how this works.</p>'}
   </section>`;

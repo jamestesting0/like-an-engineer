@@ -139,12 +139,12 @@ try {
     // dots beside the steps couldn't be read either (owner-project review, item 6): each step names its part in a chip.
     check('…each step naming its part in a chip, with no rail of dots and no sideways header', !list?.rail && !list.header
       && JSON.stringify(list.chips) === JSON.stringify(['Order pages', 'Order server', 'Order server', 'Email sender']), JSON.stringify(list));
-    // The flow's summary ran on in the version row (final review, item 14). The card's header names the flow, with its
-    // version, Approve and full screen (owner-project review, item 14); the picker above names it once more.
+    // The flow's summary ran on in the version row (final review, item 14). The picker above names the flow; the card's
+    // heading, which repeated it, is for screen readers (an audit), its header row the version, Approve and full screen.
     const head = await run(`(() => { const title = 'Lena changes a cake’s price', seen = [], w = document.createTreeWalker(document.getElementById('main'), NodeFilter.SHOW_TEXT);
       while (w.nextNode()) if (w.currentNode.nodeValue.trim() === title && w.currentNode.parentElement.getBoundingClientRect().width > 2) seen.push(w.currentNode.parentElement.tagName);
-      return { seen, rows: [...document.querySelectorAll('#main .verrow')].map(r => r.textContent).join(' | '), summary: document.querySelector('#main .fl-summary')?.textContent }; })()`);
-    check('…its title heads its card (and is the chosen one above), its summary on its own line, not in the version row', head.seen.length === 2 && head.seen.includes('H2')
+      return { seen, h2: document.querySelector('#main .flowhead h2.sr')?.textContent, rows: [...document.querySelectorAll('#main .verrow')].map(r => r.textContent).join(' | '), summary: document.querySelector('#main .fl-summary')?.textContent }; })()`);
+    check('…its name said once, on the chosen pill above (its card\'s heading for screen readers), its summary on its own line, not in the version row', head.seen.length === 1 && head.h2 === 'Lena changes a cake’s price'
       && head.summary === 'How a new price reaches the order page and the bakery.' && !head.rows.includes('How a new price'), JSON.stringify(head));
     await press('#main .fl-step[data-fstep="3"] .fl-say');
     check('clicking a step marks it and puts it in the address, with Show on map leading to its part', (await run('location.hash')) === `${fhash}/3`

@@ -222,8 +222,8 @@ if (LARGE) {
       rows: [['shared', L.shared], ['support', L.support]].map(([key, ids]) => ({ key, title: key, nodes: ids.map(id => box(id, 64)), edges: within(ids) })) };
     const opts = { view, pad: 20 };
     const out = readable(spec, opts);
-    const shown = out.compact ? spec.core.nodes.map(n => ({ ...n, ...n.small })) : spec.core.nodes;
-    const drawn = out.focus ? { nodes: [...shown, ...spec.rows.flatMap(r => r.nodes)], edges: [] }
+    const shrink = ns => out.compact ? ns.map(n => ({ ...n, ...n.small })) : ns, shown = shrink(spec.core.nodes);
+    const drawn = out.focus ? { nodes: [...shown, ...shrink(spec.rows.flatMap(r => r.nodes))], edges: [] }
       : { nodes: [...spec.core.nodes, ...spec.rows.flatMap(r => r.nodes)], edges: [...spec.core.edges, ...spec.rows.flatMap(r => r.edges)] };
     const m = measure(drawn, out), fail = [...m.problems];
     if (out.zoom < 0.85) fail.push(`shown at ${Math.round(out.zoom * 100)} %`);
