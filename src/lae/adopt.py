@@ -213,6 +213,7 @@ def survey_text(data: dict) -> str:
         lines.append("Very large files: " + ", ".join(data["large"][:5]))
     e = data["estimates"]
     lines.append(f"Reading estimate (model tokens): Quick ~{e['quick']:,} · Standard ~{e['standard']:,} (recommended) · Deep ~{e['deep']:,}")
+    lines.append("Choose how much to read with `lae adopt plan quick|standard|deep`.")
     return "\n".join(lines)
 
 
@@ -304,7 +305,16 @@ def progress(proj: Project) -> dict:
         if "survey" not in data["done"]:
             data["done"] = ["survey"] + data["done"]
         if gitops.has_head(proj.root) and any(c.trailers("LAE-Adopt") for c in gitops.history(proj.root)):
-            data["done"] = list(STEPS)
+            # The baseline finishes every step but those still waiting for the owner: learned items they haven't
+            # answered (review), a playbook proposal they haven't decided (playbook).
+            waiting = set()
+            learned = load(doc).blocks("Learned")
+            if any(b.get("state") in ("open", None, "") for b in learned):
+                waiting.add("review")
+            folder = proj.lae / "playbook" / "proposals"
+            if folder.is_dir() and any(load(p).meta.get("status") in ("open", "approved") for p in folder.glob("PB-*.md")):
+                waiting.add("playbook")
+            data["done"] = [s for s in STEPS if s not in waiting]
     return data
 
 

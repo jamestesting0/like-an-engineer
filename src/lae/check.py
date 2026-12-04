@@ -125,7 +125,7 @@ def run(store: Store, full: bool = False) -> tuple[list[str], list[str]]:
     # Everything that links work to a feature matches on the folder name, so a key or a typo silently unlinks it.
     slug_of_key = {f.key: f.slug for f in store.features}
     for d in [*store.log, *store.decisions]:
-        bad = [ref for ref in listed(d.meta.get("features")) if ref not in slug_of_key.values()]
+        bad = [ref for ref in listed(d.meta.get("features")) if ref not in slug_of_key.values() and ref not in slug_of_key]
         if bad:
             fixes = [f"{ref} → {slug_of_key[ref]}" for ref in bad if ref in slug_of_key]
             errors.append(f"{store.p.rel(d.path)}: `features:` takes a list of feature folder names (`lae list features`), "

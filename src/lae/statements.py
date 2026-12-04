@@ -639,7 +639,7 @@ def acted_on(store: Store, key: str, kind: str, version: Doc) -> list[Doc]:
     # `>=`: times have one-second precision, and work started in the freeze's second still came after it. A flow is
     # acted on by work that names it (`flow: <id>@v<n>`).
     return [d for d in store.log if str(d.meta.get("started", "")) >= frozen_at and
-            (feature_slug in listed(d.meta.get("features")) or key in " ".join(d.meta.get("steps") or [])
+            ({feature_slug, key} & set(listed(d.meta.get("features"))) or key in " ".join(d.meta.get("steps") or [])
              or (kind == "flow" and str(d.meta.get("flow") or "").startswith(key + "@")))]
 
 

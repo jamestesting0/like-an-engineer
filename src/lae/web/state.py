@@ -365,9 +365,10 @@ NOT_CHECKED = re.compile(r"^[*_]*(?:not\s+(?:yet\s+)?(?:checked|tried)|(?:wasn['
                          r"(?:didn['’]t|did not)\s+(?:yet\s+)?(?:check|try))(?:\s+yet)?[*_]*\s*[:.,—-]?[*_]*\s*", re.I)
 
 
-def known_feature(meta: dict, slugs: set[str]) -> str | None:
-    """The first of a record's `features:` that is a real feature folder name; `lae check` reports the others."""
-    return next((ref for ref in listed(meta.get("features")) if ref in slugs), None)
+def known_feature(meta: dict, slugs: dict[str, str]) -> str | None:
+    """The first of a record's `features:` that names a feature, by folder name or key, as its folder name; `lae
+    check` reports the others."""
+    return next((slugs[ref] for ref in listed(meta.get("features")) if ref in slugs), None)
 
 
 DOC_FILE = re.compile(r"(?:^|/)(?:docs?|adr)/|\.(?:md|rst|txt|adoc)$", re.I)
@@ -453,6 +454,15 @@ def runs_plain(runs: list[dict]) -> str | None:
     return "; ".join(r["plain"] for r in runs)
 
 
+def work_date(store: Store, text: str) -> str | None:
+    """When a history entry's work was done: the newest of the commits it names, as a range (`a1b2c3d..e4f5a6b`, its
+    end) or a list (`a1b2c3d, e4f5a6b`). None when it names none git knows."""
+    span = re.search(r"\b[0-9a-f]{7,40}\.\.([0-9a-f]{7,40})\b", text)
+    shas = [span.group(1)] if span else list(dict.fromkeys(re.findall(r"(?<![\w/])[0-9a-f]{7,40}(?![\w/])", text)))[:30]
+    dates = [d for d in (gitops.git(store.p.root, "show", "-s", "--format=%cI", sha, check=False).strip() for sha in shas) if d]
+    return max(dates, key=ids.parse_time) if dates else None
+
+
 def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str]) -> dict:
     m = doc.meta
     commit = engine.log_commit(doc) if m.get("outcome") != "in-progress" else None
@@ -476,9 +486,7 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str]) -> dict:
     started = m.get("started")
     if m.get("origin") == "history":
         not_checked = None  # history is never counted as checked; the row says it's from before LAE
-        span = re.search(r"\b[0-9a-f]{7,40}\.\.([0-9a-f]{7,40})\b", doc.section("Technical details") + " " + str(m.get("source") or ""))
-        when = gitops.git(store.p.root, "show", "-s", "--format=%cI", span.group(1), check=False).strip() if span else ""
-        started = when or started
+        started = work_date(store, doc.section("Technical details") + " " + str(m.get("source") or "")) or started
     out = {"id": m["id"], "date": local(started), "at": exact(started), "title": m.get("title"),
            "type": ", ".join(TYPE_LABELS.get(t, t.removeprefix("x-").replace("-", " ").capitalize()) for t in (m.get("type") or ["feature"])),
            "status": m.get("outcome"), "feature": known_feature(m, slugs) if len(listed(m.get("features"))) < 2 else None,
@@ -1095,7 +1103,7 @@ def _build(store: Store) -> dict:
     baseline = Baseline(store)
     statuses = {f.slug: [(b, engine.status(f, b)) for b in f.reqs()] for f in store.features}
     features = [feature_state(store, f, people, baseline, statuses[f.slug]) for f in store.features]
-    slugs = {f.slug for f in store.features}
+    slugs = {f.slug: f.slug for f in store.features} | {f.key: f.slug for f in store.features}
     inbox = [d for d in store.inbox if d.meta.get("status") == "open"]
     decisions = [decision_state(d, people, baseline, slugs, inbox) for d in store.decisions]
     log = sorted((log_state(store, engine, d, slugs) for d in store.log), key=lambda x: x["date"] or "", reverse=True)

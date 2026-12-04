@@ -184,7 +184,9 @@ def cmd_new(args):
                            {"kind": "log", "type": types, "outcome": "in-progress", "origin": "work",
                             "summary": args.summary or "", "features": [store.feature(args.feature).slug] if args.feature else [],
                             "delivers": [], "checked": [], "evidence": [], "steps": [], "decisions": [], "parts": [],
-                            "sessions": [s for s in [args.session or current_session(store)] if s], "started": ids.now_iso()},
+                            "sessions": [s for s in [args.session or current_session(store)] if s],
+                            # When the work was done: now, or for an entry written from history, the day it happened.
+                            "started": ids.date_iso(args.date) if args.date else ids.now_iso()},
                            LOG_SECTIONS, monthly=True)
         unknown_session = "" if doc.meta["sessions"] else (
             " No session recorded: LAE can't tell which conversation this is (no hooks here, and no session file of "
@@ -232,6 +234,11 @@ def cmd_new(args):
                     f"`- if <condition> → [{tag}] what happens`.")
         doc = new_doc(path, meta, PART_SECTIONS if kind == "part" else FLOW_SECTIONS)
         doc.save()
+        if kind == "part" and (meta.get("role") or "internal") != "service":
+            words = len(args.title.split())
+            fill += (" Plan for the map's rules now: a name of 1–4 words"
+                     + (f" (this one has {words} words; rename it with `lae map rename`)" if words > 4 else "")
+                     + ", and a part with more than about 25 source files, or a second job, gets parts of its own.")
         out(args, {"id": slug, "path": str(path)}, f"Created {store.p.rel(path)}. {fill}")
     elif kind == "study":
         from .studies import create
@@ -386,7 +393,10 @@ def cmd_statement(args):
         doc = st.health_set(store, args.id, args.state)
     else:
         raise LaeError(c)
-    committed(store, [store.lae], f"{c} {getattr(args, 'id', '') or getattr(args, 'key', '') or getattr(args, 'target', '') or ''}".strip())
+    if not (c in ("pref", "rule") and args.action == "propose"):
+        # What people say is committed at once, so it can't be lost or quietly changed. A proposal is the agent's own
+        # draft, nobody's statement yet: it goes in with the next commit of records (adoption's checkpoint).
+        committed(store, [store.lae], f"{c} {getattr(args, 'id', '') or getattr(args, 'key', '') or getattr(args, 'target', '') or ''}".strip())
     print(f"Recorded ({c}). {store.p.rel(doc.path)}")
 
 
@@ -553,7 +563,7 @@ def attach_receipt(store, receipt: dict) -> str | None:
     from .store import listed
     if receipt["exit"] != 0 or not receipt.get("runner") or not receipt.get("covers"):
         return None
-    features = {f.slug for f in (store.feature_of(rid) for rid in receipt["covers"]) if f}
+    features = {x for f in (store.feature_of(rid) for rid in receipt["covers"]) if f for x in (f.slug, f.key)}
     open_ = [d for d in store.log if d.meta.get("outcome") == "in-progress" and features & set(listed(d.meta.get("features")))]
     if len(open_) != 1:
         return None
@@ -1244,8 +1254,10 @@ NEW_KINDS = {
     "log": ("Start a log entry for a piece of work.", "<what the work is>", {
         "--type": "comma-separated: feature (the default), bug-fix, refactor, research, … or x-<your own>",
         "--feature": "the key of the feature it works on", "--summary": "one plain sentence",
-        "--session": "this conversation (host:id), when LAE can't tell"}),
-    "part": ("Create the map page of a part of the project.", "<name>", {
+        "--session": "this conversation (host:id), when LAE can't tell",
+        "--date": "when the work was done, for an entry written from history (2024-03-05 or a full time)"}),
+    "part": ("Create the map page of a part of the project. Its name has 1–4 words; a part with more than about 25 "
+             "source files, or a second job, gets parts of its own.", "<name>", {
         "--parent": "the part it sits inside (create parts top-down)",
         "--role": "internal (the default), service, planned or support",
         "--id": "its id, instead of one made from the name", "--summary": "one plain sentence of at most 100 characters"}),
@@ -1301,7 +1313,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("kind", choices=["feature", "source", "plan", "decision", "log", "part", "flow", "study", "learned", "health"])
     s.add_argument("title", nargs="?", default="")
     for flag in ("--key", "--summary", "--type", "--feature", "--scope", "--parent", "--role", "--id", "--by", "--reason",
-                 "--why", "--session", "--stage", "--origin", "--level", "--plan", "--detail", "--plain", "--source"):
+                 "--why", "--session", "--stage", "--origin", "--level", "--plan", "--detail", "--plain", "--source", "--date"):
         s.add_argument(flag)
     s.add_argument("--size", choices=["light", "standard", "deep"], help="a study: how much research it needs (required)")
     s.add_argument("--shape", choices=["choice", "explain", "method", "rewrite"], help="a study: the kind of question (default: choice)")

@@ -41,3 +41,14 @@ def parse_time(value: str) -> datetime:
     """Record times are ISO 8601 with an offset; a bare date or naive time is read as local time."""
     dt = datetime.fromisoformat(value)
     return dt if dt.tzinfo else dt.astimezone()
+
+
+def date_iso(text: str) -> str:
+    """A date or time given on the command line (`2024-03-05`, `2024-03-05T14:00`) as a stored time: a date alone is
+    noon that day here, so it shows as that day in every timezone the owner is likely in."""
+    from .paths import LaeError
+    try:
+        when = datetime.fromisoformat(text if "T" in text else f"{text}T12:00:00")
+    except ValueError:
+        raise LaeError(f"`{text}` isn't a date: write it as 2024-03-05, or 2024-03-05T14:00.") from None
+    return (when if when.tzinfo else when.astimezone()).isoformat(timespec="seconds")

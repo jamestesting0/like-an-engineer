@@ -109,14 +109,15 @@ def test_an_older_version_is_drawn_from_what_was_approved(repo):
     assert [s.get("added") for s in flow["steps"]] == [None, 2, None], "only the new step is marked new in the draft"
 
 
-def test_a_feature_key_where_a_folder_name_belongs_is_reported_fixed_and_never_breaks_the_page(repo):
-    """The adoption trial wrote `features: [RS]`; the decision page then crashed looking the key up as a feature."""
+def test_a_feature_key_is_read_as_its_feature_and_fix_writes_the_folder_name(repo):
+    """The adoption trial wrote `features: [RS]`; the decision page then crashed looking the key up as a feature. A
+    key now names its feature (`lae new feature --key` gives keys), and `lae check --fix` still writes folder names."""
     from lae.web.state import build
     out = json.loads(repo.lae("new", "decision", "Use a file for orders", "--reason", "unknown", "--json"))
     path = repo.store().find_doc(out["id"]).path
     path.write_text(path.read_text(encoding="utf-8").replace("features: []", "features: [ORD]"), encoding="utf-8")
-    assert next(d for d in build(repo.store())["decisions"] if d["id"] == out["id"])["feature"] is None
-    assert "ORD → order-a-cake" in repo.lae("check", ok=False)
+    assert next(d for d in build(repo.store())["decisions"] if d["id"] == out["id"])["feature"] == "order-a-cake"
+    assert "features:" not in repo.lae("check")
     repo.lae("check", "--fix")
     assert repo.store().find_doc(out["id"]).meta["features"] == ["order-a-cake"]
     assert "0 error(s)" in repo.lae("check")
@@ -140,7 +141,6 @@ def test_check_fix_rewrites_a_single_key_it_reported(repo):
     out = json.loads(repo.lae("new", "decision", "Use a file for orders", "--reason", "unknown", "--json"))
     path = repo.store().find_doc(out["id"]).path
     path.write_text(path.read_text(encoding="utf-8").replace("features: []", "features: ORD"), encoding="utf-8")
-    assert "`lae check --fix` changes ORD → order-a-cake" in repo.lae("check", ok=False)
     repo.lae("check", "--fix")
     assert repo.store().find_doc(out["id"]).meta["features"] == ["order-a-cake"]
 

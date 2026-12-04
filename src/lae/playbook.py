@@ -61,11 +61,26 @@ def draft_text(store: Store) -> str:
     parts = [d for d in store.parts if not d.meta.get("parent")]
     if parts:
         lines += ["", "## Where to look", "| Task | Location | Notes |", "|---|---|---|"]
+        held = area_files(store)
+        nested = [f.rsplit("/", 1)[0] + "/" for f in gitops.tracked_files(store.p.root) if f.endswith("/AGENTS.md")]
+        # A nested AGENTS.md goes on the area holding most of its folder's files; one in a folder several areas share
+        # is said once under the table.
+        home, shared = {}, []
+        for n in nested:
+            counts = {a: sum(f.startswith(n) for f in files) for a, files in held.items()}
+            best = max(counts, key=counts.get) if counts else None
+            if best and counts[best] * 2 > sum(counts.values()):
+                home.setdefault(best, []).append(n)
+            else:
+                shared.append(n)
         for d in parts:
-            globs = effective_paths(store, d)  # an area owns no files itself; its parts do
-            paths = ", ".join(globs) or "(no paths yet)"
-            nested = any((store.p.root / g.split("*")[0].rstrip("/") / "AGENTS.md").is_file() for g in globs if g)
-            lines.append(f"| {d.meta.get('title')} | {paths} | {'Read its AGENTS.md before touching' if nested else d.meta.get('summary', '')} |")
+            pid = d.meta.get("id")
+            # Before any file exists, the area's globs say where its files will be.
+            where = ", ".join(folders(held.get(pid, [])) or effective_paths(store, d)[:4]) or "(no paths yet)"
+            note = d.meta.get("summary", "") + "".join(f" Read {n}AGENTS.md first." for n in home.get(pid, []))
+            lines.append(f"| {d.meta.get('title')} | {where} | {note.strip()} |")
+        if shared:
+            lines += ["", "Before changing files in " + ", ".join(shared) + ", read the AGENTS.md there."]
     adopted = [b for b in store.prefs() if b.get("status") == "adopted"]
     never = [b for b in adopted if re.match(r"(?i)(never|don't|do not|no )", b.title)]
     always = [b for b in adopted if b not in never]
@@ -82,7 +97,65 @@ def draft_text(store: Store) -> str:
     run = commands_in(p.section("How to run it"))
     if run or commands:
         lines += ["", "## Commands", "```bash"] + run[:6] + commands[:2] + ["```"]
-    return "\n".join(lines)
+    return "\n".join(not_said(lines, own_text(store)))
+
+
+def own_text(store: Store) -> str:
+    """What the project's AGENTS.md says itself: everything but LAE's working agreement and the playbook section."""
+    text = re.sub(r"<!-- lae:begin[\s\S]*?<!-- lae:end -->", "", agents_md(store))
+    return re.sub(re.escape(BEGIN) + r"[\s\S]*?" + re.escape(END), "", text)
+
+
+def _words(text: str) -> str:
+    return " ".join(re.sub(r"[^\w]+", " ", text.lower()).split())
+
+
+def not_said(lines: list[str], own: str) -> list[str]:
+    """The draft less every rule or command the project's AGENTS.md already says (it stays where the owner wrote it),
+    and less any heading left with nothing under it."""
+    said = _words(own)
+    kept = [line for line in lines if not (line.startswith(("- ", "* ")) and _words(line[2:]) and _words(line[2:]) in said)]
+    out = []
+    for i, line in enumerate(kept):
+        if line.startswith("## "):
+            rest = next((x for x in kept[i + 1:] if x.strip()), "")
+            if not rest or rest.startswith("## "):
+                continue
+        out.append(line)
+    while out and not out[-1].strip():
+        out.pop()
+    return out
+
+
+def area_files(store: Store) -> dict[str, list[str]]:
+    """The files each top-level part holds, through the parts inside it."""
+    from .mapping import owners
+    parts = {p.meta.get("id"): p for p in store.parts}
+
+    def top(pid: str) -> str:
+        seen = []
+        while parts[pid].meta.get("parent") in parts and pid not in seen:
+            seen.append(pid)
+            pid = parts[pid].meta["parent"]
+        return pid
+    held: dict[str, list[str]] = {}
+    for f, claim in owners(store).items():
+        if claim[0] in parts:
+            held.setdefault(top(claim[0]), []).append(f)
+    return held
+
+
+def folders(files: list[str], most: int = 4) -> list[str]:
+    """Where an area's files are, in a few folders rather than every file: their folders up to three deep, at most
+    `most` of them (the busiest first); files at the top of the project by name."""
+    by: dict[str, int] = {}
+    for f in files:
+        parts = f.split("/")
+        # Up to three folders deep: `shop/orders/` and `shop/kitchen/` tell two areas apart where `shop/` wouldn't.
+        key = "/".join(parts[:min(len(parts) - 1, 3)]) + "/" if len(parts) > 1 else f
+        by[key] = by.get(key, 0) + 1
+    ranked = sorted(by, key=lambda k: (-by[k], k))
+    return ranked[:most] + (["…"] if len(ranked) > most else [])
 
 
 def draft(store: Store) -> Doc:
@@ -180,8 +253,14 @@ def status(store: Store) -> list[str]:
             if exe and not shutil.which(exe) and not (store.p.root / exe).exists():
                 notes.append(f"stale: the command `{exe}` isn't available here")
     budget = store.settings["playbook"]["max_root_chars"]
-    if len(text) > budget:
-        notes.append(f"too long: AGENTS.md is {len(text):,} characters (budget {budget:,}); move detail into guides or nested files")
+    # LAE's working agreement is LAE's to keep short; the budget is for the project's own text.
+    own = re.sub(r"<!-- lae:begin[\s\S]*?<!-- lae:end -->", "", text)
+    if len(own) > budget:
+        sizes = sorted(((len(body), title) for title, body in re.findall(r"^## (.+)\n([\s\S]*?)(?=^## |\Z)", own, re.M)),
+                       reverse=True)[:3]
+        notes.append(f"too long: AGENTS.md's own text is {len(own):,} characters (budget {budget:,}), not counting LAE's "
+                     "working agreement; the longest sections: " + ", ".join(f"{t} ({n:,})" for n, t in sizes)
+                     + "; move their detail into guides or nested AGENTS.md files")
     open_ = [d for d in proposals(store) if d.meta.get("status") == "open"]
     if open_:
         notes.append(f"{len(open_)} proposal(s) waiting for the owner: " + ", ".join(d.meta["id"] for d in open_))
