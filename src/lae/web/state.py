@@ -913,7 +913,7 @@ def adoption_state(store: Store) -> dict | None:
 def guide_state(store: Store, engine: Engine, health_items: list) -> dict:
     p = store.project_doc
     run = p.section("How to run it").strip()
-    accounts = []
+    accounts, note = [], []
     # An agent may bold an account's name ("- **Shop email account** (owned by …): …"); the page shows names bold anyway.
     for line in re.sub(r"\*\*(.+?)\*\*", r"\1", p.section("Accounts and costs")).splitlines():
         if line.startswith("|") and not re.match(r"^\|\s*-", line) and "---" not in line:
@@ -921,9 +921,15 @@ def guide_state(store: Store, engine: Engine, health_items: list) -> dict:
             if cells and cells[0].lower() not in ("what", "service", "account"):
                 accounts.append(cells + [""] * (5 - len(cells)))
         elif line.startswith("- "):
-            # "- Name: what it's for"; a line without a colon is all name.
+            # "- Name: what it's for". Without a colon the name ends at a bracket or a semicolon
+            # ("- Payments account (`PAY_KEY`)."), so only the name is shown bold.
             name, _, what = line[2:].partition(":")
+            if not what:
+                mm = re.match(r"^(.+?)(?:\s*\((.+)\)\.?|;\s*(.+))$", name.strip())
+                name, what = (mm.group(1), mm.group(2) or mm.group(3)) if mm else (name, "")
             accounts.append([name.strip(), what.strip(), "", "", ""])
+        elif line.strip() and accounts:
+            note.append(line.strip())
     words = []
     for line in p.section("Words we use").splitlines():
         mm = re.match(r"^-\s*\*{0,2}([^*:]+?)\*{0,2}\s*[:—-]\s*(.+)$", line)
@@ -934,7 +940,7 @@ def guide_state(store: Store, engine: Engine, health_items: list) -> dict:
     return {"run": run or None,
             "needs": p.section("What it needs to run").strip() or None,
             "live": p.section("Going live").strip() or None, "breaks": p.section("If something breaks").strip() or None,
-            "accounts": accounts, "words": words, "health": health_items, "branch": branch_state(store),
+            "accounts": accounts, "accountsNote": " ".join(note) or None, "words": words, "health": health_items, "branch": branch_state(store),
             "quality": quality_state(store)}
 
 

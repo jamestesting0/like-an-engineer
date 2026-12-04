@@ -624,9 +624,15 @@ def test_the_project_guide_reads_what_adoption_read_and_the_accounts_as_written(
     repo.lae("adopt", "plan", "standard")
     brief = repo.root / ".lae/project.md"
     brief.write_text(brief.read_text(encoding="utf-8").replace("## Accounts and costs\n", "## Accounts and costs\n"
-                     "- **Shop email account** (owned by Sam): sends the confirmation emails. No extra cost.\n"), encoding="utf-8")
+                     "- **Shop email account** (owned by Sam): sends the confirmation emails. No extra cost.\n"
+                     "- Card payments account (`PAY_KEY`, `PAY_SECRET`).\n- Web host for the shop; a domain name if it moves.\n\n"
+                     "All logins live in `.env`, kept out of git.\n"), encoding="utf-8")
     state = build(repo.store())
-    assert state["guide"]["accounts"][0][:2] == ["Shop email account (owned by Sam)", "sends the confirmation emails. No extra cost."]
+    assert [a[:2] for a in state["guide"]["accounts"]] == [
+        ["Shop email account (owned by Sam)", "sends the confirmation emails. No extra cost."],
+        # An owner's review found lines without a colon shown wholly in bold, and the note after the list missing.
+        ["Card payments account", "`PAY_KEY`, `PAY_SECRET`"], ["Web host for the shop", "a domain name if it moves."]]
+    assert state["guide"]["accountsNote"] == "All logins live in `.env`, kept out of git."
     assert state["adoption"]["read"] == "1 file, 1 commit"
 
 
