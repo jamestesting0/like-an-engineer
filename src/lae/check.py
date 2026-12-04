@@ -543,6 +543,29 @@ def code_names(text: str) -> list[str]:
     return found + BARE_NAME.findall(bare)
 
 
+# Library names that are everyday words: a title saying "faster requests" isn't naming the library.
+COMMON_WORDS = {"requests", "click", "rich", "attrs", "arrow", "black", "mock", "coverage", "six", "validators", "jinja2",
+                "httpx", "pillow", "markdown", "schedule", "pendulum", "sh", "toolz", "boto3", "certifi", "packaging"}
+CODE_FILE = re.compile(r"(?<![\w/])[A-Za-z_][\w-]*\.(?:py|js|ts|tsx|jsx|mjs|rb|go|rs|java|kt|php|cs|sh|sql|vue|svelte)\b")
+
+
+def wording(line: str, words: str, packages: set[str]) -> dict[str, list[str]]:
+    """How an owner-read line speaks, for the kinds `words` asks about: "the owner" (they read it: "you"), a code file
+    or a library in a title (a plain title, with names under the technical part), and "brief" for the Project guide
+    ("a brief outage" is fine). Commands people type (`/orders list`) and versions (Python 3.12) aren't names here."""
+    found: dict[str, list[str]] = {}
+    plain = re.sub(r"`/[^`]*`|https?://\S+", " ", line)
+    if "owner" in words:
+        found["owner"] = re.findall(r"\b[Tt]he owner(?:'s|’s)?(?![\w-])", plain)
+    if "title" in words:
+        found["file"] = CODE_FILE.findall(plain)
+        found["package"] = [w for w in re.findall(r"[A-Za-z][\w.-]*[A-Za-z0-9]", plain)
+                            if w.lower() in packages and not CODE_FILE.fullmatch(w)]
+    if "brief" in words:
+        found["brief"] = re.findall(r"(?<!\ba )(?<!\bA )\bbrief\b", plain, flags=re.I)
+    return {kind: names for kind, names in found.items() if names}
+
+
 # Who can use an entry point: at most this many words, so the page shows it as one chip (map.md says the same).
 WHO_WORDS = 3
 
@@ -554,16 +577,25 @@ def owner_text_findings(store: Store) -> tuple[list[dict], list[dict]]:
     The sentences: a part's `summary`, What it does and What people can do here; a flow's steps and branches, less a
     step's bracketed aside with a file path (`(shop/orders.py: save_order)`, its technical detail); a log entry's
     `title`, `summary`, What changed, Try it yourself and How it was checked; a health item's risk and plan (not its
-    `detail`). Commands
-    people type (`/orders list`), file paths and setting names are fine; the brief isn't read here."""
+    `detail`). Commands people type (`/orders list`), file paths and setting names are fine; the brief isn't read
+    here. How it speaks (`wording`) is read where it addresses the owner: a health item's risk and plan, a log entry's
+    title and summary, a learned item's and a house rule's plain meaning, and a decision's title; files and libraries
+    only in titles."""
     from .mapping import flow_steps
     hits: list[dict] = []
     unsaid: list[dict] = []
 
-    def look(where: str, text) -> None:
+    from .detect import environment
+    packages = {lib for lib in environment(store.p.root)["libraries"] if lib not in COMMON_WORDS}
+
+    def look(where: str, text, words: str = "") -> None:
+        """Code names in any of these lines; with `words`, also how it speaks: "owner" (calls the owner "the owner"),
+        "title" (names a file or library), "brief" (calls the Project guide "the brief")."""
         for line in str(text or "").splitlines():
             if names := code_names(line):
-                hits.append({"where": where, "names": names, "text": line.strip()})
+                hits.append({"where": where, "kind": "code", "names": names, "text": line.strip()})
+            for kind, names in wording(line, words, packages).items():
+                hits.append({"where": where, "kind": kind, "names": names, "text": line.strip()})
     for p in store.parts:
         where = store.p.rel(p.path)
         look(f"{where} summary", p.meta.get("summary"))
@@ -584,14 +616,21 @@ def owner_text_findings(store: Store) -> tuple[list[dict], list[dict]]:
             look(f"{store.p.rel(flow.path)} branch after step {b['after'] + 1}", tech.sub("", f"{b['label']} {b['t']}"))
     for d in store.log:
         where = store.p.rel(d.path)
-        look(f"{where} title", d.meta.get("title"))
-        look(f"{where} summary", d.meta.get("summary"))
+        look(f"{where} title", d.meta.get("title"), "owner title brief")
+        look(f"{where} summary", d.meta.get("summary"), "owner brief")
         look(f"{where} What changed", d.section("What changed"))
         look(f"{where} Try it yourself", d.section("Try it yourself"))
         look(f"{where} How it was checked", d.section("How it was checked"))  # its Reported and Not checked lines
     adoption = store.adoption()
     for b in adoption.blocks("Health") if adoption else []:
-        look(f"{store.p.rel(adoption.path)} {b.id}", f"{b.title}\n{b.get('plan') or ''}")
+        look(f"{store.p.rel(adoption.path)} {b.id}", f"{b.title}\n{b.get('plan') or ''}", "owner")
+    for b in adoption.blocks("Learned") if adoption else []:
+        look(f"{store.p.rel(adoption.path)} {b.id} plain", b.get("plain"), "owner")
+    for b in store.prefs():
+        if b.id.startswith("RULE-"):
+            look(f"{store.p.rel(store.project_doc.path)} {b.id} plain", b.get("plain"), "owner")
+    for d in store.decisions:
+        look(f"{store.p.rel(d.path)} title", d.meta.get("title"), "owner title")
     return hits, unsaid
 
 
@@ -619,6 +658,16 @@ def check_owner_text(store: Store, full: bool = False) -> list[str]:
                         f"{'them' if len(unplain) > 1 else 'it'}; add one line under it, `- plain: <what it means for "
                         "them>`, such as \"Each part of the code only uses the parts below it, which keeps changes "
                         "contained\".")
+    said = [h for h in hits if h["kind"] != "code"]
+    hits = [h for h in hits if h["kind"] == "code"]
+    if said:
+        cut = len(said) if full else 6
+        shown = "; ".join(f"{h['where']}: {', '.join(h['names'])}" for h in said[:cut])
+        more = f"; and {len(said) - cut} more (`lae check --all` lists every one)" if len(said) > cut else ""
+        warnings.insert(0, f"{len(said)} sentence{'s' if len(said) > 1 else ''} the owner reads speak of them or name files "
+                           f"({shown}{more}). They read it, so say “you” and “your”, not “the owner”; call the brief the "
+                           "“project guide”; and give a decision or a piece of work a plain title, with the file and "
+                           "library names under Options we considered or Technical details.")
     if hits:
         cut = len(hits) if full else 6
         shown = "; ".join(f"{h['where']}: {', '.join(h['names'])}" for h in hits[:cut])

@@ -586,3 +586,34 @@ def test_how_it_was_checked_is_read_as_owner_text(repo):
     path.write_text(text, encoding="utf-8")
     out = repo.lae("check")
     assert "How it was checked: `lae verify --covers ORD-1`, test_summary" in out
+
+
+def test_owner_text_speaks_to_the_owner_and_names_no_files_or_libraries_in_titles(repo):
+    """A review found text the owner reads calling them "the owner" ("With the owner's approval, run the quick
+    tests…"), decision titles named by library and file ("Bake the site on cakekit.py and Crumbly"), and History
+    titles calling the Project guide "the brief". Python 3.12 and a command they type are fine."""
+    from conftest import new_log, set_log
+    add(repo, {"requirements.txt": "crumbly\nrequests\n", "shop/orders.py": "x = 1\n"})
+    repo.lae("new", "health", "Orders can be lost", "--plan", "With the owner's approval, add a nightly copy.",
+             "--detail", "Back up with the owner's cron user.")
+    repo.lae("new", "decision", "Bake the site on cakekit.py and Crumbly", "--found", "--reason", "unknown")
+    repo.lae("new", "decision", "Run it on Python 3.12 and send faster requests", "--found", "--reason", "unknown")
+    log = new_log(repo, "Map and brief now cover every command")
+    set_log(repo, log, summary="Plain words in the owner's records; type `/orders list` to see them.")
+    quiet = new_log(repo, "A brief outage of the order page is fixed")
+    set_log(repo, quiet, summary="Orders open again for you.")
+    repo.lae("new", "learned", "Orders keep their price", "--type", "map", "--origin", "code",
+             "--plain", "The owner sees the price an order was placed at")
+    repo.lae("rule", "propose", "Prices in cents", "--source", "code shop/orders.py",
+             "--plain", "Totals never round wrongly for the owner")
+    data = json.loads(repo.lae("check", "--json"))
+    found = {(h["kind"], n) for h in data["ownerText"] for n in h["names"]}
+    assert {("owner", "the owner's"), ("file", "cakekit.py"), ("package", "Crumbly"), ("brief", "brief"),
+            ("owner", "The owner"), ("owner", "the owner")} <= found, found
+    wheres = {h["where"].rsplit(" ", 1)[-1] for h in data["ownerText"]}
+    assert not any("detail" in h["where"] for h in data["ownerText"]), "a health item's detail is technical"
+    text = " ".join(n for _k, n in found)
+    for fine in ("3.12", "requests", "/orders list", "outage"):
+        assert fine not in text, fine
+    out = repo.lae("check")
+    assert "“you”" in out and "project guide" in out

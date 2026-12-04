@@ -2,6 +2,7 @@
 
 ## New decision
 `lae new decision "<the choice>" --by <agent|slug> --why "<the reason, as it was stated>" --feature XX --summary "<plain>"`, or `--reason unknown` instead of `--why` when nobody stated one. Then in the file:
+- the title is the choice in plain words, since the owner is asked for their reasons: “Build the bot on a ready-made Discord library”, “Keep the data in a hosted database”, not “Build the bot on cakekit.py and Crumbly”; the library, package and file names go under **Options we considered**. Everything the owner reads speaks to them: “you” and “your”, never “the owner” (“With your approval, add a nightly copy”, not “With the owner's approval…”), and the brief is “the project guide” to them.
 - a reason is `given` only if it existed when the choice was made; never write one afterwards and call it given;
 - **Why**, **Options we considered**, **What it means later**, **Revisit if**;
 - `for_you:` what it means for the owner (cost, limits, lock-in);
