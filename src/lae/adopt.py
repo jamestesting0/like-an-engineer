@@ -95,6 +95,18 @@ def line_count(path: Path, limit_mb: float) -> int | None:
     return lines + (1 if last not in (b"", b"\n") else 0)
 
 
+def commits_before_lae(root: Path) -> int:
+    """The saved changes the Project guide says adoption read, with one definition: the project's commits before LAE
+    joined (its first commit with `.lae/`), merges not counted, since a merge saves no change of its own. It comes
+    from history alone, so it is the same whenever it's asked, and the guide says it that way. (The survey's own
+    `commits` counts the whole history it reads, merges included.)"""
+    history = gitops.history(root)
+    first = coverage.joined(root)
+    shas = [c.sha for c in history]
+    before = history[shas.index(first.sha) + 1:] if first and first.sha in shas else history
+    return sum(1 for c in before if len(c.parents) < 2 and not c.trailers("LAE-Record"))
+
+
 def survey(proj: Project) -> dict:
     root = proj.root
     # Files not committed yet count too: a folder of code that was never in git is still a project to adopt. Those in

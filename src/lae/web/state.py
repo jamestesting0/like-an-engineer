@@ -122,6 +122,21 @@ def confirmation(block: Block, people: People) -> tuple[dict | None, dict | None
     return (shape(live[-1]) if live else None), (shape(gone[-1]) if gone else None)
 
 
+def file_owners(store: Store) -> dict[str, str]:
+    """Each tracked file's part, the most specific one claiming it (mapping.owners), worked out once per state."""
+    if "_file_owners" not in store.__dict__:
+        from ..mapping import owners
+        store.__dict__["_file_owners"] = {f: claim[0] for f, claim in owners(store).items()}
+    return store.__dict__["_file_owners"]
+
+
+def implemented_in(store: Store, block: Block) -> list[str]:
+    """The parts whose files a requirement's `paths:` name: what implements it, by the most specific owner, so a
+    broad part (startup, shared settings) never stands in for the part that does the work."""
+    owner = file_owners(store)
+    return list(dict.fromkeys(owner[p] for p in block.items("paths") if p in owner))
+
+
 def requirement(store: Store, feature, block: Block, people: People, result) -> dict:
     confirmed, retracted = confirmation(block, people)
     changed = next((h.split(" ")[0] for h in reversed(block.items("history")) if " changed" in h), None)
@@ -131,6 +146,7 @@ def requirement(store: Store, feature, block: Block, people: People, result) -> 
            "priority": block.get("priority") or "must", "paths": block.items("paths"), "src": source_of(block, people),
            "check": block.items("check"), "confirmed": confirmed, "retracted": retracted, "status": result.key,
            "changed": local(changed), "must": block.get("must") == "true", "parts": block.items("parts"),
+           "inParts": implemented_in(store, block),
            "live": detail.get("live")}
     if receipt:
         from ..verify import output_of
@@ -354,6 +370,35 @@ def known_feature(meta: dict, slugs: set[str]) -> str | None:
     return next((ref for ref in listed(meta.get("features")) if ref in slugs), None)
 
 
+DOC_FILE = re.compile(r"(?:^|/)(?:docs?|adr)/|\.(?:md|rst|txt|adoc)$", re.I)
+
+
+def reason_source(why: str) -> tuple[str | None, str | None]:
+    """A reason that opens with where it came from ("`docs/history.md`: the shop outgrew…", "docs/history.md - …"):
+    the reason alone, capitalised, and that source as `doc <path>` or `code <path>`. A reason that names its file
+    in a sentence ("`docs/history.md` describes…") keeps its words and still gives the source."""
+    m = re.match(r"^`?([\w.-]+(?:/[\w.-]+)*\.\w+)`?\s*(?::|—|–|-)\s+(.+)$", why, re.S) or \
+        re.match(r"^`([\w.-]+(?:/[\w.-]+)*\.\w+)`(\s+\w.+)$", why, re.S)
+    if not m:
+        return why or None, None
+    path, rest = m.group(1), m.group(2).strip()
+    kind = "doc" if DOC_FILE.search(path) else "code"
+    if m.re.pattern.startswith("^`(["):  # the file is the sentence's subject: keep the sentence, plain
+        return f"{path} {rest}", f"{kind} {path}"
+    return rest[:1].upper() + rest[1:], f"{kind} {path}"
+
+
+def from_label(source) -> str | None:
+    """Where a decision's reason came from, in one form: "From your docs (docs/history.md)", "Read in the code
+    (shop/orders.py)", "From project history", "Said in a conversation"."""
+    kind, _, where = str(source or "").partition(" ")
+    label = {"doc": "From your docs", "docs": "From your docs", "code": "Read in the code", "git": "From project history",
+             "history": "From project history", "chat": "Said in a conversation"}.get(kind)
+    if not label:
+        return None
+    return f"{label} ({where.strip()})" if where.strip() and kind in ("doc", "docs", "code") else label
+
+
 def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str], inbox: list[Doc]) -> dict:
     m = doc.meta
     reason = m.get("reason") if isinstance(m.get("reason"), dict) else {"origin": "given", "text": str(m.get("reason") or "")}
@@ -373,6 +418,7 @@ def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str]
                "team": "The team decided", "unknown": "Who decided wasn't recorded", "you": "You decided"}.get(who) \
         or f"{short_name((people.people.get(by) or {}).get('name', by))} decided"
     # `withdrawn: <time> <person> "<why>"`, as `studies.withdraw_decision` writes it.
+    why, source = reason_source(first(doc.section("Why")) or stated or reason.get("text") or "")
     gone = re.match(r"^(\S+)\s+(\S+)\s*(.*)$", str(m.get("withdrawn") or ""))
     why_gone = unquote_all(gone.group(3)) if gone else []
     return {"id": m["id"], "iso": (local(when) or "")[:10], "at": local(when), "date": short(when) + (", before LAE" if learned and "history" in str(learned) else ""),
@@ -384,7 +430,8 @@ def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str]
             "status": m.get("status") or "accepted", "summary": m.get("summary") or "", "forYou": m.get("for_you") or "",
             # A decision adopted from a study lists every option, the chosen one tagged; it is the decision itself.
             "options": [o for o in bullets(doc.section("Options we considered")) if not o.startswith(f"{m.get('title')} (chosen")],
-            "why": first(doc.section("Why")) or stated or reason.get("text") or None,
+            "why": why, "whyFrom": from_label(source or learned),
+            "technical": doc.section("Technical details").strip() or None,
             "revisit": bullets(doc.section("Revisit if")), "must": bool(m.get("must")),
             "replaces": m.get("replaces") or [], "replacedBy": m.get("replaced_by") or [],
             "study": learned.split(" ", 1)[1] if learned and str(learned).startswith("study ") else None,
@@ -517,16 +564,15 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
 
     def named(doc: Doc) -> list[str]:
         return [current.get(x, x) for x in listed(doc.meta.get("parts"))]
+    # A part's features: those whose records name it (the feature's `parts:` or a requirement's) and those whose
+    # requirements' `paths:` are its files. Not a log entry's: one piece of work (the adoption baseline) can name a
+    # few parts and every feature, and every part would then claim every feature.
     by_feature: dict[str, list[str]] = {}
     for f in store.features:
-        for p in named(f.doc):
-            by_feature.setdefault(p, []).append(f.slug)
-    slugs = {f.slug for f in store.features}
-    for d in store.log:
-        for p in named(d):
-            for slug in listed(d.meta.get("features")):
-                if slug in slugs and slug not in by_feature.setdefault(p, []):
-                    by_feature[p].append(slug)
+        for p in [*named(f.doc), *(current.get(x, x) for r in f.reqs() for x in r.items("parts")),
+                  *(x for r in f.reqs() for x in implemented_in(store, r))]:
+            if f.slug not in by_feature.setdefault(p, []):
+                by_feature[p].append(f.slug)
     building = {p for d in store.log if d.meta.get("outcome") == "in-progress" for p in named(d)}
 
     def lineage(pid: str) -> list[str]:
@@ -536,8 +582,13 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
             pid = parts[pid].meta.get("parent")
         return seen
     owned: dict[str, list[str]] = {pid: [] for pid in parts}
-    for f, claim in owners(store).items():
-        owned[claim[0]].append(f)
+    for f, pid in file_owners(store).items():
+        owned[pid].append(f)
+    # An area has the features of the parts inside it.
+    for pid in list(by_feature):
+        for up in lineage(pid)[1:]:
+            by_feature.setdefault(up, [])
+            by_feature[up] += [slug for slug in by_feature[pid] if slug not in by_feature[up]]
     # Every part's fingerprint hashes its files; hashing them all at once asks git once, not once per part.
     gitops.blobs(store.p.root, files_of(store, [g for p in parts.values() for g in effective_paths(store, p)]))
     # Support: a part says so (`role: support`), or everything it and the parts inside it hold is tests or docs.
@@ -906,7 +957,10 @@ def adoption_state(store: Store) -> dict | None:
     read = dict(data.get("read") or {})
     survey = read_json(store.p.local / "survey.json", None)
     if survey:
-        read = {"files": survey["files"], "commits": survey["commits"], **read}
+        # The commit count is worked out from history each time (adopt.commits_before_lae): a survey kept from before
+        # its definition was fixed would otherwise say a number nobody can reproduce.
+        from ..adopt import commits_before_lae
+        read = {"files": survey["files"], "commits": commits_before_lae(store.p.root), **read}
     return {"joined": short(doc.meta.get("joined")), "joinedIso": local(doc.meta.get("joined")),
             "plan": str(doc.meta.get("plan") or "").capitalize(),
             "read": said_read(read) or "not recorded on this computer",
@@ -914,8 +968,11 @@ def adoption_state(store: Store) -> dict | None:
 
 
 def said_read(read: dict) -> str:
-    """What adoption read, in the owner's words ("832 files and 213 saved changes"): a commit is a saved change."""
-    words = {"commits": ("saved change", "saved changes")}
+    """What adoption read, in the owner's words ("832 files and 216 saved changes before LAE joined, not counting
+    merges"): a commit is a saved change."""
+    # The survey's count (adopt.survey): commits before LAE joined, merges not counted.
+    words = {"commits": ("saved change before LAE joined, not counting merges",
+                         "saved changes before LAE joined, not counting merges")}
     parts = [f"{v:,} {words.get(k, (k.removesuffix('s'), k))[0 if v == 1 else 1]}" for k, v in read.items()]
     return ", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else "".join(parts)
 
@@ -1089,7 +1146,13 @@ def _build(store: Store) -> dict:
                      "outsideWritten": len(cov["commits"]["written_up"]), "outsideOpen": len(outside_commits),
                      # Files the map counts, by the rule the Files tab uses (each file once, under its part), plus
                      # those on no part yet: the guide and Files say the same number.
-                     "unsaved": len(cov["unsaved"]), "files": sum(c["fileCount"] for c in comps.values()) + len(cov["unmapped"]),
+                     # Unsaved project files, and apart from them LAE's own records not saved yet.
+                     "unsaved": len(cov["unsaved"]), "unsavedRecords": len(cov["unsaved_records"]),
+                     "files": sum(c["fileCount"] for c in comps.values()) + len(cov["unmapped"]),
+                     # Tracked outside .lae/, and those that belong to no part by design (README, licence, settings,
+                     # `map.ignore`): the guide says why the two totals differ.
+                     "filesTracked": cov["tracked"],
+                     "filesOffMap": cov["tracked"] - sum(c["fileCount"] for c in comps.values()) - len(cov["unmapped"]),
                      "unmapped": cov["unmapped"][:12],
                      "unmappedN": len(cov["unmapped"]), "noRequirement": cov["no_requirement"]},
         "outside": {"n": len(outside_commits), "who": ", ".join(sorted({c.author for c in outside_commits if c.author})) or "someone"} if outside_commits else None,

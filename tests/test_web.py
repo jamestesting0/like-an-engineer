@@ -634,7 +634,7 @@ def test_the_project_guide_reads_what_adoption_read_and_the_accounts_as_written(
         # accounts joined by a semicolon shown as one name with the other as its description.
         ["Card payments account", "`PAY_KEY`, `PAY_SECRET`"], ["Web host for the shop", ""], ["A domain name if it moves", ""]]
     assert state["guide"]["accountsNote"] == "All logins live in `.env`, kept out of git."
-    assert state["adoption"]["read"] == "1 file and 1 saved change"
+    assert state["adoption"]["read"] == "1 file and 1 saved change before LAE joined, not counting merges"
 
 
 def test_a_flow_reads_as_whole_steps_and_every_branch(repo):
@@ -1305,6 +1305,69 @@ def test_the_maps_file_list_keeps_to_one_budget_with_every_described_file(repo, 
     assert sum(len(v) for v in shown.values()) <= 30
     assert "cakes/c19.py" in shown["cakes"] and shown["stock"] == files["stock"]
     assert [comps[pid]["fileCount"] for pid in files] == [20, 15, 5]
+
+
+def test_a_feature_belongs_to_the_parts_that_implement_it_not_every_part_a_log_entry_names(repo):
+    """The adoption baseline named two parts and all eight features, so the area "Running the shop" claimed every
+    feature, and each requirement's Linked row showed it. A part's features now come from what names it (a feature's
+    or requirement's parts) and from the files a requirement's paths name, under their most specific owner; an area
+    has the features of the parts inside it."""
+    import yaml
+    from lae.web.state import build
+    from conftest import new_log, set_log, write_code
+    write_code(repo)
+    repo.write("shop/app.py", "def start():\n    pass\n")
+    repo.git("add", "-A")
+    repo.git("commit", "-qm", "Shop code")
+    for pid, parent, paths in (("running", None, []), ("startup", "running", ["shop/app.py", "shop/__init__.py"]),
+                               ("ordering", None, []), ("order-server", "ordering", ["shop/orders.py"]),
+                               ("tests", None, ["tests_shop/**"])):
+        meta = {"kind": "part", "id": pid, "title": pid.title(), "parent": parent, "role": "internal", "summary": "x.",
+                "paths": paths, "depends_on": [], "reviewed": {}}
+        repo.write(f".lae/map/parts/{pid}.md", "---\n" + yaml.safe_dump(meta, sort_keys=False) + "---\n## What it does\n")
+    block = repo.root / ".lae/features/order-a-cake/feature.md"
+    block.write_text(block.read_text(encoding="utf-8").replace(
+        "### ORD-2 · The bakery gets an email\n", "### ORD-2 · The bakery gets an email\n- paths: shop/orders.py\n"), encoding="utf-8")
+    log = new_log(repo, "LAE learned this project")
+    set_log(repo, log, parts=["startup", "order-server"], features=["order-a-cake"])
+    state = build(repo.store())
+    comps = state["comps"]
+    assert "order-a-cake" not in comps["startup"]["features"] and "order-a-cake" not in comps["running"]["features"]
+    assert "order-a-cake" in comps["order-server"]["features"] and "order-a-cake" in comps["ordering"]["features"]
+    req = next(r for f in state["features"] for r in f["reqs"] if r["id"] == "ORD-2")
+    assert req["inParts"] == ["order-server"]
+
+
+def test_the_guide_counts_say_what_they_count(repo):
+    """The guide said "Unsaved work · none" while LAE's own records had 34 unsaved changes, and "all 828 files are
+    on the map" while git tracked 835 outside .lae/: it now counts unsaved records apart and the files that belong to
+    no part by design (the README, settings, the licence)."""
+    from lae.web.state import build
+    from conftest import write_code
+    write_code(repo)
+    repo.git("add", "-A")
+    repo.git("commit", "-qm", "Shop code")
+    repo.write(".lae/notes-draft.md", "a record being written\n")
+    cov = build(repo.store())["coverage"]
+    assert cov["unsaved"] == 0 and cov["unsavedRecords"] == 1
+    # README.md, .gitignore, and AGENTS.md and .gitattributes from `lae init`: files about the project, on no part.
+    assert cov["filesTracked"] - cov["files"] == cov["filesOffMap"] == 4
+
+
+def test_a_decision_keeps_technical_detail_apart_and_its_reasons_source_said_once(repo):
+    """Library names went under "Options we considered", which isn't another option, and reasons began with a file
+    name written three ways ("`docs/history.md`: …"). A decision has a Technical details section, and a reason's
+    leading source becomes "From your docs (docs/history.md)"."""
+    from lae.web.state import build
+    repo.lae("new", "decision", "Keep the orders in a hosted database", "--found", "--why",
+             "`docs/history.md`: the shop outgrew a file on one computer.")
+    path = next((repo.root / ".lae/decisions").glob("DEC-*.md"))
+    assert "## Technical details" in path.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8").replace("## Technical details\n", "## Technical details\nCakebase 4 through the crumbly driver.\n")
+    path.write_text(text, encoding="utf-8")
+    d = next(x for x in build(repo.store())["decisions"] if x["title"] == "Keep the orders in a hosted database")
+    assert d["technical"] == "Cakebase 4 through the crumbly driver."
+    assert d["why"] == "The shop outgrew a file on one computer." and d["whyFrom"] == "From your docs (docs/history.md)"
 
 
 def test_each_file_is_listed_once_under_its_most_specific_part_with_the_maps_labels_and_roles(repo):

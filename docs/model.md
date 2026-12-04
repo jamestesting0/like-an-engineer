@@ -348,10 +348,11 @@ sessions: [claude-code:afbf5db4-…]
 replaces: []
 replaced_by: []
 ---
-## Why
-## Options we considered
+## Why                     (the reason in plain words; its source is `learned_from`, never the reason's first words)
+## Options we considered   (real alternatives only)
 ## What it means later
 ## Revisit if
+## Technical details       (libraries, versions, files: shown behind a Technical detail disclosure)
 ```
 
 | `reason.origin` | Shown as |

@@ -47,7 +47,7 @@ FEATURE_SECTIONS = ["Why", "How people will use it", "What it should do", "Not i
 PLAN_SECTIONS = ["In short", "What will change for users", "Goals", "Cost", "Approach", "Steps",
                  "Decisions in this plan", "Risks", "Open questions", "Change log"]
 LOG_SECTIONS = ["What changed", "Try it yourself", "How it was checked", "Technical details", "Problems and follow-ups"]
-DECISION_SECTIONS = ["Why", "Options we considered", "What it means later", "Revisit if"]
+DECISION_SECTIONS = ["Why", "Options we considered", "What it means later", "Revisit if", "Technical details"]
 SOURCE_SECTIONS = ["Summary", "What was said", "Requirements from this", "Questions raised"]
 PART_SECTIONS = ["What it does", "What people can do here", "How it works", "Key files", "Watch out for"]
 FLOW_SECTIONS = ["Steps", "Notes"]

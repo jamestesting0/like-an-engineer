@@ -164,7 +164,7 @@ def cmd_new(args):
                            # until `lae decision accept`.
                            {"kind": "decision", "status": args.status or "accepted",
                             "decided_by": None if proposed else args.by or ("found" if args.found else "agent"),
-                            **({"learned_from": "code"} if args.found else {}),
+                            **({"learned_from": args.source} if args.source else {"learned_from": "code"} if args.found else {}),
                             **({"created": ids.now_iso()} if proposed else {}),
                             "decided_at": None if proposed else ids.now_iso(), "reason": {"origin": origin, "by": args.by or "agent",
                                                                     "at": ids.now_iso(), "reviewed_by": None},
@@ -1236,6 +1236,7 @@ NEW_KINDS = {
         "--scope": "a system plan's scope: project (the default) or part", "--summary": "one plain sentence"}),
     "decision": ("Record an important choice and why it was made.", "<the choice>", {
         "--why": "the reason, as stated at the time", "--reason": "unknown, when nobody knows the reason",
+        "--source": "where the reason comes from: doc <file>, code <file>, git <commit> or chat <session>",
         "--by": "who made it (default: agent)", "--found": "a choice already made in the code or docs, not one you made",
         "--status": "proposed (waiting for the owner) or accepted (the default)",
         "--feature": "the key of the feature it belongs to", "--summary": "one plain sentence",
@@ -1300,7 +1301,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("kind", choices=["feature", "source", "plan", "decision", "log", "part", "flow", "study", "learned", "health"])
     s.add_argument("title", nargs="?", default="")
     for flag in ("--key", "--summary", "--type", "--feature", "--scope", "--parent", "--role", "--id", "--by", "--reason",
-                 "--why", "--session", "--stage", "--origin", "--level", "--plan", "--detail", "--plain"):
+                 "--why", "--session", "--stage", "--origin", "--level", "--plan", "--detail", "--plain", "--source"):
         s.add_argument(flag)
     s.add_argument("--size", choices=["light", "standard", "deep"], help="a study: how much research it needs (required)")
     s.add_argument("--shape", choices=["choice", "explain", "method", "rewrite"], help="a study: the kind of question (default: choice)")

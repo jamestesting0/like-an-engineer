@@ -1,10 +1,10 @@
 # Decisions, preferences and house rules
 
 ## New decision
-`lae new decision "<the choice>" --by <agent|slug> --why "<the reason, as it was stated>" --feature XX --summary "<plain>"`, or `--reason unknown` instead of `--why` when nobody stated one. Then in the file:
-- the title is the choice in plain words, since the owner is asked for their reasons: “Build the shop on a ready-made payments library”, “Keep the orders in a hosted database”, not “Build the shop on cakekit.py and Crumbly”; the library, package and file names go under **Options we considered**. Everything the owner reads speaks to them: “you” and “your”, never “the owner” (“With your approval, add a nightly copy”, not “With the owner's approval…”), and the brief is “the project guide” to them.
+`lae new decision "<the choice>" --by <agent|slug> --why "<the reason, as it was stated>" [--source "doc <file>"] --feature XX --summary "<plain>"`, or `--reason unknown` instead of `--why` when nobody stated one. Then in the file:
+- the title is the choice in plain words, since the owner is asked for their reasons: “Build the shop on a ready-made payments library”, “Keep the orders in a hosted database”, not “Build the shop on cakekit.py and Crumbly”; the library, package and file names go under **Technical details**, which the page shows behind its own disclosure. Everything the owner reads speaks to them: “you” and “your”, never “the owner” (“With your approval, add a nightly copy”, not “With the owner's approval…”), and the brief is “the project guide” to them.
 - a reason is `given` only if it existed when the choice was made; never write one afterwards and call it given;
-- **Why**, **Options we considered**, **What it means later**, **Revisit if**;
+- **Why** (the reason in plain words; where it came from is `--source "doc docs/architecture.md"`, never the start of the reason), **Options we considered** (only real alternatives), **What it means later**, **Revisit if**, **Technical details** (libraries, versions, files);
 - `for_you:` what it means for the owner (cost, limits, lock-in);
 - if it replaces an earlier decision, set `replaces:` here and `replaced_by:` there.
 

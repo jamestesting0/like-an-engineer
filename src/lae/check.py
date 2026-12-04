@@ -667,7 +667,7 @@ def check_owner_text(store: Store, full: bool = False) -> list[str]:
         warnings.insert(0, f"{len(said)} sentence{'s' if len(said) > 1 else ''} the owner reads speak of them or name files "
                            f"({shown}{more}). They read it, so say “you” and “your”, not “the owner”; call the brief the "
                            "“project guide”; and give a decision or a piece of work a plain title, with the file and "
-                           "library names under Options we considered or Technical details.")
+                           "library names under Technical details.")
     if hits:
         cut = len(hits) if full else 6
         shown = "; ".join(f"{h['where']}: {', '.join(h['names'])}" for h in hits[:cut])

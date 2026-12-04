@@ -104,7 +104,9 @@ def report(store: Store) -> dict:
     others = [c for c in commits if c not in by_lae and not all(f.startswith(".lae/") for f in c.files)]
     named = written_up_commits(store) if others else set()
     status = gitops.git(root, "status", "--porcelain", "--untracked-files=all", check=False).splitlines()
-    unsaved = sorted({line[3:].split(" -> ")[-1] for line in status if line[3:] and not line[3:].startswith(".lae/")})
+    changed = {line[3:].split(" -> ")[-1].strip('"') for line in status if line[3:]}
+    unsaved = sorted(f for f in changed if not f.startswith(".lae/"))
+    unsaved_records = sorted(f for f in changed if f.startswith(".lae/"))
     from .mapping import coverage
     tracked = [f for f in gitops.tracked_files(root) if not f.startswith((".lae/", ".git"))]
     unmapped = coverage(store)
@@ -122,7 +124,9 @@ def report(store: Store) -> dict:
             "commits": {"total": len(commits), "by_lae": len(by_lae),
                         "written_up": [c for c in others if c.sha in named],
                         "not_written_up": [c for c in others if c.sha not in named]},
-            "unsaved": unsaved, "files": len(tracked), "unmapped": unmapped, "no_requirement": no_requirement,
+            "unsaved": unsaved, "unsaved_records": unsaved_records, "files": len(tracked),
+            # Every tracked file outside .lae/ (`files` above also leaves out .github/ and the like).
+            "tracked": len([f for f in gitops.tracked_files(root) if not f.startswith(".lae/")]), "unmapped": unmapped, "no_requirement": no_requirement,
             "branch": current}
 
 

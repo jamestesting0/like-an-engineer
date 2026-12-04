@@ -548,11 +548,32 @@ def test_a_check_up_survey_leaves_what_adoption_read_as_it_was(repo):
     set_log(repo, log, outcome="no-code-change", type=["research"])
     repo.lae("checkpoint", log, "--adopt")
     read = build(repo.store())["adoption"]["read"]
-    assert read.startswith("4 files and 2 saved changes")
+    # Saved changes before LAE joined, merges not counted: the "start" commit (the order page came after `lae init`).
+    assert read.startswith("4 files and 1 saved change before LAE joined, not counting merges")
     repo.write("shop/invoices.py", "def total():\n    return 0\n")
     commit_all(repo, "Invoices")
     assert repo.lae("survey").startswith("5 files ·"), "the check-up still sees the project as it is today"
     assert build(repo.store())["adoption"]["read"] == read
+
+
+def test_the_guide_counts_commits_before_lae_joined_without_merges(tmp_path, monkeypatch, capsys):
+    """The guide said "213 saved changes" where git showed 281 commits before LAE's first (216 without merges): the
+    count it shows now has one definition, commits before LAE joined, merges not counted, and says so."""
+    from lae.adopt import commits_before_lae
+    r = fresh_repo(tmp_path, monkeypatch, capsys)
+    r.write("app.py", "print('hi')\n")
+    commit_all(r, "start")
+    r.git("checkout", "-qb", "menu")
+    r.write("menu.py", "MENU = []\n")
+    commit_all(r, "menu")
+    r.git("checkout", "-q", "main")
+    r.write("app.py", "print('hello')\n")
+    commit_all(r, "greeting")
+    r.git("merge", "-q", "--no-ff", "-m", "Merge menu", "menu")
+    lae_init(r)
+    r.write("later.py", "x = 1\n")
+    commit_all(r, "after LAE joined")
+    assert commits_before_lae(r.root) == 3, "start, menu and greeting; not the merge, not later"
 
 
 def test_untracked_tool_folders_are_left_out_of_the_survey_and_counted(tmp_path, monkeypatch, capsys):
