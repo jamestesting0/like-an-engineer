@@ -758,15 +758,21 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .blocklist{margin:0;padding-left:18px}
 .blocklist li+li{margin-top:3px}
 /* Commands: wrapped only at spaces (never inside a flag), their "$" not part of the text; on a phone, scrolled sideways. */
-.cmd::before{content:"$ ";color:var(--ink3);-webkit-user-select:none;user-select:none}
+/* The "$" belongs to the first word (a word never wraps), so a long first word never leaves it alone on a line. */
+.cmd>.w:first-child::before{content:"$ ";color:var(--ink3);-webkit-user-select:none;user-select:none}
 pre .cmd{overflow-wrap:normal;word-break:normal}
 pre.cmds{overflow-wrap:normal;word-break:normal;overflow-x:auto}
 .cmds>span{display:block}
 .cmds .w{white-space:nowrap}
 .cmds>.cmd{padding-left:2ch;text-indent:-2ch}
 .cmds>.cont{padding-left:4ch;text-indent:0}
-.cmdwrap{display:grid;justify-items:start;gap:4px}
-.cmdwrap>pre{justify-self:stretch}
+/* One framed block, Copy in its corner as people expect of a code block (not a row of its own under each one). On a
+   phone the commands scroll sideways, so Copy takes a row at the top of the frame instead of covering them. */
+.cmdwrap{position:relative;background:var(--sunk);border:1px solid var(--line2);border-radius:8px}
+.cmdwrap>pre{border:0;background:none;padding-right:88px}
+.cmdwrap>[data-copy-cmds]{position:absolute;top:6px;right:6px}
+@media (max-width:760px){.cmdwrap{display:flex;flex-direction:column}.cmdwrap>pre{order:1;padding-right:12px;padding-top:0}
+  .cmdwrap>[data-copy-cmds]{position:static;align-self:flex-end;margin:0 2px -6px}}
 @media (max-width:760px){pre.cmds{white-space:pre}}
 /* One disclosure marker everywhere: a small chevron before the words that turns when open. */
 details:not(.group):not(.whole)>summary{list-style:none}
@@ -1142,7 +1148,9 @@ function cmdBlock(lines){
   let html = '', cont = false, n = 0;
   for (const c of lines) { const note = c.startsWith('#'), kind = note ? 'note' : cont ? 'cont' : 'cmd';
     // Each word whole (a flag like --max-connections=200 never splits at its hyphens); lines wrap only at spaces.
-    if (kind === 'cmd') n++; html += `<span class="${kind}">${c.split(' ').map(w => `<span class="w">${esc(w)}</span>`).join(' ')}</span>`; cont = !note && /\\$/.test(c); }
+    // A closing "\" stays with the word before it, never wrapped onto a line of its own.
+    if (kind === 'cmd') n++;
+    html += `<span class="${kind}">${c.replace(/ \\$/, '\u00a0\\').split(' ').map(w => `<span class="w">${esc(w).replace(/\u00a0/g, ' ')}</span>`).join(' ')}</span>`; cont = !note && /\\$/.test(c); }
   return `<details class="more rb"><summary>${n > 1 ? 'Exact commands' : 'Exact command'}</summary><div class="cmdwrap"><pre class="cmds">${html}</pre><button class="btn small quiet" type="button" data-copy-cmds="1">${icon('copy')}Copy</button></div></details>`;
 }
 // A guide section written as labelled paragraphs or items ("**Runtime.** Python 3.12", "- **Settings:** …"): a row per
