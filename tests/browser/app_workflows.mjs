@@ -135,7 +135,7 @@ await press('#main details.tech > summary');
 // The selected step in the Steps list had the "Changed" chip's own tint, so the chip vanished into it.
 await go('#/workflows/add-a-cake/flow/4');
 await press('[data-flowview="steps"]');
-const chip = await run(`(() => { const li = document.querySelector('.wfsteps li.sel'), c = li?.querySelector('.chip'); return c && [li.dataset.wstep, getComputedStyle(li).backgroundColor, getComputedStyle(c).backgroundColor]; })()`);
+const chip = await run(`(() => { const li = document.querySelector('.wfsteps li.sel'), c = li?.querySelector('.chip'); return c && [li.dataset.wsn, getComputedStyle(li).backgroundColor, getComputedStyle(c).backgroundColor]; })()`);
 check('the "Changed" chip keeps its shape on the selected step', chip && chip[0] === '4' && chip[1] !== chip[2], JSON.stringify(chip));
 
 // --- selecting a step ---
@@ -319,12 +319,14 @@ check('phone: after a refresh the map, the selected step and its position are as
   && await selected() === other[2] && Math.abs(await scrollLeft() - camPhone) < 2 && yPhone > 200 && Math.abs(await run('scrollY') - yPhone) < 2,
   `${await selected()} ${await scrollLeft()} vs ${camPhone}, ${await run('scrollY')} vs ${yPhone}`);
 const st = await rect('[data-flowview="steps"]'); await tap(st[0] + st[2] / 2, st[1] + st[3] / 2);
-check('phone: the Steps list marks the selected step', await run(`document.querySelector('.wfsteps li.sel')?.dataset.wstep`) === other[2]
+// A usability review: the Steps list's rows took a pointer and a highlight and showed nothing more.
+check('the Steps list\'s rows say all there is, so they aren\'t buttons: no pointer, no focus stop', await run(`[...document.querySelectorAll('.wfsteps li')].every(li => getComputedStyle(li).cursor !== 'pointer' && !li.hasAttribute('tabindex'))`));
+check('phone: the Steps list marks the selected step', await run(`document.querySelector('.wfsteps li.sel')?.dataset.wsn`) === other[2]
   && await run(`document.querySelector('.wfsteps li.sel').getAttribute('aria-current')`) === 'step');
 // A link to a step, opened fresh on a phone, marked the step but left it about 700 px below the screen.
 await go('#/home'); await go('#/workflows/add-a-cake/flow/3');
 check('phone: a link to a step brings the marked step into view', await run(`(() => { const li = document.querySelector('.wfsteps li.sel, .wstep.sel'), r = li.getBoundingClientRect();
-  return li.dataset.wstep === '3' && r.top >= 64 && r.bottom <= innerHeight && scrollY > 0; })()`), await run(`JSON.stringify(document.querySelector('.wfsteps li.sel, .wstep.sel')?.getBoundingClientRect())`));
+  return (li.dataset.wsn || li.dataset.wstep) === '3' && r.top >= 64 && r.bottom <= innerHeight && scrollY > 0; })()`), await run(`JSON.stringify(document.querySelector('.wfsteps li.sel, .wstep.sel')?.getBoundingClientRect())`));
 await screen(320, 700, true); await run('render(true)'); await sleep(300);
 check('phone at 320 px: every tab shows in full', await run(`(() => { const t = document.querySelector('.wfbar .tabs'); return t.scrollWidth <= t.clientWidth
   && [...t.querySelectorAll('a')].every(a => a.getBoundingClientRect().right <= innerWidth) && document.documentElement.scrollWidth <= innerWidth + 1; })()`));

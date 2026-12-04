@@ -6,7 +6,8 @@
 // (tests/synthetic_map.py): its shared and support rows, focus mode and the chips. With a third, a fresh project's
 // first map on a phone (tests/phone_map.py): the diagram's first view and Fit show whole boxes at its sides and top,
 // and the chips of parts outside a level cover no box. Chrome and its profile are removed however the script ends.
-// Usage: node app_map.mjs <login-url> [large-map-login-url [phone-map-login-url]]
+// Usage: node app_map.mjs <login-url | -> [large-map-login-url [phone-map-login-url]] ("-": skip the sample, so CI runs
+// the large map and the phone project as a job of their own)
 import { launchChrome } from './chrome.mjs';
 
 const [login, large, phone] = process.argv.slice(2);
@@ -93,10 +94,13 @@ const overlaps = `(() => { const R = el => el.getBoundingClientRect(), hit = (a,
   labels.forEach(l => boxes.forEach(b => { if (hit(R(l), R(b))) out.push(l.textContent + ' on ' + b.dataset.part); }));
   return out; })()`;
 
+const fits = `(() => { const p = document.querySelector('.mappanel').getBoundingClientRect(), t = document.querySelector('.maptool');
+  return p.bottom <= innerHeight && t.getBoundingClientRect().height < 56; })()`;
 try {
   await send('Runtime.enable'); await send('Page.enable');
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await size(1440, 900);
+  if (login !== '-') {
   await load();
 
   // --- the whole system ---
@@ -140,12 +144,18 @@ try {
   check('the whole system opens with no part chosen: nothing marked or faded, the details the level\'s, saying how to choose', await run(`(() => { const d = document.getElementById('compdetail');
     return !document.querySelector('#canvas .mbox.sel, #canvas .mbox.dim, #canvas .medge.dim, #canvas .mbox.linked') && d.querySelector('h2').textContent === 'Whole system'
       && /Choose a part/.test(d.querySelector('.pchoose')?.textContent || '') && !d.querySelector('.conns'); })()`), await run(`document.getElementById('compdetail').innerText.slice(0, 200)`));
+  check('…the details at rest are the project\'s summary', await run(`!!D.project.summary && document.querySelector('#compdetail .mdo').innerHTML === rich(D.project.summary)`));
+  await click('[popovertarget="keypop"]');
+  // A usability review: the Key left out half the map's signs.
+  check('the Key explains every sign: lines, planned and quiet dashes, the part chosen, parts connected to it, planned parts', await run(`(() => { const t = document.getElementById('keypop').textContent;
+    return ['thicker, the more links', 'Quiet dashes', 'The part chosen', 'Connected to the chosen part', 'A planned part'].every(w => t.includes(w)) && !!document.querySelector('#keypop .keybox.sel, #keypop .keybox.linked, #keypop .keybox.planned'); })()`));
+  await click('#main h1');
   await click('#canvas .mbox[data-part="ordering-online"]');
   // An audit counted eleven sections in a part's details, 1,450 px of them.
-  check('a part\'s details: its name, summary and Open, its connections, then one "More", closed; no kind line (its box says it)', await run(`(() => { const d = document.getElementById('compdetail');
+  check('a part\'s details: its name, summary and Open, its connections, its files, then one "More", closed; no kind line (its box says it)', await run(`(() => { const d = document.getElementById('compdetail');
     const order = [...d.children].filter(e => getComputedStyle(e).display !== 'none' && !e.matches('.sr, .proofline')).map(e => e.matches('h2') ? 'name' : e.matches('p.mdo') ? 'summary' : e.matches('.actions') ? 'open'
-      : e.matches('section.pconns') ? 'connections' : e.matches('details.pmore') ? 'more' : e.tagName + '.' + e.className);
-    return JSON.stringify(order) === '["name","summary","open","connections","more"]' && !d.querySelector('.meta') && !d.querySelector('details.pmore').open; })()`),
+      : e.matches('section.pconns') ? 'connections' : e.matches('section.pfiles') ? 'files' : e.matches('section.mcan') ? 'commands' : e.matches('details.pmore') ? 'more' : e.tagName + '.' + e.className);
+    return JSON.stringify(order.filter(x => x !== 'files' && x !== 'commands')) === '["name","summary","open","connections","more"]' && order.indexOf('files') === order.length - 2 && !d.querySelector('.meta') && !d.querySelector('details.pmore').open; })()`),
     await run(`[...document.getElementById('compdetail').children].map(e => e.tagName + '.' + e.className).join(' ')`));
   check('a line\'s label is a pill on its line, the line running into it, never a gap in the line', await run(`[...document.querySelectorAll('#canvas .mlabel')].filter(l => getComputedStyle(l).visibility !== 'hidden').every(l => { const s = getComputedStyle(l);
     return parseFloat(s.borderTopWidth) >= 1 && s.borderTopStyle === 'solid' && s.borderTopColor !== 'rgba(0, 0, 0, 0)' && s.backgroundColor !== getComputedStyle(document.getElementById('canvas')).backgroundColor; })`));
@@ -338,8 +348,9 @@ try {
   await run(`D.comps['order-server'].canDoLines = [{text: "\u0060/orders today\u0060 — lists the day's orders", group: 'command'}, {text: 'The order page — takes an order', group: null}]`);
   await run(`UI.openGroups['map:more'] = false`);
   await go('#/map/part/ordering-online/order-server');
-  check('what people can do with a part is the first thing under the details\' "More", rendered', await run(`(() => { const s = document.querySelector('#compdetail .mcan');
-    return !!s && s.parentElement.matches('details.pmore') && s.previousElementSibling?.matches('summary') && s.querySelectorAll('ul.cando > li').length === 2 && !!s.querySelector('li code') && !s.textContent.includes('\u0060'); })()`));
+  // A usability review: what people can do and the files answer "which file handles this?", but sat under More.
+  check('what people can do with a part, and its files, are in view in its details, not under "More"', await run(`(() => { const s = document.querySelector('#compdetail .mcan'), f = document.querySelector('#compdetail .pfiles');
+    return !!s && !s.closest('details') && !!f && !f.closest('details') && !!f.querySelector('.kfiles') && s.querySelectorAll('ul.cando > li').length === 2 && !!s.querySelector('li code') && !s.textContent.includes('\u0060'); })()`));
   await go('#/map/root/ordering-online');
   check('an area\'s details don\'t say again how many parts it has (its box does), and its Open carries no count', await run(`!/\\d/.test(document.querySelector('#compdetail [data-open]').textContent) && !/parts[\\s\\u00a0]inside/.test(document.getElementById('compdetail').innerText)
     && /3[\\s\\u00a0]parts[\\s\\u00a0]inside/.test(document.querySelector('#canvas .mbox[data-part="ordering-online"] .mkt').textContent)`),
@@ -356,8 +367,6 @@ try {
     await run(`JSON.stringify([document.getElementById('canvas').getBoundingClientRect().height, document.querySelectorAll('#canvas .mbox').length])`));
   await go('#/map/root');
 
-  const fits = `(() => { const p = document.querySelector('.mappanel').getBoundingClientRect(), t = document.querySelector('.maptool');
-    return p.bottom <= innerHeight && t.getBoundingClientRect().height < 56; })()`;
   check('the map panel, its legend and hint included, ends inside a 1440 × 900 window, its toolbar one row', await run(fits));
   check('on arrival nothing is faded', await run(`document.querySelectorAll('#canvas .mbox.dim, #canvas .medge.dim').length`) === 0);
 
@@ -414,6 +423,10 @@ try {
   await click('.crumbs a[href="#/map/root"]');
   await settle();
   check('the breadcrumb goes back to the whole system', await hash() === '#/map/root', await hash());
+  for (const addr of ['#/map/part/no-such-part', '#/map/root/no-such-part']) {
+    await go(addr);
+    check(`an address naming no part (${addr}) says so, with the way to the map`, await run(`/No part called “no-such-part”/.test(document.getElementById('main').innerText) && !document.getElementById('canvas') && !!document.querySelector('#main a[href="#/map/root"]')`));
+  }
   await go('#/map/ordering-online');
   check('an old link to a part\'s level, #/map/<id>, still opens it', await crumbs() === 'Whole system / Ordering online', await crumbs());
   // A part called like a tab keeps its own address under #/map/part/; #/map/files stays the Files tab.
@@ -431,12 +444,15 @@ try {
   await go('#/map/ordering-online');
   check('phone: the level is a list of the parts', (await run(`[...document.querySelectorAll('.mcards .mct')].map(a => a.textContent)`)).join() === 'Order pages,Order server,Card payments',
     JSON.stringify(await run(`[...document.querySelectorAll('.mcards .mct')].map(a => a.textContent)`)));
-  check('…with the parts each uses and is used by', (await run(`document.querySelector('.mcards').innerText`)).includes('Uses Order server'));
+  // A judge: each card's "Uses… Used by…" made the list a wall of text. A card is its name and one line; its
+  // connections open on a tap.
+  check('…each card its name and one line, the parts it uses and is used by behind a tap', await run(`[...document.querySelectorAll('.mcards .mcardc')].every(p => p.closest('details.mcconn') && !p.closest('details').open)`)
+    && (await run(`document.querySelector('.mcards').textContent`)).includes('Uses Order server'));
   check('…a count there says what it counts ("2 links"), never a bare number', await run(`[...document.querySelectorAll('.mcards .mcardc')].every(p => !/[a-z] \\d+(,|$)/i.test(p.innerText.replace(/\\u00a0/g, ' ')))`),
     JSON.stringify(await run(`[...document.querySelectorAll('.mcards .mcardc')].map(p => p.innerText)`)));
   await click('[data-mapview="canvas"]');
   await settle();
-  check('phone: Show diagram draws the level inside its frame', await run(`!!document.querySelector('#canvas .mstage.placed') && document.documentElement.scrollWidth <= innerWidth`));
+  check('phone: Show map draws the level inside its frame, the toggle named the same both ways ("Show list", "Show map")', await run(`!document.body.innerText.includes('Show diagram')`) && await run(`!!document.querySelector('#canvas .mstage.placed') && document.documentElement.scrollWidth <= innerWidth`));
   check('phone: nothing is cut', (await run(cut)).length === 0, JSON.stringify(await run(cut)));
   // The owner found "Back to the map" under a part's details did nothing: it looked for a layout the page no longer has.
   const yWas = await run('scrollY');
@@ -554,8 +570,15 @@ try {
   // A judge: the filter opened the tree at every match. Its matches are rows of their own, each its path, where it
   // belongs and what it does.
   const hits = () => run(`[...document.querySelectorAll('#fresults li')].map(li => li.querySelector('.t').textContent)`);
+  // Ranked: a file whose name has the words before one whose description or folder has them (a review found test
+  // files first).
+  await run(`(() => { const q = document.getElementById('filefind'); q.value = 'order'; q.dispatchEvent(new Event('input')); })()`);
+  check('the filter ranks a file whose name has the words first, then what it does, then its folder', await run(`(() => { const r = [...document.querySelectorAll('#fresults li .t')].map(t => t.textContent),
+    named = r.map(x => x.slice(x.lastIndexOf('/') + 1).includes('order')), k = named.indexOf(false); return r.length > 2 && named[0] && (k === -1 || named.slice(k).every(x => !x)); })()`),
+    await run(`[...document.querySelectorAll('#fresults li .t')].map(t => t.textContent).join(' | ')`));
+  await run(`(() => { const q = document.getElementById('filefind'); q.value = 'database'; q.dispatchEvent(new Event('input')); })()`);
   check('the filter finds a file by what it does, as a row of its own: its path, its area and part, what it does', JSON.stringify(await hits()) === JSON.stringify(['shop/db.py'])
-    && await run(`(() => { const li = document.querySelector('#fresults li'); return !!li.querySelector('a.rowlink[href$="/saved-orders"]') && /Saved orders/.test(li.querySelector('.soft').textContent); })()`),
+    && await run(`(() => { const li = document.querySelector('#fresults li'); return !!li.querySelector('.fopen a.btn[href$="/saved-orders"]') && /Saved orders/.test(li.querySelector('.soft').textContent); })()`),
     await run(`document.getElementById('fresults').innerHTML.slice(0, 400)`));
   // An audit found an area's whole count of files beside an area's one match.
   check('…the tree out of the way while it filters, and the count says how many match', await run(`document.querySelector('.fsecs').hidden && /^1 of \\d+ files$/.test(document.getElementById('filecount').textContent)`), await run(`document.getElementById('filecount').textContent`));
@@ -565,16 +588,36 @@ try {
   await run(`(() => { const q = document.getElementById('filefind'); q.value = ''; q.dispatchEvent(new Event('input')); })()`);
   await send('Input.insertText', { text: 'orders.html' }); await sleep(200);
   check('…and by its name', JSON.stringify(await hits()) === JSON.stringify(['shop/templates/orders.html']), JSON.stringify(await hits()));
-  await click('#fresults a.rowlink');
+  // A usability review: the search wasn't in the address, so Back lost it.
+  check('…the search in the address', await hash() === '#/map/files/find/orders.html', await hash());
+  // A judge: opening a file went to its part's map, which says nothing about the file. It opens to its whole path,
+  // with Copy path, and Show map as an action of its own.
+  await click('#fresults summary.frow');
+  check('a file opens in place to its whole path, Copy (its path) and Show map, each its icon, named', await run(`(() => { const o = document.querySelector('#fresults details[open] .fopen'); return !!o && o.querySelector('.fwhole').textContent === 'shop/templates/orders.html'
+    && /^Copy the path /.test(o.querySelector('[data-copypath]')?.getAttribute('aria-label') || '') && /on the map$/.test(o.querySelector('a.btn')?.getAttribute('aria-label') || ''); })()`), await run(`document.querySelector('#fresults .fopen')?.innerHTML`));
+  await click('#fresults details[open] .fopen a.btn');
   await settle();
   check('a file opens its part on the map', await hash() === '#/map/part/for-the-bakery/order-list' && await selected() === 'order-list', `${await hash()} ${await selected()}`);
   await run(`UI.fileQ = ''`);
+  // Search everything (a usability review: "/challenge" found nothing; files and check steps weren't searched; it
+  // waited for Enter while the other boxes were live). It searches as you type, ignoring a leading "/".
+  const step = await run(`allReqs().find(r => r.check?.length).check[0].split(' ').slice(0, 3).join(' ')`);
+  for (const [typed, group, want] of [['/db.py', 'Files', 'shop/db.py'], [step, 'Check steps', null]]) {
+    await run(`(g => { g.focus(); g.value = ${JSON.stringify(typed)}; g.dispatchEvent(new Event('input', {bubbles: true})); })(document.getElementById('gq'))`);
+    for (let i = 0; i < 40 && !(await hash()).startsWith('#/search/' + encodeURIComponent(typed)); i++) await sleep(100);
+    await sleep(200);
+    check(`Search everything, as you type "${typed}", finds it under ${group}, the box keeping its focus`, (await hash()).startsWith('#/search/') && await run(`document.activeElement.id`) === 'gq'
+      && await run(`(() => { const s = [...document.querySelectorAll('.sgroup')].find(g => g.querySelector('h2').firstChild.textContent.trim() === ${JSON.stringify(group)}); return !!s && (${JSON.stringify(want)} === null || [...s.querySelectorAll('.t')].some(t => t.textContent === ${JSON.stringify(want)})); })()`),
+      await run(`location.hash + ' · ' + [...document.querySelectorAll('.sgroup h2')].map(h => h.textContent).join(', ')`));
+  }
+  await run(`document.getElementById('gq').value = ''; document.getElementById('gq').blur()`);
   await go('#/map/files/order-pages');
   check('a part\'s address in Files opens its area at that part, the part open', JSON.stringify(await openAreas()) === '["ordering-online"]' && JSON.stringify(await openParts()) === '["files-order-pages"]'
     && await run(`(() => { const r = document.getElementById('files-order-pages').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight / 2; })()`),
     `${JSON.stringify(await openAreas())} ${await run(`document.getElementById('files-order-pages').getBoundingClientRect().top`)}`);
 
 
+  }
   // --- a large map: 79 parts, about 320 connections ---
   if (large) {
     await size(1440, 900);
@@ -642,7 +685,8 @@ try {
       return xs.every(x => cols.has(x)) && Math.min(...xs) === Math.min(...cols); })()`));
     const most = await run(`(() => { const G = scopeGraph('root'), n = id => G.edges.filter(e => !e.out && (e.from === id || e.to === id)).reduce((k, e) => k + e.under.length, 0);
       return G.core.filter(id => D.comps[id].role !== 'service').sort((a, b) => n(b) - n(a))[0]; })()`);
-    check('…and opens with no part chosen, no lines drawn until one is', !await selected() && await run(`document.querySelectorAll('#canvas .medge:not(defs *)').length`) === 0,
+    // A judge: at rest the map was boxes with blank gaps. With nothing chosen every line is drawn, faintly.
+    check('…and opens with no part chosen, every line of its graph drawn faintly', !await selected() && await run(`(() => { const ls = [...document.querySelectorAll('#canvas .medge')]; return ls.length > 0 && ls.every(l => l.classList.contains('idle') && +getComputedStyle(l).opacity < 0.5); })()`),
       `${await selected()} · ${await run(`document.querySelectorAll('#canvas .medge').length`)} lines`);
     await click(`#canvas .mbox[data-part="${most}"]`);
     // Each line drawn: one of the selected part's, between the two boxes it joins (its ends on their edges).
@@ -689,22 +733,22 @@ try {
     if (few) { await go(`#/map/root/${few}`);
       check('large map: a part with only one or two connections past six shows them all, with no button', await run(`document.querySelectorAll('#compdetail .conns:not(.thru) > li').length === [...document.querySelectorAll('#compdetail .conns:not(.thru) > li')].filter(li => li.offsetParent).length && !document.querySelector('#compdetail [data-allconns]')`)); }
     await go('#/map/root/classes');
-    check('large map: a part used both ways is one row that lists both directions inside', await run(`(() => { const both = [...document.querySelectorAll('#compdetail .conns:not(.thru) > li')].find(li => li.querySelector('summary').textContent.trim().startsWith('⇄'));
-      return !!both && [...both.querySelectorAll('ul li')].some(l => l.textContent.trim().startsWith('→')) && [...both.querySelectorAll('ul li')].some(l => l.textContent.trim().startsWith('←')); })()`),
+    check('large map: a part used both ways is one row, "both ways", that lists its links each way inside', await run(`(() => { const me = D.comps.classes.title, both = [...document.querySelectorAll('#compdetail .conns:not(.thru) > li')].find(li => li.querySelector('.cway').textContent.startsWith('both ways'));
+      const other = both?.querySelector('.cname').textContent, lines = [...(both?.querySelectorAll('ul li') || [])].map(l => l.textContent);
+      return !!both && lines.length >= 2 && !lines.some(l => /[→←⇄]/.test(l)) && !!me && !!other; })()`),
       await run(`[...document.querySelectorAll('#compdetail .conns:not(.thru) > li')].map(li => li.querySelector('summary').textContent).join(' | ')`));
     await go(`#/map/root/${busiest}`);
     const conns = () => run(`[...document.querySelectorAll('#compdetail .conns:not(.thru) > li')].filter(li => li.offsetParent).map(li => li.querySelector('summary').textContent.trim())`);
     const shortList = await conns(), heading = await run(`document.querySelector('#compdetail .conns:not(.thru)').closest('section').querySelector('h3 .cnt')?.textContent`);
     const allBtn = () => run(`document.querySelector('#compdetail button[data-allconns]')?.textContent.trim()`);
-    check('large map: connections: one row per part in one format, the six most-linked, then "Show all"', shortList.length === 6 && shortList.every(t => /^[→←⇄] .+ \d+[\s\u00a0]links?$/.test(t) && !t.includes('·'))
+    check('large map: connections: one row per part in one format, the six most-linked, then "Show all"', shortList.length === 6 && shortList.every(t => /^.+(uses|used by|both ways) · \d+ links?$/.test(t.replace(/\s+/g, ' ')) && !/[→←⇄]/.test(t))
       && await allBtn() === 'Show all', JSON.stringify([shortList, heading, await allBtn()]));
     await run(`document.querySelector('#compdetail button[data-allconns]').focus()`);
     await key('Enter', 'Enter', 13);
-    const longList = await conns(), names = longList.map(t => t.replace(/^[→←⇄] /, '').replace(/ \d+[\s\u00a0]links?$/, ''));
+    const longList = await conns(), names = longList.map(t => t.replace(/\s*(uses|used by|both ways) · \d+ links?$/, ''));
     check('…"Show all" (by keyboard) shows the rest in place, the order kept, each part once, as many as the heading says', longList.length === parseInt(heading) && JSON.stringify(longList.slice(0, 6)) === JSON.stringify(shortList)
       && new Set(names).size === names.length && await run(`document.querySelector('#compdetail button[data-allconns]').getAttribute('aria-expanded')`) === 'true', JSON.stringify(longList));
-    check('…a row\'s name keeps 12 px from its count', await run(`[...document.querySelectorAll('#compdetail .conns:not(.thru) > li summary')].every(s => { const n = s.querySelector('.cnt').getBoundingClientRect(), r = document.createRange();
-      r.selectNodeContents(s.querySelector('.cname')); return [...r.getClientRects()].filter(x => x.bottom > n.top && x.top < n.bottom).every(x => n.left - x.right >= 12); })`));
+    // (A row says how many links in words now, under its name: no count beside it to keep apart.)
     const chev = await run(`(() => { const st = document.createElement('style'); st.textContent = '.t-nomark::before{content:none!important}'; document.head.append(st);
       const out = [...document.querySelectorAll('#compdetail .conns:not(.thru) summary, #compdetail details.authored > summary')].filter(el => !el.parentElement.open).map(el => { const b = getComputedStyle(el, '::before'), s = document.createElement('span');
         for (const k of b) if (k !== 'content') s.style.setProperty(k, b.getPropertyValue(k)); el.classList.add('t-nomark'); el.prepend(s); const c = s.getBoundingClientRect();
@@ -713,7 +757,7 @@ try {
         const g = p.getBoundingClientRect(); p.remove(); s.remove(); el.classList.remove('t-nomark'); return Math.round((c.top + c.height / 2 - g.top - g.height / 2) * 10) / 10; });
       st.remove(); return out.every(x => Math.abs(x) <= 2) ? 'ok' : JSON.stringify(out.slice(0, 8)); })()`);
     check('…each row\'s chevron on the centre of its words\' first line, like the other disclosures (2 px or less)', chev === 'ok', chev);
-    check('…each count kept on one line', await run(`[...document.querySelectorAll('#compdetail .conns:not(.thru) > li')].every(li => getComputedStyle(li.querySelector('summary .cnt')).whiteSpace === 'nowrap')`));
+    // (How many links is said in words under the row's name; nothing to keep on one line beside it.)
     check('…its button now "Show fewer"', await allBtn() === 'Show fewer', await allBtn());
     await key('Enter', 'Enter', 13);
     check('…which folds them again', (await conns()).length === 6 && await allBtn() === 'Show all', JSON.stringify([await conns(), await allBtn()]));
@@ -763,7 +807,7 @@ try {
       JSON.stringify([usedLine, await run(`document.querySelector('#canvas .mbox[data-part="${svc}"] .mused')?.textContent`)]));
     await click('[data-mapview="list"]'); await settle();
     check('…the list view too', (await run(`(() => { const card = [...document.querySelectorAll('.mcards .mcard')].find(c => c.querySelector('.mct')?.getAttribute('href').endsWith('/${svc}'));
-      return [...(card?.querySelectorAll('.mcardc') || [])].map(p => p.innerText.replace(/\\u00a0/g, ' ')).join(' | '); })()`)).includes(`· ${who.by} more through ${who.direct === 1 ? 'it' : 'them'}`),
+      return [...(card?.querySelectorAll('.mcardc') || [])].map(p => p.textContent.replace(/\\u00a0/g, ' ')).join(' | '); })()`)).includes(`· ${who.by} more through ${who.direct === 1 ? 'it' : 'them'}`),
       await run(`[...document.querySelectorAll('.mcards .mcard')].find(c => c.querySelector('.mct')?.getAttribute('href').endsWith('/${svc}'))?.innerText`));
     await click('[data-mapview="canvas"]'); await settle();
     // A leaf's details list some of its files: they say how many of all its files that is.
@@ -851,6 +895,12 @@ try {
       nest.top === nest.said && nest.groups > 0 && nest.lefts.length === 1 && nest.steps.every(xs => xs.length > 0 && xs.every(x => x === 16)), JSON.stringify(nest));
     // The filter doesn't outlive the page: leaving How it works clears it.
     await run(`(() => { const q = document.getElementById('filefind'); q.value = 'module_3'; q.dispatchEvent(new Event('input')); })()`);
+    // A judge: one search gave 60 rows and a 4,345 px page. Twenty at a time, then Show more.
+    await run(`(() => { const q = document.getElementById('filefind'); q.value = 'e'; q.dispatchEvent(new Event('input')); })()`);
+    const twenty = await run(`[document.querySelectorAll('#fresults .fhits > li').length, !!document.querySelector('#fresults [data-filemore]')]`);
+    await run(`document.querySelector('#fresults [data-filemore]')?.click()`); await sleep(150);
+    check('large map, Files: a search shows 20 files, then Show more 20 more', twenty[0] === 20 && twenty[1] && await run(`document.querySelectorAll('#fresults .fhits > li').length`) === 40,
+      JSON.stringify([twenty, await run(`document.querySelectorAll('#fresults .fhits > li').length`)]));
     await go('#/home'); await go('#/map/files');
     check('large map, Files: the filter is cleared after leaving How it works', await run(`document.getElementById('filefind').value === '' && !/ of /.test(document.getElementById('filecount').textContent)`),
       await run(`[document.getElementById('filefind').value, document.getElementById('filecount').textContent]`));

@@ -335,6 +335,7 @@ a.id{text-decoration:none;color:var(--ink3)} a.id:hover{color:var(--ink)}
    its bold self (.bs), so selecting one moves nothing. */
 .tabs{display:flex;gap:4px;margin:0 0 22px;overflow-x:auto;overflow-y:hidden}
 .tabs.wrap{flex-wrap:wrap;overflow:visible}
+@media (max-width:599px){.tabs.wrap{flex-wrap:nowrap;overflow-x:auto}.tabs.wrap>a{flex:none}}
 .bs{display:inline-grid}
 .bs::after{content:attr(data-t);grid-area:1/1;font-weight:600;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
 .tabs a{display:inline-flex;align-items:center;gap:6px;min-height:var(--ctl-sm);padding:4px 12px;border-radius:999px;color:var(--ink2);text-decoration:none;white-space:nowrap;font-size:15px}
@@ -478,6 +479,13 @@ details.tech{margin-top:20px}
 .canvaswrap{position:relative}
 /* The map's own controls on its lower right corner, over the canvas (Fit keeps the drawing above them). */
 .mapctl{position:absolute;right:10px;bottom:10px;z-index:2;display:flex;align-items:center;gap:6px}
+@media (max-width:599px){.mapctl{position:static;justify-content:flex-end;padding:8px 10px;border-top:1px solid var(--line2);background:var(--surface)}.canvaswrap{display:flex;flex-direction:column-reverse}}
+/* The canvas, last in its panel, keeps the panel's rounded corners. */
+.mappanel>.canvaswrap:last-child .canvas{border-radius:0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px)}
+@media (max-width:599px){.mappanel>.canvaswrap:last-child .canvas{border-radius:0}.mappanel>.canvaswrap:last-child .mapctl{border-radius:0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px)}}
+/* The workflow map's legend: in from the panel's edge, its icon apart from its words. */
+.wflegend{display:flex;padding:8px 20px 0;font-size:var(--fs-meta);color:var(--ink2)}
+.wflegend>span{display:inline-flex;align-items:center;gap:6px}
 .mapctl .btn{background:var(--raise);box-shadow:0 1px 3px rgb(16 20 18 / .14)}
 /* Over the canvas and in its toolbars, a control keeps its raised face. */
 :is(.maptool, .mapctl, .zoomctl, .flowhead) .btn:not(.primary):not(.quiet){background:var(--raise)}
@@ -547,7 +555,7 @@ details.tech{margin-top:20px}
 .marr.on{fill:var(--ink)}
 /* A line's label is a pill the line runs into and out of, on the line: never a gap in it. */
 .mlabel{position:absolute;max-width:180px;padding:0 7px 1px;border:1px solid var(--line);border-radius:9px;background:var(--raise);color:var(--ink2);font:500 13px/17px var(--font);text-align:center;white-space:normal;overflow-wrap:anywhere;pointer-events:none;transition:opacity .15s}
-.mlabel.on{color:var(--ink);font-weight:650}
+.mlabel.on{color:var(--ink);font-weight:600}
 .mlabel.dim{visibility:hidden}
 .canvas.busy .mlabel:not(.on){visibility:hidden}
 .mbox{position:absolute;display:flex;flex-direction:column;gap:3px;text-align:left;padding:10px 14px 12px;border:1px solid var(--line);border-radius:11px;background:var(--raise);color:var(--ink);font:inherit;cursor:pointer;box-shadow:0 1px 2px rgb(16 20 18 / .05);transition:opacity .15s,border-color .15s}
@@ -557,19 +565,31 @@ details.tech{margin-top:20px}
 .mbox.dim{background:var(--surface);border-color:var(--line2);box-shadow:none}
 .mbox.sel .mk{color:var(--ink2)}
 .mbox.dim:hover,.mbox.dim:focus-visible{border-color:var(--ink3)}
-.mbox .mk{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;padding-right:14px;font-size:13px;line-height:17px;font-weight:550;color:var(--ink3)}
+.mbox .mk{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;padding-right:14px;font-size:13px;line-height:17px;font-weight:500;color:var(--ink3)}
 .mbox .mchev{position:absolute;top:11px;right:10px;width:14px;height:14px;color:var(--ink3)}
-.mbox .mt{font-size:15.5px;line-height:20px;font-weight:650;letter-spacing:-.005em}
+.mbox .mt{font-size:15px;line-height:20px;font-weight:600;letter-spacing:-.005em}
 .mbox .ms{font-size:13px;line-height:18px;color:var(--ink2)}
 .mbox .mused{padding:0 7px;border-radius:9px;background:var(--sunk);color:var(--ink2);font-size:13px;line-height:18px;white-space:nowrap}
 /* "Used by 1 · 5 more through it" goes under the name when it doesn't fit beside it (the box stays narrow). */
-.mbox .mtl{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 6px}
+.mbox .mtl{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .mbox .mtl .mused{flex:none}
 .mbox.support{background:var(--surface);border-color:var(--line2);box-shadow:none}
 .mbox.support .mt{color:var(--ink2)}
 /* A part linked to the chosen one by a line the level doesn't draw stands out by its border (what links them is in its
    tooltip). */
 .mbox.linked{border-color:var(--ink2)}
+/* With no part chosen in focus mode, every line of the graph, faint, so the gaps kept for lines aren't blank. */
+.medge.fan.idle{opacity:.35}
+/* The list: a part's connections behind a tap. */
+.mcconn{margin-top:6px}
+.mcconn>summary{cursor:pointer;color:var(--ink2);font-size:var(--fs-meta);min-height:24px}
+/* The Key's samples of the map's signs. */
+.keybox{flex:none;width:30px;height:16px;box-sizing:border-box;border:1px solid var(--line);border-radius:5px;background:var(--raise)}
+.keybox.sel{background:var(--sel);border-color:var(--sel)}
+.keybox.linked{border-color:var(--ink2)}
+.keybox.planned{border-style:dashed;background:var(--surface)}
+.keychip{flex:none;min-width:30px;box-sizing:border-box;text-align:center;padding:0 6px;border-radius:999px;background:var(--neutral-soft);font-size:var(--fs-meta)}
+.keyused{flex:none;padding:0 6px;border-radius:9px;background:var(--sunk);color:var(--ink2);font-size:var(--fs-meta);white-space:nowrap}
 .mband-t{position:absolute;margin:0;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3);white-space:nowrap}
 .canvas.focus .mlabel{display:none}
 .keylist .mfocus-note{display:none}
@@ -634,7 +654,8 @@ body.fullmap .mapgrid>#compdetail.more{-webkit-mask-image:linear-gradient(#000 c
 .conns>li{line-height:1.4}
 .conns .cw{color:var(--ink3);flex:none}
 .conns details.crow>summary{align-items:baseline;gap:8px;padding:9px 12px}
-.conns details.crow>summary>.cname{flex:1 1 auto;min-width:0}
+.conns details.crow>summary>.tname{display:flex;flex-direction:column;flex:1 1 auto;min-width:0}
+.conns .cway{color:var(--ink2)}
 .conns details.crow>summary>.cnt{flex:none;align-self:center}
 .conns details.crow>summary::after{margin-left:4px}
 .conns .cname{font-weight:500}
@@ -716,11 +737,20 @@ ul.cando>li::before{content:'·';display:inline-block;width:12px;text-indent:0;c
 .flist>li{border-top:1px solid var(--line2)}
 .frow{display:grid;grid-template-columns:minmax(170px,300px) minmax(0,1fr);align-items:baseline;gap:4px 18px;padding:7px 0;color:inherit;text-decoration:none;font-size:15px}
 /* A file that opens its part is a row target (1B): it fills under the mouse, nothing underlined. */
-a.frow{border-radius:8px;margin-inline:-8px;padding-inline:8px}
-a.frow:hover{background:var(--neutral-soft)}
+/* A file's row opens in place (1B: it fills under the mouse, nothing underlined) to its whole path, Copy path and
+   Show map. */
+.fdet>summary.frow{border-radius:8px;margin-inline:-8px;padding-inline:8px;cursor:pointer;list-style:none}
+.fdet>summary.frow::-webkit-details-marker{display:none}
+.fdet>summary.frow:hover,.fdet[open]>summary.frow{background:var(--neutral-soft)}
+.fopen{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 0 12px}
+.fopen .fwhole{flex:1 1 100%;color:var(--ink)}
+.fhits{list-style:none;margin:0;padding:4px var(--row-x) 8px}
+.fhits>li{border-top:1px solid var(--line2)}
+.fhits>li:first-child{border-top:0}
+.fhits summary.frow{display:flex;flex-direction:column;gap:2px;padding-block:var(--row-y)}
 /* A search's matches: one row each, its path whole. */
 .fresults .fhit{font-size:var(--fs-meta);overflow-wrap:anywhere}
-.fresults .fmorehits{padding:0 var(--row-x) var(--row-x)}
+.fresults .morerow{padding:0 var(--row-x) var(--row-x)}
 .frow .fn{overflow-wrap:break-word;color:var(--ink)}
 .frow .fr{color:var(--ink2)}
 .frow .fr.muted{color:var(--ink3);font-style:italic}
@@ -765,8 +795,11 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--in
 .fpath{color:var(--ink)}
 .fpart-h{display:flex;align-items:flex-start;gap:8px;font-size:15px;margin:0 0 2px}
 .fpart-h>.fpart-t{flex:1 1 auto;min-width:0}
-.fpart-h>.btn.icon{flex:none;margin-top:4px}
-.fsec .panel-h>.btn.icon{flex:none;margin:calc(14px + 12px - max(32px, var(--ctl-sm)) / 2) 14px 0 0}
+.fpart-h>.btn.icon{flex:none;margin-top:3px}
+/* Each heading's map button on its first line, and every count ending 8 px before the button's column. */
+.fsec .panel-h{align-items:flex-start;gap:0}
+.fsec .panel-h>.btn.icon{flex:none;margin:calc(14px + 12px - max(32px, var(--ctl-sm)) / 2) 20px 0 0}
+.fsec-t{padding-right:8px!important}
 .mcards{list-style:none;margin:0;padding:0;border-top:1px solid var(--line2)}
 .mcards>li{padding:14px 16px;border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:3px}
 .mcards>li:first-child{border-top:0}
@@ -813,6 +846,7 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--in
 .stepcol{display:flex;flex-direction:column;align-items:center;gap:6px}
 .fl-branch>.stepcol{padding-top:14px}
 .fl-body{padding:9px 10px 10px 0;min-width:0}
+.fl-body>details{margin-right:-10px}
 /* A step's words use the card's width (a column of 72 characters left a third of it empty). */
 .fl-text{max-width:none}
 .fl-act{float:right;min-width:128px;height:22px;margin:0 0 0 12px;padding-right:12px;text-align:right}
@@ -1177,7 +1211,7 @@ h4.rb{font-size:13px;font-weight:600;color:var(--ink2);margin:0}
 .wfsteps li>.actor{margin-top:calc((1lh - 20px) / 2)}
 @media (max-width:700px){.wfsteps li>:nth-child(2){grid-column:auto;justify-self:auto}}
 .wfstep-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-.wfsteps li{margin:0 -10px;padding:11px 10px;cursor:pointer}
+.wfsteps li{margin:0 -10px;padding:11px 10px}
 /* Selected like the map's box, by its outline: a tinted fill would hide the "Changed" chip, which uses that tint. */
 .wfsteps li.sel{border-top-color:transparent;border-radius:8px}
 .wfsteps li.sel+li{border-top-color:transparent}
@@ -1321,3 +1355,5 @@ table.cmp .sel{background:var(--sel)}
 .entry>div>details.more>summary::after{margin-top:calc(var(--lh) / 2 - 6px)}
 .entry>div>details.more>:not(summary){margin-inline:0}
 .entry:has(>div>details.more):hover::before{background:var(--neutral-soft)}
+/* The map list: a name, its count and its comma stay together on one line. */
+.mcardc .nowrap{white-space:nowrap}

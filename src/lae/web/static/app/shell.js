@@ -131,6 +131,7 @@ function render(keep){
     if ((route === 'workflows' && b === 'flow' && c) || /\/\d+$/.test(location.hash)) stepInView();
   }
   lastRoute = route; lastHash = location.hash;
-  main.focus({preventScroll:true});
+  // (Not while the owner types in Search everything, which searches as they type.)
+  if (document.activeElement?.id !== 'gq') main.focus({preventScroll:true});
   if (route === 'features' && a === 'new') document.getElementById('idea')?.focus();
 }

@@ -386,7 +386,7 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
   // 27. Four text sizes and two weights beyond regular (DESIGN.md, Type): 26 px page titles, 16 px section titles, 15 px
   // body, 13 px meta; 600 for titles, 500 for row titles and controls. Code, the logo and diagrams are drawn as they are.
   { const SIZES = [13, 15, 16, 26], WEIGHTS = [400, 500, 600], seen = new Set();
-    for (const n of texts) { const el = n.parentElement; if (seen.has(el) || diagram(el) || !main.contains(el) || el.closest('code, pre, kbd, .mono, .id, .brand, .pop')) continue; seen.add(el);
+    for (const n of texts) { const el = n.parentElement; if (seen.has(el) || el.closest('svg, .flowwrap') || !main.contains(el) || el.closest('code, pre, kbd, .mono, .id, .brand, .pop')) continue; seen.add(el);
       const s = getComputedStyle(el), px = parseFloat(s.fontSize), w = +s.fontWeight;
       if (!SIZES.some(x => Math.abs(x - px) < 0.3)) add('type-size', el, px + 'px, not one of ' + SIZES.join(', '));
       else if (!WEIGHTS.includes(w)) add('type-weight', el, 'weight ' + w + ', not one of ' + WEIGHTS.join(', ')); } }

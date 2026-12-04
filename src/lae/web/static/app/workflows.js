@@ -156,10 +156,11 @@ function wfFlow(w, steps, key, sel, top = ''){
   const changed = key.includes('@') ? new Set() : wfChanged(w), leaves = steps.some(s => s.does);
   if (!steps.length) return `<section class="panel">${top}${emptyLine(`No steps yet. Your agent writes them.`)}</section>`;
   const n = steps.some(s => s.n === sel) ? sel : steps[0].n;
-  // The list marks the selected step too, and a click or Enter on another selects it, as on the map.
-  if (wfView() === 'steps') return `<section class="panel" aria-label="Steps">${top}<div style="padding:4px 20px 14px"><ol class="steps wfsteps" data-wf="${key}">${steps.map(s => `<li data-wstep="${s.n}" tabindex="0"${s.n === n ? ' class="sel" aria-current="step"' : ''}>${actor(s.who)}<span>${rich(s.text)}${changed.has(s.n) ? ' ' + chip('Changed', 'accent') : ''}${s.branches.map(b => `<br><span class="small soft">${branchText(b)}</span>`).join('')}${s.does ? `<br><span class="small lvline">${icon('leaves')}<span>${rich(cap(s.does))}, only after ${rich(s.stop)}</span></span>` : ''}</span></li>`).join('')}</ol></div></section>`;
+  // The list marks the step the address names; its rows say everything already, so they aren't buttons (a usability
+  // review: they took a pointer and a highlight and showed nothing more).
+  if (wfView() === 'steps') return `<section class="panel" aria-label="Steps">${top}<div style="padding:4px 20px 14px"><ol class="steps wfsteps" data-wf="${key}">${steps.map(s => `<li data-wsn="${s.n}"${s.n === n ? ' class="sel" aria-current="step"' : ''}>${actor(s.who)}<span>${rich(s.text)}${changed.has(s.n) ? ' ' + chip('Changed', 'accent') : ''}${s.branches.map(b => `<br><span class="small soft">${branchText(b)}</span>`).join('')}${s.does ? `<br><span class="small lvline">${icon('leaves')}<span>${rich(cap(s.does))}, only after ${rich(s.stop)}</span></span>` : ''}</span></li>`).join('')}</ol></div></section>`;
   return `<section class="panel" aria-label="Map">${top}<div class="flowwrap" data-wf="${key}">${wfSvg(w.title, steps, n, changed)}</div>
-    ${leaves ? `<div class="legend"><span><svg class="i lv" style="width:15px;height:15px"><use href="#i-leaves"/></svg>Leaves this computer</span></div>` : ''}
+    ${leaves ? `<div class="wflegend"><span><svg class="i lv" style="width:15px;height:15px"><use href="#i-leaves"/></svg>Leaves this computer</span></div>` : ''}
     <div class="wfdetail" id="wfdetail" aria-live="polite">${wfStepDetail(w, steps, n)}</div></section>`;
 }
 function wfVersionRows(w){
@@ -259,7 +260,7 @@ async function wfAct(id, row, payload, btn, okMsg){
 function wfSelect(n){
   const wrap = document.querySelector('.flowwrap[data-wf]'), list = document.querySelector('.wfsteps[data-wf]'); if (!wrap && !list) return;
   const [id, v] = (wrap || list).dataset.wf.split('@v'), w = wfOf(id), steps = v ? w.versions.find(x => x.version === +v).steps : wfShown(w);
-  if (list) list.querySelectorAll('li[data-wstep]').forEach(li => { const on = +li.dataset.wstep === n; li.classList.toggle('sel', on); if (on) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
+  if (list) list.querySelectorAll('li[data-wsn]').forEach(li => { const on = +li.dataset.wsn === n; li.classList.toggle('sel', on); if (on) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
   if (!v) { UI.wf.sel[id] = n; wfKeep(); history.replaceState(null, '', `#/workflows/${id}/flow/${n}`); lastHash = location.hash; }
   if (!wrap) return;
   wrap.querySelectorAll('.wstep').forEach(g => { const on = +g.dataset.wstep === n; g.classList.toggle('sel', on && !g.classList.contains('branch')); if (g.hasAttribute('aria-pressed')) g.setAttribute('aria-pressed', on); });

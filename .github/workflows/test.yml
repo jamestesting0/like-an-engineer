@@ -64,11 +64,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        # Five parts in parallel: each starts its own sample projects and Chrome, so none waits for another. "lint" is
+        # Six parts in parallel: each starts its own sample projects and Chrome, so none waits for another. "lint" is
         # DESIGN.md's detail standard on every route (tests/browser/app_lint.mjs).
         part:
           - {name: pages, tests: "renders or reworked_pages"}
           - {name: map, tests: "map_and_workflow"}
+          - {name: map-large, tests: "large_map_works"}
           - {name: actions, tests: "owner_action"}
           - {name: mouse, tests: "real_mouse_input"}
           - {name: lint, tests: "detail_standard"}
