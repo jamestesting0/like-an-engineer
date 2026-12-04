@@ -366,6 +366,13 @@ try {
   await settle();
   check('phone: Show diagram draws the level inside its frame', await run(`!!document.querySelector('#canvas .mstage.placed') && document.documentElement.scrollWidth <= innerWidth`));
   check('phone: nothing is cut', (await run(cut)).length === 0, JSON.stringify(await run(cut)));
+  // The owner found "Back to the map" under a part's details did nothing: it looked for a layout the page no longer has.
+  const yWas = await run('scrollY');
+  await run(`document.querySelector('[data-tomap]').scrollIntoView({block: 'center'})`); await settle();
+  await click('[data-tomap]'); await settle();
+  check('phone: "Back to the map" under the details brings the map back into view, below the top bar', await run(`(() => { const r = document.querySelector('.mappanel').getBoundingClientRect(), bar = document.querySelector('.topbar, header')?.getBoundingClientRect().bottom || 0; return r.top >= bar - 1 && r.top < innerHeight / 2; })()`),
+    await run(`document.querySelector('.mappanel').getBoundingClientRect().top`));
+  await run(`scrollTo(0, ${yWas})`); await settle();
   check('phone: the toolbar and zoom controls are 44 px, one height per row', oneHeight(await run(heights), 44), JSON.stringify(await run(heights)));
   // Touch, as on a phone: one finger drags the map, a tap selects a part (not proven by mouse events alone).
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });

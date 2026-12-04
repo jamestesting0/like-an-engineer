@@ -729,7 +729,7 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
   .kv dd{margin-bottom:10px}
   .entry{grid-template-columns:minmax(0,1fr);gap:4px;padding:14px 16px}
   .detail{padding:20px 18px}
-  #compdetail,.mapgrid>section{scroll-margin-top:76px}
+  #compdetail,.mappanel{scroll-margin-top:76px}
   .canvas{height:380px}
   .coll .count,.coll .collend{margin-left:0;width:100%}
   /* On a phone the sort and filters sit behind one Filter button, stacked the full width when it's open. */
@@ -3660,7 +3660,7 @@ document.addEventListener('click', e => {
   if (t.dataset.ackyes || t.dataset.ackno || t.dataset.acknoSure) { UI.ackConfirm = null; act({action: t.dataset.ackyes ? 'ack' : 'ack-wrong', id: t.dataset.ackyes || t.dataset.ackno || t.dataset.acknoSure}, null, t); return; }
   if (t.dataset.ackall) { t.disabled = true; ackAll(t.dataset.ackall.split(' ')); return; }
   if (t.dataset.ackmore) { UI.acksAll = true; render(true); document.querySelector('[data-ackall]')?.focus(); return; }
-  if (t.dataset.tomap) { document.querySelector('.mapgrid > section').scrollIntoView({block:'start'}); return; }
+  if (t.dataset.tomap) { document.querySelector('.mappanel').scrollIntoView({block:'start'}); return; }
   if (t.dataset.pb) { act({action:'playbook', id:t.dataset.pb, to:t.dataset.to, rev:D.playbook.proposals.find(p => p.id === t.dataset.pb)?.rev}, null, t); return; }
   if (t.dataset.copyCmds) { copy(t.previousElementSibling.innerText.trim(), 'Copied. Paste it into a terminal.'); return; }
   if (t.dataset.shotZoom) { const big = t.parentElement.classList.toggle('big'); t.setAttribute('aria-expanded', big); t.setAttribute('aria-label', big ? 'Show the picture smaller' : 'Show the picture larger'); return; }
