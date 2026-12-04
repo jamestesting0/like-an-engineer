@@ -548,7 +548,7 @@ def test_a_check_up_survey_leaves_what_adoption_read_as_it_was(repo):
     set_log(repo, log, outcome="no-code-change", type=["research"])
     repo.lae("checkpoint", log, "--adopt")
     read = build(repo.store())["adoption"]["read"]
-    assert read.startswith("4 files, 2 commits")
+    assert read.startswith("4 files and 2 saved changes")
     repo.write("shop/invoices.py", "def total():\n    return 0\n")
     commit_all(repo, "Invoices")
     assert repo.lae("survey").startswith("5 files ·"), "the check-up still sees the project as it is today"

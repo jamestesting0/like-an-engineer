@@ -633,7 +633,7 @@ def test_the_project_guide_reads_what_adoption_read_and_the_accounts_as_written(
         # An owner's review found lines without a colon shown wholly in bold, and the note after the list missing.
         ["Card payments account", "`PAY_KEY`, `PAY_SECRET`"], ["Web host for the shop", "a domain name if it moves."]]
     assert state["guide"]["accountsNote"] == "All logins live in `.env`, kept out of git."
-    assert state["adoption"]["read"] == "1 file, 1 commit"
+    assert state["adoption"]["read"] == "1 file and 1 saved change"
 
 
 def test_a_flow_reads_as_whole_steps_and_every_branch(repo):
@@ -1180,7 +1180,11 @@ def needs_to_run(root):
          "  - RESEND_API_KEY: lets the order server send emails through Resend.\n"
          "  - `SHOP_SECRET_KEY`: signs the order pages' sessions.\n"
          "- **Outside services:** Resend for emails.\n"
-         "- **Where it runs:** a small rented server; a release copies the code there and restarts it.\n\n## How to run it\n")
+         "- **Where it runs:** a small rented server; a release copies the code there and restarts it.\n\n## How to run it\n"
+         # A block of commands as agents write them: one runs over three lines with "\", with long flags.
+         "Run the database tests (this computer, with Docker):\n\n```sh\ndocker run --detach --rm --name corner-bakery-test-database \\\n"
+         "  --publish 127.0.0.1:55432:5432 --env POSTGRES_PASSWORD=throwaway-password-for-tests \\\n"
+         "  postgres:16-alpine --max-connections=200\npython -m pytest tests/integration --verbose --maxfail=1\n```\n\n")
     # An account whose key is named as code.
     edit(root / ".lae/project.md", "| Domain |", "| Email sending | order emails | Lena's account (`RESEND_API_KEY`) | Free | |\n| Domain |")
 

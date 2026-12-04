@@ -8,7 +8,7 @@
 :root{
   --bg:#f3f3ee; --surface:#fbfbf8; --side:#ecede6; --raise:#ffffff; --sunk:#eff0ea;
   --ink:#16201c; --ink2:#46524d; --ink3:#5d6963; --line:#dadfd5; --line2:#e8eae3;
-  --accent:#1f2924; --accent-hover:#36423c; --on-accent:#ffffff; --accent-soft:#e7e9e3; --accent-ink:#16201c; --focus:#2f6fd6; --brand:#1a6155; --field:#8a948e;
+  --accent:#1f2924; --accent-hover:#36423c; --on-accent:#ffffff; --accent-soft:#e7e9e3; --accent-ink:#16201c; --focus:#1a6155; --brand:#1a6155; --field:#8a948e;
   --ok:#1c6a45; --ok-mid:#5fa781; --ok-low:#a9d2b9; --ok-soft:#ddefe3;
   --warn:#8a5200; --warn-mid:#d59a3a; --warn-soft:#f6ead1;
   --bad:#a2342a; --bad-soft:#f6e0db;
@@ -24,7 +24,7 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){
   --bg:#101412; --surface:#161b18; --side:#121714; --raise:#1b211e; --sunk:#131815;
   --ink:#e5ebe7; --ink2:#b4beb8; --ink3:#8e9993; --line:#2b332f; --line2:#222925;
-  --accent:#e5ebe7; --accent-hover:#ffffff; --on-accent:#101412; --accent-soft:#262d29; --accent-ink:#e5ebe7; --focus:#8ab4ff; --brand:#86cfb1; --field:#68736d;
+  --accent:#e5ebe7; --accent-hover:#ffffff; --on-accent:#101412; --accent-soft:#262d29; --accent-ink:#e5ebe7; --focus:#86cfb1; --brand:#86cfb1; --field:#68736d;
   --ok:#82d1a3; --ok-mid:#3f8a63; --ok-low:#2a5641; --ok-soft:#16301f;
   --warn:#e8b65e; --warn-mid:#a8782b; --warn-soft:#30260f;
   --bad:#f19b8d; --bad-soft:#3a1c18;
@@ -35,7 +35,7 @@
 :root[data-theme=dark]{
   --bg:#101412; --surface:#161b18; --side:#121714; --raise:#1b211e; --sunk:#131815;
   --ink:#e5ebe7; --ink2:#b4beb8; --ink3:#8e9993; --line:#2b332f; --line2:#222925;
-  --accent:#e5ebe7; --accent-hover:#ffffff; --on-accent:#101412; --accent-soft:#262d29; --accent-ink:#e5ebe7; --focus:#8ab4ff; --brand:#86cfb1; --field:#68736d;
+  --accent:#e5ebe7; --accent-hover:#ffffff; --on-accent:#101412; --accent-soft:#262d29; --accent-ink:#e5ebe7; --focus:#86cfb1; --brand:#86cfb1; --field:#68736d;
   --ok:#82d1a3; --ok-mid:#3f8a63; --ok-low:#2a5641; --ok-soft:#16301f;
   --warn:#e8b65e; --warn-mid:#a8782b; --warn-soft:#30260f;
   --bad:#f19b8d; --bad-soft:#3a1c18;
@@ -160,6 +160,7 @@ nav .sep{height:1px;background:var(--line);margin:10px 8px}
 .btn svg.i{width:16px;height:16px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 /* A quiet button that starts a row lines its words up with the text above it. */
+.btn.quiet.small{padding-left:6px;padding-right:6px}
 .actions>.btn.quiet:first-child{margin-left:-6px}
 textarea,input[type=text],input[type=search],select{width:100%;border:1px solid var(--field);background:var(--raise);border-radius:9px;padding:8px 11px;font-size:14.5px;line-height:1.35}
 input[type=text],input[type=search],select{height:var(--ctl);padding-block:0}
@@ -756,6 +757,17 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .pbgroup li{margin:3px 0}
 .blocklist{margin:0;padding-left:18px}
 .blocklist li+li{margin-top:3px}
+/* Commands: wrapped only at spaces (never inside a flag), their "$" not part of the text; on a phone, scrolled sideways. */
+.cmd::before{content:"$ ";color:var(--ink3);-webkit-user-select:none;user-select:none}
+pre .cmd{overflow-wrap:normal;word-break:normal}
+pre.cmds{overflow-wrap:normal;word-break:normal;overflow-x:auto}
+.cmds>span{display:block}
+.cmds .w{white-space:nowrap}
+.cmds>.cmd{padding-left:2ch;text-indent:-2ch}
+.cmds>.cont{padding-left:4ch;text-indent:0}
+.cmdwrap{display:grid;justify-items:start;gap:4px}
+.cmdwrap>pre{justify-self:stretch}
+@media (max-width:760px){pre.cmds{white-space:pre}}
 /* One disclosure marker everywhere: a small chevron before the words that turns when open. */
 details:not(.group):not(.whole)>summary{list-style:none}
 details:not(.group):not(.whole)>summary::-webkit-details-marker{display:none}
@@ -1114,7 +1126,7 @@ const richBlock = s => { let out = '', list = null, fence = null;
   const li = x => `<li>${rich(x.text)}${x.sub.length ? `<ul class="blocklist">${x.sub.map(y => `<li>${rich(y)}</li>`).join('')}</ul>` : ''}</li>`;
   const flush = () => { if (list) out += `<${list.type} class="blocklist rb">${list.items.map(li).join('')}</${list.type}>`; list = null; };
   for (const l of String(s ?? '').split('\n')) {
-    if (fence) { if (/^\s*```/.test(l)) { const n = fence.length; out += `<details class="more rb"><summary>${n > 1 ? 'Exact commands' : 'Exact command'}</summary><pre>${fence.map(c => (c.startsWith('#') ? '' : '$ ') + esc(c)).join('\n')}</pre></details>`; fence = null; } else if (l.trim()) fence.push(l.trim()); continue; }
+    if (fence) { if (/^\s*```/.test(l)) { out += cmdBlock(fence); fence = null; } else if (l.trim()) fence.push(l.trim()); continue; }
     if (/^\s*```/.test(l)) { flush(); fence = []; continue; }
     if (!l.trim()) { flush(); continue; }
     const m = l.match(/^(\s*)([-*]|\d+[.)])\s+(.*)$/);
@@ -1124,6 +1136,15 @@ const richBlock = s => { let out = '', list = null, fence = null;
     out += h ? `<h4 class="rb">${rich(h[1])}</h4>` : `<p class="rb">${rich(l.trim())}</p>`;
   }
   flush(); return out; };
+// A block of commands, as a terminal takes them: each command once with its "$" (drawn by CSS, so copying gives
+// commands that run), a line that continues one (after "\") indented without it, a "#" note as it is.
+function cmdBlock(lines){
+  let html = '', cont = false, n = 0;
+  for (const c of lines) { const note = c.startsWith('#'), kind = note ? 'note' : cont ? 'cont' : 'cmd';
+    // Each word whole (a flag like --max-connections=200 never splits at its hyphens); lines wrap only at spaces.
+    if (kind === 'cmd') n++; html += `<span class="${kind}">${c.split(' ').map(w => `<span class="w">${esc(w)}</span>`).join(' ')}</span>`; cont = !note && /\\$/.test(c); }
+  return `<details class="more rb"><summary>${n > 1 ? 'Exact commands' : 'Exact command'}</summary><div class="cmdwrap"><pre class="cmds">${html}</pre><button class="btn small quiet" type="button" data-copy-cmds="1">${icon('copy')}Copy</button></div></details>`;
+}
 // A guide section written as labelled paragraphs or items ("**Runtime.** Python 3.12", "- **Settings:** …"): a row per
 // label, the label in a narrow column and one plain sentence beside it; everything else the agent wrote for that label
 // (versions, paths, lists) behind Details, so the section reads in seconds. Text without two labels stays as written.
@@ -1220,7 +1241,7 @@ const fmtShort = iso => { const d = new Date(iso); return d.toLocaleDateString('
 let NOW = Date.now();
 function ago(iso){ const d = Math.floor((NOW - Date.parse(iso)) / 864e5); return d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 14 ? `${d} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : d < 365 ? `${Math.round(d / 30)} months ago` : d < 730 ? 'over a year ago' : `over ${Math.floor(d / 365)} years ago`; }
 const when = iso => ['today','yesterday'].includes(ago(iso)) ? ago(iso) : `${fmtShort(iso)}, ${ago(iso)}`;
-const onText = o => o === 'live' ? ' · on the live site' : o === 'local' ? ' · on your computer' : '';
+const onText = o => o === 'live' ? ' · on the live version' : o === 'local' ? ' · on your computer' : '';
 const waitText = iso => !iso || (NOW - Date.parse(iso)) < 3 * 864e5 ? '' : ` · waiting ${ago(iso).replace(' ago', '')}`;
 const ymdOf = t => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 const fmtDay = d => { const y = String(new Date(NOW).getFullYear()), day = new Date(d + 'T12:00'), short = day.toLocaleDateString('en-GB', d.startsWith(y) ? {day:'numeric',month:'long'} : {day:'numeric',month:'long',year:'numeric'});
@@ -1350,9 +1371,15 @@ let COLL;
 function buildColl(){ COLL = {
   activity:{sorts:[['date','Date'],['type','Type'],['title','Title']], filters:[['type','Type',[['all','All types'],...[...new Set(D.log.map(l => l.type))].sort().map(t => [t, t])]],['month','Month',[['all','All months'],...[...new Set(D.log.map(l => l.date.slice(0, 7)))].sort().reverse().map(m => [m, monthName(m)])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'activity', noun:['piece of work','pieces of work']},
   decisions:{sorts:[['date','Date'],['title','Title']], filters:[['reason','Reason',[['all','All reasons'],['given','Given at the time'],['study','From a study'],['added-later','Added later'],['agent-draft','Agent draft'],['unknown','Original reason unknown']]],['by','Decided by',[['all','Anyone'],['agent','Agent'],['you','You'],['client', D.project.client || 'Client']]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'decisions', noun:['decision']},
-  reqs:{sorts:[['id','ID'],['status','Status'],['feature','Feature']], filters:[['status','Status',[['all','All statuses'],...ORDER.map(k => [k, ST[k].label])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]],['agreement','Agreement',[['all','Any agreement'],['agreed','Agreed'],['draft','Not agreed yet'],['changed','Changed'],['learned','Already built, not confirmed']]]], label:'requirements', noun:['requirement']},
+  reqs:{sorts:[['id','ID'],['status','Status'],['feature','Feature']], filters:[['status','Status',[['all','All statuses'],...ORDER.map(k => [k, ST[k].label])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]],['agreement','Agreed or not',[['all','Agreed or not'],['agreed','Agreed'],['draft','Not agreed yet'],['changed','Changed since agreed'],['learned','Built before LAE']]]], label:'requirements', noun:['requirement']},
   history:{sorts:[['date','Date'],['title','Title']], filters:[], label:'history', noun:['item']}
-}; }
+};
+  // A filter offers only values the records have, and a filter with one value left offers no choice, so it goes.
+  const has = {activity:[D.log, {type:l => l.type, month:l => l.date.slice(0, 7), feature:l => l.feature}], decisions:[D.decisions, {reason:d => d.reason, by:d => d.by, feature:d => d.feature}],
+    reqs:[allReqs(), {status:delivery, feature:r => r.feature.slug, agreement:r => r.agreement}]};
+  for (const [kind, [items, of]] of Object.entries(has)) COLL[kind].filters = COLL[kind].filters.map(([k, l, opts]) => { const seen = new Set(items.map(of[k]));
+    return [k, l, opts.filter(([v]) => v === 'all' || seen.has(v))]; }).filter(([, , opts]) => opts.length > 2);
+}
 function collApply(kind, items, fields){
   const s = UI.coll[kind], q = s.q.trim().toLowerCase();
   let out = items.filter(it => (!q || fields.text(it).toLowerCase().includes(q)) && COLL[kind].filters.every(([k]) => s[k] === 'all' || fields[k](it) === s[k]));
@@ -1498,7 +1525,7 @@ function needRow(it, grouped){
     ${more ? `<div class="actions" style="margin-top:10px;gap:8px 16px">${more}</div>` : ''}</div></div></li>`; }
   if (it.kind === 'playbook') return row('guide', '#/guide/playbook', `${plural(it.n, 'suggested change')} to how your agent works`, '');
   if (it.kind === 'learned') return row('guide', '#/guide/learned', `Check ${plural(it.n,'thing')} LAE learned about your project`, '');
-  return row('decision', '#/decisions/review', `${plural(it.n,'decision')} without a reason`, 'Optional');
+  return row('decision', '#/decisions/review', `${plural(it.n,'decision')} without a reason`, '');
 }
 // Saying a recorded agreement or approval wasn't given withdraws that version, so the page asks first.
 function withdrawQuestion(x){
@@ -1679,9 +1706,9 @@ function proofText(r, k){
 function proofWords(r, k){
   // The status and its proof come from the server's engine (model.md §6.2); this only words them.
   const c = r.confirmed, L = lastCheckLog(r.id), P = r.proof, who = x => esc(x);
-  const evBox = e => e ? `<details class="more"><summary>Evidence</summary><pre>$ ${esc(e.command)}\n${e.out ? esc(e.out) : '(output not on this computer)'}\nexit ${e.exit} · receipt ${esc(e.id)}${L && L.checkpoint ? ` · checkpoint ${esc(L.checkpoint)}` : ''}</pre></details>` : '';
+  const evBox = e => e ? `<details class="more"><summary>Evidence</summary><pre><span class="cmd">${esc(e.command)}</span>\n${e.out ? esc(e.out) : '(output not on this computer)'}\nexit ${e.exit} · receipt ${esc(e.id)}${L && L.checkpoint ? ` · checkpoint ${esc(L.checkpoint)}` : ''}</pre></details>` : '';
   const changes = () => (r.later || []).map(x => `${rich(x.subject)} (${fmtShort(x.date)})`).join(', ');
-  const where = e => !e || !e.on ? '' : e.on === 'live' ? ' · on the live site' : e.on.startsWith('local:') ? ` · on ${esc(e.on.slice(6))}’s computer` : ` · on ${esc(e.on)}`;
+  const where = e => !e || !e.on ? '' : e.on === 'live' ? ' · on the live version' : e.on.startsWith('local:') ? ` · on ${esc(e.on.slice(6))}’s computer` : ` · on ${esc(e.on)}`;
   const rec = c && c.recorded && !c.problem ? `<br><span class="small soft">Recorded by your agent from a conversation: “${rich(c.quote)}”${c.seen ? '' : ' · check it’s what you said, in Needs you'}</span>` : '';
   const steps = e => e && e.steps && e.steps.length ? `<br><span class="small soft">The tests cover check step${e.steps.length > 1 ? 's' : ''} ${e.steps.join(', ')}${r.check.length > e.steps.length ? `; step ${r.check.map((_, i) => i + 1).filter(i => !e.steps.includes(i)).join(', ')} wasn’t checked automatically` : ''}.</span>` : '';
   const fixed = fixedAfterProblem(r) ? ` You reported a problem on ${fmtShort(c.date)}; it was fixed.` : '';
@@ -1727,7 +1754,7 @@ function reqItem(r, open){
       </dl>
       ${['evidence','reported','built','recheck','stale','unsaved'].includes(k) ? `<div class="actions" style="margin-top:16px"><button class="btn primary small" type="button" data-works="${r.id}" aria-expanded="false">${icon('check')}It works</button><button class="btn small" type="button" data-wrong="${r.id}">${icon('alert')}Something’s wrong</button></div>
       <form data-works-form="${r.id}" hidden novalidate class="actions" style="margin-top:12px;gap:10px 12px">${D.project.client ? `<label class="lbl" for="ww-${r.id}" style="margin:0">Who tried it?</label><select id="ww-${r.id}" name="who"><option value="you">I did</option><option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · message">${esc(D.project.client)}, by message</option><option value="client · in-person">${esc(D.project.client)}, in person</option></select>` : '<input type="hidden" name="who" value="you">'}
-        <span class="lbl" id="wo-${r.id}" style="margin:0">Where?</span>${segc('on', D.live ? 'live' : 'local', [['live', 'On the live site'], ['local', 'On my computer']], 'wo-' + r.id)}<button class="btn primary" type="submit">Save</button></form>
+        <span class="lbl" id="wo-${r.id}" style="margin:0">Where?</span>${segc('on', D.live ? 'live' : 'local', [['live', 'On the live version'], ['local', 'On my computer']], 'wo-' + r.id)}<button class="btn primary" type="submit">Save</button></form>
       <form data-problem="${r.id}" hidden novalidate style="margin-top:12px;max-width:640px"><label class="lbl" for="p-${r.id}">What happened?</label>${shotBox('p:' + r.id, 'p-' + r.id, 'e.g. I pressed Cancel but the booking is still there')}<div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Report problem</button></div></form>` : ''}
     </div></div>`;
 }
@@ -1750,7 +1777,7 @@ function planBody(p, top){
   return `<section class="panel">${ver}<div class="detail">
       ${kind}${top ? '' : `<h2 style="margin-top:0">${rich(p.title)}</h2>`}
       <section style="margin-top:8px;max-width:70ch">${richBlock(p.inShort || p.summary)}</section>
-      ${p.users.length ? `<section><h3>What will change for people using the site</h3><ul style="margin:0;padding-left:18px">${p.users.map(u => `<li>${rich(u)}</li>`).join('')}</ul></section>` : ''}
+      ${p.users.length ? `<section><h3>What will change for the people who use it</h3><ul style="margin:0;padding-left:18px">${p.users.map(u => `<li>${rich(u)}</li>`).join('')}</ul></section>` : ''}
       ${p.cost && !(p.status === 'waiting' && p.cost === p.costShort) ? `<section><h3>Cost</h3>${richBlock(p.cost)}</section>` : ''}
       <section><h3>Steps</h3><ol class="steps">${p.steps.map(s => { const [l,t] = stepStatus(s); return `<li><span><strong style="font-weight:600">${rich(s.title)}</strong><br><span class="small soft">${s.covers.length ? 'Covers ' + s.covers.map(reqLink).join(', ') : 'Preparation'}</span></span><span class="chip ${t}">${l}</span></li>`; }).join('')}</ol></section>
       ${decs.length ? `<section><h3>Decisions in this plan</h3><ul class="list flat">${decs.map(d => `<li><a class="rowlink" href="#/decisions/${d.id}"><span class="t" style="font-weight:600">${rich(d.title)}</span>${d.status==='proposed' ? ` <span class="chip warn">${esc(d.decided)}</span>` : ''}<p class="small soft">${rich(d.forYou)}</p></a></li>`).join('')}</ul></section>` : ''}
@@ -1772,7 +1799,7 @@ function vPlans(){
 }
 function vPlan(key){ const p = D.plans.find(x => x.key === key); if (!p) return notFound(); return `<div class="page"><a class="crumb" href="#/plans">${icon('back')}Plans</a><div class="head"><h1>${rich(p.title)}</h1></div>${planBody(p, true)}</div>`; }
 // A release records its place by name ("live"); the owner knows it by its address. Only the latest release is live.
-const placeName = w => { const p = (D.settings.places || []).find(x => x.name === w); return p && p.url ? p.url : w === 'live' ? 'the live site' : w; };
+const placeName = w => { const p = (D.settings.places || []).find(x => x.name === w); return p && p.url ? p.url : w === 'live' ? 'the live version' : w; };
 const releaseWhere = l => `${D.live && D.live.log === l.id ? 'Live at' : 'Released to'} ${esc(placeName(l.release.where))}`;
 // Text for a list row that links to its record: up to `max` letters, cut after a whole word (never "and…") with "…".
 // Backticks are kept paired, so a cut never leaves half a code chip.
@@ -1807,7 +1834,7 @@ function entry(l, solo, dated){
 }
 function entryFull(l){
   const f = l.feature ? feat(l.feature) : null, ev = l.evidence[0], rc = l.recheck, hist = !!l.origin, wf = l.workflow && wfOf(l.workflow.id);
-  const evLine = (e, label) => `<div class="proofline"><span class="t-ok">${glyph('evidence')}</span><span><strong>${label}</strong> ${rich(e.plain)}${e.out ? '' : ' · output not on this computer'}<details class="more"><summary>Evidence</summary><pre>$ ${esc(e.command)}\n${e.out ? esc(e.out) : '(output not on this computer)'}\nexit ${e.exit} · receipt ${esc(e.id)}${l.checkpoint ? ` · checkpoint ${esc(l.checkpoint)}` : ''}</pre></details></span></div>`;
+  const evLine = (e, label) => `<div class="proofline"><span class="t-ok">${glyph('evidence')}</span><span><strong>${label}</strong> ${rich(e.plain)}${e.out ? '' : ' · output not on this computer'}<details class="more"><summary>Evidence</summary><pre><span class="cmd">${esc(e.command)}</span>\n${e.out ? esc(e.out) : '(output not on this computer)'}\nexit ${e.exit} · receipt ${esc(e.id)}${l.checkpoint ? ` · checkpoint ${esc(l.checkpoint)}` : ''}</pre></details></span></div>`;
   let undo = '';
   if (UI.undoOpen === l.id) {
     const later = D.log.filter(x => x.checkpoint && x.date > l.date && (x.files||[]).some(p => (l.files||[]).includes(p)));
@@ -1816,7 +1843,7 @@ function entryFull(l){
     undo = `<div class="undo-panel" id="undo-${l.id}" role="region" aria-label="Undo this change">
       <p><strong>Undoing puts the code back as it was before “${rich(l.title)}”.</strong> The records stay, and what it built shows as undone.</p>
       ${later.length ? `<p class="small">Later work changed the same files (${later.map(x => `“${rich(x.title)}”`).join(', ')}). Your agent may need to undo that too, and will ask you first.</p>` : ''}
-      ${live ? `<p class="small">This change is live at ${esc(D.live.where)}. Undoing it here doesn’t change the live site until the next release.</p>` : ''}
+      ${live ? `<p class="small">This change is live at ${esc(D.live.where)}. Undoing it here doesn’t change the live version until the next release.</p>` : ''}
       ${cant.length ? `<p class="small">Not undone by this: ${cant.join('; ')}.</p>` : ''}
       <details class="more"><summary>Files</summary><p class="mono" style="margin-top:6px">${fs.map(esc).join(', ')}</p></details>
       <div class="actions" style="margin-top:10px"><button class="btn primary small" type="button" data-undo-ask="${l.id}">Ask your agent to undo this</button><button class="btn quiet small" type="button" data-undo-cancel="1">Cancel</button></div></div>`;
@@ -1856,7 +1883,7 @@ function vHistory(filter){
   UI.historyFilter = filter;
   if (filter === 'decisions') return vDecisions();
   if (!D.log.length && (filter === 'work' || !D.decisions.length)) return `<div class="page">${historyHead(filter)}<section class="panel empty">Nothing recorded yet. Your agent adds each piece of work here when it finishes it, and each decision with why it was made.</section></div>`;
-  const unrecorded = D.unrecorded.length ? `<p class="small soft ico" style="margin:-8px 0 16px"><span class="t-warn">${icon('alert')}</span><span>Not written up yet: ${plural(D.unrecorded.length,'earlier session')}${D.outside ? `, ${D.outside.n} changes ${esc(D.outside.who)} made outside LAE` : ''}. Waiting for agent.</span></p>` : '';
+  const unrecorded = D.unrecorded.length ? `<p class="small soft ico" style="margin:-8px 0 16px"><span class="t-warn">${icon('alert')}</span><span>Not written up yet: ${plural(D.unrecorded.length,'earlier conversation')}${D.outside ? `, ${D.outside.n} changes ${esc(D.outside.who)} made outside LAE` : ''}. Waiting for agent.</span></p>` : '';
   return `<div class="page">${historyHead(filter)}${unrecorded}${filter === 'work' ? workList() : timeline()}</div>`;
 }
 function workList(){
@@ -2636,7 +2663,7 @@ function vSettings(){
     ${setting('theme', 'Appearance', theme, [['light', 'Light'], ['auto', 'Match system'], ['dark', 'Dark']])}
     ${info('You and the people on this project', D.people.map(p => { const you = p.name === D.project.owner, role = p.role === 'builder' ? 'the owner' : esc(p.role);
       return `${you ? 'You' : `<strong>${esc(p.name)}</strong>`} — ${role.replace(/^the /, '')}${p.approves && p.approves.length ? `; ${you ? 'you approve' : 'approves'} ${esc(p.approves.join(' and '))}` : ''}`; }).join('<br>') || `On this computer you are <strong>${esc(D.project.owner)}</strong>.`)}
-    ${info('Places', st.places && st.places.length ? st.places.map(p => `${esc(p.name === 'live' ? 'Live site' : p.name)}: ${esc(p.url || 'no address yet')}${p.branch ? ` (released from ${esc(p.branch)})` : ''}`).join(' · ') : 'None yet. Your agent adds the live site when it first goes live.')}
+    ${info('Places', st.places && st.places.length ? st.places.map(p => `${esc(p.name === 'live' ? 'Live version' : p.name)}: ${esc(p.url || 'no address yet')}${p.branch ? ` (released from ${esc(p.branch)})` : ''}`).join(' · ') : 'None yet. Your agent adds where it runs the first time it goes live.')}
   </form></div>`;
 }
 const ORIGIN = {'Read in the code':'muted','Said in a past session':'info','From git history':'muted','Agent assumption':'warn'};
@@ -2657,7 +2684,7 @@ function vGuide(sub){
   const adoptedP = D.prefs.filter(p => p.status === 'adopted' && !inPlaybook.has(p.text));
   const done = A ? A.steps.filter(s => s[1]).length : 0;
   const learned = A ? `<section class="panel" id="learned" aria-labelledby="g-learned"><div class="panel-h"><h2 id="g-learned">What LAE learned</h2><span class="small muted">${A.joined}</span></div>
-        ${read || left.length ? `<div style="padding:0 20px 6px">${left.length ? `<p class="small soft">Still learning: ${done} of ${A.steps.length} steps done</p>` : ''}<details class="more"><summary>How LAE learned this project</summary><p class="small soft">${[read && `When it joined, the project had ${esc(read)}; it read them all.`, left.length && `Still to do: ${left.join(', ')}.`].filter(Boolean).join(' ')}</p></details></div>` : ''}
+        ${read || left.length ? `<div style="padding:0 20px 6px">${left.length ? `<p class="small soft">Still learning: ${done} of ${A.steps.length} steps done</p>` : ''}<details class="more"><summary>How LAE learned this project</summary><p class="small soft">${[read && 'When it joined, it read every file and every saved change.', left.length && `Still to do: ${left.join(', ')}.`].filter(Boolean).join(' ')}</p></details></div>` : ''}
         <ul class="list">${learnedShown.map(l => `<li id="${l.id}"><p class="meta">${l.kind === 'Other' ? '' : `<span class="kind">${esc(l.kind)}</span>`}<span class="t-${ORIGIN[l.origin] || 'muted'}">${esc(l.origin)}</span></p>${l.plain ? `<p style="font-weight:600;margin-top:6px">${rich(l.plain)}</p><details class="more"><summary>Technical detail</summary><p>${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p></details>` : `<p style="font-weight:600;margin-top:6px">${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>`}
           ${l.state === 'open' ? `<div class="actions" style="margin-top:10px">${l.rule ? `<button class="btn small" type="button" data-learn="${l.id}" data-to="adopted">Adopt rule</button><button class="btn small" type="button" data-learn="${l.id}" data-to="rejected">Not a rule</button>` : `<button class="btn small" type="button" data-learn="${l.id}" data-to="right">Right</button><button class="btn small" type="button" data-learn="${l.id}" data-to="wrong">Not quite</button>`}</div>` : `<p class="done-note small">${icon('check')}<span>${l.state === 'wrong' ? 'Marked not quite · waiting for agent' : l.state === 'rejected' ? 'Not a rule · waiting for agent' : 'You confirmed'}</span></p>`}</li>`).join('')}</ul>${A.learned.length > learnedShown.length ? `<div class="morerow" style="padding:0 20px 16px"><button class="btn small" type="button" data-more="learned">Show all ${A.learned.length}</button><span class="small muted">${openL.length} still to check</span></div>` : ''}</section>` : '';
   // The guide reads as a document of cards; the status cards sit beside its start and the document takes the full
@@ -2671,7 +2698,7 @@ function vGuide(sub){
     card('g-run', 'How to run it', G.run ? guideBlock(asGuide(G.run)) : '<p class="soft">Your agent fills this in once there’s something to run.</p>'),
     G.live && card('g-live', 'Going live', guideBlock(asGuide(G.live))),
     G.breaks && card('g-breaks', 'If something breaks', guideBlock(asGuide(G.breaks))),
-    G.accounts.length && card('g-accounts', noCost ? 'Accounts' : 'Accounts and costs', `<ul class="list flat">${G.accounts.map(([svc, what, whose, cost, renew]) => `<li><p><strong>${rich(svc)}</strong>${what ? ` — ${rich(what)}` : ''}</p>${whose || cost || renew ? `<p class="small soft" style="margin-top:2px">${[whose && rich(whose), cost && rich(cost), renew && `<span class="${Date.parse(renew) - NOW < 30 * 864e5 ? 't-warn' : ''}">renews ${fmtShort(renew)}</span>`].filter(Boolean).join(' · ')}</p>` : ''}</li>`).join('')}</ul>${G.accountsNote ? `<p class="small soft">${rich(G.accountsNote)}</p>` : ''}`),
+    G.accounts.length && card('g-accounts', noCost ? 'Accounts' : 'Accounts and costs', `<ul class="list flat">${G.accounts.map(([svc, what, whose, cost, renew]) => `<li><p><strong>${rich(svc)}</strong></p>${what || whose || cost || renew ? `<p class="small soft" style="margin-top:2px">${[what && rich(what), whose && rich(whose), cost && rich(cost), renew && `<span class="${Date.parse(renew) - NOW < 30 * 864e5 ? 't-warn' : ''}">renews ${fmtShort(renew)}</span>`].filter(Boolean).join(' · ')}</p>` : ''}</li>`).join('')}</ul>${G.accountsNote ? `<p class="small soft">${rich(G.accountsNote)}</p>` : ''}`),
     topParts.length && card('', 'How it fits together', `<ul class="list flat gparts">${topParts.map(([id,c]) => `<li><a class="rowlink" href="#/map/root/${id}"><span class="t" style="font-weight:600">${rich(c.title)}</span>${c.planned || c.kind.startsWith('Outside') ? ` <span class="small muted">${esc(c.kind)}</span>` : ''}<p class="small soft">${rich(c.summary)}</p></a></li>`).join('')}</ul>`),
     D.features.length && card('', 'Features', `<ul class="list flat">${D.features.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${rich(f.title)}</span>${fchip(f)}</div></a></li>`).join('')}</ul>`),
     G.branch && card('', `This branch compared with ${esc(G.branch.base.split('/').pop())}`, `<p class="small soft">You’re working on <span class="mono">${esc(G.branch.name)}</span>.</p>
@@ -2700,12 +2727,13 @@ function coveragePanel(){
   const C = D.coverage; if (!C) return '';
   const S = C.sessions, all = S.recorded + S.talk + S.running + S.open;
   const row = (ok, label, text, which) => `<li><div class="proofline" style="margin:0"><span class="${ok ? 't-ok' : 't-warn'}">${icon(ok ? 'check' : 'alert')}</span><div><strong style="font-weight:600">${label}</strong> · ${text}${which ? `<details class="more"><summary>Which</summary>${which}</details>` : ''}</div></div></li>`;
-  const conv = [S.recorded && `${S.recorded} written up`, S.talk && `${S.talk} with nothing to write up`, S.running && `${S.running} in progress`, S.open && `${S.open} not written up yet`].filter(Boolean).join(', ');
+  // "Conversations · all 5 with your agents not written up yet": the word and the number said once.
+  const parts = [S.recorded && `${S.recorded} written up`, S.talk && `${S.talk} with nothing to write up`, S.running && `${S.running} in progress`, S.open && `${S.open} not written up yet`].filter(Boolean);
   const nr = C.noRequirement.length, catchUp = {assisted:'at its next natural pause', 'on-request':'when you ask it to', paused:'once you turn recording back on'}[D.settings.recording];
   return `<section class="panel" aria-labelledby="g-cov-h"><div class="panel-h"><h2 id="g-cov-h">What LAE has covered</h2>${C.since ? `<span class="small muted">since ${fmtShort(C.since)}</span>` : ''}</div>
     <ul class="list">
-      ${row(!S.open, 'Conversations', all ? `${plural(all, 'conversation')} with your agents: ${conv}` : 'none yet')}
-      ${row(!C.outsideOpen, 'Changes', C.outsideOpen ? `${plural(C.outsideOpen, 'change')} made without LAE ${C.outsideOpen > 1 ? 'aren’t' : 'isn’t'} written up yet` : `${C.commits === 1 ? 'the only saved change is' : `all ${C.commits} saved changes are`} written up`)}
+      ${row(!S.open, 'Conversations', !all ? 'none yet' : parts.length === 1 ? `${all === 1 ? 'the one' : 'all ' + all} with your agents ${parts[0].replace(/^\d+ /, '')}` : `${all} with your agents: ${parts.join(', ')}`)}
+      ${row(!C.outsideOpen, 'Saved changes', C.outsideOpen ? `${C.outsideOpen} made without LAE ${C.outsideOpen > 1 ? 'aren’t' : 'isn’t'} written up yet` : `${C.commits === 1 ? 'the only one is' : `all ${C.commits} are`} written up`)}
       ${row(!C.unsaved, 'Unsaved work', C.unsaved ? `${plural(C.unsaved, 'file')} changed and not saved yet` : 'none')}
       ${row(!C.unmappedN, 'Code', C.unmappedN ? `${plural(C.unmappedN, 'file')} ${C.unmappedN > 1 ? 'aren’t' : 'isn’t'} on the map yet` : `all ${plural(C.files, 'file')} are on the map today`,
         C.unmappedN && `<p class="mono" style="margin-top:4px">${C.unmapped.map(esc).join(', ')}${C.unmappedN > C.unmapped.length ? `, and ${C.unmappedN - C.unmapped.length} more` : ''}</p>`)}
@@ -2735,8 +2763,8 @@ function vPlaybook(){
 }
 function vProblem(){
   return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Report a problem</h1></div></div>
-  <form class="panel" id="problem-form" novalidate style="padding:18px 20px;max-width:760px"><label class="lbl" for="pr-text">What happened?</label>${shotBox('id:problem-form', 'pr-text', `e.g. ${D.project.client ? esc(D.project.client) + ' says' : 'Someone says'} the site has been down since this morning`)}
-    <div class="actions" style="margin-top:18px;gap:8px 12px"><span class="lbl" id="pr-where" style="margin:0">Where?</span>${segc('where', 'unsure', [['unsure', 'Not sure'], ['live', 'On the live site'], ['local', 'On my computer']], 'pr-where')}</div>
+  <form class="panel" id="problem-form" novalidate style="padding:18px 20px;max-width:760px"><label class="lbl" for="pr-text">What happened?</label>${shotBox('id:problem-form', 'pr-text', `e.g. ${D.project.client ? esc(D.project.client) + ' says' : 'Someone says'} it has been down since this morning`)}
+    <div class="actions" style="margin-top:18px;gap:8px 12px"><span class="lbl" id="pr-where" style="margin:0">Where?</span>${segc('where', 'unsure', [['unsure', 'Not sure'], ['live', 'On the live version'], ['local', 'On my computer']], 'pr-where')}</div>
     <div class="actions" style="margin-top:20px"><button class="btn primary" type="submit">Report problem</button><a class="btn quiet" href="#/home">Cancel</a></div></form></div>`;
 }
 function vReport(){
@@ -3501,6 +3529,7 @@ document.addEventListener('click', e => {
   if (t.dataset.ackmore) { UI.acksAll = true; render(true); document.querySelector('[data-ackall]')?.focus(); return; }
   if (t.dataset.tomap) { document.querySelector('.mapgrid > section').scrollIntoView({block:'start'}); return; }
   if (t.dataset.pb) { act({action:'playbook', id:t.dataset.pb, to:t.dataset.to, rev:D.playbook.proposals.find(p => p.id === t.dataset.pb)?.rev}, null, t); return; }
+  if (t.dataset.copyCmds) { copy(t.previousElementSibling.innerText.trim(), 'Copied. Paste it into a terminal.'); return; }
   if (t.dataset.shotZoom) { const big = t.parentElement.classList.toggle('big'); t.setAttribute('aria-expanded', big); t.setAttribute('aria-label', big ? 'Show the picture smaller' : 'Show the picture larger'); return; }
   if (t.dataset.shotAdd) { document.querySelector(`[data-shot-file="${CSS.escape(t.dataset.shotAdd)}"]`).click(); return; }
   if (t.dataset.shotRemove) { const k = t.dataset.shotRemove; delete UI.shots[k]; render(true); document.querySelector(`[data-shot-add="${CSS.escape(k)}"]`)?.focus(); return; }

@@ -906,8 +906,15 @@ def adoption_state(store: Store) -> dict | None:
         read = {"files": survey["files"], "commits": survey["commits"], **read}
     return {"joined": short(doc.meta.get("joined")), "joinedIso": local(doc.meta.get("joined")),
             "plan": str(doc.meta.get("plan") or "").capitalize(),
-            "read": ", ".join(f"{v:,} {k.removesuffix('s') if v == 1 else k}" for k, v in read.items()) or "not recorded on this computer",
+            "read": said_read(read) or "not recorded on this computer",
             "steps": [[names[s], int(s in data.get("done", []))] for s in STEPS], "learned": learned}
+
+
+def said_read(read: dict) -> str:
+    """What adoption read, in the owner's words ("832 files and 213 saved changes"): a commit is a saved change."""
+    words = {"commits": ("saved change", "saved changes")}
+    parts = [f"{v:,} {words.get(k, (k.removesuffix('s'), k))[0 if v == 1 else 1]}" for k, v in read.items()]
+    return ", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else "".join(parts)
 
 
 def guide_state(store: Store, engine: Engine, health_items: list) -> dict:

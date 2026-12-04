@@ -79,6 +79,20 @@ const LINT = String.raw`(() => {
   const forms = [...main.querySelectorAll('form.panel')].filter(f => vis(f) && shown(f)), widths = [...new Set(forms.map(f => Math.round(f.getBoundingClientRect().width)))];
   if (widths.length > 1) add('form-width', forms[0], 'form cards of ' + widths.join(', ') + 'px on one page');
 
+  // Commands copy as they run: no "$" in the text (it's drawn, not typed), and no line breaks inside a word or flag.
+  for (const pre of main.querySelectorAll('pre')) { if (!shown(pre)) continue;
+    if (/(^|\n)\$ /.test(pre.textContent)) add('prompt-text', pre, 'a "$" prompt is part of the copied text');
+    if (!pre.matches('.cmds') || !vis(pre)) continue;
+    for (const t of walker(pre)) for (const m of t.textContent.matchAll(/\S+/g)) {
+      const r = document.createRange(); r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);
+      if (new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1) add('command-break', pre, 'broken inside ' + JSON.stringify(m[0])); } }
+
+  // A row says its word once: "Conversations · 5 conversations with your agents" repeats it.
+  for (const row of main.querySelectorAll('.list > li, .proofline')) { if (!vis(row) || !shown(row)) continue;
+    const m = row.textContent.trim().match(/^([A-Z][a-z]+)\s+·\s+(.*)$/s); if (!m) continue;
+    const word = m[1].toLowerCase().replace(/s$/, '');
+    if (new RegExp('\\b' + word + 's?\\b', 'i').test(m[2])) add('word-twice', row, JSON.stringify(m[1]) + ' is said again in ' + JSON.stringify(m[2].slice(0, 60))); }
+
   // Inline code: a short one never breaks; a long one breaks only at its spaces.
   for (const c of main.querySelectorAll('code')) { if (!vis(c) || !shown(c)) continue; const t = c.textContent;
     if (t.length <= 24 && c.getClientRects().length > 1) add('code-break', c, 'a short code is split over two lines');

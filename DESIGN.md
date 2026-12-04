@@ -6,7 +6,7 @@ colors:
   accent-hover: "#36423c"
   accent-soft: "#e7e9e3"
   accent-ink: "#16201c"
-  focus: "#2f6fd6"
+  focus: "#1a6155"
   brand: "#1a6155"
   page: "#f3f3ee"
   surface: "#fbfbf8"
@@ -35,7 +35,7 @@ colors:
   dark-ink: "#e5ebe7"
   dark-accent: "#e5ebe7"
   dark-accent-hover: "#ffffff"
-  dark-focus: "#8ab4ff"
+  dark-focus: "#86cfb1"
   dark-brand: "#86cfb1"
 typography:
   page-title:
@@ -164,7 +164,7 @@ The world comes from the earlier LAE demo the owner pointed to, refined for non-
 
 ### Actions
 - **Ink** (`#1f2924`; dark theme `#e5ebe7`): primary buttons, links, the current navigation item and selection (with the neutral **Accent Soft** `#e7e9e3`). Actions are dark, not coloured, so that colour is free to mean something.
-- **Focus** (`#2f6fd6`; dark theme `#8ab4ff`): keyboard focus rings only.
+- **Focus** (`#1a6155`; dark theme `#86cfb1`): keyboard focus rings only, in the palette's own green (at least 3:1 against every surface in both themes; a ring is an outline, never a fill, so it never reads as a status).
 - **Brand green** (`#1a6155`; dark theme `#86cfb1`): the logo mark only.
 
 ### Neutral

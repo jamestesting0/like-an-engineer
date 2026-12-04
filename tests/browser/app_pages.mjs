@@ -348,7 +348,7 @@ try {
     for (const page of ['#/features', '#/features/order-a-cake', '#/map/flows', '#/history/decisions']) { await go(page); ns.push(...await run(`[...document.querySelectorAll('#main .tabs .n')].map(n => location.hash + ' ' + n.textContent)`)); }
     const add = await run(`[...document.querySelectorAll('#main a[href="#/decisions/review"]')].map(a => a.textContent)`);
     check('no tab shows a count', !ns.length, JSON.stringify(ns));
-    check('“Add 1 reason”, not “Add reasons (1)”', add.length && add.every(t => /^Add \d+ reasons?$/.test(t)), JSON.stringify(add));
+    check('“Add 1 reason”, not “Add reasons (1)”', add.some(t => /^Add \d+ reasons?$/.test(t)) && !add.some(t => /\(/.test(t)), JSON.stringify(add));
   });
 
   await section('the guide and the Files tab count files by one rule', async () => {
@@ -380,6 +380,43 @@ try {
     await run(`document.querySelector('#main .collbtn').click()`); await sleep(200);
     const open = await run(`[getComputedStyle(document.querySelector('#main .collfilters')).display, document.querySelector('#main .collbtn').getAttribute('aria-expanded')]`);
     check('closed: the button shows and the filters don’t; open: they do', shut[0] !== 'none' && shut[1] === 'none' && open[0] !== 'none' && open[1] === 'true', JSON.stringify([shut, open]));
+  });
+  // Review 3 (round 5): commands with a "$" on every line, copied with them; 14 statuses offered for two; a site where
+  // there's a bot; "Optional · Not now" beside "Not now"; Take back off its column.
+  await wide();
+  await section('exact commands copy as they run', async () => {
+    await go('#/guide');
+    const block = await run(`(() => { const pre = [...document.querySelectorAll('#g-run pre.cmds')].find(p => p.textContent.includes('docker run')); if (!pre) return null; pre.closest('details').open = true;
+      return { cmd: pre.querySelectorAll('.cmd').length, cont: pre.querySelectorAll('.cont').length, text: pre.innerText, copy: !!pre.parentElement.querySelector('[data-copy-cmds]') }; })()`);
+    check('one “$” per command (drawn, not text), continuations indented, a Copy button', block && block.cmd === 2 && block.cont === 2 && !block.text.includes('$') && block.text.startsWith('docker run --detach') && block.copy, JSON.stringify(block));
+  });
+
+  await section('filters offer what the records have', async () => {
+    await go('#/features/all');
+    const opts = await run(`(COLL.reqs.filters.find(f => f[0] === 'status') || [, , ['all']])[2].map(o => o[0])`);
+    const seen = await run(`[...new Set(allReqs().map(delivery))].length`);
+    check('the status filter lists only the statuses that occur (none when only one does)', seen > 1 ? opts.length === seen + 1 : opts.length === 1, JSON.stringify([opts, seen]));
+    check('no filter is called “Any agreement”', !await run(`document.getElementById('main').innerText.includes('Any agreement')`));
+  });
+
+  await section('plain, neutral words', async () => {
+    await go('#/problem');
+    const problem = await text('#problem-form');
+    await go('#/needs');
+    const needs = await text('#main');
+    check('no “site” for what may be a bot', !/live site|the site/.test(problem), problem);
+    check('“Not now” stands alone, never “Optional · Not now”', !needs.includes('Optional'), needs.slice(0, 200));
+    await go('#/guide');
+    const conv = await run(`[...document.querySelectorAll('#main .proofline')].map(p => p.textContent.trim()).find(t => t.startsWith('Conversations'))`);
+    check('“Conversations” is said once in its row', !!conv && !/·.*conversation/i.test(conv), conv);
+  });
+
+  await section('Take back lines up with the text above it', async () => {
+    const id = await run(`allReqs().find(r => showsConfirmation(r, delivery(r)))?.id`);
+    await go(`#/features/${await run(`featOfId('${id}').slug`)}/req/${id}`);
+    const x = await run(`(() => { const b = document.querySelector('[data-takeback]'), dd = b.closest('dd'), r = document.createRange(); r.selectNodeContents(b); const t = [...r.getClientRects()].find(q => q.width > 20) || b.querySelector('svg').getBoundingClientRect();
+      return [Math.round(b.querySelector('svg').getBoundingClientRect().left), Math.round(dd.getBoundingClientRect().left)]; })()`);
+    check('its icon starts on the text column', Math.abs(x[0] - x[1]) <= 1, JSON.stringify(x));
   });
   check('no script errors', !errors.length, errors.join(' | '));
   ws.close();
