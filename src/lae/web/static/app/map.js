@@ -52,8 +52,9 @@ function connRow(id, other, es){
   // "…through it" said nothing the row's arrow doesn't.
   const into = w => { const cut = w.replace(/\s+(through|via)$/i, ''); return cut !== w && cut ? esc(cut) : `${esc(w)} it`; };
   const each = es.flatMap(e => e.under.map(u => `<li><span class="cw" aria-hidden="true">${e.from === id ? '→' : '←'}</span> ${u.a === id ? '' : rich(D.comps[u.a].title) + ' '}${u.b === id ? into(said(u.label)) : `${esc(said(u.label))} ${rich(D.comps[u.b].title)}`}</li>`)).join('');
-  // The row only opens and closes; the way to the part is a link inside it.
-  return `<details class="crow"><summary><span class="cw" aria-hidden="true">${out && inn ? '⇄' : out ? '→' : '←'}</span> <strong class="cname">${rich(D.comps[other].title)}</strong> ${countBadge(n, 'link')}</summary><ul>${each}</ul></details>${iconLink('map', `Show ${esc(bare(D.comps[other].title))} on the map`, partHref(other))}`;
+  // A hover card (the owner's 3B): it opens to each link in words and the way to the part, so no column of map
+  // buttons stands beside the rows.
+  return `<details class="card crow"><summary><span class="cw" aria-hidden="true">${out && inn ? '⇄' : out ? '→' : '←'}</span> <strong class="cname">${rich(D.comps[other].title)}</strong> ${countBadge(n, 'link')}</summary><ul>${each}</ul>${action('Show map', { href: partHref(other), aria: `Show map: ${bare(D.comps[other].title)}`, cls: 'cmap' })}</details>`;
 }
 // A part's "What people can do here", one entry point a line: "- `/data reset` — what it does (senior staff)". The
 // trailing "(…)" is who can use it. Null when the section isn't such a list.
@@ -158,8 +159,8 @@ function throughSection(id, G){
   // opens to them ("through 21 parts": a row per link said the same words 21 times over).
   const rows = (title, groups) => groups.size ? `<section><h3>${title} ${countBadge(groups.size, 'part')}</h3><ul class="conns thru">${[...groups].map(([k, ts]) => {
     const parts = [...new Set(ts.map(t => t.part))], name = `<strong class="cname">${rich(D.comps[k].title)}</strong>`;
-    if (parts.length === 1) return `<li><div class="trow">${name}<span class="soft thru-n">via ${say(ts[0])}</span></div></li>`;
-    return `<li><details class="crow"><summary>${name}<span class="soft thru-n">through ${parts.length} parts</span></summary><ul>${parts.map(x => `<li>${say(ts.find(t => t.part === x))}</li>`).join('')}</ul></details></li>`; }).join('')}</ul></section>` : '';
+    if (parts.length === 1) return `<li><div class="trow">${name}<span class="small soft thru-n">via ${say(ts[0])}</span></div></li>`;
+    return `<li><details class="card crow"><summary><span class="tname">${name}<span class="small soft thru-n">through ${parts.length} parts</span></span></summary><ul>${parts.map(x => `<li>${say(ts.find(t => t.part === x))}</li>`).join('')}</ul></details></li>`; }).join('')}</ul></section>` : '';
   const group = (ts, key) => ts.reduce((m, t) => m.set(t[key], [...m.get(t[key]) || [], t]), new Map());
   if (D.comps[id].role === 'service') return rows('Reached through other parts', group(G.through(id), 'by'));
   const ts = G.members.filter(m => D.comps[m].role === 'service').flatMap(m => G.through(m).filter(t => t.by === id).map(t => ({...t, svc: m})));
@@ -174,6 +175,12 @@ function usedWords(G, id){
 // The side panel lists a part's most-linked connections first; past six, "Show all" opens the rest in place (the
 // heading says how many). Only one or two more: they all show, as hiding them would save no room.
 const CONNS = 6, capConns = n => n > CONNS + 2;
+// The details while no part is chosen: the level, and how to see a part's.
+function levelDetail(scope, G){
+  const c = scope === 'root' ? null : D.comps[scope], lines = G.edges.filter(e => !e.out).length;
+  return `<h2 id="ct">${c ? rich(c.title) : 'Whole system'}</h2><p class="soft mdo">${c ? rich(c.summary) : `${plural(G.members.length, 'part')}, ${plural(lines, 'connection')} between them.`}</p>
+    <p class="small muted pchoose">Choose a part to see what it does and what it connects to.</p>`;
+}
 // The note on a part that may be out of date: why, and that the agent reviews it.
 const staleNote = c => c.fresh ? '' : `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span><strong style="font-weight:600">May be out of date.</strong> ${esc(c.staleWhy)} Waiting for agent to review it.</span></p>`;
 // A part's details beside the map (audit: eleven sections ran to 1,450 px): what it is (its title, summary and Open),
@@ -189,10 +196,10 @@ function compDetail(id, scope, here){
   const more = [
     c.canDo && !here ? entryChips(c, id) : '',
     here ? '' : authoredSections(c, id, true),
-    c.features.length ? `<section><h3>Features that use it</h3><ul class="links">${c.features.slice(0, 8).map(s => `<li><a href="#/features/${s}">${esc(feat(s).title)}</a></li>`).join('')}</ul>${c.features.length > 8 ? `<p class="small soft">and ${c.features.length - 8} more</p>` : ''}</section>` : '',
-    decs.length ? `<section><h3>Decisions about it</h3><ul class="links">${decs.slice(0, 6).map(d => `<li><a href="#/decisions/${d.id}">${esc(d.title)}</a></li>`).join('')}</ul>${decs.length > 6 ? `<p class="small soft">and ${decs.length - 6} more</p>` : ''}</section>` : '',
-    plans.length ? `<section><h3>Plans that touch it</h3><ul class="links">${plans.slice(0, 6).map(p => `<li><a href="#/plans/${p.key}">${esc(p.title)}</a></li>`).join('')}</ul>${plans.length > 6 ? `<p class="small soft">and ${plans.length - 6} more</p>` : ''}</section>` : '',
-    flows.length ? `<section><h3>Flows through it</h3><ul class="links">${flows.slice(0, 6).map(fl => `<li><a href="#/map/flows/${fl.id}">${esc(fl.title)}</a></li>`).join('')}</ul>${flows.length > 6 ? `<p class="small soft">and ${flows.length - 6} more in Flows</p>` : ''}</section>` : '',
+    c.features.length ? `<section><h3>Features that use it</h3><ul class="list plinks">${c.features.slice(0, 8).map(s => listRow({href: `#/features/${s}`, title: esc(feat(s).title)})).join('')}</ul>${c.features.length > 8 ? `<p class="small soft">and ${c.features.length - 8} more</p>` : ''}</section>` : '',
+    decs.length ? `<section><h3>Decisions about it</h3><ul class="list plinks">${decs.slice(0, 6).map(d => listRow({href: `#/decisions/${d.id}`, title: esc(d.title)})).join('')}</ul>${decs.length > 6 ? `<p class="small soft">and ${decs.length - 6} more</p>` : ''}</section>` : '',
+    plans.length ? `<section><h3>Plans that touch it</h3><ul class="list plinks">${plans.slice(0, 6).map(p => listRow({href: `#/plans/${p.key}`, title: esc(p.title)})).join('')}</ul>${plans.length > 6 ? `<p class="small soft">and ${plans.length - 6} more</p>` : ''}</section>` : '',
+    flows.length ? `<section><h3>Flows through it</h3><ul class="list plinks">${flows.slice(0, 6).map(fl => listRow({href: `#/map/flows/${fl.id}`, title: esc(fl.title)})).join('')}</ul>${flows.length > 6 ? `<p class="small soft">and ${flows.length - 6} more in Flows</p>` : ''}</section>` : '',
     here || c.role === 'service' || (!c.paths.length && !children(id).length) ? '' : `<section><h3>Files</h3>${keyFilesList(c)}<p class="small soft mfilesline">${n ? `${listedOf(c, n)}${action('Show files', { aria: 'Show files: this part in Files', href: `#/map/files/${id}` })}` : 'No files yet'}</p></section>`].join('');
   // In one column the details sit below the map, and selecting a part scrolls here: this is the way back.
   return `<p class="narrow-only" style="margin:-6px 0 10px">${action('Back', { aria: `Back to the ${UI.mapView === 'list' ? 'list' : 'map'}`, attrs: 'data-tomap="1"' })}</p>
@@ -216,7 +223,9 @@ function vMap(scope, sel, extra, part){
   scope = scope === 'root' || D.comps[scope] ? scope : 'root';
   if (scope !== 'root' && !children(scope).length) return head + partFiles(scope) + '</div>';
   const G = scopeGraph(scope), named = G.members.includes(sel);
-  sel = named ? sel : G.members.includes(UI.mapSel[scope]) ? UI.mapSel[scope] : G.lead;
+  // Nothing is chosen for the owner (judges, round 0): a level opens with no part selected and its details say what
+  // the level is, until the owner picks a part or the address names one; Back to a level keeps the part chosen there.
+  sel = named ? sel : (UI.mapChosen || {})[scope] && G.members.includes(UI.mapSel[scope]) ? UI.mapSel[scope] : null;
   UI.mapSel[scope] = sel;
   // How many parts may be out of date is said once, in a chip on the toolbar that opens the list of them; never marked
   // on every part.
@@ -249,7 +258,7 @@ function vMap(scope, sel, extra, part){
   // A part's own words (What it does) sit right under its diagram, in the same column; the details beside them stay in
   // view on their own, so a long panel leaves no gap under the diagram.
   return head + `<div class="mapgrid fullable${UI.fs && !UI.fsDetail ? ' nodetail' : ''}"><div class="mapcol"><section class="panel mappanel" aria-labelledby="map-h"><h2 id="map-h" class="sr">Parts and connections</h2>${tool}${list ? outsideChips(G) + partList(G, named || (UI.mapChosen || {})[scope] ? sel : null) : canvas}</section>${scope !== 'root' && (D.comps[scope].does || D.comps[scope].canDo) ? `<section class="panel mstory">${partStory(D.comps[scope], true)}</section>` : ''}</div>
-    <article class="panel detail" id="compdetail" aria-labelledby="ct" aria-live="polite">${compDetail(sel, scope)}</article></div></div>`;
+    <article class="panel detail" id="compdetail" aria-labelledby="ct" aria-live="polite">${sel ? compDetail(sel, scope) : levelDetail(scope, G)}</article></div></div>`;
 }
 // Parts outside the level that it uses, or that use it, as chips with how many connections each: links to their place.
 function outsideChips(G){
@@ -286,6 +295,8 @@ const PAD = 20;  // around the drawing (focus mode keeps less: its layout's `pad
 // second click lands on the box it started on.
 function highlight(cv, id, chosen){
   const G = scopeGraph(cv.dataset.scope), focus = cv.classList.contains('focus'), near = new Set([id]), svg = cv.querySelector('.medges');
+  if (!id) { svg.querySelectorAll('.medge.fan').forEach(p => p.remove()); cv.querySelectorAll('.medge, .mlabel, .mbox').forEach(el => el.classList.remove('on', 'dim', 'sel'));
+    cv.querySelectorAll('.mbox').forEach(b => b.setAttribute('aria-pressed', 'false')); return; }
   if (focus) {
     svg.querySelectorAll('.medge').forEach(p => p.remove());
     const L = PLACED.get(cv), mine = G.lines.filter(e => (e.from === id || e.to === id) && G.band(e.from) === 'core' && G.band(e.to) === 'core');
@@ -301,25 +312,24 @@ function highlight(cv, id, chosen){
   }
   const lit = chosen || focus || cv.classList.contains('busy'), els = [...cv.querySelectorAll('.medge, .mlabel')], mark = el => el.dataset.a === id || el.dataset.b === id;
   els.filter(mark).forEach(el => { near.add(el.dataset.a); near.add(el.dataset.b); });
-  // One tag per part, for all its undrawn connections with the selected one: → it's used, ← it uses the selected
-  // part, ⇄ both, and how many links ("→ 7 links"). What they do is said in the details, one verb can't say it.
-  cv.querySelectorAll('.mtag').forEach(t => t.remove());
-  cv.querySelectorAll('.mbox.tagged').forEach(b => b.classList.remove('tagged'));
+  // A part connected to the selected one by a line the level doesn't draw (to a row below, or any in focus mode), or
+  // reached through another area, stands out (`linked`), its kind line kept as it is (a judge: "⇄ 20" and "→ via …"
+  // in place of it said too much); what links them is in its tooltip and accessible name, and in the details.
+  cv.querySelectorAll('.mbox.linked').forEach(b => { b.classList.remove('linked'); b.title = b.dataset.tip0 || ''; if (!b.dataset.tip0) b.removeAttribute('title'); b.setAttribute('aria-label', b.dataset.aria0 || b.getAttribute('aria-label')); });
+  const name = plain(D.comps[id].title), link = (other, said) => { const box = cv.querySelector(`.mbox[data-part="${CSS.escape(other)}"]`); near.add(other); if (!box) return;
+    if (!box.classList.contains('linked')) { box.dataset.tip0 = box.getAttribute('title') || ''; box.dataset.aria0 = box.getAttribute('aria-label'); }
+    box.classList.add('linked'); box.title = said; box.setAttribute('aria-label', `${box.dataset.aria0}. ${said}`); };
   const tags = new Map();
   if (chosen || focus) G.edges.filter(e => !e.out && (focus || !e.drawn) && (e.from === id || e.to === id)).forEach(e => {
-    const other = e.from === id ? e.to : e.from, t = tags.get(other) || {out: false, in: false, under: []};
-    t[e.from === id ? 'out' : 'in'] = true; t.under.push(...e.under); tags.set(other, t); });
-  tags.forEach((t, other) => { const box = cv.querySelector(`.mbox[data-part="${CSS.escape(other)}"]`);
-    near.add(other);
-    if (box) { box.classList.add('tagged'); box.querySelector('.mk').insertAdjacentHTML('beforeend', `<span class="mtag" aria-hidden="true" title="${plural(t.under.length, 'link')}">${t.out && t.in ? '⇄' : t.out ? '→' : '←'} ${t.under.length}</span>`); } });
-  // A service reached only through a part in another area, and the parts reaching it that way, are tagged "via" that
-  // area, and aren't faded: the picture shows them connected.
+    const other = e.from === id ? e.to : e.from, t = tags.get(other) || {out: false, in: false, n: 0};
+    t[e.from === id ? 'out' : 'in'] = true; t.n += e.under.length; tags.set(other, t); });
+  tags.forEach((t, other) => link(other, `${t.out && t.in ? `Both ways with ${name}` : t.out ? `${name} uses it` : `It uses ${name}`} · ${plural(t.n, 'link')}`));
+  // A service reached only through a part in another area, and the parts reaching it that way, aren't faded: the
+  // picture shows them connected.
   if (chosen || focus) {
-    const via = D.comps[id].role === 'service' ? G.through(id).map(t => [t.by, t.via, '←'])
-      : G.members.filter(m => D.comps[m].role === 'service').flatMap(m => G.through(m).filter(t => t.by === id).map(t => [m, t.via, '→']));
-    via.forEach(([other, by, arrow]) => { if (tags.has(other) || near.has(other)) return; near.add(other);
-      const box = cv.querySelector(`.mbox[data-part="${CSS.escape(other)}"]`);
-      if (box) { box.classList.add('tagged'); box.querySelector('.mk').insertAdjacentHTML('beforeend', `<span class="mtag" aria-hidden="true">${arrow} via ${esc(plain(D.comps[by].title))}</span>`); } });
+    const via = D.comps[id].role === 'service' ? G.through(id).map(t => [t.by, t.via, 'in']) : G.members.filter(m => D.comps[m].role === 'service').flatMap(m => G.through(m).filter(t => t.by === id).map(t => [m, t.via, 'out']));
+    via.forEach(([other, by, way]) => { if (tags.has(other) || near.has(other)) return;
+      link(other, way === 'out' ? `${name} reaches it via ${plain(D.comps[by].title)}` : `It reaches ${name} via ${plain(D.comps[by].title)}`); });
   }
   const fade = chosen && near.size > 1;
   els.forEach(el => { const on = mark(el);
@@ -432,10 +442,6 @@ function initCanvas(){
   svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.innerHTML = `<defs>${arrow('marr', 'marr')}${arrow('marr-on', 'marr on')}${arrow('marf', 'marr', 11)}</defs>` + G.lines.filter(e => byId.has(e.id)).map(e => edgePath(e, byId.get(e.id).points, false, P)).join('');
   stage.style.width = W + 'px'; stage.style.height = H + 'px';
-  // Until a part is chosen, the level shows the graph's part with the most connections (mapscope.js `lead`).
-  if (!cv.dataset.named && !(UI.mapChosen || {})[scope] && G.lead !== UI.mapSel[scope]) {
-    UI.mapSel[scope] = G.lead; document.getElementById('compdetail').innerHTML = compDetail(G.lead, scope);
-  }
   PLACED.set(cv, L);
   highlight(cv, UI.mapSel[scope], !!cv.dataset.named);
   stage.classList.add('placed');
@@ -482,6 +488,7 @@ function initCanvas(){
       }
       UI.cam[scope] = {k: kf, x, y};
     }
+    else if (!UI.mapSel[scope]) UI.cam[scope] = {k: 0.85, x: (c.width - W * 0.85) / 2, y: top + pad};
     else {
       const sel = UI.mapSel[scope], near = new Set([sel]);
       G.edges.forEach(e => { if (e.from === sel) near.add(e.to); if (e.to === sel) near.add(e.from); });
@@ -517,6 +524,12 @@ function initCanvas(){
   const show = id => { const b = L.boxes[id], k = UI.cam[scope], c = cv.getBoundingClientRect();
     if (b && !seen(b, k, c)) { k.x = c.width / 2 - (b.x + P + b.w / 2) * k.k; k.y = c.height / 2 - (b.y + P + b.h / 2) * k.k; apply(); } };
   cv.addEventListener('focusin', e => { const b = e.target.closest('.mbox'); if (b && b.matches(':focus-visible')) show(b.dataset.part); });
+  // Moves the map as little as brings a part whole between two heights of the window (`lo`, `hi`), when it isn't.
+  cv.reveal = (id, lo, hi) => { const b = L.boxes[id], k = UI.cam[scope], c = cv.getBoundingClientRect(); if (!b || hi - lo < 40) return;
+    const y0 = c.top + k.y + (b.y + P) * k.k, y1 = y0 + b.h * k.k, x0 = c.left + k.x + (b.x + P) * k.k, x1 = x0 + b.w * k.k;
+    if (y0 < lo || y1 > hi) k.y += (lo + hi) / 2 - (y0 + y1) / 2;
+    if (x0 < c.left || x1 > c.right) k.x += (c.left + c.right) / 2 - (x0 + x1) / 2;
+    apply(); };
   // Focus would scroll the canvas itself to a box out of view (where `overflow: clip` isn't supported); the camera does that.
   cv.addEventListener('scroll', () => { cv.scrollLeft = 0; cv.scrollTop = 0; });
   let drag = null;
@@ -608,5 +621,12 @@ function selectNode(id, mouse){
   // In one column the details sit below the map. After a mouse click the page waits before scrolling to them, so the
   // second click of a double-click still lands on the part and opens it.
   clearTimeout(detailScroll);
-  if (single()) { const show = () => detail.scrollIntoView({block:'start'}); if (mouse) detailScroll = setTimeout(show, 500); else show(); }
+  // On a phone the part and its summary share the screen: the page scrolls until the summary's end is at the foot of
+  // the window, and the map brings the part into the room left above it.
+  const show = () => { if (!matchMedia('(max-width: 599px)').matches) return detail.scrollIntoView({block:'start'});
+    const end = (detail.querySelector('.mdo') || detail.querySelector('h2')).getBoundingClientRect().bottom + 16;
+    scrollBy(0, end - innerHeight);
+    const bar = document.querySelector('.top')?.getBoundingClientRect().bottom || 0, c = cv.getBoundingClientRect();
+    cv.reveal?.(id, Math.max(c.top, bar) + 8, Math.min(c.bottom, detail.getBoundingClientRect().top) - 8); };
+  if (single()) { if (mouse) detailScroll = setTimeout(show, 500); else show(); }
 }

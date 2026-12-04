@@ -75,7 +75,7 @@ function vFiles(){
   // How many files a part has and how many say what they're for ("all described": every one that needs a line).
   // How many files, and how many still need a line only when some do ("all described" everywhere was noise).
   const undescribed = c => Math.max(0, c.fileCount - (c.needNone || 0) - (c.described || 0));
-  const count = c => `<span class="fcount small muted">${countBadge(c.fileCount, 'file')}${c.fileCount && !allDescribed(c) && undescribed(c) ? ` · ${undescribed(c)} not described` : ''}</span>`;
+  const count = c => `<span class="fcount small muted">${plural(c.fileCount, 'file')}${c.fileCount && !allDescribed(c) && undescribed(c) ? ` · ${undescribed(c)} not described` : ''}</span>`;
   // A part in an open area: a heading with its name, how many files and its summary, the button that opens its files;
   // one part opens at a time (an area's whole list ran to thousands of pixels). `self`: the own files of a part with
   // parts inside ("In Ordering online itself"). `depth`: how many levels under its area (`--ind`, so what each file does still
@@ -92,18 +92,17 @@ function vFiles(){
   // An area's heading is the button that opens it: its name, how many files, and its summary in one line.
   const area = (id, title, line, count, body, link) => `<section class="panel fsec" id="files-${esc(id)}" data-area="${esc(id)}"><div class="panel-h"><h2><button class="fsec-t" type="button" data-farea="${esc(id)}" aria-expanded="false" aria-controls="fbody-${esc(id)}"><span class="fsec-n">${title}</span><span class="small muted fsec-c">${count}</span><span class="small soft fsec-sum">${line}</span></button></h2>${link}</div><div class="fbody" id="fbody-${esc(id)}" hidden>${body}</div></section>`;
   const section = id => { const c = D.comps[id], n = allFiles(id), k = children(id).length;
-    // How many parts and files, as one sentence when there are parts inside (a bare badge beside "5 parts inside"
-    // read as two kinds of count), or the badge alone.
-    return area(id, rich(c.title), rich(c.summary), k ? `${plural(k, 'part')} · ${plural(n, 'file')}` : countBadge(n, 'file'),
+    // How many parts and files, said one way on every area and part: a sentence with its units ("5 parts · 44 files",
+    // "13 files"; a bare badge beside "5 parts inside" read as two kinds of count).
+    return area(id, rich(c.title), rich(c.summary), k ? `${plural(k, 'part')} · ${plural(n, 'file')}` : plural(n, 'file'),
       (c.files.length ? part(id, 0, true) : '') + level(id, 0) || '<p class="small soft">No files yet.</p>', iconLink('map', `Show ${esc(bare(c.title))} on the map`, partHref(id))); };
   const M = D.mapFiles || {unmapped: [], unmappedN: 0};
-  const none = M.unmappedN ? area('none', 'Not in any part', 'These files belong to no part yet, so the map doesn’t show them. Your agent adds them to a part when it next updates the map.', countBadge(M.unmappedN, 'file'),
+  const none = M.unmappedN ? area('none', 'Not in any part', 'These files belong to no part yet, so the map doesn’t show them. Your agent adds them to a part when it next updates the map.', plural(M.unmappedN, 'file'),
     `${fileList({files: M.unmapped, keyFiles: []}, '', 2, true)}${M.unmappedN > M.unmapped.length ? `<p class="small muted">and ${M.unmappedN - M.unmapped.length} more</p>` : ''}`, '') : '';
   return head + `<div class="fbar"><label class="sr" for="filefind">Find a file</label><input class="search" id="filefind" type="search" placeholder="Find a file, or what it does" autocomplete="off" value="${esc(UI.fileQ || '')}"><span class="small muted" id="filecount" aria-live="polite"></span></div>
     ${shown < total ? `<p class="small soft" style="margin:-6px 0 14px">Listing ${shown} of ${total} files; each part lists its described files first.</p>` : ''}
-    <div class="fsecs">${children('root').filter(id => allFiles(id)).map(section).join('')}${none}</div><p class="panel empty" id="filenone" hidden>No file matches.</p></div>`;
+    <div class="fsecs">${children('root').filter(id => allFiles(id)).map(section).join('')}${none}</div><section class="panel fresults" id="fresults" aria-label="Files that match" hidden></section><p class="panel empty" id="filenone" hidden>No file matches.</p></div>`;
 }
-const FILE_TEXT = new WeakMap();
 // Wrap each place a word appears in an element's text in <mark>, leaving its markup (code, line breaks) as it is.
 function markWords(el, words){
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = [];
@@ -115,35 +114,29 @@ function markWords(el, words){
 function initFiles(){
   const q = document.getElementById('filefind');
   if (!q) return;
+  // While filtering, the matching files are rows of their own (a judge: the tree opened at every match), each its
+  // path, where it belongs and what it does, the row going to its part on the map; up to 60, then how many more.
   const apply = () => {
     UI.fileQ = q.value;
-    const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
-    let n = 0, all = 0;
-    document.querySelectorAll('.fsecs li[data-find]').forEach(li => { all++; li.hidden = !words.every(w => li.dataset.find.includes(w)); if (!li.hidden) n++; });
-    document.querySelectorAll('.fsecs details.fmore, .fsecs .fgroup, .fsecs .fpart, .fsecs .fgrp, .fsecs .fsec').forEach(g => {
-      const any = !!g.querySelector('li[data-find]:not([hidden])');
-      g.hidden = words.length > 0 && !any;
-      if (g.matches('details') && words.length && any) g.open = true;
-    });
-    document.getElementById('filecount').textContent = words.length ? `${n} of ${plural(all, 'file')}` : plural(all, 'file');
-    // While filtering, each area's, group's and part's count is how many of its files match ("40 files" beside one
-    // match read as if all of them did).
-    document.querySelectorAll('.fsecs .fsec-c, .fsecs .fgrp-h .fcount, .fsecs .fpart-h .fcount').forEach(el => {
-      if (!FILE_TEXT.has(el)) FILE_TEXT.set(el, el.innerHTML);
-      const m = el.closest('.fpart, .fgrp, .fsec').querySelectorAll('li[data-find]:not([hidden])').length;
-      el.innerHTML = words.length ? countBadge(m, ['matching file', 'matching files']) : FILE_TEXT.get(el);
-    });
-    // What matched, marked in each shown file's name and what it does.
-    document.querySelectorAll('.fsecs li[data-find] .fn, .fsecs li[data-find] .fr').forEach(el => {
-      if (!FILE_TEXT.has(el)) FILE_TEXT.set(el, el.innerHTML);
-      el.innerHTML = FILE_TEXT.get(el);
-      if (words.length && !el.closest('li').hidden) markWords(el, words);
-    });
-    document.getElementById('filenone').hidden = !words.length || n > 0;
-    // Open: the area chosen, or while filtering, every area with a match.
-    document.querySelectorAll('.fsecs .fsec').forEach(sec => { const open = words.length ? !sec.hidden : sec.dataset.area === UI.fileArea;
+    const words = q.value.toLowerCase().split(/\s+/).filter(Boolean), lis = [...document.querySelectorAll('.fsecs li[data-find]')];
+    const hits = words.length ? lis.filter(li => words.every(w => li.dataset.find.includes(w))) : [];
+    document.getElementById('filecount').textContent = words.length ? `${hits.length} of ${plural(lis.length, 'file')}` : plural(lis.length, 'file');
+    const box = document.getElementById('fresults'), where = li => { const sec = li.closest('.fsec'), fp = li.closest('.fpart')?.dataset.fp?.split(':')[0];
+      if (sec.dataset.area === 'none') return 'Not in any part';
+      const area = D.comps[sec.dataset.area].title, partT = fp && fp !== sec.dataset.area ? D.comps[fp].title : null;
+      return partT ? `${rich(area)} › ${rich(partT)}` : rich(area); };
+    const row = li => { const a = li.querySelector('a.frow'), what = li.querySelector('.fr:not(.muted)')?.innerHTML || '', path = `<span class="mono fhit">${esc(li.title).replace(/\//g, '/<wbr>')}</span>`;
+      const sub = `${where(li)}${what ? ` · ${what}` : ''}`;
+      return a ? listRow({href: a.getAttribute('href'), title: path, sub}) : `<li><span class="t">${path}</span><p class="small soft">${sub}</p></li>`; };
+    box.innerHTML = hits.length ? `<ul class="list">${hits.slice(0, 60).map(row).join('')}</ul>${hits.length > 60 ? `<p class="small muted fmorehits">and ${hits.length - 60} more: add a word to narrow them</p>` : ''}` : '';
+    if (words.length) box.querySelectorAll('.t, .soft').forEach(el => markWords(el, words));
+    box.hidden = !hits.length;
+    document.querySelector('.fsecs').hidden = words.length > 0;
+    document.getElementById('filenone').hidden = !words.length || hits.length > 0;
+    // Open: the area and part chosen.
+    document.querySelectorAll('.fsecs .fsec').forEach(sec => { const open = sec.dataset.area === UI.fileArea;
       sec.querySelector('.fbody').hidden = !open; sec.classList.toggle('open', open); sec.querySelector('[data-farea]').setAttribute('aria-expanded', open); });
-    document.querySelectorAll('.fsecs .fpart[data-fp]').forEach(pt => { const open = words.length ? !pt.hidden : pt.dataset.fp === UI.filePart;
+    document.querySelectorAll('.fsecs .fpart[data-fp]').forEach(pt => { const open = pt.dataset.fp === UI.filePart;
       pt.querySelector('.fpart-b').hidden = !open; pt.classList.toggle('open', open); pt.querySelector('[data-fpart]').setAttribute('aria-expanded', open); });
   };
   q.addEventListener('input', apply);

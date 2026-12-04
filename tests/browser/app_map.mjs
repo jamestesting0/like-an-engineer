@@ -135,6 +135,12 @@ try {
     const hit = r => r.left < m.right && m.left < r.right && r.top < m.bottom && m.top < r.bottom;
     return !!z && !!z.querySelector('[data-zoom="-1"] + [data-fit] + [data-zoom="1"]') && !!document.querySelector('.mapctl [data-fullscreen]') && m.right <= c.right && m.bottom <= c.bottom && m.bottom > c.bottom - 24
       && ![...document.querySelectorAll('#canvas .mbox')].some(b => hit(b.getBoundingClientRect())); })()`));
+  // The judges (round 0): nothing is chosen for the owner. The level opens with no part selected, every line as it
+  // is, and the details say what the level is and how to see a part's.
+  check('the whole system opens with no part chosen: nothing marked or faded, the details the level\'s, saying how to choose', await run(`(() => { const d = document.getElementById('compdetail');
+    return !document.querySelector('#canvas .mbox.sel, #canvas .mbox.dim, #canvas .medge.dim, #canvas .mbox.linked') && d.querySelector('h2').textContent === 'Whole system'
+      && /Choose a part/.test(d.querySelector('.pchoose')?.textContent || '') && !d.querySelector('.conns'); })()`), await run(`document.getElementById('compdetail').innerText.slice(0, 200)`));
+  await click('#canvas .mbox[data-part="ordering-online"]');
   // An audit counted eleven sections in a part's details, 1,450 px of them.
   check('a part\'s details: its name, summary and Open, its connections, then one "More", closed; no kind line (its box says it)', await run(`(() => { const d = document.getElementById('compdetail');
     const order = [...d.children].filter(e => getComputedStyle(e).display !== 'none' && !e.matches('.sr, .proofline')).map(e => e.matches('h2') ? 'name' : e.matches('p.mdo') ? 'summary' : e.matches('.actions') ? 'open'
@@ -371,9 +377,10 @@ try {
   await click('#canvas .mbox[data-part="order-server"]');
   check('a click selects a part without moving the map', await selected() === 'order-server' && await transform() === before, `${await selected()} ${before} → ${await transform()}`);
   check('…and its details say its connections in words, inside each part\'s row', (await run(`document.querySelector('#compdetail .conns:not(.thru)').textContent`)).includes('saves orders in Saved orders'), await run(`document.querySelector('#compdetail .conns:not(.thru)')?.innerText`));
-  check('…each connection row only opens and closes, with the one marker; the map button beside it goes to the part', await run(`(() => { const row = document.querySelector('#compdetail .conns:not(.thru) > li details'), s = row.querySelector('summary');
-    const b = getComputedStyle(s, '::before'); if (s.querySelector('a') || b.borderBottomStyle !== 'solid') return false;
-    const was = location.hash; s.click(); const a = row.parentElement.querySelector(':scope > a.btn.icon[href^="#/map/"]'); return row.open && location.hash === was && !!a && !!a.offsetParent && /on the map$/.test(a.getAttribute('aria-label')); })()`),
+  check('…each connection row a hover card, its chevron at the right, that opens to its links and the way to the part', await run(`(() => { const row = document.querySelector('#compdetail .conns:not(.thru) > li details'), s = row.querySelector('summary');
+    const a = getComputedStyle(s, '::after'); if (s.querySelector('a') || a.borderBottomStyle !== 'solid' || !row.matches('.card')) return false;
+    const was = location.hash; s.click(); const go = row.querySelector('a.btn[href^="#/map/"]'); return row.open && location.hash === was && !!go && !!go.offsetParent && go.textContent === 'Show map'
+      && !document.querySelector('#compdetail .conns > li > .btn.icon'); })()`),
     await run(`document.querySelector('#compdetail .conns:not(.thru) > li')?.innerHTML.slice(0, 200)`));
   check('…marking it and its neighbours, fading the rest', await run(`document.querySelector('#canvas .mbox[data-part="order-pages"]').classList.contains('dim')`) === false
     && await run(`[...document.querySelectorAll('#canvas .medge.on')].length`) === 2, String(await run(`[...document.querySelectorAll('#canvas .medge.on')].length`)));
@@ -454,6 +461,11 @@ try {
     if (!b) return null; const r = b.getBoundingClientRect(); return { id: b.dataset.part, x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   if (target) { await touch('touchStart', target.x, target.y); await touch('touchEnd'); await settle(); }
   check('phone: a tap selects a part', !!target && await selected() === target.id, `${JSON.stringify(target)} → ${await selected()}`);
+  // The judges: on a phone the part chosen and what it is should share the screen. The page scrolls to the details'
+  // summary, and the map moves the part into the room above it.
+  check('phone: the part tapped and its summary are on the screen together', await run(`(() => { const bar = document.querySelector('.top').getBoundingClientRect().bottom, b = document.querySelector('#canvas .mbox.sel').getBoundingClientRect(),
+    m = document.querySelector('#compdetail .mdo').getBoundingClientRect(); return b.top >= bar - 1 && b.bottom <= m.top && m.top >= bar && m.bottom <= innerHeight + 1; })()`),
+    await run(`JSON.stringify([document.querySelector('.top').getBoundingClientRect().bottom, document.querySelector('#canvas .mbox.sel')?.getBoundingClientRect(), document.querySelector('#compdetail .mdo')?.getBoundingClientRect(), innerHeight])`));
   await send('Emulation.setTouchEmulationEnabled', { enabled: false });
   for (const sel of ['card-payments', 'order-pages']) {
     await run(`UI.cam = {}`); await go(`#/map/part/ordering-online/${sel}`);
@@ -539,16 +551,21 @@ try {
   check('…and the files on no part, said plainly', (await run(`document.getElementById('files-none')?.innerText`) || '').includes('test_orders.py'));
   await run(`document.getElementById('filefind').focus()`);
   await send('Input.insertText', { text: 'database' }); await sleep(200);
-  check('the filter finds a file by what it does', JSON.stringify(await rows()) === JSON.stringify(['db.py']), JSON.stringify(await rows()));
+  // A judge: the filter opened the tree at every match. Its matches are rows of their own, each its path, where it
+  // belongs and what it does.
+  const hits = () => run(`[...document.querySelectorAll('#fresults li')].map(li => li.querySelector('.t').textContent)`);
+  check('the filter finds a file by what it does, as a row of its own: its path, its area and part, what it does', JSON.stringify(await hits()) === JSON.stringify(['shop/db.py'])
+    && await run(`(() => { const li = document.querySelector('#fresults li'); return !!li.querySelector('a.rowlink[href$="/saved-orders"]') && /Saved orders/.test(li.querySelector('.soft').textContent); })()`),
+    await run(`document.getElementById('fresults').innerHTML.slice(0, 400)`));
   // An audit found an area's whole count of files beside an area's one match.
-  check('…each area\'s count then says how many of its files match', await run(`[...document.querySelectorAll('.fsecs .fsec')].filter(s => !s.hidden).every(s => s.querySelector('.fsec-c').textContent.trim() === String(s.querySelectorAll('li[data-find]:not([hidden])').length) + ' matching file' + (s.querySelectorAll('li[data-find]:not([hidden])').length === 1 ? '' : 's'))`),
-    JSON.stringify(await run(`[...document.querySelectorAll('.fsecs .fsec')].filter(s => !s.hidden).map(s => s.querySelector('.fsec-c').textContent)`)));
-  check('…marking what matched, with the area, part and folder above it', await run(`(() => { const li = [...document.querySelectorAll('.fsecs li[data-find]')].find(l => !l.hidden && l.offsetParent);
-    return !!li.querySelector('mark') && !li.closest('.fgroup').hidden && !!li.closest('.fpart') && !li.closest('.fsec').hidden; })()`));
+  check('…the tree out of the way while it filters, and the count says how many match', await run(`document.querySelector('.fsecs').hidden && /^1 of \\d+ files$/.test(document.getElementById('filecount').textContent)`), await run(`document.getElementById('filecount').textContent`));
+  check('…and every area\'s count, without a filter, one sentence with its units', await run(`[...document.querySelectorAll('.fsecs .fsec-c')].every(c => /^(\\d+ parts? · )?\\d+ files?$/.test(c.textContent.trim()))`),
+    JSON.stringify(await run(`[...document.querySelectorAll('.fsecs .fsec-c')].map(c => c.textContent)`)));
+  check('…marking what matched', await run(`!!document.querySelector('#fresults li mark')`));
   await run(`(() => { const q = document.getElementById('filefind'); q.value = ''; q.dispatchEvent(new Event('input')); })()`);
   await send('Input.insertText', { text: 'orders.html' }); await sleep(200);
-  check('…and by its name', JSON.stringify(await rows()) === JSON.stringify(['templates/orders.html']), JSON.stringify(await rows()));
-  await click('.fsecs li[data-find]:not([hidden]) a.frow');
+  check('…and by its name', JSON.stringify(await hits()) === JSON.stringify(['shop/templates/orders.html']), JSON.stringify(await hits()));
+  await click('#fresults a.rowlink');
   await settle();
   check('a file opens its part on the map', await hash() === '#/map/part/for-the-bakery/order-list' && await selected() === 'order-list', `${await hash()} ${await selected()}`);
   await run(`UI.fileQ = ''`);
@@ -625,7 +642,9 @@ try {
       return xs.every(x => cols.has(x)) && Math.min(...xs) === Math.min(...cols); })()`));
     const most = await run(`(() => { const G = scopeGraph('root'), n = id => G.edges.filter(e => !e.out && (e.from === id || e.to === id)).reduce((k, e) => k + e.under.length, 0);
       return G.core.filter(id => D.comps[id].role !== 'service').sort((a, b) => n(b) - n(a))[0]; })()`);
-    check('…and opens on the part with the most connections', await selected() === most, `${await selected()} ≠ ${most}`);
+    check('…and opens with no part chosen, no lines drawn until one is', !await selected() && await run(`document.querySelectorAll('#canvas .medge:not(defs *)').length`) === 0,
+      `${await selected()} · ${await run(`document.querySelectorAll('#canvas .medge').length`)} lines`);
+    await click(`#canvas .mbox[data-part="${most}"]`);
     // Each line drawn: one of the selected part's, between the two boxes it joins (its ends on their edges).
     const fanned = () => run(`(() => { const cv = document.getElementById('canvas'), G = scopeGraph('root'), sel = UI.mapSel.root;
       const want = G.lines.filter(e => (e.from === sel || e.to === sel) && G.band(e.from) === 'core' && G.band(e.to) === 'core').length;
@@ -719,7 +738,7 @@ try {
     const who = await run(`(() => { const G = scopeGraph('root'), id = ${JSON.stringify(svc)}; return {direct: new Set(G.edges.filter(e => !e.out && e.to === id).map(e => e.from)).size, by: new Set(G.through(id).map(t => t.by)).size}; })()`);
     await go(`#/map/root/${svc}`);
     const via = await run(`(() => { const s = [...document.querySelectorAll('#compdetail h3')].find(h => /^Reached through/.test(h.textContent))?.closest('section'); if (!s) return null;
-      const rows = [...s.querySelectorAll(':scope > ul > li')], lead = rows.map(li => [...(li.querySelector('summary') || li.querySelector('.trow')).children].map(x => x.textContent.trim()).join(' · '));
+      const rows = [...s.querySelectorAll(':scope > ul > li')], lead = rows.map(li => [li.querySelector('.cname'), li.querySelector('.thru-n')].map(x => x.textContent.trim()).join(' · '));
       return {n: parseInt(s.querySelector('h3 .cnt')?.textContent), rows: rows.length, lead, opens: rows.every(li => /· via /.test(lead[rows.indexOf(li)]) ? !li.querySelector('details') : li.querySelector('details > summary') && li.querySelector('details ul li'))}; })()`);
     // An owner's review found "/orders list today" in file descriptions shown as a chip for "/orders" and plain
     // words after it. A command the project's pages name whole is one chip wherever text mentions it.
@@ -753,8 +772,11 @@ try {
       await run(`document.querySelector('#compdetail .mfilesline')?.textContent`));
     // Full screen: the details sheet that scrolls fades at its foot while there's more below.
     await run(`UI.allConns = ${JSON.stringify(busiest)}`); await go(`#/map/root/${busiest}`);
+    await run(`window.scrollTo(0, 0)`); await sleep(100);
     await click('[data-fullscreen]'); await settle();
-    await run(`document.querySelectorAll('#compdetail details').forEach(d => { d.open = true; })`); await sleep(200);
+    // (Opened without their 0.2 s opening: at this point in the run this headless browser stopped advancing the
+    // transition, leaving every row open at no height.)
+    await run(`document.head.insertAdjacentHTML('beforeend', '<style id="nomove">#compdetail details::details-content{transition:none!important}</style>'); document.querySelectorAll('#compdetail details').forEach(d => { d.open = true; })`); await sleep(200);
     const fade = () => run(`(() => { const d = document.getElementById('compdetail'), s = getComputedStyle(d); return [d.scrollHeight > d.clientHeight + 1, (s.maskImage || s.webkitMaskImage || 'none') !== 'none']; })()`);
     const f1 = await fade();
     // (The scroll event is sent by hand: at this point in the run the headless browser didn't deliver it, though a
@@ -762,6 +784,7 @@ try {
     await run(`(() => { const d = document.getElementById('compdetail'); d.scrollTop = 1e6; d.dispatchEvent(new Event('scroll')); })()`); await sleep(200);
     const f2 = await fade();
     check('large map, full screen: the details sheet fades at its foot while there\'s more below, and not at its end', f1[0] && f1[1] && !f2[1], JSON.stringify([f1, f2]));
+    await run(`document.getElementById('nomove').remove()`);
     await key('Escape', 'Escape', 27);
     // A link at the end of a line keeps its arrow with its last word.
     check('large map: a link in the details keeps its arrow on its line', await run(`[...document.querySelectorAll('#compdetail .links a')].every(a => getComputedStyle(a, '::after').content.includes(String.fromCharCode(160)))`));
@@ -807,8 +830,9 @@ try {
     check('large map: choosing a part with no connections on its level fades nothing', await run(`document.querySelectorAll('#canvas .mbox.dim').length`) === 0);
     await go('#/map/root');
     await click('#canvas .mbox[data-part="classes"]');
-    check('large map: selecting a part tags the parts it connects to with a direction and how many links, the unit in its tooltip (the words are in the details)', /^→ \d+$/.test(await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`) || '') && /^\d+ links?$/.test(await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.title`) || ''),
-      await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`));
+    check('large map: selecting a part marks the parts it connects to, their kind line kept as it is, what links them in their tooltip', await run(`(() => { const b = document.querySelector('#canvas .mbox[data-part="data-and-settings"]');
+      return b.classList.contains('linked') && /^Classes uses it · \\d+ links?$/.test(b.title) && !b.querySelector('.mtag') && b.querySelector('.mkt').textContent.trim().length > 0; })()`),
+      await run(`(b => [b.className, b.title, b.querySelector('.mkt').textContent])(document.querySelector('#canvas .mbox[data-part="data-and-settings"]'))`));
     for (const theme of ['dark', 'light']) {
       await run(`document.documentElement.dataset.theme = '${theme}'`); await sleep(150);
       check(`large map, focus mode: its text, tags included, at 4.5:1 or more (${theme})`, !(await run(contrast)).length, JSON.stringify(await run(contrast)));
@@ -838,6 +862,7 @@ try {
       await run(`[document.querySelector('.mappanel').getBoundingClientRect().bottom, document.querySelector('.mstory')?.getBoundingClientRect().top, getComputedStyle(document.getElementById('compdetail')).position]`));
     // A long details panel isn't a box that scrolls on its own (its text was sliced at the bottom): it grows, and its end
     // comes into view as the page scrolls.
+    await go('#/map/part/classes/class-running');
     await run(`window.scrollTo(0, document.documentElement.scrollHeight)`); await sleep(150);
     check('…and its end comes into view at the bottom of the page', await run(`(() => { const d = document.getElementById('compdetail').getBoundingClientRect(); return d.bottom <= innerHeight + 1 && d.height > 200; })()`),
       await run(`[document.getElementById('compdetail').getBoundingClientRect().bottom, innerHeight]`));
@@ -856,7 +881,7 @@ try {
       rows.length > 0 && rows.some(([, , more]) => more) && rows.every(([shown, all, more, lines, inside]) => shown >= 1 && shown + more === all && lines === 1 && inside), JSON.stringify(rows));
     await click('.mappanel .mchipmore');
     check('…and "+n more" shows them all', (await chipRows()).some(([shown, all, more]) => shown === all && all > 1 && !more), JSON.stringify(await chipRows()));
-    await go('#/map/root');
+    await go('#/map/root/classes');
     await run('window.scrollTo(0, 0)');
     await click('[data-mapview="canvas"]');
     await settle();
@@ -880,7 +905,7 @@ try {
       const sel = document.querySelector('#canvas .mbox.sel')?.getBoundingClientRect();
       const first = Math.min(...boxes.map(([, r]) => r.top));
       return {cut, under, focus: document.getElementById('canvas').classList.contains('focus'), chips: !!band,
-        whole: !!sel && sel.left >= c.left && sel.right <= c.right && sel.top >= c.top && sel.bottom <= c.bottom,
+        chosen: !!sel, whole: !!sel && sel.left >= c.left && sel.right <= c.right && sel.top >= c.top && sel.bottom <= c.bottom,
         atTop: first >= c.top - 0.5 && first <= c.top + 40}; })()`;
     for (const level of ['#/map/root', '#/map/part/repairs']) {
       await go(level);
@@ -890,8 +915,8 @@ try {
         if (when === 'after Fit') { await run(`document.querySelector('[data-fit]').click()`); await sleep(300); }
         const v = await run(view);
         // The first view keeps the selected part whole; Fit shows the level from its top (it once did nothing there).
-        check(`phone, a fresh project's ${level === '#/map/root' ? 'whole system' : 'busiest area'}, ${when}: no box cut at the diagram's sides or top, ${when === 'after Fit' ? 'the level shown from its top' : 'the selected one whole'}`,
-          v.focus && !v.cut.length && (when === 'after Fit' ? v.atTop : v.whole), JSON.stringify(v));
+        check(`phone, a fresh project's ${level === '#/map/root' ? 'whole system' : 'busiest area'}, ${when}: no box cut at the diagram's sides or top, ${when === 'after Fit' ? 'the level shown from its top' : 'no part chosen, the level shown from its top'}`,
+          v.focus && !v.cut.length && v.atTop && (when === 'after Fit' || !v.chosen), JSON.stringify(v));
         if (level !== '#/map/root') check(`…the chips of the parts outside it cover no box`, v.chips && !v.under.length, JSON.stringify(v));
       }
       if (level !== '#/map/root') {

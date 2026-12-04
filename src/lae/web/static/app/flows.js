@@ -25,8 +25,11 @@ function flowList(fl, steps, branches, {base = null, sel = null, hi = null} = {}
   const stepHref = n => base ? `${base}/${n}` : null;
   // A part is named where its run of steps starts: a step (or a branch) by the part named just before it, on the
   // step or branch above, doesn't repeat it.
+  // In a documented procedure the steps are people's and tools': who does each is an icon beside its number (the
+  // owner: actors as icons, named in their tooltip), never words.
+  const people = fl.kind === 'Work procedure', who = c => people ? actor(name(c)) : '';
   let last = null;
-  const once = c => { const same = c === last; last = c; return same ? '' : chip(c) + ' '; };
+  const once = c => { if (people) return ''; const same = c === last; last = c; return same ? '' : chip(c) + ' '; };
   const rows = steps.map((s, i) => {
     const n = i + 1, on = sel === n, cls = on ? ' sel' : hi == null ? '' : i === hi ? ' hi' : ' dim';
     // "Show on map" sits at the right of the step's first line, in room every step keeps there, so selecting a step
@@ -34,10 +37,10 @@ function flowList(fl, steps, branches, {base = null, sel = null, hi = null} = {}
     const show = !base ? '' : `<span class="fl-act">${on && Object.hasOwn(D.comps, s.c) ? action('<span class="fl-show-t">Show map</span>', { href: partHref(s.c), cls: 'fl-show', ic: 'map', attrs: `aria-label="Show map: ${esc(name(s.c))}"` }) : ''}</span>`;
     // The code's own names in a step go to its Technical detail.
     const [said, names] = ownerWords(s.text), tech = [...s.tech, ...names];
-    const step = `<div class="fl-row fl-step${cls}" data-fstep="${n}"${base ? ' tabindex="0"' : ''}${on ? ' aria-current="step"' : ''}><span class="stepn">${n}</span>
+    const step = `<div class="fl-row fl-step${cls}" data-fstep="${n}"${base ? ' tabindex="0"' : ''}${on ? ' aria-current="step"' : ''}><span class="stepcol"><span class="stepn">${n}</span>${who(s.c)}</span>
       <div class="fl-body">${show}<p class="fl-text">${once(s.c)}<span class="fl-say">${rich(said)}</span>${s.added ? ' ' + chip('New or reworded in this version', 'accent') : ''}</p>
         ${tech.length ? `${disclosure('Technical detail', `<p class="mono">${tech.map(esc).join('<br>')}</p>`)}` : ''}</div></div>`;
-    const branchRows = branches.filter(b => b.after === i).map(b => `<div class="fl-row fl-branch${b.back != null ? ' loop' : ''}"><span></span>
+    const branchRows = branches.filter(b => b.after === i).map(b => `<div class="fl-row fl-branch${b.back != null ? ' loop' : ''}"><span class="stepcol">${b.back == null ? who(b.c) : ''}</span>
       <div class="fl-if"><p class="fl-cond">${b.back != null ? icon('undo') : ''}${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? `Back to <a href="${stepHref(b.back)}">step ${b.back}</a>` : `Back to step ${b.back}`) : `${once(b.c)}${rich(b.t)}`}</p></div></div>`).join('');
     return `<li>${step}${branchRows}</li>`; }).join('');
   return `<div class="flowlist"${base ? ` data-base="${base}"` : ''}><ol aria-label="${esc(bare(fl.title))}: ${plural(steps.length, 'step')}">${rows}</ol></div>`;
