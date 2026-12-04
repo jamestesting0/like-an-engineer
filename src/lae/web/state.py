@@ -920,6 +920,11 @@ def said_read(read: dict) -> str:
     return ", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else "".join(parts)
 
 
+def upper_first(text: str) -> str:
+    """A line shown on its own starts with a capital ("a domain name" → "A domain name"); "iPhone" stays as written."""
+    return text[0].upper() + text[1:] if text[:1].islower() and not text[1:2].isupper() else text
+
+
 def guide_state(store: Store, engine: Engine, health_items: list) -> dict:
     p = store.project_doc
     run = p.section("How to run it").strip()
@@ -931,13 +936,13 @@ def guide_state(store: Store, engine: Engine, health_items: list) -> dict:
             if cells and cells[0].lower() not in ("what", "service", "account"):
                 accounts.append(cells + [""] * (5 - len(cells)))
         elif line.startswith("- "):
-            # "- Name: what it's for". Without a colon the name ends at a bracket or a semicolon
-            # ("- Payments account (`PAY_KEY`)."), so only the name is shown bold.
+            # "- Name: what it's for". Without a colon, a semicolon joins two accounts ("- Web host; a domain name") and
+            # a name's details are in brackets ("- Payments account (`PAY_KEY`)."), so only names are shown bold.
             name, _, what = line[2:].partition(":")
-            if not what:
-                mm = re.match(r"^(.+?)(?:\s*\((.+)\)\.?|;\s*(.+))$", name.strip())
-                name, what = (mm.group(1), mm.group(2) or mm.group(3)) if mm else (name, "")
-            accounts.append([name.strip(), what.strip(), "", "", ""])
+            for name, what in ([(name, what)] if what else [(x, "") for x in name.split(";")]):
+                mm = None if what else re.match(r"^(.+?)\s*\((.+)\)\.?$", name.strip())
+                name, what = (mm.group(1), mm.group(2)) if mm else (name.strip().rstrip("."), what.strip())
+                accounts.append([upper_first(name.strip()), upper_first(what.strip()), "", "", ""])
         elif line.strip() and accounts:
             note.append(line.strip())
     words = []
