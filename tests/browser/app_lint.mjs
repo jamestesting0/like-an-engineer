@@ -187,6 +187,24 @@ const LINT = String.raw`(() => {
     for (const side of ['Left', 'Right']) { const w = parseFloat(s['border' + side + 'Width']), c = rgba(s['border' + side + 'Color']);
       if (w >= 2 && s['border' + side + 'Style'] !== 'none' && c && c[3] > 0.3 && Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) > 40 && parseFloat(s.borderTopWidth) < w)
         add('side-stripe', el, 'a ' + w + 'px coloured ' + side.toLowerCase() + ' stripe'); } }
+
+  // 11. A file path breaks only after a "/" (or at a space), never inside a name ("orders.p|y"). Paths in code are the
+  // code rule's; a line ended by markup (a <br>, a <wbr> after a "/") starts a new text node, where nothing is cut.
+  for (const el of main.querySelectorAll('.mono, .fpath')) { if (diagram(el) || !vis(el) || !shown(el) || el.closest('pre') || !el.textContent.includes('/')) continue;
+    if (el.parentElement.closest('.mono, .fpath')) continue;
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), r = document.createRange();
+    for (let n; (n = w.nextNode());) { const t = n.textContent; let top = null, prev = '';
+      for (let i = 0; i < t.length; i++) { r.setStart(n, i); r.setEnd(n, i + 1); const b = r.getClientRects()[0]; if (!b || !b.width) { prev = t[i]; continue; }
+        if (top !== null && Math.abs(b.top - top) > 2 && !/[\/\s]/.test(prev)) { add('path-break', el, 'broken inside a name at ' + JSON.stringify(t.slice(Math.max(0, i - 6), i) + '|' + t.slice(i, i + 6))); top = null; break; }
+        top = b.top; prev = t[i]; } } }
+
+  // 12. A count said once: a panel's heading or kind line doesn't carry the number its own "Show all", "All" or "Open"
+  // repeats ("Connections 7" with "Show all 7").
+  for (const c of main.querySelectorAll('a.btn, button, a')) { if (!vis(c) || !shown(c) || diagram(c)) continue;
+    const m = (c.textContent || '').trim().match(/^(?:Show all|All|Open)\b\D*(\d+)/); if (!m) continue;
+    const box = c.closest('section, article, .panel'); if (!box) continue;
+    const said = [...box.querySelectorAll('h1, h2, h3, .meta, h1 .n, h2 .n, h3 .n')].find(h => !h.contains(c) && new RegExp('(^|\\D)' + m[1] + '(\\D|$)').test(h.textContent));
+    if (said) add('repeated-number', c, '"' + m[1] + '" is said in ' + name(said).slice(0, 60) + ' too'); }
   closed.forEach(d => { d.open = false; });
   return out;
 })()`;
@@ -228,6 +246,32 @@ async function focusChecks(tested) {
     const bad = await run(`(() => { const f = ${ring}, cv = document.getElementById('canvas'), b = document.querySelector('#canvas .mbox[data-part="${box[2]}"]'); if (!cv || !b) return null;
       const now = [f(cv), b.matches(':focus-visible') ? window.__before[1] : f(b)]; return now[0] !== window.__before[0] ? 'the map :: ' + now[0] : null; })()`);
     if (bad) found.push({ rule: 'focus-after-click', el: 'DIV.canvas', msg: 'a box around the map after a click on a part: ' + bad }); }
+  return found;
+}
+
+/* ----- selecting an item in a list: nothing below it moves, and the mouse on it doesn't hide that it's selected ----- */
+async function selectChecks(tested) {
+  const found = [];
+  for (const sel of ['[data-fstep][tabindex]', '#canvas .mbox']) {
+    if (tested.has('select:' + sel)) continue;
+    const at = await run(`(() => { const items = [...document.querySelectorAll(${JSON.stringify(sel)})].filter(e => e.getBoundingClientRect().width > 2 && !e.matches('.sel, [aria-current], [aria-pressed="true"]'));
+      const it = items[0]; if (!it) return null; it.scrollIntoView({block: 'center'}); const all = [...document.querySelectorAll(${JSON.stringify(sel)})], last = all.at(-1);
+      // Pressed on its words, not on a link inside it.
+      window.__last = last === it ? null : last.getBoundingClientRect().top + scrollY; const r = (it.querySelector('.fl-say, .mt') || it).getBoundingClientRect();
+      it.dataset.lintSel = '1'; return [r.left + Math.min(r.width / 2, 40), r.top + Math.min(r.height / 2, 9)]; })()`);
+    if (!at) continue; tested.add('select:' + sel);
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1 });
+    await sleep(250);
+    // Find the item again (selecting may draw the list anew), by its position.
+    const after = await run(`(() => { const all = [...document.querySelectorAll(${JSON.stringify(sel)})], it = document.elementFromPoint(${at[0]}, ${at[1]})?.closest(${JSON.stringify(sel)});
+      if (!it) return null; it.dataset.lintSel = '1'; const last = all.at(-1);
+      return { moved: window.__last == null || last === it ? 0 : last.getBoundingClientRect().top + scrollY - window.__last, bg: getComputedStyle(it).backgroundColor, selected: it.matches('.sel, [aria-current], [aria-pressed="true"]') }; })()`);
+    if (!after) continue;
+    if (sel.startsWith('[data-fstep]') && Math.abs(after.moved) > 1) found.push({ rule: 'layout-shift', el: sel, msg: 'selecting an item moved the rows below it by ' + after.moved.toFixed(0) + 'px' });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }); await sleep(150);
+    const away = await run(`(() => { const it = document.querySelector('[data-lint-sel]'); return it ? getComputedStyle(it).backgroundColor : null; })()`);
+    if (after.selected && away && away !== after.bg) found.push({ rule: 'hover-over-selected', el: sel, msg: 'the mouse on a selected item turns its background ' + after.bg + ' from ' + away });
+  }
   return found;
 }
 
@@ -280,6 +324,7 @@ for (const w of [1440, 390]) {
       const mode = `${w} ${t}`;
       report(route, mode, await run(LINT));
       if (t === 'light') report(route, mode, await focusChecks(tested));
+      if (t === 'light') report(route, mode, await selectChecks(tested));
       if (errors.length) { findings++; console.log(`FAIL script-error ${route} @${mode} :: ${errors.join(' | ')}`); }
       if (shots) { const h = Math.min(5000, await run(`document.documentElement.scrollHeight`));
         const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: w, height: h, scale: 1 } });

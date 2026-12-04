@@ -605,5 +605,34 @@
     });
   }
 
-  return {layout, compose, readable, fan};
+  // Focus mode: the selected part's lines to the parts on the other side of the graph/rows divide (a graph part's to
+  // the rows under it, a row part's to the graph), drawn quietly. Every box sits on one grid of columns, so a line
+  // leaves its box into the gap beside its line of boxes (just outside the box), runs along it to a gap between columns
+  // (outside the grid at its edge), down or up that gap to just outside the other part's line, and into the other
+  // box; lines sharing a stretch run on one track. `others`: [{id, other}]; the result: [{id, points}], from `sel`.
+  function reach(L, sel, others) {
+    const B = L.boxes, S = B[sel];
+    if (!S || !others.length) return [];
+    const all = Object.values(B), xs = [...new Set(all.map(b => b.x))].sort((a, b) => a - b), colW = Math.max(...all.map(b => b.w));
+    const across = xs.length > 1 ? xs[1] - xs[0] - colW : MIN_GAP;
+    const col = b => xs.indexOf(b.x), right = x => x + colW;
+    // The gap beside a column: right of column c (c = last: outside the grid), or left of the first.
+    const gapX = (c, side) => side > 0 ? (c === xs.length - 1 ? right(xs[c]) + CLEAR : right(xs[c]) + across / 2) : (c === 0 ? xs[0] - CLEAR : xs[c] - across / 2);
+    const ports = spread(others.map(o => B[o.other].x + B[o.other].w / 2), S.x + PORT_MARGIN, S.x + S.w - PORT_MARGIN);
+    return others.map((o, i) => {
+      // Lines that share a gap run on one track there, as one quiet trunk that branches to each part.
+      const T = B[o.other], same = T.y === S.y, down = same || T.y > S.y, g = 8;
+      const px = ports[i], tx = T.x + T.w / 2;
+      // Just outside a line of boxes: under its tallest box, or just above its tops (under a row's title, which sits a
+      // little higher).
+      const under = b => Math.max(...all.filter(x => x.y === b.y).map(x => x.y + x.h)) + g, over = b => b.y - 5;
+      const sy = down ? S.y + S.h : S.y, ty = down && !same ? T.y : T.y + T.h;
+      const y1 = down ? under(S) : over(S), y2 = same ? y1 : down ? over(T) : under(T);
+      const cs = col(S), ct = col(T), side = ct > cs || (ct === cs && cs < xs.length - 1) ? 1 : -1, vx = gapX(cs, side);
+      const pts = same ? [[px, sy], [px, y1], [tx, y1], [tx, ty]] : [[px, sy], [px, y1], [vx, y1], [vx, y2], [tx, y2], [tx, ty]];
+      return {id: o.id, points: simplify(pts)};
+    });
+  }
+
+  return {layout, compose, readable, fan, reach};
 });
