@@ -74,7 +74,7 @@ h2{font-size:16px;font-weight:600;letter-spacing:-.005em}
 h3{font-size:15px;font-weight:600}
 strong,b{font-weight:600}
 p{margin:0;text-wrap:pretty}
-pre{margin:0;font:12.5px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--sunk);border:1px solid var(--line2);border-radius:8px;padding:10px 12px;color:var(--ink2)}
+pre{margin:0;font:12.5px/1.55 var(--mono);white-space:pre-wrap;overflow-x:auto;overflow-wrap:anywhere;background:var(--sunk);border:1px solid var(--line2);border-radius:8px;padding:10px 12px;color:var(--ink2)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* Skip to content shows at the top centre, clear of the logo and the phone's top bar. */
 .skip{position:absolute;left:-999px;top:10px;background:var(--raise);color:var(--ink);border:1px solid var(--field);padding:8px 14px;border-radius:9px;z-index:60;font-weight:600}
@@ -254,6 +254,16 @@ a.id{text-decoration:none;color:var(--ink3)} a.id:hover{color:var(--ink)}
 .feat-row .seg,.feat-row .full{flex-basis:100%}
 
 /* needs you */
+/* Home's next step: the one thing to do now, first on the page, its main button at its end. */
+.nextstep{margin-bottom:var(--sect);border-color:color-mix(in srgb,var(--btn) 45%,var(--line))}
+.next-in{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:18px 20px}
+.next-in>svg.i{align-self:start;margin-top:1px;color:var(--ink2)}
+.next-txt h2{font-size:13px;font-weight:500;color:var(--ink2);margin-bottom:2px}
+.next-t{font-size:16px;font-weight:600}
+.next-txt .why{font-size:13px;color:var(--ink2);margin-top:2px}
+.nextstep.done{border-color:var(--line)}
+.nextstep.done .next-txt h2{font-size:16px;font-weight:600;color:var(--ink)}
+@media (max-width:599px){.next-in{grid-template-columns:20px minmax(0,1fr)}.next-in>.btn{grid-column:1 / -1;justify-self:stretch;margin-top:8px}}
 .need{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:2px 12px;align-items:start}
 .need>.need-act{align-self:center}
 .need>svg.i{width:16px;height:16px;margin-top:3px;color:var(--ink3)}
@@ -393,6 +403,11 @@ details.more{margin-top:10px}
 .ld>.panel:first-child{overflow:hidden}
 /* On the selected row's tint the quietest grey falls below 4.5:1, so its quieter text steps up one shade. */
 .ld .list .t{font-weight:500;display:block}
+.ldnote{padding:14px 20px 2px}
+.dgroup{list-style:none;margin:2px 0 0;padding:0}
+.dgroup li{padding:4px 0}
+.dgroup a{color:var(--ink);text-decoration:none}
+.dgroup a:hover{text-decoration:underline}
 .ldfoot{padding:12px 18px 14px;border-top:1px solid var(--line2)}
 .detail h2 a{color:inherit;text-decoration:none}
 .detail h2 a:hover{text-decoration:underline}
@@ -726,6 +741,9 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--in
 .lanelab text{fill:var(--ink2);font:600 15px var(--font)}
 .lane rect{fill:var(--surface);stroke:var(--line2)}
 .lanelab rect{fill:var(--surface)}
+.lane-actor use{fill:none;stroke:var(--ink2);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.lane-actor.a-agent use{stroke:var(--brand)}
+.lanelab .lane-actor rect.hit{fill:transparent}
 .fstep rect{fill:var(--raise);stroke:var(--line);stroke-width:1.2}
 .fstep.branch rect{stroke-dasharray:4 3;fill:var(--warn-soft);stroke:var(--warn-mid)}
 .fstep text{fill:var(--ink);font:500 15px var(--font)}
@@ -950,10 +968,12 @@ a.tl:hover{text-decoration:underline}
 /* Commands: wrapped only at spaces (never inside a flag), their "$" not part of the text; on a phone, scrolled sideways. */
 /* The "$" belongs to the first word (a word never wraps), so a long first word never leaves it alone on a line. */
 .cmd>.w:first-child::before{content:"$ ";color:var(--ink3);-webkit-user-select:none;user-select:none}
-pre .cmd{overflow-wrap:normal;word-break:normal}
+pre .cmd{overflow-wrap:anywhere;word-break:normal}  /* breaks inside a word only when the word is longer than the line */
 pre.cmds{overflow-wrap:normal;word-break:normal;overflow-x:auto}
 .cmds>span{display:block}
 .cmds .w{white-space:nowrap}
+/* A word longer than the line (a long path) wraps inside itself, as one box, rather than run off the screen. */
+code.long .w{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-indent:0}
 .cmds>.cmd{padding-left:2ch;text-indent:-2ch}
 .cmds>.cont{padding-left:4ch;text-indent:0}
 /* One framed block, Copy in its corner as people expect of a code block (not a row of its own under each one). On a
@@ -989,11 +1009,19 @@ table.reqs tr[data-href]{cursor:pointer}
 .lrow dt{font-weight:600;font-size:15px;line-height:1.6}
 .lrow dd{margin:0;max-width:75ch}
 @media (max-width:760px){.lrow{grid-template-columns:minmax(0,1fr)}}
-/* The Project guide: two columns of one width, running it beside the status cards; the reference cards then fill
-   whichever column is shorter (initGuide), so neither runs on beside an empty one. In one column they all stack.
-   Lines stay under 75ch. */
-.gcols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
-.gpool{margin-top:22px}
+/* The Project guide's lines stay under 75ch. */
+/* The guide: one reading column (720 px) beside a section list that stays in view; on a phone, the list is a row of
+   pills above one section at a time. */
+.gwrap{display:grid;grid-template-columns:190px minmax(0,720px);gap:32px;align-items:start}
+.gnav{position:sticky;top:24px;display:flex;flex-direction:column;gap:2px}
+.gnav button{all:unset;box-sizing:border-box;cursor:pointer;padding:6px 10px;border-radius:8px;color:var(--ink2);font-size:13px;line-height:1.35}
+.gnav button:hover{background:var(--neutral-soft);color:var(--ink)}
+.gnav button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.gread{display:grid;gap:var(--sect);min-width:0}
+.gread>.gsect{min-width:0}
+@media (max-width:1080px){.gwrap{grid-template-columns:minmax(0,1fr);gap:16px}.gnav{position:static;flex-direction:row;flex-wrap:wrap;gap:6px}
+  .gnav button{border:1px solid var(--line);border-radius:999px;padding:5px 12px;min-height:var(--ctl-sm)}}
+@media (max-width:760px){.gnav{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding-inline:16px;scrollbar-width:none}.gnav button{flex:none;min-height:44px}}
 /* A risk with technical detail is a row that opens to it; its next step stays in view under it. */
 /* Risks: each a card, its severity a small dot in its colour (not a warning sign); one with more to say opens in place. */
 .list.risks{display:grid;gap:var(--gap);padding:4px var(--row-x) var(--row-x)}
@@ -1013,9 +1041,8 @@ table.reqs tr[data-href]{cursor:pointer}
 /* On a phone a card's words start where its heading does (the header's padding narrows to 16px there). */
 @media (max-width:760px){.gbody{padding-inline:16px}}
 /* Prose keeps a 75ch measure; list rows (features, milestones) use the card's width, their chips at its right edge. */
-:is(.gcols, .gpool) :is(.gbody, .gtop) :is(p, li):not(.list > li, .steps > li, .list > li *, .steps > li *){max-width:75ch}
+.gread .gbody :is(p, li):not(.list > li, .steps > li, .list > li *, .steps > li *){max-width:75ch}
 .kv.words dt{color:var(--ink);font-weight:600;font-size:15px}
-@media (max-width:1080px){.gcols{grid-template-columns:minmax(0,1fr)}}
 h4.rb{font-size:13px;font-weight:600;color:var(--ink2);margin:0}
 .rb+h4.rb{margin-top:14px}
 .blocklist .blocklist{margin-top:3px}
@@ -1129,6 +1156,9 @@ h4.rb{font-size:13px;font-weight:600;color:var(--ink2);margin:0}
 .rec-side h3{font-size:13px;color:var(--ink3);font-weight:600;margin-bottom:4px}
 .rec-side p+h3{margin-top:18px}
 .rec-short{font-size:16px;line-height:1.45;font-weight:600;letter-spacing:-.01em;max-width:62ch}
+.rec-gist{margin-top:8px;font-size:13px;color:var(--ink2)}
+.rec-main details.more{margin-top:12px}
+.rec-main details.more dl{margin-top:4px}
 .rec .how{display:flex;align-items:flex-start;gap:6px;margin-top:8px;font-size:13px;color:var(--ink2)}
 .rec .how svg.i{width:16px;height:16px;flex:none;margin-top:calc((1lh - 16px) / 2)}
 .rec dl{display:grid;grid-template-columns:132px minmax(0,1fr);gap:9px 16px;margin:16px 0 0;font-size:15px;max-width:80ch}
@@ -1207,7 +1237,7 @@ table.cmp .sel{background:var(--sel)}
    selected row, card or step, a highlighted suggestion. Never only an underline or a border. */
 .nav[aria-current=page],.tabs a[aria-current=page],.segc label:has(:checked),.chipbtn[aria-pressed=true],.btn[aria-pressed=true],
 .ld .list a[aria-current=true],.mcards>li.sel,.mcards .mct[aria-current=true],.seg-switch a[aria-current=page],
-.steplist button[aria-current=step],.findlist [role=option][aria-selected=true],.fl-step.sel,.wfsteps li.sel{background:var(--sel);color:var(--ink);font-weight:600;border-color:transparent}
+.steplist button[aria-current=step],.gnav button[aria-current=true],.findlist [role=option][aria-selected=true],.fl-step.sel,.wfsteps li.sel{background:var(--sel);color:var(--ink);font-weight:600;border-color:transparent}
 :is(.ld .list a[aria-current=true],.mcards>li.sel,.segc label:has(:checked),.opt:has(input:checked),.wfsteps li.sel,.fl-step.sel,.steplist button[aria-current=step],.chipbtn[aria-pressed=true]) :is(.muted,.t-muted,.mk,.rec,.who,.soft){color:var(--ink2)}
 /* A selected row of running text (a flow's step) keeps its weight: the fill marks it, and its words don't reflow. */
 .fl-step.sel,.wfsteps li.sel{font-weight:inherit}
@@ -1217,3 +1247,8 @@ table.cmp .sel{background:var(--sel)}
 .mbox.sel{background:var(--sel);border-color:var(--sel);box-shadow:none}
 .mbox.sel.planned{border-color:var(--ink3)}
 .mbox.sel .mt{color:var(--ink)}
+/* A list beside its record (decisions): one surface, its row a box under the mouse. */
+.ld .list{padding:4px 8px 8px}
+.ld .list>li{border-top-color:var(--line2)}
+.ld .list a{border-radius:8px;padding:12px 12px}
+.ld .list a:hover{background:var(--neutral-soft)}

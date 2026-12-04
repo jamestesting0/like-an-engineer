@@ -47,26 +47,24 @@ function vGuide(sub){
     D.playbook && (D.playbook.exists || D.playbook.proposals.length) && card('g-play', 'How your agent works here', `${D.playbook.exists ? '' : '<p class="small soft">No playbook yet.</p>'}<div class="pbgroup">${[['Where things go', D.playbook.where],['Always', D.playbook.always],['Never', D.playbook.never],['Checks before saving', D.playbook.checks]].filter(([, xs]) => xs.length).map(([h, xs]) => `<h4>${h}</h4><ul>${xs.map(([t, w]) => `<li>${rich(t)} <span class="small muted">· ${h === 'Where things go' ? w.split(', ').map(x => codeHtml(esc(x))).join(' ') : esc(w)}</span></li>`).join('')}</ul>`).join('')}</div>${D.playbook.proposals.some(p => p.state === 'open') ? `<p style="margin-top:8px">${action('Review', { aria: `Review ${plural(D.playbook.proposals.filter(p => p.state === 'open').length, 'suggested change')}`, href: '#/guide/playbook' })}</p>` : ''}`),
     (D.decisions.length || D.prefs.length) && card('', 'Things to know', `<ul style="margin:0;padding-left:18px">${D.decisions.filter(d => d.status === 'accepted').slice(0,3).map(d => `<li><a class="tl" href="#/decisions/${d.id}">${rich(d.title)}</a></li>`).join('')}${adoptedP.slice(0, 6).map(p => `<li>${rich(p.plain || p.text)} <span class="small muted">(${p.rule ? 'house rule' : 'preference'})</span></li>`).join('')}</ul>${adoptedP.length > 6 ? `<p style="margin-top:6px">${action('See all', { aria: `See all ${adoptedP.length} preferences and house rules`, href: '#/decisions/preferences' })}</p>` : ''}`),
     G.words.length && card('', 'Words we use', `<dl class="kv words">${G.words.slice(0, 8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl>${G.words.length > 8 ? `<details class="more" data-keep="guide:words" ${UI.openGroups['guide:words'] ? 'open' : ''}><summary>All words ${countBadge(G.words.length, 'word')}</summary><dl class="kv words" style="margin-top:8px">${G.words.slice(8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl></details>` : ''}`)];
-  // Running it (what it needs, how, going live, if it breaks, accounts) sits beside the status cards; the rest is
-  // reference, two cards to a row below, so every card keeps one measure and no column runs on beside an empty one.
-  const sections = all.slice(0, 5).filter(Boolean), refs = all.slice(5).filter(Boolean);
-  // The jumps in the order of the page (initGuide orders them by where their cards land on a wide screen).
-  const jumps = [['g-needs','What it needs', G.needs],['g-run','How to run it', true],['g-live','Going live', G.live],['g-breaks','If something breaks', G.breaks],['g-health','Risks', true],['g-play','How your agent works', D.playbook && (D.playbook.exists || D.playbook.proposals.length)]].filter(([, , shown]) => shown);
-  return `<div class="page"><div class="head"><h1>Project guide</h1><button class="btn" type="button" data-export-guide="1">Export guide</button></div>
-  <div class="gcols gpage">
-    <div class="stack gcol gmain">
-    <section class="panel detail gsec gtop" aria-labelledby="g-what"><h2 id="g-what" style="margin-top:0">${esc(D.project.name)}</h2>${D.project.summary ? `<p class="soft" style="font-size:16px">${rich(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : '<p class="soft">Your agent writes this once you’ve said what you’re building.</p>'}${liveLine()}<nav class="pills jump" aria-label="On this page">${jumps.map(([id, l]) => `<button class="pill" type="button" data-jump="${id}">${l}</button>`).join('')}</nav></section>
-    ${sections.join('\n    ')}
-    </div>
-    <div class="stack gcol gside">
-      ${learned}
-      ${coveragePanel()}
-      ${qualityPanel()}
-      <section class="panel" id="g-health" aria-labelledby="g-health-h">${cardHead('Risks and safeguards', '', 'g-health-h')}${health.length ? `<ul class="list risks">${health.map(([tone, text, next, detail]) => { const mark = `<span class="t-${tone === 'ok' ? 'ok' : 'warn'}">${icon(tone === 'ok' ? 'check' : 'alert')}</span>`;
-        return `<li>${detail ? `<details class="risk"><summary><span class="proofline">${mark}<span>${rich(text)}</span></span></summary><p class="small soft risk-d">${rich(detail)}</p></details>` : `<p class="proofline" style="margin:0">${mark}<span>${rich(text)}</span></p>`}${next ? `<div class="risk-n">${healthNext(next).replace(/^<br>/, '')}</div>` : ''}</li>`; }).join('')}</ul>` : emptyLine(`Nothing to report yet.`)}</section>
-    </div>
-  </div>
-  ${refs.length ? `<div class="stack gpool">${refs.join('\n    ')}</div>` : ''}</div>`;
+  const healthCard = `<section class="panel" id="g-health" aria-labelledby="g-health-h">${cardHead('Risks and safeguards', '', 'g-health-h')}${health.length ? `<ul class="list risks">${health.map(([tone, text, next, detail]) => { const mark = `<span class="t-${tone === 'ok' ? 'ok' : 'warn'}">${icon(tone === 'ok' ? 'check' : 'alert')}</span>`;
+        return `<li>${detail ? `<details class="risk"><summary><span class="proofline">${mark}<span>${rich(text)}</span></span></summary><p class="small soft risk-d">${rich(detail)}</p></details>` : `<p class="proofline" style="margin:0">${mark}<span>${rich(text)}</span></p>`}${next ? `<div class="risk-n">${healthNext(next).replace(/^<br>/, '')}</div>` : ''}</li>`; }).join('')}</ul>` : emptyLine(`Nothing to report yet.`)}</section>`;
+  // One reading column, in the order the owner needs it: running it and getting it back first, then what could go
+  // wrong and what it costs, then how it's made and how it got here. A section list beside it stays in view; on a
+  // phone it is a row of pills above one section at a time.
+  const [needsC, runC, liveC, breaksC, accountsC, fitsC, featuresC, branchC, historyC, playC, knowC, wordsC] = all;
+  const secs = [['g-run', 'How to run it', runC], ['g-breaks', 'If something breaks', breaksC], ['g-live', 'Going live', liveC], ['g-needs', 'What it needs', needsC],
+    ['g-health', 'Risks', healthCard], ['g-accounts', noCost ? 'Accounts' : 'Accounts and costs', accountsC], ['g-learned', 'What LAE learned', learned], ['g-covered', 'What LAE covered', coveragePanel()],
+    ['g-quality', 'Code health', qualityPanel()], ['g-fits', 'How it fits together', fitsC], ['g-features', 'Features', featuresC], ['g-branch', 'This branch', branchC],
+    ['g-history', 'How it got here', historyC], ['g-play', 'How your agent works', playC], ['g-know', 'Things to know', knowC], ['g-words', 'Words we use', wordsC]].filter(([, , html]) => html);
+  // A link to one section (#/guide/g-health) opens it.
+  if (secs.some(([id]) => id === sub)) UI.guideSec = sub;
+  const one = matchMedia('(max-width: 760px)').matches, cur = secs.some(([id]) => id === UI.guideSec) ? UI.guideSec : secs[0]?.[0];
+  return `<div class="page guide"><div class="head"><div><h1>Project guide</h1>${D.project.summary ? `<p class="lede">${rich(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : ''}${liveLine()}</div><button class="btn" type="button" data-export-guide="1">Export guide</button></div>
+  <div class="gwrap">
+    <nav class="gnav" aria-label="Sections of the guide">${secs.map(([id, label]) => `<button type="button" data-jump="gs-${id}" data-guide-sec="${id}"${one && id === cur ? ' aria-current="true"' : ''}>${label}</button>`).join('')}</nav>
+    <div class="gread">${secs.filter(([id]) => !one || id === cur).map(([id, , html]) => `<div class="gsect" id="gs-${id}">${html}</div>`).join('\n    ')}</div>
+  </div></div>`;
 }
 // "How it fits together", said short: its areas by name, and the way to How it works, which shows them all.
 function fitsLine(top){
@@ -92,18 +90,8 @@ function vLearned(){
         : [{ key: 'r', label: 'Right', icon: 'check', primary: true, attrs: x => `data-learn="${x.id}" data-to="right"` }, { key: 'n', label: 'Not quite', icon: 'close', attrs: x => `data-learn="${x.id}" data-to="wrong"` }] })}
     ${rest.length ? `<section class="panel" style="margin-top:22px">${cardHead(`Checked ${countBadge(rest.length, 'thing')}`)}<ul class="list">${rest.map(l => `<li>${meta(l)}${said(l)}<div style="margin-top:6px">${state(l)}</div></li>`).join('')}</ul></section>` : ''}</div>`;
 }
-/* The guide's reference cards go, in order, into whichever column is shorter, so neither column runs on beside an
-   empty one; its jumps follow where their cards land. In one column (1080 px and narrower) they follow the rest. */
-function initGuide(){
-  const pool = document.querySelector('#main .gpool'), cols = [...document.querySelectorAll('#main .gcols > .gcol')];
-  if (!pool || cols.length !== 2 || !matchMedia('(min-width: 1081px)').matches) return;
-  for (const c of [...pool.children]) cols.reduce((a, b) => a.offsetHeight <= b.offsetHeight ? a : b).appendChild(c);
-  pool.remove();
-  // The page reads down the left column, then the right: so do its jumps.
-  const nav = document.querySelector('#main .jump'), at = b => { const t = document.getElementById(b.dataset.jump); return t ? [cols.findIndex(c => c.contains(t)), t.getBoundingClientRect().top] : [9, 0]; };
-  if (nav) [...nav.children].sort((a, b) => { const [ca, ta] = at(a), [cb, tb] = at(b); return ca - cb || ta - tb; }).forEach(b => nav.appendChild(b));
-}
-matchMedia('(min-width: 1081px)').addEventListener('change', () => { if (document.querySelector('#main .gcols')) render(true); });
+// The guide shows one section at a time on a phone: crossing that width draws it again.
+matchMedia('(max-width: 760px)').addEventListener('change', () => { if (document.querySelector('#main .gwrap')) render(true); });
 /* What LAE has accounted for: every conversation, change, file and piece of work since it joined, counted from git
    and the agents' own session files rather than from what an agent chose to write down (harness.md §8). */
 function coveragePanel(){

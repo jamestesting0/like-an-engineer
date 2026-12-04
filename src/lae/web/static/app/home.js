@@ -15,23 +15,34 @@ function vHome(){
   let rest = '';
   if (many) { const others = active.filter(f => !shown.includes(f)), by = (...st) => others.filter(f => st.includes(f.status)).length, act = others.filter(f => rank(f) < 5).length;
     rest = [act && `${act} more in progress`, by('built') && `${by('built')} more built`, by('done') && `${by('done')} done`, by('idea') && plural(by('idea'), 'idea'), by('paused','dropped') && `${by('paused','dropped')} paused or dropped`].filter(Boolean).join(' · '); }
+  // Home answers three things at a glance: the one next step, what else needs you (chores folded into one row), what
+  // changed. Records to keep right (NEED_GROUP 4) are one row, "N things to review", not four rows of their own.
+  const main = n.filter(it => NEED_GROUP[it.kind] < 4), chores = n.filter(it => NEED_GROUP[it.kind] === 4), next = main[0] || chores[0];
+  const rest4 = (next && main[0] ? main.slice(1) : main).slice(0, 3);
+  const choreRow = chores.length && !(next && !main.length && chores.length === 1) ? `<li><a class="rowlink" href="#/needs"><div class="need">${icon('check')}<div><span class="t">${plural(chores.length - (main.length ? 0 : 1), 'thing')} to review</span><p class="why">When you have time</p></div></div></a></li>` : '';
+  const nextCard = next ? (([ic, href, title, why]) => `<section class="panel nextstep" aria-labelledby="h-next" data-need="${next.kind}" data-card="${esc(needKey(next))}"><div class="next-in">${icon(ic)}<div class="next-txt"><h2 id="h-next">Next for you</h2><p class="next-t">${title}</p>${why ? `<p class="why">${why}</p>` : ''}</div><a class="btn primary" href="${href}" aria-label="${NEED_VERB[next.kind] || 'Open'}: ${plainOf(title)}">${NEED_VERB[next.kind] || 'Open'}</a></div></section>`)(needParts(next)) : '';
+  const others = [...rest4.map(it => needRow(it)), choreRow].filter(Boolean);
+  // What changed: since your last look when there's something new (and Mark seen), else the latest work.
+  const changed = since.length
+    ? `<section class="panel" aria-labelledby="h-changed">${cardHead('What changed since you last looked', `<span class="actions">${action('Mark seen', { attrs: 'data-seen="1"' })}${iconLink('go', 'All work in History', '#/history')}</span>`, 'h-changed')}
+        <ul class="list since">${since.slice(0, 5).map(x => `<li><a class="rowlink" href="${x.href}"><span class="t">${rich(x.title)}</span><p class="small soft">${cap(x.state)} · ${esc(x.when)}</p></a></li>`).join('')}${since.length > 5 ? `<li>${action('See all', { aria: `See all ${since.length} changes in History`, href: '#/history' })}</li>` : ''}</ul></section>`
+    : `<section class="panel" aria-labelledby="h-latest">${cardHead('Latest work', iconLink('go', 'All work in History', '#/history'), 'h-latest')}
+    <div>${D.log.slice(0,3).map(l => entry(l, false, true)).join('')}</div></section>`;
   return `<div class="page">
   <div class="head"><div><h1>${esc(D.project.name)}</h1><p class="lede">${rich(D.project.summary)}</p>${liveLine()}</div>
-    <span class="actions">${D.project.client ? `<a class="btn" href="#/report" aria-label="Write update for ${esc(D.project.client)}">Write update</a>` : ''}<a class="btn" href="#/features/new">Add idea</a><a class="btn" href="#/problem">Report problem</a></span></div>
+    <span class="actions">${D.project.client ? `<a class="btn" href="#/report" aria-label="Write update for ${esc(D.project.client)}">Write update</a>` : ''}<a class="btn" href="#/features/new">Add idea</a><a class="btn quiet" href="#/problem">Report problem</a></span></div>
+  ${nextCard || `<section class="panel nextstep done" aria-labelledby="h-next"><div class="next-in">${icon('check')}<div class="next-txt"><h2 id="h-next">Nothing needs you right now</h2><p class="why">Your agent asks here when it does.</p></div></div></section>`}
   <div class="grid2">
     <div class="stack">
-      <section class="panel" aria-labelledby="h-needs">${cardHead('Needs you', n.length > 4 ? iconLink('go', `See all ${n.length} in Needs you`, '#/needs') : '', 'h-needs')}
-        <ul class="list">${n.slice(0,4).map(it => needRow(it)).join('') || emptyLine(`Nothing needs you right now.`, 'li')}</ul></section>
+      ${others.length ? `<section class="panel" aria-labelledby="h-needs">${cardHead('Also needs you', n.length > 1 ? iconLink('go', `See all ${n.length} in Needs you`, '#/needs') : '', 'h-needs')}
+        <ul class="list">${others.join('')}</ul></section>` : ''}
+      ${changed}
     </div>
     <div class="stack">
     <section class="panel" aria-labelledby="h-stand">${cardHead('Where things stand', iconLink('go', 'All features', '#/features'), 'h-stand')}
       <ul class="list">${shown.map(f => `<li>${badFeature(f) ? errRow(f) : `<a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t">${rich(f.title)}</span>${fchip(f)}${seg(f)}</div></a>`}</li>`).join('')}${before.length ? `<li><a class="rowlink" href="#/features"><div class="feat-row"><span class="t">${plural(before.length, 'feature')} built before LAE</span>${chip('Not checked yet', 'warn')}</div></a></li>` : ''}${rest ? `<li><a class="small quiet" href="#/features">${rest}</a></li>` : ''}</ul></section>
-      ${since.length ? `<section class="panel" aria-labelledby="h-since">${cardHead('Since you last looked', action('Mark seen', { attrs: 'data-seen="1"' }), 'h-since')}
-        <ul class="list since">${since.slice(0, 5).map(x => `<li><a class="rowlink" style="display:inline" href="${x.href}">${rich(x.title)}</a> <span class="small muted nowrap">· ${x.state} · ${esc(x.when)}</span></li>`).join('')}${since.length > 5 ? `<li>${action('See all', { aria: `See all ${since.length} changes in History`, href: '#/history' })}</li>` : ''}</ul></section>` : ''}
     </div>
   </div>
-  <section class="panel" style="margin-top:22px" aria-labelledby="h-latest">${cardHead('Latest work', iconLink('go', 'All work in History', '#/history'), 'h-latest')}
-    <div>${D.log.slice(0,3).map(l => entry(l, false, true)).join('')}</div></section>
 </div>`;
 }
 function liveLine(){

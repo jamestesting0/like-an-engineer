@@ -228,6 +228,7 @@ try {
     // One reply that settled several things was quoted in full under each of them: three times on a desktop, about
     // 30 lines on a phone (Home shows the same card as Needs you).
     await go('#/needs');
+    await run(`document.getElementById('h-r-box')?.setAttribute('open', '')`);  // the reviews wait, folded
     if (await run(`!!document.querySelector('[data-ackmore]')`)) await press('[data-ackmore]');
     const said = 'Yes to both: half-hour slots, and orders close at 6 pm.';
     const card = await run(`document.querySelector('[data-card="ack:"]')?.innerText || ''`);
@@ -426,13 +427,14 @@ try {
   // Review 4 (round 6): Details repeating the line above, cards of two widths, a bare /command, Places "None yet"
   // beside a guide that says where it runs, a Not now missing on one item, a faint selected item in light.
   await wide();
-  await section('the guide: running it beside the status cards, reference cards two to a row', async () => {
+  await section('the guide: one reading column beside its section list, running it first', async () => {
     await go('#/guide');
-    // Two columns of one width: every card in the guide is as wide as every other (no column runs on beside an empty one).
-    const w = await run(`[...document.querySelectorAll('#main .gcol > .panel')].map(c => Math.round(c.getBoundingClientRect().width))`);
-    check('every card in the guide has one width', w.length > 4 && new Set(w).size === 1, JSON.stringify(w));
-    const cols = await run(`[...document.querySelectorAll('#main .gcols > .gcol')].map(c => Math.round(c.getBoundingClientRect().height))`);
-    check('…and its two columns end within one card of each other', cols.length === 2 && Math.abs(cols[0] - cols[1]) < 700, JSON.stringify(cols));
+    // One column of one width (about 720 px), and a section list that names every section in the column's order.
+    const g = await run(`(() => { const w = [...document.querySelectorAll('#main .gread > .gsect')].map(c => Math.round(c.getBoundingClientRect().width)),
+      nav = [...document.querySelectorAll('#main .gnav [data-guide-sec]')].map(b => b.dataset.guideSec), secs = [...document.querySelectorAll('#main .gread > .gsect')].map(s => s.id.slice(3));
+      return { w, same: JSON.stringify(nav) === JSON.stringify(secs), first: secs[0], sticky: getComputedStyle(document.querySelector('#main .gnav')).position }; })()`);
+    check('every section of the guide has one width, about 720 px', g.w.length > 4 && new Set(g.w).size === 1 && g.w[0] <= 720, JSON.stringify(g));
+    check('…its section list names them in order, stays in view, and running it comes first', g.same && g.sticky === 'sticky' && g.first === 'g-run', JSON.stringify(g));
     check('a /command in plain words shows as code', await run(`[...document.querySelectorAll('#main .words code')].some(c => c.textContent === '/order')`));
   });
 

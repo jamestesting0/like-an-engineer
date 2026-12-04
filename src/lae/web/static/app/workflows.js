@@ -83,7 +83,7 @@ function wfLanes(steps){
 /* The workflow's diagram (workflows.md §8): one row per person or tool, steps left to right. A branch's outcome sits
    in its step's column, in the row of whoever does it, and a loop ("back to 3") runs above the rows into the step it
    returns to. Every line runs through gaps between boxes, so none crosses a box. */
-const WLW = 108, WG = 34, WSG = 18, WPAD = 12, WEND = 16;   // WEND: room after the last step
+const WLW = 60, WG = 34, WSG = 18, WPAD = 12, WEND = 16;   // WEND: room after the last step
 function wfSvg(title, steps, sel, changed){
   const lanes = wfLanes(steps), L = who => lanes.indexOf(who), n = steps.length;
   const main = document.getElementById('main'), cs = main && getComputedStyle(main);
@@ -134,8 +134,9 @@ function wfSvg(title, steps, sel, changed){
     return `<g class="fstep wstep${s.does ? ' leaves' : ''}${on ? ' sel' : ''}" data-wstep="${s.n}" tabindex="0" role="button" aria-pressed="${on}" aria-label="${esc(bare(said))}"><title>${esc(bare(s.text))}</title>${rect}<text class="n" x="${x.x + 12}" y="${x.y + 20}">${s.n}</text>${s.does ? `<use href="#i-leaves" class="lv" x="${x.x + 26}" y="${x.y + 7}" width="16" height="16"/>` : ''}${changed.has(s.n) ? `<text class="tag" x="${x.x + BW - 12}" y="${x.y + 20}" text-anchor="end">Changed</text>` : ''}${lines(x.text, x.x + 12, x.y + x.top)}</g>`; };
   const rows = lanes.map((_, l) => `<g class="lane"><rect x="0" y="${laneY[l]}" width="100%" height="${laneH(l)}"/></g>`).join('');
   // The row names form their own column, drawn last: render() keeps it in view while the diagram scrolls sideways.
-  const names = `<g class="lanelab">${CH ? `<rect x="0" y="0" width="${WLW}" height="${CH}"/>` : ''}${lanes.map((who, l) => { const ls = wrapText(who || 'No one named', WLW - 28), mid = laneY[l] + laneH(l) / 2;
-    return `<rect x="0" y="${laneY[l] + 1}" width="${WLW}" height="${laneH(l) - 2}"/>${lines(ls, 14, mid + 5 - (ls.length - 1) * 8)}`; }).join('')}</g>`;
+  // Who each row is: an icon (a person, the agent, a service), named in its tooltip, never in words.
+  const names = `<g class="lanelab">${CH ? `<rect x="0" y="0" width="${WLW}" height="${CH}"/>` : ''}${lanes.map((who, l) => { const mid = laneY[l] + laneH(l) / 2;
+    return `<rect x="0" y="${laneY[l] + 1}" width="${WLW}" height="${laneH(l) - 2}"/><g class="lane-actor a-${actorKind(who)}" role="img" aria-label="${esc(who || 'No one named')}"><title>${esc(who || 'No one named')}</title><rect class="hit" x="${WLW / 2 - 16}" y="${mid - 16}" width="32" height="32"/><use href="#i-${actorKind(who)}" x="${WLW / 2 - 12}" y="${mid - 12}" width="24" height="24"/></g>`; }).join('')}</g>`;
   return `<svg width="100%" height="${H}" style="min-width:${W}px" role="group" aria-label="${esc(bare(title))}: ${plural(n, 'step')}, done by ${esc(lanes.map(x => x || 'no one named').join(', '))}"><defs><marker id="arrw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--ink3)"/></marker></defs>${rows}${arrows}${outcomes}${loopLines}${boxes.map(box).join('')}${names}</svg>`;
 }
 /* The selected step: who does it, what it does, and where your agent stops first. */

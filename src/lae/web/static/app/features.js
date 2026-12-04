@@ -47,9 +47,12 @@ function vFeatures(sub){
 function reqTable(){
   const items = collApply('reqs', allReqs(), {text:r => r.id + ' ' + r.text, status:delivery, feature:r => r.feature.slug, agreement:r => r.agreement,
     sortKey:{id:r => r.feature.key + String(r.id.split('-')[1]).padStart(3,'0'), status:r => ORDER.indexOf(delivery(r)), feature:r => r.feature.title + r.id}});
-  const shown = items.slice(0, UI.allLimit);
-  return `${collBar('reqs', items.length, allReqs().length)}<section class="panel" style="overflow:hidden">${items.length ? `<table class="reqs allreqs"><thead><tr><th>ID</th><th>What it should do</th><th>Feature</th><th>Status</th><th>Came from</th></tr></thead><tbody>
-  ${shown.map(r => `<tr data-href="#/features/${r.feature.slug}/req/${r.id}"><td><span class="id">${r.id}</span></td><td><a href="#/features/${r.feature.slug}/req/${r.id}">${rich(r.text)}</a>${proposal(r) ? ' ' + agreeChip(r) : ''}</td><td>${rich(r.feature.title)}</td><td>${status(delivery(r))}</td>${(src => `<td class="small soft nowrap"${/^(Read|From|Said|Agent)\b/.test(src) ? '' : ' data-label="Came from"'}>${esc(src)}</td>`)(r.src.agent ? 'Agent assumption' : r.src.chat || r.src.who)}</tr>`).join('')}</tbody></table>` : noResults()}</section>${moreRow('all', shown.length, items.length, 50)}`;
+  const shown = items.slice(0, UI.allLimit), n = {};
+  shown.forEach(r => { const k = delivery(r); n[k] = (n[k] || 0) + 1; });
+  // A status two in three rows share is said once, above the table; only the others show theirs.
+  const [most, k] = Object.entries(n).sort((a, b) => b[1] - a[1])[0] || [], quiet = shown.length > 5 && k >= shown.length * 2 / 3 ? most : '';
+  return `${collBar('reqs', items.length, allReqs().length)}<section class="panel" style="overflow:hidden">${quiet ? `<p class="small soft ldnote">${k === shown.length ? 'All' : `${k} of ${shown.length}`}: ${lc(ST[quiet].label)}${k === shown.length ? '' : '. The others show their status.'}</p>` : ''}${items.length ? `<table class="reqs allreqs"><thead><tr><th>ID</th><th>What it should do</th><th>Feature</th><th>Status</th><th>Came from</th></tr></thead><tbody>
+  ${shown.map(r => `<tr data-href="#/features/${r.feature.slug}/req/${r.id}"><td><span class="id">${r.id}</span></td><td><a href="#/features/${r.feature.slug}/req/${r.id}">${rich(r.text)}</a>${proposal(r) ? ' ' + agreeChip(r) : ''}</td><td>${rich(r.feature.title)}</td><td>${delivery(r) === quiet ? '' : status(delivery(r))}</td>${(src => `<td class="small soft nowrap"${/^(Read|From|Said|Agent)\b/.test(src) ? '' : ' data-label="Came from"'}>${esc(src)}</td>`)(r.src.agent ? 'Agent assumption' : r.src.chat || r.src.who)}</tr>`).join('')}</tbody></table>` : noResults()}</section>${moreRow('all', shown.length, items.length, 50)}`;
 }
 // The chips split the requirements without overlap: "Ready to try" holds what works but nobody has tried yet.
 const BUCKET = {attention:k => ['failing','problem','recheck','stale','unsaved','built'].includes(k), try:k => ['evidence','reported'].includes(k), confirmed:k => ['confirmed','stillpassing'].includes(k), progress:k => ['building','planned'].includes(k), notstarted:k => ['notstarted','undone'].includes(k)};
@@ -96,12 +99,12 @@ function vFeature(slug, tab, focus, vnum, sub){
   if (tab === 'history') body = vnum ? versionView(f, vnum) : featureHistory(f, logs, decs, events);
   if (tab === 'research') body = `<section class="panel"><ul class="list">${sts.map(st => studyRow(st)).join('')}</ul></section>`;
   // One meta line: where it stands, what was agreed and the plan.
-  const agreed = f.versions.length ? `Agreed version ${f.versions[0].v} (${f.versions[0].date}, ${esc(f.versions[0].by)})` : f.learned && !f.draftChanges ? `Built before LAE${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''} · described by your agent` : 'Not agreed yet';
-  const planned = !plan || tab === 'plan' ? '' : plan.status === 'approved' ? `Plan approved ${esc(plan.approved)}` : plan.status === 'drafting' ? (plan.changedSince ? `Plan approved ${esc(plan.approved)}, being changed` : 'Plan being written') : 'Plan waiting for you';
+  const agreed = f.versions.length ? `Version ${f.versions[0].v} agreed with ${esc(f.versions[0].by)} on ${f.versions[0].date}` : f.learned && !f.draftChanges ? `Built before LAE${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''} · described by your agent` : 'Not agreed yet';
+  const planned = !plan || tab === 'plan' ? '' : plan.status === 'approved' ? 'plan approved' : plan.status === 'drafting' ? (plan.changedSince ? `Plan approved ${esc(plan.approved)}, being changed` : 'Plan being written') : 'Plan waiting for you';
   return `<div class="page">
   <a class="crumb" href="#/features">${icon('back')}Features</a>
   <div class="head"><div><h1>${rich(f.title)}</h1><p class="lede">${rich(f.summary)}</p>
-    <div class="meta" style="margin-top:12px">${fchip(f)}<span>${agreed}${f.draftChanges ? ` · <a href="#/features/${f.slug}/reqs">draft waiting for agreement</a>` : ''}</span>${planned ? `<span>${planned}</span>` : ''}</div></div></div>
+    <div class="meta" style="margin-top:12px">${fchip(f)}<span>${agreed}${planned ? ` · ${planned}` : ''}${f.draftChanges ? ` · <a href="#/features/${f.slug}/reqs">draft waiting for agreement</a>` : ''}</span></div></div></div>
   ${tabs.length > 1 ? tabBar(esc(bare(f.title)), tabs.map(([k, l]) => [k, `#/features/${slug}/${k}`, l]), tab) : ''}
   ${body}</div>`;
 }

@@ -372,7 +372,7 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
   // heading, a status, a reference to a source or a box of a diagram (its words are the content it opens).
   const words = el => [...el.childNodes].map(n => n.nodeType === 3 ? n.textContent : n.nodeType === 1 && !n.matches('.sr, kbd, svg') && getComputedStyle(n).display !== 'none' ? words(n) : '').join(' ');
   for (const b of document.querySelectorAll('.app :is(button, a.btn, [role=button], input[type=submit], input[type=button])')) {
-    if (diagram(b) || b.matches('[role=tab], .rowlink, .req > button, .fsec-t, .fpart-t, .mbox, .chip, .ref, .steplist button, .jump .pill') || b.closest('.tabs, .segc, .seg-switch, .crumbs')) continue;
+    if (diagram(b) || b.matches('[role=tab], .rowlink, .req > button, .fsec-t, .fpart-t, .mbox, .chip, .ref, .steplist button, .gnav button') || b.closest('.tabs, .segc, .seg-switch, .crumbs')) continue;
     const label = (b.matches('input') ? b.value : words(b)).trim().replace(/\s+/g, ' ');
     if (label.split(' ').filter(w => /[\p{L}\d]/u.test(w)).length > 2 && !BUTTON_WORDS_OK.some(re => re.test(label))) add('button-words', b, JSON.stringify(label) + ': at most two words, the subject in the text around it'); }
 

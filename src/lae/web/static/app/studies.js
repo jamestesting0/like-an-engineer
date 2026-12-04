@@ -61,11 +61,14 @@ function recPanel(st){
     st.giveUp && !adopting && ['You give up', rich(st.giveUp)],   // beside Adopt it reads "You accept: …"
     st.undo && ['Undo', `<strong>${esc(st.undo)}.</strong> ${rich(st.undoHow)}`],
     st.revisit.length && ['Would change if', signsList(st.revisit)]].filter(Boolean);
-  const side = [crit && `<h3>What decided it</h3><p>${rich(crit.title)}${crit.must ? ' <span class="small muted">· a must</span>' : ''}</p>`,
+  const side = [crit && `<h3>What decided it</h3><p>${rich(crit.title)}</p>`,
     st.against && `<h3>Strongest point against</h3><p>${rich(st.against)}</p>`].filter(Boolean).join('');
-  const how = st.strength === 'depends' ? `<p class="how t-warn">${icon('alert')}Depends on what matters more to you${st.turnsOn ? `: ${rich(st.turnsOn)}` : ''}</p>` : st.strength === 'clear' ? '<p class="how">Clear choice</p>' : '';
+  const how = st.strength === 'depends' ? `<p class="how t-warn">Depends on what matters more to you${st.turnsOn ? `: ${rich(st.turnsOn)}` : ''}</p>` : '';
+  // One quiet line says how sure and how easy to undo; the reasons and what would change it open on demand.
+  const gist = [st.confidence && `${CONFIDENCE[st.confidence] || esc(st.confidence)} confidence`, st.undo && esc(st.undo)].filter(Boolean).join(' · ');
   // A study that waits with nothing to recommend yet has only its action row: no empty box above it.
-  const main = (st.short ? `<p class="rec-short">${rich(st.short)}</p>` : '') + how + (rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : '');
+  const main = (st.short ? `<p class="rec-short">${rich(st.short)}</p>` : '') + how + (gist ? `<p class="rec-gist">${gist}</p>` : '')
+    + (rows.length ? `<details class="more" data-keep="why:${st.slug}" ${UI.openGroups['why:' + st.slug] ? 'open' : ''}><summary>Why, and what would change it</summary><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></details>` : '');
   if (!main && !side && !act) return '';
   return `<section class="panel rec${side ? '' : ' solo'}" aria-label="${st.explain ? 'In short' : 'Recommendation'}">${main || side ? `<div class="rec-main">${main}</div>` : ''}${side ? `<div class="rec-side">${side}</div>` : ''}
     ${act ? `<div class="rec-act">${act}</div>` : ''}</section>`;

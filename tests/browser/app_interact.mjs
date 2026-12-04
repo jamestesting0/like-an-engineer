@@ -172,6 +172,7 @@ if (flow) {
 // --- Needs you ---
 // "Check what your agent recorded" once listed every statement, each with two buttons: a wall on a busy project.
 await go('#/needs');
+await run(`document.getElementById('h-r-box')?.setAttribute('open', '')`);  // the reviews wait, folded, below what needs a yes
 const recorded = await run('D.acks.map(a => a.id)'), listed = await run(`[...document.querySelectorAll('[data-ackyes]')].map(b => b.dataset.ackyes)`);
 check('the sample has more statements to check than are shown at first', recorded.length > 3, String(recorded.length));
 check('what the agent recorded shows three at first, then "Show more" (its accessible name says how many)', listed.length === 3 && await run(`document.querySelector('[data-ackmore]')?.textContent`) === 'Show more'

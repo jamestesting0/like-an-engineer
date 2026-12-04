@@ -233,7 +233,8 @@ function needs(){
   D.decisions.filter(d => d.status === 'proposed' && !d.notThis.length).forEach(d => items.push({kind:'decision', d}));
   D.features.filter(f => f.draftChanges && !(f.questions||[]).some(x => x.status === 'open')).forEach(f => items.push({kind:'agree', f}));
   allReqs().filter(fixedAfterProblem).forEach(r => items.push({kind:'retry', r}));
-  const tries = allReqs().filter(r => ['evidence','reported'].includes(delivery(r)) && !fixedAfterProblem(r) && r.feature.status === 'building');
+  // One you already said works waits under "what your agent recorded", not here as "nobody has tried it yet".
+  const tries = allReqs().filter(r => ['evidence','reported'].includes(delivery(r)) && !fixedAfterProblem(r) && r.feature.status === 'building' && !pendingSaid(r));
   D.features.forEach(f => { const mine = tries.filter(r => r.feature === f); if (mine.length > 2) items.push({kind:'trygroup', f, n:mine.length}); else mine.forEach(r => items.push({kind:'try', r})); });
   allReqs().filter(r => delivery(r) === 'built' && r.blockedBy).forEach(r => items.push({kind:'blocked', r}));
   const cq = q.filter(x => x.q.for === 'client'); if (cq.length) items.push({kind:'client', qs:cq});

@@ -92,9 +92,39 @@ function timeline(){
   // Work, decisions, and what you (or your client) did: agreements, approvals, answers; and each change to a risk.
   const all = [...D.log.map(l => ({l, at:l.date})), ...D.decisions.filter(d => d.status !== 'proposed' && d.at).map(d => ({d, at:d.at})), ...(D.historyEvents || []).map(e => ({e, at:e.at}))];
   const items = collApply('history', all, {text:x => x.l ? x.l.title + ' ' + x.l.summary : x.d ? `${x.d.title} ${x.d.summary} ${x.d.why || ''}` : `${x.e.title} ${x.e.detail}`, sortKey:{date:x => x.at, title:x => (x.l || x.d || x.e).title}});
-  const shown = items.slice(0, UI.histLimit), row = x => x.l ? entry(x.l) : x.d ? decisionEntry(x.d) : eventEntry(x.e);
+  const shown = togetherDecisions(items.slice(0, UI.histLimit)), row = x => x.l ? entry(x.l) : x.ds ? decisionGroup(x.ds) : x.d ? decisionEntry(x.d) : eventEntry(x.e);
   const list = !items.length ? `<section class="panel">${noResults()}</section>` : UI.coll.history.sort === 'date' ? byDay(shown, x => x.at, row) : `<section class="panel">${shown.map(row).join('')}</section>`;
   return `${collBar('history', items.length, all.length)}${list}${moreRow('hist', shown.length, items.length, 30)}`;
+}
+/* What every decision in a list shares is said once, above it: who decided and when, when all share it, and a reason
+   label two in three share ("13 of 15: original reason unknown"). Rows then show only what sets them apart, so amber
+   marks an exception, never the rule. */
+function sharedOnce(ds){
+  if (ds.length < 4) return {};
+  const by = ds.every(d => d.decided === ds[0].decided && d.date === ds[0].date) ? `${ds[0].decided} · ${ds[0].date}` : '';
+  const n = {}; ds.forEach(d => { n[d.reason] = (n[d.reason] || 0) + 1; });
+  const [reason, k] = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+  const quiet = k >= ds.length * 2 / 3 && reason !== 'study' ? reason : '';
+  const said = quiet && `${k === ds.length ? 'All' : `${k} of ${ds.length}`}: ${lc(REASON[quiet][0])}`;
+  return { by, reason: quiet, said, line: [esc(by), said].filter(Boolean).join(' · ') };
+}
+// Three or more decisions found in the code one after another, within ten minutes (an agent reading them out of the
+// code at one sitting), are one entry in the timeline. Decisions made one by one keep their own rows.
+function togetherDecisions(xs){
+  const out = [];
+  for (const x of xs) { const last = out.at(-1), prev = last && (last.ds ? last.ds.at(-1) : last.d);
+    if (x.d && prev && /^found in/i.test(x.d.decided) && last.at.slice(0, 10) === x.at.slice(0, 10) && prev.decided === x.d.decided && Math.abs(Date.parse(prev.at) - Date.parse(x.d.at)) <= 10 * 60e3) {
+      if (last.ds) last.ds.push(x.d); else out[out.length - 1] = { ds: [last.d, x.d], at: last.at }; }
+    else out.push(x); }
+  return out.map(x => x.ds && x.ds.length < 3 ? x.ds.map(d => ({ d, at: d.at })) : [x]).flat();
+}
+function decisionGroup(ds){
+  const shared = sharedOnce(ds);
+  return `<article class="entry" data-kind="decisions"><time datetime="${ds[0].at}">${fmtTime(ds[0].at)}</time><div>
+    <details class="more" data-keep="dg:${ds[0].id}" ${UI.openGroups['dg:' + ds[0].id] ? 'open' : ''}><summary>${plural(ds.length, 'decision')} ${lc(ds[0].decided)}</summary>
+      <ul class="dgroup">${ds.map(d => `<li><a href="#/decisions/${d.id}">${rich(d.title)}</a>${d.reason === shared.reason || REASON[d.reason][1] === 'muted' ? '' : ' ' + chip(reasonLabel(d), REASON[d.reason][1])}</li>`).join('')}</ul></details>
+    ${shared.said ? `<p class="why">${shared.said}</p>` : ''}
+  </div></article>`;
 }
 // A reason written before decisions linked their study names it by ID ("Adopted from the study STU-261121-R3SN"):
 // the page shows the study's question instead, linked.
@@ -158,10 +188,11 @@ function vDecisions(id){
   if (alone) return `<div class="page">${historyCrumb('decisions')}${decisionDetail(alone, true)}</div>`;
   const replaced = D.decisions.filter(x => x.status === 'replaced').length, pool = D.decisions.filter(x => UI.showReplaced || x.status !== 'replaced' || x.id === id);
   const items = collApply('decisions', pool, {text:d => d.title + ' ' + d.summary, reason:d => d.reason, by:d => d.by, feature:d => d.feature || '', sortKey:{date:d => d.iso, title:d => d.title}});
-  const shown = items.slice(0, UI.decLimit);
+  const shown = items.slice(0, UI.decLimit), shared = sharedOnce(shown);
   return `<div class="page">${historyHead('decisions')}${collBar('decisions', items.length, pool.length)}
   <div class="ld">
-    <section class="panel">${items.length ? `<ul class="list">${shown.map(x => `<li><a href="#/decisions/${x.id}"><span class="t">${rich(x.title)}</span><span class="meta" style="margin-top:4px"><span>${esc(x.decided)} · ${esc(x.date)}</span>${REASON[x.reason][1] === 'muted' ? `<span>${reasonLabel(x)}</span>` : chip(reasonLabel(x), REASON[x.reason][1])}${decStateChip(x)}</span></a></li>`).join('')}</ul>` : noResults()}
+    <section class="panel">${items.length ? `${shared.line ? `<p class="small soft ldnote">${shared.line}</p>` : ''}<ul class="list">${shown.map(x => { const meta = [shared.by ? '' : `<span>${esc(x.decided)} · ${esc(x.date)}</span>`, x.reason === shared.reason ? '' : REASON[x.reason][1] === 'muted' ? `<span>${reasonLabel(x)}</span>` : chip(reasonLabel(x), REASON[x.reason][1]), decStateChip(x)].join('');
+      return `<li><a href="#/decisions/${x.id}"><span class="t">${rich(x.title)}</span>${meta ? `<span class="meta" style="margin-top:4px">${meta}</span>` : ''}</a></li>`; }).join('')}</ul>` : noResults()}
       ${items.length > shown.length ? `<div class="morerow" style="padding:0 18px 14px"><button class="btn small" type="button" data-more="dec" aria-label="Show ${Math.min(30, items.length - shown.length)} more">Show more</button><span class="small muted">${shown.length} of ${items.length}</span></div>` : ''}
       ${replaced ? `<p style="padding:0 18px 14px">${action(`${UI.showReplaced ? 'Hide' : 'Show'} replaced`, { aria: `${UI.showReplaced ? 'Hide' : 'Show'} replaced decisions (${replaced})`, attrs: 'data-replaced="1"' })}</p>` : ''}${prefs}</section>
   </div></div>`;

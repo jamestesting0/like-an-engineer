@@ -53,6 +53,8 @@ document.addEventListener('click', e => {
   // A flow's step is selected by a click anywhere on it but its links and its technical detail.
   if (t.dataset.fstep) { if (!e.target.closest('a, details')) pickFlowStep(t); return; }
   if (t.dataset.flowview) { e.preventDefault(); setFlowView(t.dataset.flowview); return; }
+  // On a phone the guide shows one section at a time: its list picks which.
+  if (t.dataset.guideSec && matchMedia('(max-width: 760px)').matches) { UI.guideSec = t.dataset.guideSec; render(true); return; }
   if (t.dataset.jump) { document.getElementById(t.dataset.jump)?.scrollIntoView({block:'start'}); return; }
   if (t.dataset.studyStep) { const [sl, n] = t.dataset.studyStep.split(':'); UI.studyStep[sl] = +n; studyKeep(); render(true); document.querySelector(`[data-study-step="${sl}:${n}"]`)?.focus(); return; }
   if (t.dataset.stepsAll) { const sl = t.dataset.stepsAll; UI.studyAll[sl] = !UI.studyAll[sl]; studyKeep(); render(true); document.querySelector(`[data-steps-all="${sl}"]`)?.focus(); return; }

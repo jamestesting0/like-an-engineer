@@ -276,9 +276,10 @@ check('…and the list folds it under Retired and declined', await run(`(() => {
 // --- taking back an approval the agent recorded from a chat ---
 const ack = (await state()).acks.find(a => a.kind === 'workflow-approve');
 await go('#/needs');
+await run(`document.getElementById('h-r-box')?.setAttribute('open', '')`);  // the reviews wait, folded
 if (!await run(`!!document.querySelector('[data-ackno="${ack.id}"]')`)) await press('[data-ackmore]');
 await press(`[data-ackno="${ack.id}"]`);
-check('“That’s not right” on a recorded approval asks first, and the button says what the question asks', (await text(`[data-card="ack:"]`)).includes('Take back your approval of Prepare the weekly order summary, version 1?')
+check('“Not right” on a recorded approval asks first, and the button says what the question asks', (await text(`[data-card="ack:"]`)).includes('Take back your approval of Prepare the weekly order summary, version 1?')
   && await text(`[data-ackno-sure="${ack.id}"]`) === 'Take back', await text(`[data-ackno-sure="${ack.id}"]`));
 await press(`[data-ackno-sure="${ack.id}"]`); await settle();
 check('…and confirming takes the workflow out of the coding apps, and says so', !(await wf('weekly-order-summary')).installed && !existsSync(join(root, '.claude/skills/weekly-order-summary'))

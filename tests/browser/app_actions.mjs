@@ -65,7 +65,7 @@ const feature = s => s.features.find(f => f.slug === 'order-a-cake');
 const plan = (s, key) => s.plans.find(p => p.key === key);
 const cards = () => run(`[...document.querySelectorAll('#main [data-need]')].map(x => x.dataset.card || x.dataset.need)`);
 
-await step('Home shows the Needs page’s first four cards, in the same order', async () => {}, async () => {
+await step('Home shows the Needs page’s first four cards, in the same order: the first as its next step', async () => {}, async () => {
   await go('#/home'); await waitFor('#h-needs');
   const home = await cards();
   await go('#/needs'); await waitFor('[data-need]');
@@ -249,7 +249,7 @@ await step('Home shows what changed since the last visit, keeps it after you fol
   await run('history.back()'); await sleep(400);
   afterBack = await text('.since');
   await agentWrites();
-}, async () => { const said = t => /ORD-3 [^·]*· problem reported/.test(t || ''); return said(afterBack) && said(await text('.since')) || console.log(afterBack); });
+}, async () => { const said = t => /ORD-3 .*problem reported/i.test(t || ''); return said(afterBack) && said(await text('.since')) || console.log(afterBack); });
 
 // A 1x1 PNG, as a screenshot pasted, dropped or chosen would arrive.
 const PNG = `(() => { const b = atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');

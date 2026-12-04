@@ -10,23 +10,8 @@ function needRow(it, grouped){
   // A "·" stays at the end of the line before it, so a wrapped line never starts with one. Not now sits at the row's end.
   const row = (ic, href, title, why) => { const note = [why, waitText(needSince(it)).replace(/^ · /, '')].filter(Boolean).join(' · ').replace(/ · /g, '\u00a0· ');
     return `<li data-need="${it.kind}" data-card="${esc(needKey(it))}"><div class="need">${icon(ic)}<div><a class="rowlink" href="${href}"><span class="t">${title}</span></a>${note ? `<p class="why">${note}</p>` : ''}</div>${defer(title) ? `<span class="need-act">${defer(title).trim()}</span>` : ''}</div></li>`; };
-  if (it.kind === 'question') { const q = it.q; return row('q', `#/needs/${q.id}`, rich(q.text), rich(it.f.title)); }
-  if (it.kind === 'plan') return row('plan', `#/plans/${it.p.key}`, `Approve: ${rich(it.p.title)}`, it.p.costShort ? `Cost: ${rich(it.p.costShort)}` : esc(feat(it.p.feature)?.title || it.p.scope || ''));
-  if (it.kind === 'workflow') return row('workflow', `#/workflows/${it.wf.id}`, `${it.wf.installed ? 'Your agent suggests a change to a workflow' : 'Your agent suggests a workflow'}: ${rich(it.wf.title)}`, wfNeedWhy(it.wf));
-  if (it.kind === 'study') { const rec = it.st.options.find(o => o.rec); return row('study', `#/studies/${it.st.slug}`, `Review: ${rich(it.st.question)}`, it.st.blockers.length ? 'Can’t be adopted yet' : rec ? `Recommends: ${rich(rec.name)}` : 'No recommendation yet'); }
-  if (it.kind === 'read') return row('study', `#/studies/${it.st.slug}`, `Read: ${rich(it.st.question)}`, '');
-  if (it.kind === 'decision') return row('decision', `#/decisions/${it.d.id}`, `Your agent recommends: ${rich(it.d.title)}`, rich(it.d.forYou || it.d.summary));
-  if (it.kind === 'flows') return row('map', `#/map/flows/${it.list[0].id}`, `Check ${it.list.length} step-by-step diagrams`, it.list.map(fl => rich(fl.title)).join(' · '));
-  if (it.kind === 'flow') return row('map', `#/map/flows/${it.fl.id}`, `Approve the steps: ${rich(it.fl.title)}`, `How it works step by step (version ${it.fl.draft.v}), separate from the plan${it.fl.draft.note ? ' · ' + rich(it.fl.draft.note) : ''}`);
-  if (it.kind === 'procs') return row('workflow', '#/workflows', `Check ${it.list.length} documented procedures`, it.list.map(fl => rich(fl.title)).join(' · '));
-  if (it.kind === 'proc') return row('workflow', `#/workflows/${it.fl.id}`, `Approve the steps: ${rich(it.fl.title)}`, `Documented procedure, version ${it.fl.draft.v}${it.fl.draft.note ? ' · ' + rich(it.fl.draft.note) : ''}`);
-  if (it.kind === 'agree') return row('feature', `#/features/${it.f.slug}/versions`, `Agree: ${rich(it.f.title)}, draft version ${it.f.nextVersion}`, rich(it.f.draftChanges));
-  if (it.kind === 'retry') return row('try', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Try again: ${rich(it.r.text)}`, 'Fixed after your report');
-  if (it.kind === 'try') return row('try', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `${grouped ? '' : 'Try it: '}${rich(it.r.text)}`, `${ST[delivery(it.r)].label} · nobody has tried it yet`);
-  if (it.kind === 'trygroup') return row('try', `#/features/${it.f.slug}/reqs/try`, `Try ${it.n} things in ${rich(it.f.title)}`, 'Checked by your agent');
-  if (it.kind === 'blocked') return row('alert', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Only you can unblock: ${rich(it.r.text)}`, rich(it.r.blockedBy));
-  if (it.kind === 'client') return row('note', '#/needs/client', `${plural(it.qs.length,'question')} for ${esc(D.project.client)}`, `Copy ${it.qs.length > 1 ? 'them' : 'it'} into a message to ${esc(D.project.client)}, then record the ${it.qs.length > 1 ? 'answers' : 'answer'} here`);
-  if (it.kind === 'ack') { const all = UI.acksAll || it.list.length <= 3, shown = all ? it.list : it.list.slice(0, 3);
+  if (it.kind !== 'ack') { const [ic, href, title, why] = needParts(it, grouped); return row(ic, href, title, why); }
+  { const all = UI.acksAll || it.list.length <= 3, shown = all ? it.list : it.list.slice(0, 3);
     const more = [shown.length > 1 && `<button class="btn small" type="button" data-ackall="${shown.map(x => esc(x.id)).join(' ')}" aria-label="All ${shown.length} correct">All correct</button>`,
       !all && action('Show more', { aria: `Show ${it.list.length - shown.length} more`, attrs: 'data-ackmore="1"' })].filter(Boolean).join('');
     const answer = x => `<span class="actions">${UI.ackConfirm === x.id
@@ -45,10 +30,34 @@ function needRow(it, grouped){
       ? `<div class="ackrow"><span>${esc(x.who)} ${rich(x.text)}${x.quote ? `, ${said(x)}: “${rich(x.quote)}”` : ''} <span class="small muted">(${esc(x.how)})</span></span>${answer(x)}</div>`
       : ackGroup(x, rest)).join('')}
     ${more ? `<div class="actions" style="margin-top:10px;gap:8px 16px">${more}</div>` : ''}</div></div></li>`; }
-  if (it.kind === 'playbook') return row('guide', '#/guide/playbook', `${plural(it.n, 'suggested change')} to how your agent works`, '');
-  if (it.kind === 'learned') return row('guide', '#/guide/learned', `Check ${plural(it.n,'thing')} LAE learned about your project`, '');
-  return row('decision', '#/decisions/review', `${plural(it.n,'decision')} without a reason`, '');
 }
+/* What a card is: its icon, where it leads, its title and its one quiet line (the ack card, a list of its own, has
+   none). Home's next step and the Needs you rows both read it. */
+function needParts(it, grouped){
+  if (it.kind === 'ack') return ['check', '#/needs', 'Check what your agent recorded for you', plural(it.list.length, 'thing')];
+  if (it.kind === 'question') { const q = it.q; return ['q', `#/needs/${q.id}`, rich(q.text), rich(it.f.title)]; }
+  if (it.kind === 'plan') return ['plan', `#/plans/${it.p.key}`, `Approve: ${rich(it.p.title)}`, it.p.costShort ? `Cost: ${rich(it.p.costShort)}` : esc(feat(it.p.feature)?.title || it.p.scope || '')];
+  if (it.kind === 'workflow') return ['workflow', `#/workflows/${it.wf.id}`, `${it.wf.installed ? 'Your agent suggests a change to a workflow' : 'Your agent suggests a workflow'}: ${rich(it.wf.title)}`, wfNeedWhy(it.wf)];
+  if (it.kind === 'study') { const rec = it.st.options.find(o => o.rec); return ['study', `#/studies/${it.st.slug}`, `Review: ${rich(it.st.question)}`, it.st.blockers.length ? 'Can’t be adopted yet' : rec ? `Recommends: ${rich(rec.name)}` : 'No recommendation yet']; }
+  if (it.kind === 'read') return ['study', `#/studies/${it.st.slug}`, `Read: ${rich(it.st.question)}`, ''];
+  if (it.kind === 'decision') return ['decision', `#/decisions/${it.d.id}`, `Your agent recommends: ${rich(it.d.title)}`, rich(it.d.forYou || it.d.summary)];
+  if (it.kind === 'flows') return ['map', `#/map/flows/${it.list[0].id}`, `Check ${it.list.length} step-by-step diagrams`, it.list.map(fl => rich(fl.title)).join(' · ')];
+  if (it.kind === 'flow') return ['map', `#/map/flows/${it.fl.id}`, `Approve the steps: ${rich(it.fl.title)}`, `How it works step by step (version ${it.fl.draft.v}), separate from the plan${it.fl.draft.note ? ' · ' + rich(it.fl.draft.note) : ''}`];
+  if (it.kind === 'procs') return ['workflow', '#/workflows', `Check ${it.list.length} documented procedures`, it.list.map(fl => rich(fl.title)).join(' · ')];
+  if (it.kind === 'proc') return ['workflow', `#/workflows/${it.fl.id}`, `Approve the steps: ${rich(it.fl.title)}`, `Documented procedure, version ${it.fl.draft.v}${it.fl.draft.note ? ' · ' + rich(it.fl.draft.note) : ''}`];
+  if (it.kind === 'agree') return ['feature', `#/features/${it.f.slug}/versions`, `Agree: ${rich(it.f.title)}, draft version ${it.f.nextVersion}`, rich(it.f.draftChanges)];
+  if (it.kind === 'retry') return ['try', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Try again: ${rich(it.r.text)}`, 'Fixed after your report'];
+  if (it.kind === 'try') return ['try', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `${grouped ? '' : 'Try it: '}${rich(it.r.text)}`, `${ST[delivery(it.r)].label} · nobody has tried it yet`];
+  if (it.kind === 'trygroup') return ['try', `#/features/${it.f.slug}/reqs/try`, `Try ${it.n} things in ${rich(it.f.title)}`, 'Checked by your agent'];
+  if (it.kind === 'blocked') return ['alert', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Only you can unblock: ${rich(it.r.text)}`, rich(it.r.blockedBy)];
+  if (it.kind === 'client') return ['note', '#/needs/client', `${plural(it.qs.length,'question')} for ${esc(D.project.client)}`, `Copy ${it.qs.length > 1 ? 'them' : 'it'} into a message to ${esc(D.project.client)}, then record the ${it.qs.length > 1 ? 'answers' : 'answer'} here`];
+  if (it.kind === 'playbook') return ['guide', '#/guide/playbook', `${plural(it.n, 'suggested change')} to how your agent works`, ''];
+  if (it.kind === 'learned') return ['guide', '#/guide/learned', `Check ${plural(it.n,'thing')} LAE learned about your project`, ''];
+  return ['decision', '#/decisions/review', `${plural(it.n,'decision')} without a reason`, ''];
+}
+// The one word for doing a card, on Home's next step: what the owner does there.
+const NEED_VERB = {question:'Answer', client:'Open', plan:'Review', agree:'Review', study:'Review', workflow:'Review', decision:'Review', flow:'Review', proc:'Review',
+  read:'Read', retry:'Try it', try:'Try it', trygroup:'Try them', blocked:'Unblock', flows:'Check', procs:'Check', ack:'Check', learned:'Check', playbook:'Review', reasons:'Add reasons'};
 // Saying a recorded agreement or approval wasn't given withdraws that version, so the page asks first.
 function withdrawQuestion(x){
   if (x.kind === 'workflow-approve') { const [id, v] = x.ref.split('@v'); return `Take back your approval of ${wfOf(id)?.title || id}, version ${v}? Your agent stops using that version.`; }
@@ -81,13 +90,16 @@ function vNeeds(){
   const of = (...k) => n.filter(i => k.includes(i.kind));
   const own = of('question'), appr = of('plan','agree','study','workflow','decision'), tries = of('retry','try','trygroup','blocked'), client = of('client')[0], review = of('flow','flows','proc','procs','ack','playbook','learned','reasons','read');
   const panel = (id, title, items) => items.length ? `<section class="panel" aria-labelledby="${id}">${cardHead(title, '', id)}<ul class="list">${items.map(it => needRow(it, true)).join('')}</ul></section>` : '';
+  // What blocks the work and what waits for your yes come first; reviews that only keep records right wait, folded,
+  // at the end (open while one of them is in hand).
+  const reviews = review.length ? `<details class="panel group" data-keep="needs:review" id="h-r-box" ${UI.openGroups['needs:review'] || UI.acksAll || UI.ackConfirm ? 'open' : ''}><summary class="panel-h"><h2 id="h-r">Reviews when you have time ${countBadge(review.length, 'review')}</h2>${icon('chev','i chev')}</summary><ul class="list">${review.map(it => needRow(it, true)).join('')}</ul></details>` : '';
   return `<div class="page"><div class="head"><h1>Needs you</h1></div>
   ${UI.deferred.size ? `<p class="small soft" style="margin:-8px 0 16px">${plural(UI.deferred.size, 'thing')} put off until the next release ${action('Show again', { attrs: 'data-undefer="1"' })}</p>` : ''}<div class="stack">
     ${own.length ? `<section class="panel qgroup" aria-labelledby="h-q">${cardHead('Questions for you', '', 'h-q')}${own.map((x, i) => qCard(x, true, own.length > 3 && i >= 3, true)).join('')}</section>` : ''}
     ${client ? `<section class="panel qgroup" aria-labelledby="h-c" id="client" data-need="client" data-card="client:">${cardHead(`Questions for ${esc(D.project.client)}`, client.qs.length > 1 ? `<button class="btn small" type="button" data-copy-client="1" aria-label="Copy all as one message">Copy all</button>` : '', 'h-c')}<p class="small soft qgroup-note">Ask them, then record their answers here.</p>${client.qs.map((x, i) => qCard(x, false, client.qs.length > 3 && i >= 3, true)).join('')}</section>` : ''}
     ${panel('h-p', 'Waiting for your go-ahead', appr)}
     ${panel('h-t', 'Try these', tries)}
-    ${panel('h-r', 'To review', review)}
+    ${reviews}
     ${answered.length ? `<section class="panel qgroup" aria-labelledby="h-a">${cardHead('Answered · waiting for agent', '', 'h-a')}${answered.map(x => qCard(x)).join('')}</section>` : ''}
   </div></div>`;
 }
