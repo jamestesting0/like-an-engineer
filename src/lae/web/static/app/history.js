@@ -36,7 +36,7 @@ function entryFull(l){
       ${live ? `<p class="small">This change is live at ${esc(D.live.where)}. Undoing it here doesn’t change the live version until the next release.</p>` : ''}
       ${cant.length ? `<p class="small">Not undone by this: ${cant.join('; ')}.</p>` : ''}
       ${disclosure('Files', `<p class="mono" style="margin-top:6px">${fs.map(esc).join(', ')}</p>`)}
-      <div class="actions" style="margin-top:10px"><button class="btn primary small" type="button" data-undo-ask="${l.id}">Ask your agent to undo this</button><button class="btn quiet small" type="button" data-undo-cancel="1">${icon('close')}Cancel</button></div></div>`;
+      <div class="actions" style="margin-top:10px"><button class="btn primary small" type="button" data-undo-ask="${l.id}" aria-label="Ask agent to undo this">Ask agent</button><button class="btn quiet small" type="button" data-undo-cancel="1">Cancel</button></div></div>`;
   }
   // The page's h1 is the entry's title, so the entry starts with what kind of work it was.
   return `<article class="entry solo" id="${l.id}"><time datetime="${l.date}">${fmtAt(l.date)}</time><div>
@@ -51,7 +51,7 @@ function entryFull(l){
     ${hist ? `<p class="small soft" style="margin-top:6px">${esc(l.origin)}. Nothing was checked at the time.</p>` : ''}
     ${l.notChecked ? `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span>${l.notCheckedWhat ? `<strong>Not checked:</strong> ${rich(l.notCheckedWhat)}.` : rich(l.notChecked)}</span></p>` : ''}
     ${l.stamped && !l.checkpoint ? `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span>Not saved as a checkpoint yet. Your agent asks you in the chat before saving (Settings: Ask me first).</span></p>` : ''}
-    ${l.checkpoint && !hist ? `<div class="actions" style="margin-top:10px"><span class="cp">${icon('flag')}Checkpoint saved</span>${l.undoRequested ? '' : `<button class="btn quiet small" type="button" data-undo="${l.id}" aria-expanded="${UI.undoOpen === l.id}">${icon('undo')}Undo this change</button>`}${undo}</div>` : ''}
+    ${l.checkpoint && !hist ? `<div class="actions" style="margin-top:10px"><span class="cp">${icon('flag')}Checkpoint saved</span>${l.undoRequested ? '' : `<button class="btn quiet small" type="button" data-undo="${l.id}" aria-expanded="${UI.undoOpen === l.id}" aria-label="Undo this change">Undo</button>`}${undo}</div>` : ''}
   </div></article>`;
 }
 /* ----- History: what happened and why (web-app.md §3, History) ----- */
@@ -61,7 +61,7 @@ const historyHref = k => k === 'all' ? '#/history' : `#/history/${k}`;
 const historyCrumb = fallback => `<a class="crumb" href="${historyHref(UI.historyFilter || fallback)}">${icon('back')}History</a>`;
 function historyHead(cur){
   const miss = missingReasons().length;
-  return `<div class="head"><h1>History</h1>${cur === 'decisions' && miss ? action(`Add ${plural(miss, 'reason')}`, 'plus', { href: '#/decisions/review' }) : ''}</div>
+  return `<div class="head"><h1>History</h1>${cur === 'decisions' && miss ? action(miss === 1 ? 'Add reason' : 'Add reasons', { aria: `Add reasons: ${plural(miss, 'decision')} without one`, href: '#/decisions/review' }) : ''}</div>
     ${tabBar('History', HISTORY.map(([k, l]) => [k, historyHref(k), l]), cur)}`;
 }
 // Grouped by day, newest first.
@@ -143,14 +143,14 @@ function vPrefs(){
   return `<div class="page">${historyCrumb('decisions')}<div class="head"><h1>Preferences and house rules</h1></div>
   ${review ? `<div style="margin-bottom:22px">${review}</div>` : ''}
   <section class="panel"><table class="reqs"><thead><tr><th>ID</th><th>${mixed ? 'Preference or house rule' : D.prefs.every(p => p.rule) ? 'House rule' : 'Preference'}</th><th>Source</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
-  ${ps.map(p => { const [l,tn] = PSTAT[p.status]; return `<tr><td><span class="id">${esc(p.id)}</span></td><td>${p.plain ? `${rich(p.plain)}${disclosure('Technical detail', `<p>${rich(fileCode(p.text))}</p>`, 'more small')}` : rich(fileCode(p.text))}${mixed && p.rule ? '<span class="small muted kindline">House rule</span>' : ''}${p.conflict ? `<br><span class="small t-bad">Conflicts with ${p.conflict}</span>` : ''}</td><td class="small soft srccol" data-label="Source">${rich(fileCode(p.source))}</td><td data-label="Status">${chip(l, tn === 'muted' ? '' : tn)}</td><td>${p.status === 'adopted' ? `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="retired" aria-label="Retire ${esc(p.id)}">${icon('minus')}Retire</button>` : p.status !== 'retired' ? `<button class="btn small" type="button" data-pref="${p.id}" data-to="adopted" aria-label="Adopt ${esc(p.id)}">Adopt</button>` : `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="adopted" aria-label="Adopt ${esc(p.id)} again">${icon('undo')}Adopt again</button>`}</td></tr>`; }).join('')}
-  </tbody></table>${many && retired ? `<p style="padding:12px 18px">${action(`${UI.showRetired ? 'Hide' : 'Show'} retired (${retired})`, UI.showRetired ? 'less' : 'down', { attrs: 'data-retired="1"' })}</p>` : ''}</section></div>`;
+  ${ps.map(p => { const [l,tn] = PSTAT[p.status]; return `<tr><td><span class="id">${esc(p.id)}</span></td><td>${p.plain ? `${rich(p.plain)}${disclosure('Technical detail', `<p>${rich(fileCode(p.text))}</p>`, 'more small')}` : rich(fileCode(p.text))}${mixed && p.rule ? '<span class="small muted kindline">House rule</span>' : ''}${p.conflict ? `<br><span class="small t-bad">Conflicts with ${p.conflict}</span>` : ''}</td><td class="small soft srccol" data-label="Source">${rich(fileCode(p.source))}</td><td data-label="Status">${chip(l, tn === 'muted' ? '' : tn)}</td><td>${p.status === 'adopted' ? `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="retired" aria-label="Retire ${esc(p.id)}">Retire</button>` : p.status !== 'retired' ? `<button class="btn small" type="button" data-pref="${p.id}" data-to="adopted" aria-label="Adopt ${esc(p.id)}">Adopt</button>` : `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="adopted" aria-label="Adopt ${esc(p.id)} again">Adopt again</button>`}</td></tr>`; }).join('')}
+  </tbody></table>${many && retired ? `<p style="padding:12px 18px">${action(`${UI.showRetired ? 'Hide' : 'Show'} retired`, { aria: `${UI.showRetired ? 'Hide' : 'Show'} retired (${retired})`, attrs: 'data-retired="1"' })}</p>` : ''}</section></div>`;
 }
 /* History's Decisions: the ledger, an index beside the decision selected. `#/decisions/<id>` opens it selected. */
 function vDecisions(id){
   if (id === 'review') return vReview();
   if (id === 'preferences') return vPrefs();
-  const prefs = `<p class="ldfoot">${action(`Preferences and house rules ${countBadge(D.prefs.length, ['preference or house rule', 'preferences and house rules'])}`, 'go', { href: '#/decisions/preferences' })}</p>`;
+  const prefs = `<p class="ldfoot">${action('See preferences', { aria: `See preferences: ${plural(D.prefs.length, 'preference or house rule', 'preferences and house rules')}`, href: '#/decisions/preferences' })}</p>`;
   if (!D.decisions.length) return `<div class="page">${historyHead('decisions')}<section class="panel">${emptyLine(`No decisions recorded yet. Your agent records important choices here, with the reason and what they mean for you.`)}${prefs}</section></div>`;
   // A decision opens as its own page, with a crumb back to the list, as every other record does (a piece of work, a
   // client note, a plan).
@@ -162,8 +162,8 @@ function vDecisions(id){
   return `<div class="page">${historyHead('decisions')}${collBar('decisions', items.length, pool.length)}
   <div class="ld">
     <section class="panel">${items.length ? `<ul class="list">${shown.map(x => `<li><a href="#/decisions/${x.id}"><span class="t">${rich(x.title)}</span><span class="meta" style="margin-top:4px"><span>${esc(x.decided)} · ${esc(x.date)}</span>${REASON[x.reason][1] === 'muted' ? `<span>${reasonLabel(x)}</span>` : chip(reasonLabel(x), REASON[x.reason][1])}${decStateChip(x)}</span></a></li>`).join('')}</ul>` : noResults()}
-      ${items.length > shown.length ? `<div class="morerow" style="padding:0 18px 14px"><button class="btn small" type="button" data-more="dec">Show ${Math.min(30, items.length - shown.length)} more</button><span class="small muted">${shown.length} of ${items.length}</span></div>` : ''}
-      ${replaced ? `<p style="padding:0 18px 14px">${action(`${UI.showReplaced ? 'Hide' : 'Show'} replaced decisions (${replaced})`, UI.showReplaced ? 'less' : 'down', { attrs: 'data-replaced="1"' })}</p>` : ''}${prefs}</section>
+      ${items.length > shown.length ? `<div class="morerow" style="padding:0 18px 14px"><button class="btn small" type="button" data-more="dec" aria-label="Show ${Math.min(30, items.length - shown.length)} more">Show more</button><span class="small muted">${shown.length} of ${items.length}</span></div>` : ''}
+      ${replaced ? `<p style="padding:0 18px 14px">${action(`${UI.showReplaced ? 'Hide' : 'Show'} replaced`, { aria: `${UI.showReplaced ? 'Hide' : 'Show'} replaced decisions (${replaced})`, attrs: 'data-replaced="1"' })}</p>` : ''}${prefs}</section>
   </div></div>`;
 }
 /* `alone`: the decision is the whole page (one column), so its title is the page's heading. */
@@ -179,7 +179,7 @@ function decisionDetail(d, alone){
     ${d.status === 'proposed' ? decideRow(d) : ''}
     ${w ? `<p class="small soft" style="margin-top:6px">Withdrawn ${esc(w.date)} by ${w.by === 'you' ? 'you' : w.by === 'client' ? esc(D.project.client || 'your client') : esc(w.by)}${w.why ? `: ${rich(w.why)}` : ''}</p>` : ''}
     ${d.forYou ? `<section><h3>What this means for you</h3><p class="callout">${rich(d.forYou)}</p></section>` : ''}
-    <section><h3>Why</h3>${d.why && d.reason !== 'unknown' ? `<p>${studyRefs(rich(fileCode(d.why)))}</p>${d.whyFrom ? `<p class="small soft" style="margin-top:4px">${rich(fileCode(d.whyFrom))}</p>` : ''}` : `<p class="soft">If you know why, add it.</p><div class="actions" style="margin-top:10px">${action('Add the reason', 'plus', { href: '#/decisions/review' })}</div>`}</section>
+    <section><h3>Why</h3>${d.why && d.reason !== 'unknown' ? `<p>${studyRefs(rich(fileCode(d.why)))}</p>${d.whyFrom ? `<p class="small soft" style="margin-top:4px">${rich(fileCode(d.whyFrom))}</p>` : ''}` : `<p class="soft">If you know why, add it.</p><div class="actions" style="margin-top:10px">${action('Add reason', { href: '#/decisions/review' })}</div>`}</section>
     ${options.length ? `<section><h3>Other options considered</h3><ul style="margin:0;padding-left:18px">${options.map(o => `<li>${rich(o)}</li>`).join('')}</ul></section>` : ''}
     ${filled(d.revisit).length ? `<section><h3>Revisit if</h3>${d.revisit.length > 1 ? `<ul style="margin:0;padding-left:18px">${d.revisit.map(x => `<li>${rich(x)}</li>`).join('')}</ul>` : `<p>${rich(d.revisit[0])}</p>`}</section>` : ''}
     ${d.technical ? `${disclosure('Technical detail', richBlock(d.technical))}` : ''}
@@ -192,9 +192,9 @@ function decideRow(d){
   if (d.notThis.length) return `<p class="small decided" id="dec-said" tabindex="-1">You said not this: “${rich(d.notThis.at(-1))}” <span class="soft">· Waiting for agent</span></p>`;
   const asking = UI.decNot === d.id;
   return `<section class="decide" aria-label="Your decision"><div class="actions"><span class="t-warn small decide-st">${icon('alert')}Waiting for your decision</span>
-      <button class="btn primary" type="button" data-dec-accept="${d.id}">${icon('check')}Accept</button><button class="btn quiet" type="button" data-dec-not="${d.id}" aria-expanded="${asking}">${icon('close')}Not this</button></div>
+      <button class="btn primary" type="button" data-dec-accept="${d.id}">Accept</button><button class="btn quiet" type="button" data-dec-not="${d.id}" aria-expanded="${asking}">Not this</button></div>
     ${asking ? `<form id="dec-not" data-dec="${d.id}" class="note"><label class="lbl" for="dec-why">Why not?</label><textarea id="dec-why" rows="3"></textarea>
-      <div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Tell your agent</button><button class="btn quiet small" type="button" data-dec-not-cancel="${d.id}">${icon('close')}Cancel</button></div></form>` : ''}</section>`;
+      <div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit" aria-label="Ask agent to change it">Ask agent</button><button class="btn quiet small" type="button" data-dec-not-cancel="${d.id}">Cancel</button></div></form>` : ''}</section>`;
 }
 function vReview(){
   const all = D.decisions.filter(d => d.reason === 'unknown' || d.reviewDraft);
@@ -204,5 +204,5 @@ function vReview(){
   return `<div class="page">${historyCrumb('decisions')}<div class="head"><h1>Add reasons</h1></div>
   ${focusReview({ key: 'reasons', label: 'Why was this decided?', items: all, body, done: 'Every decision has a reason.',
     answers: [{ key: 's', label: 'Save reason', icon: 'check', primary: true, submit: true, attrs: () => 'form="review-form"' }, { key: 'k', label: 'Skip', icon: 'chev', attrs: () => 'data-review-go="1"' }] })}
-  ${all.length ? `<div class="actions" style="margin-top:14px">${action('Ask your agent to draft the empty ones', 'note', { attrs: 'data-draft-rest="1"' })}</div>` : ''}</div>`;
+  ${all.length ? `<div class="actions" style="margin-top:14px">${action('Ask agent', { aria: 'Ask agent to draft the empty ones', attrs: 'data-draft-rest="1"' })}</div>` : ''}</div>`;
 }

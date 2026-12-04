@@ -5,7 +5,7 @@
 /* ----- studies (studies.md §4–6) ----- */
 const STUDY_STATE = {ready:['Ready for you','warn'], adopted:['Adopted',''], aside:['Set aside',''], read:['Read',''], draft:['Being written','info']};
 const studyChip = st => { const [l, t] = STUDY_STATE[st.status] || STUDY_STATE.draft; return `${chip(l, t)}`; };
-const studyRow = (st, chip = true) => `<li><a class="rowlink" href="#/studies/${st.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${rich(st.question)}</span>${chip ? studyChip(st) : ''}${st.short ? `<span class="small soft full clamp1">${rich(st.short)}</span>` : ''}</div></a></li>`;
+const studyRow = (st, chip = true) => `<li><a class="rowlink" href="#/studies/${st.slug}"><div class="feat-row"><span class="t">${rich(st.question)}</span>${chip ? studyChip(st) : ''}${st.short ? `<span class="small soft full clamp1">${rich(st.short)}</span>` : ''}</div></a></li>`;
 function vStudies(){
   const L = (D.studies || []).slice().sort((a, b) => (b.written || '').localeCompare(a.written || '')), aside = L.filter(st => st.status === 'aside'), rest = L.filter(st => st.status !== 'aside');
   if (!L.length) return `<div class="page"><div class="head"><h1>Studies</h1></div>${emptyCard(`No studies yet. Ask your agent “What are our options for …?” and it can lay them out here.`)}</div>`;
@@ -33,7 +33,7 @@ function vStudy(slug){
     st.demo && `<section class="panel study-sec" id="study-try" aria-labelledby="h-try">${cardHead('Try it', '', 'h-try')}<iframe class="demo-frame" title="Try it: ${esc(bare(st.question))}" sandbox="allow-scripts" referrerpolicy="no-referrer" src="/api/demo/${encodeURIComponent(st.slug)}"></iframe></section>`,
     st.changes.length && `<section class="panel study-sec" id="study-changes" aria-labelledby="h-chg">${cardHead('What changes', '', 'h-chg')}<ul class="list">${st.changes.map(([k, part, what]) => `<li><span class="kind">${k}</span> <strong>${rich(part)}</strong><p class="small soft">${rich(what)}</p></li>`).join('')}</ul></section>`].filter(Boolean);
   // Setting aside an adopted study is rare, so it sits quietly by the title; a ready one's sits beside Adopt.
-  const side = st.status === 'draft' ? studyChip(st) : st.status === 'adopted' && UI.studyAside !== st.slug ? `<button class="btn quiet" type="button" data-study-aside="${st.slug}">${icon('minus')}Set aside</button>` : '';
+  const side = st.status === 'draft' ? studyChip(st) : st.status === 'adopted' && UI.studyAside !== st.slug ? `<button class="btn quiet" type="button" data-study-aside="${st.slug}">Set aside</button>` : '';
   return `<div class="page"><a class="crumb" href="#/studies">${icon('back')}Studies</a><div class="head"><div><h1>${rich(st.question)}</h1>${meta.length ? `<p class="meta" id="study-state" tabindex="-1" style="margin-top:8px">${meta.map(x => `<span>${x}</span>`).join('')}</p>` : ''}</div>${side}</div>
   ${parts.length ? `<div class="stack">${parts.join('')}</div>` : st.status === 'draft' ? '' : emptyCard(`Nothing in this study yet.`)}</div>`;
 }
@@ -74,14 +74,14 @@ function studyActions(st, rec){
   const open = ['ready', 'adopted'].includes(st.status);
   if (open && UI.studyAside === st.slug) return asideForm(st);
   if (st.status !== 'ready') return '';
-  const aside = `<button class="btn quiet" type="button" data-study-aside="${st.slug}">${icon('minus')}Set aside</button>`;
-  if (st.explain) return `<button class="btn primary" type="button" data-study-read="${st.slug}">${icon('check')}Mark as read</button>${aside}`;
+  const aside = `<button class="btn quiet" type="button" data-study-aside="${st.slug}">Set aside</button>`;
+  if (st.explain) return `<button class="btn primary" type="button" data-study-read="${st.slug}">Mark read</button>${aside}`;
   // `waiting:` is the agent's phrase for what's missing ("the price list from the supplier"), so it gets a lead-in.
   const wait = st.blockers.length ? st.blockers.map(esc) : st.waiting ? [`Waiting for: ${rich(st.waiting)}`] : [];
   const q = st.dependsOn.map(id => D.features.flatMap(x => x.questions || []).find(x => x.id === id)).find(x => x && x.status === 'open');
   const waits = wait.length ? `<div class="waits">${wait.map(w => `<p>${icon('alert')}<span>${w}</span></p>`).join('')}${q ? `<p><a href="#/needs/${q.id}">Go to the question</a></p>` : ''}</div>` : '';
   if (st.blockers.length || !rec) return waits + aside;
-  return `${waits}<button class="btn${UI.studyPick[st.slug] ? '' : ' primary'}" type="button" data-study-adopt="${st.slug}" data-option="${rec.id}" aria-describedby="accept-${st.slug}">${icon('check')}Adopt ${rich(rec.name)}</button>
+  return `${waits}<button class="btn${UI.studyPick[st.slug] ? '' : ' primary'}" type="button" data-study-adopt="${st.slug}" data-option="${rec.id}" aria-describedby="accept-${st.slug}" aria-label="Adopt ${esc(bare(rec.name))}">Adopt</button>
     <span class="accept" id="accept-${st.slug}">You accept: ${rich(rec.givesUp)}${researchedNote(st)}</span>${aside}`;
 }
 // Setting a study aside asks why; an adopted one also asks what happens to its decision (studies.md §5).
@@ -91,7 +91,7 @@ function asideForm(st){
     ${st.status === 'adopted' ? `<fieldset><legend class="lbl">${dec ? `The decision “${rich(dec.title)}”` : 'Its decision'}</legend><div class="opts">
       <label class="opt"><input type="radio" name="decision" value="keep"><span><b>Keep it</b><span class="c">It stays in force.</span></span></label>
       <label class="opt"><input type="radio" name="decision" value="withdraw"><span><b>Withdraw it</b><span class="c">Plans built on it are flagged for you to check.</span></span></label></div></fieldset>` : ''}
-    <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Set aside</button><button class="btn quiet" type="button" data-aside-cancel="${st.slug}">${icon('close')}Cancel</button></div></form>`;
+    <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Set aside</button><button class="btn quiet" type="button" data-aside-cancel="${st.slug}">Cancel</button></div></form>`;
 }
 /* Options side by side in fixed rows; on a phone each row lists every option, so the same row compares at a glance.
    Every option looks alike: the recommendation is stated once, at the top. */
@@ -105,13 +105,13 @@ function optionsPanel(st){
   const can = st.status === 'ready' && !st.blockers.length && !waitsForEvidence ? shown.filter(o => st.adoptable.includes(o.id) && o !== rec) : [];
   const pick = can.find(o => o.id === UI.studyPick[st.slug]), sel = o => o === pick ? ' class="sel"' : '';
   const choose = shown.some(o => o.chooseIf) ? `<tr><th scope="row">Choose this if</th>${shown.map(o => `<td data-label="${esc(bare(o.name))}"${sel(o)}>${o.chooseIf ? rich(o.chooseIf) : '<span class="muted">Not stated</span>'}</td>`).join('')}</tr>` : '';
-  const evCell = o => o.evidence.map(id => st.evidence.find(e => e.id === id)).filter(Boolean).map(e => action(evLabel(e), 'down', { attrs: `data-jump="ev-${esc(e.id)}"` })).join('<br>') || '<span class="muted">None cited</span>';
+  const evCell = o => o.evidence.map(id => st.evidence.find(e => e.id === id)).filter(Boolean).map(e => action(evLabel(e), { cls: 'ref', attrs: `data-jump="ev-${esc(e.id)}"` })).join('<br>') || '<span class="muted">None cited</span>';
   const table = shown.length ? `<div class="cmpwrap"><table class="cmp"><thead><tr><td></td>${shown.map(o => `<th scope="col"${sel(o)}>${rich(o.name)}</th>`).join('')}</tr></thead><tbody>
     ${choose}${rows.map(k => `<tr><th scope="row">${ROW_LABEL[k]}</th>${shown.map(o => `<td data-label="${esc(bare(o.name))}"${sel(o)}>${o.rows[k] ? rich(o.rows[k]) : '<span class="muted">Not stated</span>'}</td>`).join('')}</tr>`).join('')}
     ${cited ? `<tr><th scope="row">Evidence</th>${shown.map(o => `<td data-label="${esc(bare(o.name))}"${sel(o)}>${evCell(o)}</td>`).join('')}</tr>` : ''}</tbody>
-    ${can.length ? `<tfoot><tr><td></td>${shown.map(o => `<td${can.includes(o) ? ` data-label="${esc(bare(o.name))}"` : ''}${sel(o)}>${can.includes(o) ? `<button class="btn small" type="button" data-study-pick="${st.slug}:${o.id}" aria-pressed="${o === pick}" aria-label="Adopt ${esc(bare(o.name))}${rec ? ' instead' : ''}">Adopt this${rec ? ' instead' : ''}</button>` : ''}</td>`).join('')}</tr></tfoot>` : ''}</table></div>` : '';
+    ${can.length ? `<tfoot><tr><td></td>${shown.map(o => `<td${can.includes(o) ? ` data-label="${esc(bare(o.name))}"` : ''}${sel(o)}>${can.includes(o) ? `<button class="btn small" type="button" data-study-pick="${st.slug}:${o.id}" aria-pressed="${o === pick}" aria-label="Adopt ${esc(bare(o.name))}${rec ? ' instead' : ''}">Adopt</button>` : ''}</td>`).join('')}</tr></tfoot>` : ''}</table></div>` : '';
   const confirm = pick ? `<div class="pick" role="group" aria-label="Adopt ${esc(bare(pick.name))}"><p><strong>Adopt ${rich(pick.name)}?</strong> You accept: ${rich(pick.givesUp)}${researchedNote(st)}</p>
-    <div class="actions"><button class="btn primary" type="button" data-study-adopt="${st.slug}" data-option="${pick.id}">${icon('check')}Adopt ${rich(pick.name)}</button><button class="btn quiet" type="button" data-study-pick="${st.slug}:">${icon('close')}Cancel</button></div></div>` : '';
+    <div class="actions"><button class="btn primary" type="button" data-study-adopt="${st.slug}" data-option="${pick.id}" aria-label="Adopt ${esc(bare(pick.name))}">Adopt</button><button class="btn quiet" type="button" data-study-pick="${st.slug}:">Cancel</button></div></div>` : '';
   return `<section class="panel study-sec" id="study-options" aria-labelledby="h-opts">${cardHead('Options', '', 'h-opts')}${table}${confirm}
     ${out.length ? `<p class="ruled small soft">Ruled out early: ${out.map(o => `<strong>${rich(o.name)}</strong> (${rich(o.ruledOut)})`).join('; ')}</p>` : ''}</section>`;
 }
@@ -144,7 +144,7 @@ function walkPanel(st){
       ${qa.map(x => `<div class="qa"><p class="small"><strong>You asked:</strong> ${rich(x.q)}</p><p class="small soft">${x.a ? rich(x.a) : 'Waiting for agent'}</p></div>`).join('')}
       ${ask ? `<form id="study-ask-${n + 1}" data-study-ask="${slug}" data-step="${n + 1}" class="actions"><label class="sr" for="sq-${n + 1}">Ask about step ${n + 1}</label><input type="text" id="sq-${n + 1}" placeholder="Ask about this step"><button class="btn" type="submit">Ask</button></form>` : ''}</div>`; };
   return `<section class="panel study-sec" id="study-walkthrough" aria-labelledby="h-walk"><div class="panel-h"><h2 id="h-walk">${title}</h2>
-    ${st.steps.length > 1 ? action(all ? 'Show one step at a time' : 'Show all steps', all ? 'less' : 'down', { attrs: `data-steps-all="${slug}"` }) : ''}</div>
+    ${st.steps.length > 1 ? action(all ? 'Show one' : 'Show all', { aria: all ? 'Show one step at a time' : 'Show all steps', attrs: `data-steps-all="${slug}"` }) : ''}</div>
     ${all ? `<div>${st.steps.map((s, n) => picture(s) + body(n, false)).join('')}</div>`
       : `${picture(st.steps[i])}<div class="walk"><ol class="steplist">${st.steps.map((s, n) => `<li><button type="button" data-study-step="${slug}:${n}" ${n === i ? 'aria-current="step"' : ''}><span class="stepn">${n + 1}</span><span>${rich(s.title)}</span></button></li>`).join('')}</ol>${body(i)}</div>`}</section>`;
 }

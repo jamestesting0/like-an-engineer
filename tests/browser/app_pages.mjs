@@ -352,7 +352,7 @@ try {
     for (const page of ['#/features', '#/features/order-a-cake', '#/map/flows', '#/history/decisions']) { await go(page); ns.push(...await run(`[...document.querySelectorAll('#main .tabs .n, #main .tabs .cnt')].map(n => location.hash + ' ' + n.textContent)`)); }
     const add = await run(`[...document.querySelectorAll('#main a[href="#/decisions/review"]')].map(a => a.textContent)`);
     check('no tab shows a count', !ns.length, JSON.stringify(ns));
-    check('“Add 1 reason”, not “Add reasons (1)”', add.some(t => /^Add \d+ reasons?$/.test(t)) && !add.some(t => /\(/.test(t)), JSON.stringify(add));
+    check('“Add reason”, not “Add reasons (1)”: two words, the count in its accessible name', add.some(t => /^Add reasons?$/.test(t)) && !add.some(t => /\(|\d/.test(t)), JSON.stringify(add));
   });
 
   await section('the guide and the Files tab count files by one rule', async () => {
@@ -419,9 +419,9 @@ try {
   await section('Take back lines up with the text above it', async () => {
     const id = await run(`allReqs().find(r => showsConfirmation(r, delivery(r)))?.id`);
     await go(`#/features/${await run(`featOfId('${id}').slug`)}/req/${id}`);
-    const x = await run(`(() => { const b = document.querySelector('[data-takeback]'), dd = b.closest('dd'), r = document.createRange(); r.selectNodeContents(b); const t = [...r.getClientRects()].find(q => q.width > 20) || b.querySelector('svg').getBoundingClientRect();
-      return [Math.round(b.querySelector('svg').getBoundingClientRect().left), Math.round(dd.getBoundingClientRect().left)]; })()`);
-    check('its icon starts on the text column', Math.abs(x[0] - x[1]) <= 1, JSON.stringify(x));
+    const x = await run(`(() => { const b = document.querySelector('[data-takeback]'), dd = b.closest('dd'), r = document.createRange(); r.selectNodeContents(b); const t = [...r.getClientRects()].find(q => q.width > 20);
+      return [Math.round(t.left), Math.round(dd.getBoundingClientRect().left)]; })()`);
+    check('its words start on the text column', Math.abs(x[0] - x[1]) <= 1, JSON.stringify(x));
   });
   // Review 4 (round 6): Details repeating the line above, cards of two widths, a bare /command, Places "None yet"
   // beside a guide that says where it runs, a Not now missing on one item, a faint selected item in light.
@@ -498,9 +498,9 @@ try {
     const g = await run(`(() => { const m = document.getElementById('main'), learned = m.querySelector('#learned');
       return { buttons: m.querySelectorAll('[data-learn]').length, check: learned?.querySelector('a[href="#/guide/learned"]')?.textContent.trim() || null,
         techs: [...m.querySelectorAll('#g-health summary')].filter(s => s.textContent.trim() === 'Technical detail').length,
-        none: !D.adoption?.learned?.length, export: !!m.querySelector('[data-export-guide] use[href="#i-download"]'), origin: [...m.querySelectorAll('.steps .small.soft')].some(x => /From project history/.test(x.textContent)) }; })()`);
-    check('What LAE learned is a short card with Check them, never a column of Right / Not quite', g.buttons === 0 && (g.none || /Check them|See what it learned/.test(g.check || '')), JSON.stringify(g));
-    check('…Risks open row by row, no "Technical detail" disclosures; Export shows a download; How it got here says no origin on every row', g.techs === 0 && g.export && !g.origin, JSON.stringify(g));
+        none: !D.adoption?.learned?.length, export: (m.querySelector('[data-export-guide]')?.textContent || '').trim() === 'Export guide', origin: [...m.querySelectorAll('.steps .small.soft')].some(x => /From project history/.test(x.textContent)) }; })()`);
+    check('What LAE learned is a short card with Check them, never a column of Right / Not quite', g.buttons === 0 && (g.none || /Check them|See all/.test(g.check || '')), JSON.stringify(g));
+    check('…Risks open row by row, no "Technical detail" disclosures; Export says what it exports; How it got here says no origin on every row', g.techs === 0 && g.export && !g.origin, JSON.stringify(g));
     await go('#/guide/learned');
     check('#/guide/learned asks one thing at a time', await run(`!!document.querySelector('#main [data-review="learned"] .review-n') || !!document.querySelector('#main .panel.empty')`));
   });

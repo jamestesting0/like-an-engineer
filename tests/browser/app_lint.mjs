@@ -62,7 +62,13 @@ const MARKERS = String.raw`function markerOffsets(root, ok) {
   st.remove(); return out; }`;
 
 /* ----- the checks, run inside the page ----- */
-const LINT = String.raw`(() => { ${INSET} ${MARKERS}
+/* ----- button labels longer than two words that are needed, each with its reason (rule 25) ----- */
+const BUTTON_WORDS_OK = [
+];
+
+const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${BUTTON_WORDS_OK.map(String).join(', ')}];
+  // The settled layout is what is measured: a disclosure that opens with an animation is checked open, not half way.
+  if (!document.getElementById("lint-still")) document.head.insertAdjacentHTML("beforeend", "<style id=\"lint-still\">*,*::before,*::after,::details-content{transition:none!important;animation:none!important}</style>");
   const out = [], main = document.getElementById('main');
   // What the owner can open is checked open: every disclosure, closed again afterwards.
   const closed = [...main.querySelectorAll('details:not([open])')]; closed.forEach(d => { d.open = true; });
@@ -329,10 +335,10 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS}
   // page that's too wide.)
   { const W = window.__laeWidth || window.innerWidth; if (document.documentElement.scrollWidth > W + 1) add('page-wide', main, 'the page is ' + document.documentElement.scrollWidth + 'px wide on a ' + W + 'px screen'); }
 
-  // 20. Every status chip is filled: a soft tone behind its words, no outline of its own.
-  for (const c of main.querySelectorAll('.chip')) { if (!vis(c) || !shown(c) || diagram(c)) continue; const s = getComputedStyle(c);
-    const a = backOf(c)[0], b = backOf(c.parentElement)[0], filled = (rgba(s.backgroundColor) || [0, 0, 0, 0])[3] > 0 && a.slice(0, 3).reduce((d, v, i) => d + Math.abs(v - b[i]), 0) > 8, outlined = parseFloat(s.borderTopWidth) > 0 && s.borderTopColor !== 'rgba(0, 0, 0, 0)' && s.borderTopColor !== s.backgroundColor;
-    if (!filled || outlined) add('outline-chip', c, (filled ? '' : 'no fill of its own') + (outlined ? ' an outline ' + s.borderTopColor : '')); }
+  // 20. A status is a thin outlined pill in its colour (the owner's choice, 6B): an outline, no fill of its own, no icon.
+  for (const c of main.querySelectorAll('.chip, .st')) { if (!vis(c) || !shown(c) || diagram(c)) continue; const s = getComputedStyle(c);
+    const filled = (rgba(s.backgroundColor) || [0, 0, 0, 0])[3] > 0, outlined = parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== 'none' && !/^rgba\(0, 0, 0, 0\)$|^transparent$/.test(s.borderTopColor), glyph = [...c.querySelectorAll('svg')].some(vis);
+    if (filled || !outlined || glyph) add('status-pill', c, [filled && 'a fill ' + s.backgroundColor, !outlined && 'no outline', glyph && 'an icon'].filter(Boolean).join(', ')); }
 
   // 21. A count beside a heading, tab or row is a number alone: its unit is in its tooltip and for screen readers.
   const visibleText = el => [...el.childNodes].map(n => n.nodeType === 3 ? n.textContent : n.nodeType === 1 && !n.matches('.sr') ? visibleText(n) : '').join('');
@@ -360,6 +366,33 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS}
       const k = [list, use, Math.round(b.getBoundingClientRect().left)]; let key = [...cols.keys()].find(x => x[0] === k[0] && x[1] === k[1] && x[2] === k[2]);
       if (!key) cols.set(key = k, []); cols.get(key).push(b); }
     for (const bs of cols.values()) if (bs.length > 3) add('icon-column', bs.at(-1), bs.length + ' identical icon buttons down one list, all shown'); }
+  // 25. A button says its action in at most two words, a verb first ("Adopt", "Not now", "Show all"); what it acts on is
+  // in the heading or text around it and in its accessible name. Checked on every button the page has, the sidebar's
+  // and those in forms not open yet included; not on what only looks like a button because it is a row, a tab, a
+  // heading, a status, a reference to a source or a box of a diagram (its words are the content it opens).
+  const words = el => [...el.childNodes].map(n => n.nodeType === 3 ? n.textContent : n.nodeType === 1 && !n.matches('.sr, kbd, svg') && getComputedStyle(n).display !== 'none' ? words(n) : '').join(' ');
+  for (const b of document.querySelectorAll('.app :is(button, a.btn, [role=button], input[type=submit], input[type=button])')) {
+    if (diagram(b) || b.matches('[role=tab], .rowlink, .req > button, .fsec-t, .fpart-t, .mbox, .chip, .ref, .steplist button, .jump .pill') || b.closest('.tabs, .segc, .seg-switch, .crumbs')) continue;
+    const label = (b.matches('input') ? b.value : words(b)).trim().replace(/\s+/g, ' ');
+    if (label.split(' ').filter(w => /[\p{L}\d]/u.test(w)).length > 2 && !BUTTON_WORDS_OK.some(re => re.test(label))) add('button-words', b, JSON.stringify(label) + ': at most two words, the subject in the text around it'); }
+
+  // 26. Who does a step is an icon only (the owner's choice): never "You" or "Your agent" written beside it, and its
+  // name in its tooltip and accessible name.
+  for (const a of main.querySelectorAll('.actor')) { if (!vis(a) || !shown(a)) continue;
+    if (!a.getAttribute('aria-label') || !a.getAttribute('title')) add('actor-words', a, 'an actor icon without its name in a tooltip and accessible name');
+    if (words(a).trim()) add('actor-words', a, 'words inside an actor icon: ' + JSON.stringify(words(a).trim()));
+    for (const n of [a.previousSibling, a.nextSibling]) { const t = (n?.textContent || '').trim(); if (/^(you|your agent|agent|your coding agent)$/i.test(t)) add('actor-words', a, JSON.stringify(t) + ' written beside an actor icon'); } }
+
+  // 27. Four text sizes and two weights beyond regular (DESIGN.md, Type): 26 px page titles, 16 px section titles, 15 px
+  // body, 13 px meta; 600 for titles, 500 for row titles and controls. Code, the logo and diagrams are drawn as they are.
+  { const SIZES = [13, 15, 16, 26], WEIGHTS = [400, 500, 600], seen = new Set();
+    for (const n of texts) { const el = n.parentElement; if (seen.has(el) || diagram(el) || !main.contains(el) || el.closest('code, pre, kbd, .mono, .id, .brand, .pop')) continue; seen.add(el);
+      const s = getComputedStyle(el), px = parseFloat(s.fontSize), w = +s.fontWeight;
+      if (!SIZES.some(x => Math.abs(x - px) < 0.3)) add('type-size', el, px + 'px, not one of ' + SIZES.join(', '));
+      else if (!WEIGHTS.includes(w)) add('type-weight', el, 'weight ' + w + ', not one of ' + WEIGHTS.join(', ')); } }
+
+  // 28. A row that opens something is never an underlined link: the row is the target.
+  for (const a of main.querySelectorAll('.rowlink, tr[data-href] a')) if (vis(a) && shown(a) && getComputedStyle(a).textDecorationLine.includes('underline')) add('underlined-row', a, 'an underlined row title');
   closed.forEach(d => { d.open = false; });
   return out;
 })()`;

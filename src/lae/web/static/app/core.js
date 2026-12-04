@@ -114,7 +114,7 @@ function cmdBlock(lines, said = ''){
     // A closing "\" stays with the word before it, never wrapped onto a line of its own.
     if (kind === 'cmd') n++;
     html += `<span class="${kind}">${c.replace(/ \\$/, '\u00a0\\').split(' ').map(w => `<span class="w">${esc(w).replace(/\u00a0/g, ' ')}</span>`).join(' ')}</span>`; cont = !note && /\\$/.test(c); }
-  return `${disclosure(n > 1 ? 'Exact commands' : 'Exact command', `<div class="cmdwrap"><pre class="cmds">${html}</pre><button class="btn small quiet" type="button" data-copy-cmds="1"${said ? ` aria-label="Copy the commands: ${esc(said)}"` : ''}>${icon('copy')}Copy</button></div>`, 'more rb')}`;
+  return `${disclosure(n > 1 ? 'Exact commands' : 'Exact command', `<div class="cmdwrap"><pre class="cmds">${html}</pre><button class="btn small quiet" type="button" data-copy-cmds="1"${said ? ` aria-label="Copy the commands: ${esc(said)}"` : ''}>Copy</button></div>`, 'more rb')}`;
 }
 // A guide section written as labelled paragraphs or items ("**Runtime.** Python 3.12", "- **Settings:** …"): a row per
 // label, the label in a narrow column and one plain sentence beside it; everything else the agent wrote for that label
@@ -329,4 +329,4 @@ const shortClause = s => { const first = s.split(/[;:.](?=\s|$)/)[0].trim();
   return first.length > 140 ? wordCut(first, 140) : first + (first.length < s.replace(/\.$/, '').trim().length ? '…' : ''); };
 const cap = t => t ? t[0].toUpperCase() + t.slice(1) : '';
 const lc = t => t ? t[0].toLowerCase() + t.slice(1) : '';
-const notFound = () => `<div class="page"><h1>Page not found</h1>${emptyCard('Nothing is at this address. It may have moved or been removed.', action('Go to Home', 'home', { href: '#/home' }))}</div>`;
+const notFound = () => `<div class="page"><h1>Page not found</h1>${emptyCard('Nothing is at this address. It may have moved or been removed.', action('Go home', { href: '#/home' }))}</div>`;

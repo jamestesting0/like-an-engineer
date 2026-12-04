@@ -145,10 +145,10 @@ function wfStepDetail(w, steps, n){
   const facts = [
     s.does && `<li>${icon('leaves')}<span>${rich(cap(s.does))}</span></li>`,
     s.stop && `<li>${icon('flag')}<span>Only after ${rich(s.stop)}</span></li>`,
-    s.who.toLowerCase() === 'you' && `<li>${icon('flag')}<span>Your agent waits for you here</span></li>`,
     ...s.branches.map(b => `<li>${icon('chev')}<span>${branchText(b)}</span></li>`),
     change && `<li>${icon('undo')}<span>${change.was ? `In version ${w.installed.version}: ${rich(stepWords(change.was))}` : `New in version ${w.waiting.version}`}</span></li>`].filter(Boolean);
-  return `<p class="small soft">Step ${s.n} · ${esc(s.who || 'No one named')}</p><p class="wft">${rich(s.text)}</p>${facts.length ? `<ul class="wffacts">${facts.join('')}</ul>` : ''}`;
+  // The step's number and who does it (an icon, named in its tooltip); a step of yours is where your agent waits.
+  return `<p class="wfstep-h"><span class="stepn">${s.n}</span>${actor(s.who)}${s.who.toLowerCase() === 'you' ? chip('Waits for you', 'warn') : ''}</p><p class="wft">${rich(s.text)}</p>${facts.length ? `<ul class="wffacts">${facts.join('')}</ul>` : ''}`;
 }
 /* Map or Steps for one version. `key` names it for the diagram's scroll position: the workflow, or `<id>@v<n>`. */
 function wfFlow(w, steps, key, sel, top = ''){
@@ -156,7 +156,7 @@ function wfFlow(w, steps, key, sel, top = ''){
   if (!steps.length) return `<section class="panel">${top}${emptyLine(`No steps yet. Your agent writes them.`)}</section>`;
   const n = steps.some(s => s.n === sel) ? sel : steps[0].n;
   // The list marks the selected step too, and a click or Enter on another selects it, as on the map.
-  if (wfView() === 'steps') return `<section class="panel" aria-label="Steps">${top}<div style="padding:4px 20px 14px"><ol class="steps wfsteps" data-wf="${key}">${steps.map(s => `<li data-wstep="${s.n}" tabindex="0"${s.n === n ? ' class="sel" aria-current="step"' : ''}><span>${rich(s.text)}${changed.has(s.n) ? ' ' + chip('Changed', 'accent') : ''}${s.branches.map(b => `<br><span class="small soft">${branchText(b)}</span>`).join('')}${s.does ? `<br><span class="small lvline">${icon('leaves')}<span>${rich(cap(s.does))}, only after ${rich(s.stop)}</span></span>` : ''}</span><span class="who">${esc(s.who || 'No one named')}</span></li>`).join('')}</ol></div></section>`;
+  if (wfView() === 'steps') return `<section class="panel" aria-label="Steps">${top}<div style="padding:4px 20px 14px"><ol class="steps wfsteps" data-wf="${key}">${steps.map(s => `<li data-wstep="${s.n}" tabindex="0"${s.n === n ? ' class="sel" aria-current="step"' : ''}>${actor(s.who)}<span>${rich(s.text)}${changed.has(s.n) ? ' ' + chip('Changed', 'accent') : ''}${s.branches.map(b => `<br><span class="small soft">${branchText(b)}</span>`).join('')}${s.does ? `<br><span class="small lvline">${icon('leaves')}<span>${rich(cap(s.does))}, only after ${rich(s.stop)}</span></span>` : ''}</span></li>`).join('')}</ol></div></section>`;
   return `<section class="panel" aria-label="Map">${top}<div class="flowwrap" data-wf="${key}">${wfSvg(w.title, steps, n, changed)}</div>
     ${leaves ? `<div class="legend"><span><svg class="i lv" style="width:15px;height:15px"><use href="#i-leaves"/></svg>Leaves this computer</span></div>` : ''}
     <div class="wfdetail" id="wfdetail" aria-live="polite">${wfStepDetail(w, steps, n)}</div></section>`;
@@ -169,7 +169,7 @@ function wfVersionRows(w){
   // The owner took back an approval: say what that did, until the agent proposes a new version.
   const tb = w.takenBack, rows = [];
   if (w.waiting) rows.push(`<div class="verrow"><span><strong>Version ${w.waiting.version}</strong> <span class="soft">· proposed ${esc(w.waiting.date)} by your agent · not approved yet</span></span>
-    <span class="actions"><button class="btn primary" type="button" data-wf-approve="${w.id}">${icon('check')}Approve version ${w.waiting.version}</button><button class="btn" type="button" data-wf-changes="${w.id}" aria-expanded="${!!(UI.wf.notes['changes:' + w.id] || UI.wf.open['changes:' + w.id])}">Ask for changes</button><button class="btn quiet" type="button" data-wf-decline="${w.id}">${icon('close')}Decline</button></span>
+    <span class="actions"><button class="btn primary" type="button" data-wf-approve="${w.id}" aria-label="Approve version ${w.waiting.version}">Approve</button><button class="btn" type="button" data-wf-changes="${w.id}" aria-expanded="${!!(UI.wf.notes['changes:' + w.id] || UI.wf.open['changes:' + w.id])}">Request changes</button><button class="btn quiet" type="button" data-wf-decline="${w.id}">Decline</button></span>
     <p class="small soft note">Approving installs it for every coding app you use. Nothing runs now.</p>${refused('waiting')}${asked}${form('changes', 'What should change?', 'Save request')}</div>`);
   if (w.installed) rows.push(`<div class="verrow"><span><strong>In use · version ${w.installed.version}</strong> <span class="soft">· approved ${esc(w.installed.approved)}</span></span>
     <span class="actions"><button class="btn small" type="button" data-wf-retire="${w.id}" aria-expanded="${!!(UI.wf.notes['retire:' + w.id] || UI.wf.open['retire:' + w.id])}">Retire</button></span>
@@ -221,14 +221,14 @@ function vWorkflow(id, tab, extra){
   const old = tab === 'versions' && extra ? w.versions.find(v => v.version === +extra) : null;
   let body;
   if (old) body = wfFlow(w, old.steps, `${id}@v${old.version}`, null,
-    `<div class="verrow"><span><strong>Version ${old.version}</strong> <span class="soft">· approved ${esc(old.approved)} · read-only</span></span>${action('Back to the latest version', 'back', { href: `#/workflows/${id}` })}</div>`);
+    `<div class="verrow"><span><strong>Version ${old.version}</strong> <span class="soft">· approved ${esc(old.approved)} · read-only</span></span>${action('See latest', { aria: 'See latest version', href: `#/workflows/${id}` })}</div>`);
   else if (tab === 'flow') body = wfFlow(w, shown, id, sel);
   else if (tab === 'activity') { const OUT = {done:'Done', partial:'Partly done', abandoned:'Stopped', inconclusive:'Inconclusive', 'in-progress':'In progress', 'no-code-change':'Done, no code change'};
     body = `<section class="panel"><ul class="list">${w.activity.map(u => `<li><a class="t" href="#/activity/${u.id}" style="color:inherit;text-decoration:none">${rich(u.title)}</a><p class="small soft">${[u.date ? fmtShort(u.date) : '', `<a href="#/workflows/${id}/versions/${u.version}">version ${u.version}</a>`,
       u.undone ? 'Undone' : u.corrected ? `<span class="t-warn">${OUT[u.outcome]} · needed a correction</span>` : OUT[u.outcome] || ''].filter(Boolean).join(' · ')}</p></li>`).join('')}</ul>
-      ${w.notes.length ? `<div class="detail" style="border-top:1px solid var(--line2);padding-top:16px"><h3 style="font-size:13.5px;color:var(--ink3);margin-bottom:6px">Notes</h3><ul style="margin:0;padding-left:18px">${w.notes.map(x => `<li>${rich(x)}</li>`).join('')}</ul></div>` : ''}
+      ${w.notes.length ? `<div class="detail" style="border-top:1px solid var(--line2);padding-top:16px"><h3 style="font-size:13px;color:var(--ink3);margin-bottom:6px">Notes</h3><ul style="margin:0;padding-left:18px">${w.notes.map(x => `<li>${rich(x)}</li>`).join('')}</ul></div>` : ''}
       <p class="small muted" style="padding:0 20px 14px">Uses on another computer, or in sessions LAE didn’t record, don’t show here.</p></section>`; }
-  else body = `<section class="panel">${w.versions.map(v => `<div class="verrow"><span><strong>Version ${v.version}</strong> <span class="soft">· approved ${esc(v.approved)}${v.withdrawn ? ' · approval taken back' : ''}${w.installed?.version === v.version ? ' · in use' : ''}</span></span>${w.installed?.version === v.version && !w.waiting ? '' : `<a class="btn small quiet" href="#/workflows/${id}/versions/${v.version}">${icon('go')}View</a>`}${v.changes.length ? `<div class="note">${wfChanges(v.changes, v.steps)}</div>` : ''}</div>`).join('')}</section>`;
+  else body = `<section class="panel">${w.versions.map(v => `<div class="verrow"><span><strong>Version ${v.version}</strong> <span class="soft">· approved ${esc(v.approved)}${v.withdrawn ? ' · approval taken back' : ''}${w.installed?.version === v.version ? ' · in use' : ''}</span></span>${w.installed?.version === v.version && !w.waiting ? '' : `<a class="btn small quiet" href="#/workflows/${id}/versions/${v.version}">View</a>`}${v.changes.length ? `<div class="note">${wfChanges(v.changes, v.steps)}</div>` : ''}</div>`).join('')}</section>`;
   const facts = [
     (w.installed || w.waiting) && `<section><h3>${changing ? `What version ${w.installed.version} does that leaves this computer` : 'What your agent will do that leaves this computer'}</h3>${leaves.length ? `<ul class="wfleaves">${leaves.map(s => `<li>${icon('leaves')}<span>Step ${s.n} · ${rich(cap(s.does))}, only after ${rich(s.stop)}</span></li>`).join('')}</ul>` : '<p class="soft">Nothing. Everything stays on this computer.</p>'}</section>`,
     (w.learnedFrom || w.checkedRuns) && `<section><h3>Learned from</h3>${w.learnedFrom ? `<p>${rich(cap(w.learnedFrom.replace(/\.$/, '')))}.</p>` : ''}${w.checkedRuns ? `<p class="small soft" style="margin-top:4px">${rich(w.checkedRuns)}</p>` : ''}</section>`,

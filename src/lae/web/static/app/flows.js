@@ -31,14 +31,14 @@ function flowList(fl, steps, branches, {base = null, sel = null, hi = null} = {}
     const n = i + 1, on = sel === n, cls = on ? ' sel' : hi == null ? '' : i === hi ? ' hi' : ' dim';
     // "Show on map" sits at the right of the step's first line, in room every step keeps there, so selecting a step
     // moves nothing below it, and the words below that line use the row's whole width (on a phone, the part's line).
-    const show = !base ? '' : `<span class="fl-act">${on && Object.hasOwn(D.comps, s.c) ? action('<span class="fl-show-t">Show on map</span>', 'map', { href: partHref(s.c), cls: 'fl-show', attrs: `aria-label="Show ${esc(name(s.c))} on the map"` }) : ''}</span>`;
+    const show = !base ? '' : `<span class="fl-act">${on && Object.hasOwn(D.comps, s.c) ? action('<span class="fl-show-t">Show map</span>', { href: partHref(s.c), cls: 'fl-show', ic: 'map', attrs: `aria-label="Show map: ${esc(name(s.c))}"` }) : ''}</span>`;
     // The code's own names in a step go to its Technical detail.
     const [said, names] = ownerWords(s.text), tech = [...s.tech, ...names];
     const step = `<div class="fl-row fl-step${cls}" data-fstep="${n}"${base ? ' tabindex="0"' : ''}${on ? ' aria-current="step"' : ''}><span class="stepn">${n}</span>
       <div class="fl-body">${show}<p class="fl-text">${once(s.c)}<span class="fl-say">${rich(said)}</span>${s.added ? ' ' + chip('New or reworded in this version', 'accent') : ''}</p>
         ${tech.length ? `${disclosure('Technical detail', `<p class="mono">${tech.map(esc).join('<br>')}</p>`)}` : ''}</div></div>`;
     const branchRows = branches.filter(b => b.after === i).map(b => `<div class="fl-row fl-branch${b.back != null ? ' loop' : ''}"><span></span>
-      <div class="fl-if"><p class="fl-cond">${b.back != null ? icon('undo') : ''}${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? action(`Back to step ${b.back}`, 'up', { href: stepHref(b.back) }) : `Back to step ${b.back}`) : `${once(b.c)}${rich(b.t)}`}</p></div></div>`).join('');
+      <div class="fl-if"><p class="fl-cond">${b.back != null ? icon('undo') : ''}${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? `Back to <a href="${stepHref(b.back)}">step ${b.back}</a>` : `Back to step ${b.back}`) : `${once(b.c)}${rich(b.t)}`}</p></div></div>`).join('');
     return `<li>${step}${branchRows}</li>`; }).join('');
   return `<div class="flowlist"${base ? ` data-base="${base}"` : ''}><ol aria-label="${esc(bare(fl.title))}: ${plural(steps.length, 'step')}">${rows}</ol></div>`;
 }
@@ -72,17 +72,17 @@ function flowPanel(fl, extra){
   // other versions are rows under it.
   const verLine = x => `<strong>Version ${x.v}</strong> · approved ${esc(x.approved)}${x.note ? ' · ' + rich(x.note) : ''}`;
   let ver = '', acts = '', rows = '';
-  if (old) { ver = `${verLine(old)} · an older version, read-only`; acts = action('Back to the latest version', 'back', { href: flowHref(fl) }); }
+  if (old) { ver = `${verLine(old)} · an older version, read-only`; acts = action('See latest', { aria: 'See latest version', href: flowHref(fl) }); }
   else {
     if (fl.draft) { ver = `<strong>Draft version ${fl.draft.v}</strong> · written ${fl.draft.written ? esc(fl.draft.written) + ' ' : ''}by your agent`;
-      acts = fl.steps.length ? `<button class="btn primary" type="button" data-approve-flow="${fl.id}">${icon('check')}Approve version ${fl.draft.v}</button>` : ''; }
+      acts = fl.steps.length ? `<button class="btn primary" type="button" data-approve-flow="${fl.id}" aria-label="Approve version ${fl.draft.v}">Approve</button>` : ''; }
     else if (fl.versions.length) { const x = fl.versions[0];
       ver = `${verLine(x)}${used.length ? ` · used by ${used.map(l => `<a href="#/activity/${l.id}">${rich(l.title)}</a>`).join(', ')}` : ''}`;
-      acts = fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">${icon('undo')}Withdraw approval</button>` : ''; }
+      acts = fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">Withdraw approval</button>` : ''; }
     // A flow read from the code says so in its header line, once (said in a row of its own, on every flow, it read
     // as the flow's introduction).
     if (fl.learned && !ver) ver = `Read from the code by your agent${fl.learned !== 'now' ? ` when LAE started, ${fmtShort(fl.learned)}` : ''}`;
-    rows += fl.versions.slice(fl.draft ? 0 : 1).map(x => `<div class="verrow"><span>${verLine(x).replace('</strong> ·', '</strong> <span class="soft">·')}</span></span><span class="actions"><a class="btn small quiet" href="${flowHref(fl)}/v${x.v}">${icon('go')}View</a>${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
+    rows += fl.versions.slice(fl.draft ? 0 : 1).map(x => `<div class="verrow"><span>${verLine(x).replace('</strong> ·', '</strong> <span class="soft">·')}</span></span><span class="actions"><a class="btn small quiet" href="${flowHref(fl)}/v${x.v}">View</a>${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">Withdraw approval</button>` : ''}</span></div>`).join('');
   }
   // The flow's name is on the pill above it (or a procedure's page title), so its heading is for screen readers, and
   // shows in full screen, where the pill isn't.

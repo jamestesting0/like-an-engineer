@@ -309,9 +309,9 @@ try {
       && s.querySelector('p').textContent === 'Also 1 thing runs by itself and 1 command for maintainers.'; })()`),
     await run(`document.querySelector('#compdetail .mcan')?.innerHTML`));
   // Each number once in the details (More open here): the heading's count isn't said again on its button, the file count once.
-  check('…saying each number once: how many files once, beside Show in Files; Open and Show all without a count', await run(`(() => { const d = document.getElementById('compdetail'), n = D.comps['order-server'].fileCount;
+  check('…saying each number once: how many files once, beside Show files; Open and Show all without a count', await run(`(() => { const d = document.getElementById('compdetail'), n = D.comps['order-server'].fileCount;
     const said = (d.innerText.match(new RegExp('\\\\b' + n + '[\\\\s\\\\u00a0]files?\\\\b', 'g')) || []).length;
-    return said === 1 && /Show in Files/.test(d.querySelector('.mfilesline')?.textContent || '') && ![...d.querySelectorAll('[data-open], .mcan a')].some(a => /\\d/.test(a.textContent)); })()`),
+    return said === 1 && /Show files/.test(d.querySelector('.mfilesline')?.textContent || '') && ![...d.querySelectorAll('[data-open], .mcan a')].some(a => /\\d/.test(a.textContent)); })()`),
     await run(`document.getElementById('compdetail').innerText.replace(/\\s+/g, ' ').slice(0, 400)`));
   await size(390, 844, true);
   await go('#/map/part/order-server');

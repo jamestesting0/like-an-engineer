@@ -5,11 +5,11 @@
 /* `grouped`: the row sits under a heading that already says what to do ("Try these"). */
 function needRow(it, grouped){
   // Not now names its row for screen readers: a list of them is otherwise "Not now, Not now".
-  const blk = blocks(it), defer = t => it.kind === 'workflow' ? ` ${action('Not now', 'activity', { attrs: `data-wf-notnow="${it.wf.id}" aria-label="Not now: ${plainOf(t)}"` })}`
-    : !blk && ['try','trygroup','learned','reasons','flow','flows','proc','procs','read','playbook'].includes(it.kind) ? ` ${action('Not now', 'activity', { attrs: `data-defer="${needKey(it)}" aria-label="Not now: ${plainOf(t)}"` })}` : '';
-  // A "·" stays at the end of the line before it, so a wrapped line never starts with one.
+  const blk = blocks(it), defer = t => it.kind === 'workflow' ? ` ${action('Not now', { attrs: `data-wf-notnow="${it.wf.id}" aria-label="Not now: ${plainOf(t)}"` })}`
+    : !blk && ['try','trygroup','learned','reasons','flow','flows','proc','procs','read','playbook'].includes(it.kind) ? ` ${action('Not now', { attrs: `data-defer="${needKey(it)}" aria-label="Not now: ${plainOf(t)}"` })}` : '';
+  // A "·" stays at the end of the line before it, so a wrapped line never starts with one. Not now sits at the row's end.
   const row = (ic, href, title, why) => { const note = [why, waitText(needSince(it)).replace(/^ · /, '')].filter(Boolean).join(' · ').replace(/ · /g, '\u00a0· ');
-    return `<li data-need="${it.kind}" data-card="${esc(needKey(it))}"><div class="need">${icon(ic)}<div><a class="rowlink" href="${href}"><span class="t">${title}</span></a><p class="why">${note}${defer(title) ? `${note ? ' ' : ''}<span class="nowrap">${note ? '· ' : ''}${defer(title).trim()}</span>` : ''}</p></div></div></li>`; };
+    return `<li data-need="${it.kind}" data-card="${esc(needKey(it))}"><div class="need">${icon(ic)}<div><a class="rowlink" href="${href}"><span class="t">${title}</span></a>${note ? `<p class="why">${note}</p>` : ''}</div>${defer(title) ? `<span class="need-act">${defer(title).trim()}</span>` : ''}</div></li>`; };
   if (it.kind === 'question') { const q = it.q; return row('q', `#/needs/${q.id}`, rich(q.text), rich(it.f.title)); }
   if (it.kind === 'plan') return row('plan', `#/plans/${it.p.key}`, `Approve: ${rich(it.p.title)}`, it.p.costShort ? `Cost: ${rich(it.p.costShort)}` : esc(feat(it.p.feature)?.title || it.p.scope || ''));
   if (it.kind === 'workflow') return row('workflow', `#/workflows/${it.wf.id}`, `${it.wf.installed ? 'Your agent suggests a change to a workflow' : 'Your agent suggests a workflow'}: ${rich(it.wf.title)}`, wfNeedWhy(it.wf));
@@ -27,11 +27,11 @@ function needRow(it, grouped){
   if (it.kind === 'blocked') return row('alert', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Only you can unblock: ${rich(it.r.text)}`, rich(it.r.blockedBy));
   if (it.kind === 'client') return row('note', '#/needs/client', `${plural(it.qs.length,'question')} for ${esc(D.project.client)}`, `Copy ${it.qs.length > 1 ? 'them' : 'it'} into a message to ${esc(D.project.client)}, then record the ${it.qs.length > 1 ? 'answers' : 'answer'} here`);
   if (it.kind === 'ack') { const all = UI.acksAll || it.list.length <= 3, shown = all ? it.list : it.list.slice(0, 3);
-    const more = [shown.length > 1 && `<button class="btn small" type="button" data-ackall="${shown.map(x => esc(x.id)).join(' ')}">${icon('check')}${all ? 'All correct' : `All ${shown.length} correct`}</button>`,
-      !all && action(`Show ${it.list.length - shown.length} more`, 'down', { attrs: 'data-ackmore="1"' })].filter(Boolean).join('');
+    const more = [shown.length > 1 && `<button class="btn small" type="button" data-ackall="${shown.map(x => esc(x.id)).join(' ')}" aria-label="All ${shown.length} correct">All correct</button>`,
+      !all && action('Show more', { aria: `Show ${it.list.length - shown.length} more`, attrs: 'data-ackmore="1"' })].filter(Boolean).join('');
     const answer = x => `<span class="actions">${UI.ackConfirm === x.id
-      ? `<span class="small">${rich(withdrawQuestion(x))}</span>${action(x.kind === 'workflow-approve' ? 'Take back' : 'Withdraw', 'undo', { attrs: `data-ackno-sure="${esc(x.id)}"` })}<button class="btn quiet small" type="button" data-ackno-cancel="1">${icon('close')}Cancel</button>`
-      : `<button class="btn small" type="button" data-ackyes="${esc(x.id)}" aria-label="Right: ${esc(bare(x.text))}">Right</button><button class="btn quiet small" type="button" data-ackno="${esc(x.id)}" aria-label="That’s not right: ${esc(bare(x.text))}">${icon('close')}That’s not right</button>`}</span>`;
+      ? `<span class="small">${rich(withdrawQuestion(x))}</span>${action(x.kind === 'workflow-approve' ? 'Take back' : 'Withdraw', { attrs: `data-ackno-sure="${esc(x.id)}"` })}<button class="btn quiet small" type="button" data-ackno-cancel="1">Cancel</button>`
+      : `<span class="pair"><button class="btn small" type="button" data-ackyes="${esc(x.id)}" aria-label="Right: ${esc(bare(x.text))}">Right</button><button class="btn small" type="button" data-ackno="${esc(x.id)}" aria-label="Not right: ${esc(bare(x.text))}">Not right</button></span>`}</span>`;
     // One reply often settles several things at once: its words show once, with what it settled under them.
     const groups = []; shown.forEach(x => { const k = x.quote ? [x.who, x.quote, x.how].join('\n') : x.id, g = groups.find(y => y.k === k); if (g) g.xs.push(x); else groups.push({k, xs:[x]}); });
     const said = x => `in ${x.who === 'You' ? 'your' : x.who + '’s'} words`;
@@ -70,9 +70,9 @@ function qCard({q, f}, need, compact, grouped, inFeature){
       <div class="opts">${q.options.map(o => `<label class="opt"><input type="radio" name="a-${q.id}" value="${esc(o.v)}" ${o.rec && q.for !== 'client' ? 'checked' : ''}><span><b>${rich(o.v)}</b>${o.rec ? '<span class="small muted rec">· recommended</span>' : ''}<span class="c">${rich(o.c)}</span></span></label>`).join('')}
         <label class="opt"><input type="radio" name="a-${q.id}" value="__own"><span><b>Something else</b></span></label></div>
       <div class="own"><label class="lbl" for="own-${q.id}">Answer in your own words</label><input type="text" id="own-${q.id}" placeholder="e.g. 90 minutes, but never after 9 pm"></div></fieldset>
-      <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">${icon('check')}${q.for==='client' ? `Save ${esc(D.project.client)}’s answer` : (q.options.find(o => o.rec) ? `Save: ${rich(q.options.find(o => o.rec).v)}` : 'Save answer')}</button>
-      ${q.for==='client' ? `<button class="btn" type="button" data-copy-q="${q.id}">${icon('copy')}Copy as a message to ${esc(D.project.client)}</button>` : ''}
-      <button class="btn quiet" type="button" data-keep-open="${q.id}">${icon('activity')}Keep open</button>
+      <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit" aria-label="${q.for==='client' ? `Save ${esc(D.project.client)}’s answer` : (q.options.find(o => o.rec) ? `Save: ${esc(bare(q.options.find(o => o.rec).v))}` : 'Save answer')}">Save</button>
+      ${q.for==='client' ? `<button class="btn" type="button" data-copy-q="${q.id}" aria-label="Copy as a message to ${esc(D.project.client)}">Copy</button>` : ''}
+      <button class="btn quiet" type="button" data-keep-open="${q.id}">Keep open</button>
       ${q.for === 'client' ? `<span class="answered-by"><label class="lbl" for="via-${q.id}">Answered by</label><select id="via-${q.id}" name="via"><option value="self">You, for ${esc(D.project.client)}</option><option value="email">${esc(D.project.client)}, by email</option><option value="call">${esc(D.project.client)}, on a call</option><option value="message">${esc(D.project.client)}, by message</option><option value="in-person">${esc(D.project.client)}, in person</option></select></span>` : ''}</div>
     </form></article>`;
 }
@@ -82,9 +82,9 @@ function vNeeds(){
   const own = of('question'), appr = of('plan','agree','study','workflow','decision'), tries = of('retry','try','trygroup','blocked'), client = of('client')[0], review = of('flow','flows','proc','procs','ack','playbook','learned','reasons','read');
   const panel = (id, title, items) => items.length ? `<section class="panel" aria-labelledby="${id}">${cardHead(title, '', id)}<ul class="list">${items.map(it => needRow(it, true)).join('')}</ul></section>` : '';
   return `<div class="page"><div class="head"><h1>Needs you</h1></div>
-  ${UI.deferred.size ? `<p class="small soft" style="margin:-8px 0 16px">${plural(UI.deferred.size, 'thing')} put off until the next release ${action('Show again', 'undo', { attrs: 'data-undefer="1"' })}</p>` : ''}<div class="stack">
+  ${UI.deferred.size ? `<p class="small soft" style="margin:-8px 0 16px">${plural(UI.deferred.size, 'thing')} put off until the next release ${action('Show again', { attrs: 'data-undefer="1"' })}</p>` : ''}<div class="stack">
     ${own.length ? `<section class="panel qgroup" aria-labelledby="h-q">${cardHead('Questions for you', '', 'h-q')}${own.map((x, i) => qCard(x, true, own.length > 3 && i >= 3, true)).join('')}</section>` : ''}
-    ${client ? `<section class="panel qgroup" aria-labelledby="h-c" id="client" data-need="client" data-card="client:">${cardHead(`Questions for ${esc(D.project.client)}`, client.qs.length > 1 ? `<button class="btn small" type="button" data-copy-client="1">${icon('copy')}Copy all as one message</button>` : '', 'h-c')}<p class="small soft qgroup-note">Ask them, then record their answers here.</p>${client.qs.map((x, i) => qCard(x, false, client.qs.length > 3 && i >= 3, true)).join('')}</section>` : ''}
+    ${client ? `<section class="panel qgroup" aria-labelledby="h-c" id="client" data-need="client" data-card="client:">${cardHead(`Questions for ${esc(D.project.client)}`, client.qs.length > 1 ? `<button class="btn small" type="button" data-copy-client="1" aria-label="Copy all as one message">Copy all</button>` : '', 'h-c')}<p class="small soft qgroup-note">Ask them, then record their answers here.</p>${client.qs.map((x, i) => qCard(x, false, client.qs.length > 3 && i >= 3, true)).join('')}</section>` : ''}
     ${panel('h-p', 'Waiting for your go-ahead', appr)}
     ${panel('h-t', 'Try these', tries)}
     ${panel('h-r', 'To review', review)}

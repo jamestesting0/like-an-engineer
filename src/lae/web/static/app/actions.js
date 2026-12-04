@@ -196,7 +196,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.id === 'flowsel') { location.hash = '#/map/flows/' + el.value; return; }
-  if (el.type === 'radio' && el.name.startsWith('a-')) { const f = el.form, b = f.querySelector('button[type=submit]'), q = D.features.flatMap(x => x.questions || []).find(x => x.id === f.dataset.q); if (q && q.for !== 'client') b.innerHTML = `${icon('check')}Save: ${rich(el.value === '__own' ? 'my own answer' : el.value)}`; return; }
+  if (el.type === 'radio' && el.name.startsWith('a-')) { const f = el.form, b = f.querySelector('button[type=submit]'), q = D.features.flatMap(x => x.questions || []).find(x => x.id === f.dataset.q); if (q && q.for !== 'client') b.setAttribute('aria-label', `Save: ${bare(el.value === '__own' ? 'my own answer' : el.value)}`); return; }
   if (el.dataset.coll && el.dataset.key !== 'q') { UI.coll[el.dataset.coll][el.dataset.key] = el.value; resetLimits(el.dataset.coll); render(true);
     (el.type === 'radio' ? document.querySelector(`input[name="${el.name}"]:checked`) : document.getElementById(el.id))?.focus(); return; }
   if (el.closest('#settings')) { if (el.name === 'theme') { setTheme(el.value); toast('Saved'); return; } act({action:'settings', name:el.name, value:el.value}); }

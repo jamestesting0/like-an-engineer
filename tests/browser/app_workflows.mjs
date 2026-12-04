@@ -64,6 +64,8 @@ const wf = async id => (await state()).workflows.find(w => w.id === id);
 const text = sel => run(`document.querySelector(${q(sel)})?.textContent ?? null`);
 const scrollLeft = () => run(`document.querySelector('.flowwrap[data-wf]')?.scrollLeft`);
 const selected = () => run(`document.querySelector('.wstep.sel')?.dataset.wstep`);
+// The selected step's details lead with its number and who does it, as an icon named for screen readers.
+const stepHead = () => run(`(() => { const h = document.querySelector('#wfdetail .wfstep-h'); return h ? h.querySelector('.stepn')?.textContent + ' · ' + h.querySelector('.actor')?.getAttribute('aria-label') : null; })()`);
 const reload = async () => { await send('Page.reload'); await loaded(); await sleep(300); };
 let fail = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) fail++; };
@@ -141,7 +143,7 @@ await go('#/workflows/put-it-live');
 await press('[data-flowview="map"]');
 await press('.wstep[data-wstep="5"][tabindex] rect');
 check('clicking a step selects it and says who does it, what leaves this computer and its stop point',
-  await selected() === '5' && (await text('#wfdetail')).includes('Step 5 · Your agent') && (await text('#wfdetail')).includes('Publishes the new version at cornerbakery.example')
+  await selected() === '5' && await stepHead() === '5 · Your agent' && (await text('#wfdetail')).includes('Publishes the new version at cornerbakery.example')
   && (await text('#wfdetail')).includes('Only after you said yes in step 4'), await text('#wfdetail'));
 check('…and the address names the step', (await run('location.hash')).endsWith('/put-it-live/flow/5'), await run('location.hash'));
 await run(`document.querySelector('.wstep[data-wstep="3"][tabindex]').focus()`);
@@ -171,7 +173,7 @@ await click(visible[0], visible[1]);
 check('selecting a step doesn\'t move the diagram', await selected() === visible[2] && Math.abs(await scrollLeft() - moved) < 1, `${await selected()} ${await scrollLeft()} vs ${moved}`);
 await reload();
 check('after a refresh the same step is selected and the diagram is where it was', await selected() === visible[2] && Math.abs(await scrollLeft() - moved) < 2
-  && (await text('#wfdetail')).startsWith(`Step ${visible[2]}`), `${await selected()} ${await scrollLeft()} vs ${moved}`);
+  && (await stepHead() || '').startsWith(`${visible[2]} · `), `${await selected()} ${await scrollLeft()} vs ${moved}`);
 await press('#main .crumb');
 check('the crumb goes back to the list', await run('location.hash') === '#/workflows');
 await run('history.back()'); await sleep(500);
@@ -305,7 +307,7 @@ const other = await run(`(() => { const w = document.querySelector('.flowwrap[da
   const r = box.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, g.dataset.wstep]; })()`);
 await sleep(200);
 await tap(other[0], other[1]);
-check('phone: tapping a step shows its details', await selected() === other[2] && (await text('#wfdetail')).startsWith(`Step ${other[2]}`), `${await selected()} ≠ ${other[2]}`);
+check('phone: tapping a step shows its details', await selected() === other[2] && (await stepHead() || '').startsWith(`${other[2]} · `), `${await selected()} ≠ ${other[2]}`);
 check('phone: no tab is faded or cut when the tabs fit', await run(`(() => { const t = document.querySelector('.wfbar .tabs'); return getComputedStyle(t).maskImage === 'none' && t.scrollWidth <= t.clientWidth
   && [...t.querySelectorAll('a')].every(a => a.getBoundingClientRect().right <= innerWidth); })()`));
 // A refresh used to turn the map back into the Steps list, with no step marked.

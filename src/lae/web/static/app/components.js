@@ -33,18 +33,26 @@ const focusReview = ({ key, label, items, body, answers, done = 'Nothing left to
     <div class="panel-h"><h2>${label}</h2><span class="small muted review-n" aria-live="polite">${i + 1} of ${items.length}</span></div>
     <div class="review-bar" aria-hidden="true"><span style="width:${(i + 1) / items.length * 100}%"></span></div>
     <div class="review-item">${body(item)}</div>
-    <div class="actions review-act">${answers.map(a => `<button class="btn${a.primary ? ' primary' : ''} small" type="${a.submit ? 'submit' : 'button'}" data-review-key="${a.key}" aria-keyshortcuts="${a.key}" ${a.attrs(item)}>${a.icon ? icon(a.icon) : ''}${a.label}<kbd aria-hidden="true">${a.key.toUpperCase()}</kbd></button>`).join('')}
+    <div class="actions review-act">${answers.map(a => `<button class="btn${a.primary ? ' primary' : ''} small" type="${a.submit ? 'submit' : 'button'}" data-review-key="${a.key}" aria-keyshortcuts="${a.key}" ${a.attrs(item)}>${a.label}<kbd aria-hidden="true">${a.key.toUpperCase()}</kbd></button>`).join('')}
       <span class="review-nav"><button class="btn icon quiet small" type="button" data-review-go="-1" title="Previous" aria-label="Previous"${i ? '' : ' disabled'}>${icon('back')}</button><button class="btn icon quiet small" type="button" data-review-go="1" title="Next" aria-label="Next"${i < items.length - 1 ? '' : ' disabled'}>${icon('chev')}</button></span></div>
   </section>`; };
 // A count badge: the number alone in a quiet pill beside a heading, tab or row, where they name what it counts. Its
 // unit ('link', or ['piece of work', 'pieces of work']) is in its tooltip and, for screen readers, in hidden words.
 const countBadge = (n, unit) => { const [one, many = one + 's'] = Array.isArray(unit) ? unit : [unit], word = +n === 1 ? one : many;
   return `<span class="cnt" title="${n} ${word}">${n}<span class="sr"> ${word}</span></span>`; };
-// An action standing on its own (not inside a sentence): the one quiet button, with an icon. A link when it goes
-// somewhere (`href`), a button when it does something.
-const action = (label, ic, { href, attrs = '', cls = '' } = {}) => href
-  ? `<a class="btn quiet small${cls ? ' ' + cls : ''}" href="${href}"${attrs ? ' ' + attrs : ''}>${icon(ic)}${label}</a>`
-  : `<button class="btn quiet small${cls ? ' ' + cls : ''}" type="button"${attrs ? ' ' + attrs : ''}>${icon(ic)}${label}</button>`;
+// An action standing on its own (not inside a sentence): the one quiet button, its words alone (a verb, at most two
+// words; what it acts on goes in `aria`, its accessible name, which starts with the words it shows). A link when it
+// goes somewhere (`href`), a button when it does something.
+const ariaAttr = aria => aria ? ` aria-label="${aria.replace(/<[^>]+>/g, '').replace(/"/g, '&quot;')}"` : '';
+// An icon (`ic`) only where it adds meaning: a button whose words a narrow screen hides keeps it.
+const action = (label, { href, attrs = '', cls = '', aria = '', ic = '' } = {}) => href
+  ? `<a class="btn quiet small${cls ? ' ' + cls : ''}" href="${href}"${ariaAttr(aria)}${attrs ? ' ' + attrs : ''}>${ic ? icon(ic) : ''}${label}</a>`
+  : `<button class="btn quiet small${cls ? ' ' + cls : ''}" type="button"${ariaAttr(aria)}${attrs ? ' ' + attrs : ''}>${ic ? icon(ic) : ''}${label}</button>`;
+// Who does a step, as an icon only: a person for you, the agent's for your agent, a service's for anyone else; the
+// name is in its tooltip and, for screen readers, its accessible name. Never the words beside it.
+const actorKind = who => { const w = (who || '').trim().toLowerCase(); return w === 'you' ? 'person' : /^(your )?agent$|^your coding agent$/.test(w) ? 'agent' : 'service'; };
+const actor = who => { const name = who || 'No one named', k = actorKind(who);
+  return `<span class="actor a-${k}" role="img" title="${esc(name)}" aria-label="${esc(name)}">${icon(k)}</span>`; };
 // Navigation on a heading row: an icon button, its tooltip and accessible name saying where it goes.
 const iconLink = (ic, label, href, attrs = '') => `<a class="btn icon quiet small" href="${href}" title="${label}" aria-label="${label}"${attrs ? ' ' + attrs : ''}>${icon(ic)}</a>`;
 // A popover: a button that opens a small panel under it, over the page (the browser's Popover API: Esc, a click
@@ -70,8 +78,8 @@ const segc = (name, cur, opts, labelledby, attrs = '') => `<div class="segc" rol
 // in UI.shots under the form's key until the form is saved, so a redraw keeps it.
 const shotBox = (k, id, placeholder) => { const img = UI.shots[k];
   return `<div class="dropzone" data-shot="${esc(k)}"><textarea id="${id}" rows="4" placeholder="${placeholder}"></textarea>
-    <div class="attach">${img ? `<span class="shotprev"><button type="button" class="shotzoom" data-shot-zoom="1" aria-expanded="false" aria-label="Show the picture larger"><img src="${esc(img)}" alt="The picture you added"></button>${action('Remove picture', 'close', { attrs: `data-shot-remove="${esc(k)}"` })}</span>`
-      : `${action('Add a picture', 'plus', { attrs: `data-shot-add="${esc(k)}"` })}<span class="hint-mouse">or paste a screenshot into the box</span>`}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden data-shot-file="${esc(k)}"></div></div>`; };
+    <div class="attach">${img ? `<span class="shotprev"><button type="button" class="shotzoom" data-shot-zoom="1" aria-expanded="false" aria-label="Show the picture larger"><img src="${esc(img)}" alt="The picture you added"></button>${action('Remove picture', { attrs: `data-shot-remove="${esc(k)}"` })}</span>`
+      : `${action('Add picture', { attrs: `data-shot-add="${esc(k)}"` })}<span class="hint-mouse">or paste a screenshot into the box</span>`}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden data-shot-file="${esc(k)}"></div></div>`; };
 const icon = (n, cls='i') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const GLYPH = {
   confirmed:'<circle cx="7" cy="7" r="6.5" fill="currentColor"/><path d="M4 7.2 6 9.2 10 5" fill="none" stroke="var(--surface)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -123,13 +131,13 @@ function collBar(kind, shown, total){
   const active = s.q || spec.filters.some(([k]) => s[k] !== 'all'), nActive = spec.filters.filter(([k]) => s[k] !== 'all').length;
   return `<div class="coll" role="search" aria-label="Filter ${spec.label}">
     <label class="sr" for="q-${kind}">Search ${spec.label}</label><input class="search" type="search" id="q-${kind}" data-coll="${kind}" data-key="q" value="${esc(s.q)}" placeholder="Search ${spec.label}">
-    ${few ? '' : `<button class="btn collbtn" type="button" data-coll-sheet="${kind}" aria-expanded="${!!UI.collSheet[kind]}" aria-controls="cf-${kind}">${icon('settings')}Filter${nActive ? ` · ${nActive}` : ''}</button><span class="collfilters${UI.collSheet[kind] ? ' open' : ''}" id="cf-${kind}"><span class="sortgrp">${spec.sorts.length <= 4 ? `<span class="lbl" id="sort-l-${kind}">Sort</span>${segc(`sort-${kind}`, s.sort, spec.sorts, `sort-l-${kind}`, `data-coll="${kind}" data-key="sort"`)}` : `<label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select>`}<button class="btn icon" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>`}
+    ${few ? '' : `<button class="btn collbtn" type="button" data-coll-sheet="${kind}" aria-expanded="${!!UI.collSheet[kind]}" aria-controls="cf-${kind}">Filter${nActive ? ` · ${nActive}` : ''}</button><span class="collfilters${UI.collSheet[kind] ? ' open' : ''}" id="cf-${kind}"><span class="sortgrp">${spec.sorts.length <= 4 ? `<span class="lbl" id="sort-l-${kind}">Sort</span>${segc(`sort-${kind}`, s.sort, spec.sorts, `sort-l-${kind}`, `data-coll="${kind}" data-key="sort"`)}` : `<label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select>`}<button class="btn icon" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>`}
     ${few ? '' : `${spec.filters.filter(([k]) => !(kind === 'activity' && ['month','feature'].includes(k) && D.log.length < 30)).map(([k,l,opts]) => opts.length <= 4 ? `<span class="sr" id="f-${kind}-${k}">${l}</span>${segc(`f-${kind}-${k}`, s[k], opts, `f-${kind}-${k}`, `data-coll="${kind}" data-key="${k}"`)}`
       : `<label class="sr" for="f-${kind}-${k}">${l}</label><select id="f-${kind}-${k}" data-coll="${kind}" data-key="${k}">${opts.map(([v,t]) => `<option value="${v}" ${s[k]===v?'selected':''}>${t}</option>`).join('')}</select>`).join('')}</span>`}
     ${active ? '' : `<span class="count">${countBadge(total, spec.noun)}</span>`}
-    ${active ? `<span class="collend"><span class="count">${shown} of ${total}</span><button class="btn quiet" type="button" data-coll-clear="${kind}">${icon('close')}Clear filters</button></span>` : ''}
+    ${active ? `<span class="collend"><span class="count">${shown} of ${total}</span><button class="btn quiet" type="button" data-coll-clear="${kind}">Clear filters</button></span>` : ''}
   </div><style>[data-coll-dir="${kind}"] svg{transform:rotate(${s.dir==='asc'?0:180}deg)}</style>`;
 }
 const noResults = () => '<div class="noresults">Nothing matches these filters.</div>';
 
-function moreRow(what, shown, total, step){ return total > shown ? `<div class="morerow"><button class="btn small" type="button" data-more="${what}">Show ${Math.min(step, total - shown)} more</button><span class="small muted">${shown} of ${total}</span></div>` : ''; }
+function moreRow(what, shown, total, step){ return total > shown ? `<div class="morerow"><button class="btn small" type="button" data-more="${what}" aria-label="Show ${Math.min(step, total - shown)} more">Show more</button><span class="small muted">${shown} of ${total}</span></div>` : ''; }

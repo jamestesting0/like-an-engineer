@@ -10,7 +10,7 @@ The web app is how someone who doesn't code sees and steers their project. It's 
 - `UI-CLARITY-REQUIREMENTS.md` governs every screen. Where the two documents differ, the standard wins.
 - The visual direction comes from the earlier LAE demo the user pointed to: a sidebar app with list and detail, warm off-white surfaces, calm neutrals with ink for actions and colour reserved for meaning (`DESIGN.md`).
 - The structure, wording and data model are redesigned for people who don't code.
-- Every page is built from one set of components (`DESIGN.md`, Components): one selected look (sidebar, tab pills, segmented controls, filters, selected rows), the quiet button with an icon for an action standing on its own and an icon button for navigation on a heading row (underlined links only inside sentences), filled status chips, and count badges without unit words.
+- Every page is built from one set of components (`DESIGN.md`, Components): one selected look (sidebar, tab pills, segmented controls, filters, selected rows), rows that open something as whole-row targets (cards in a short list, one surface with dividers in a long one), buttons labelled by a verb of at most two words, the quiet button for an action standing on its own and an icon button for navigation on a heading row (underlined links only inside sentences), outlined status pills, actors as icons, and count badges without unit words.
 
 ## 1. Principles
 
@@ -115,7 +115,7 @@ The count in the sidebar, the top-bar badge on phones, and the number of cards o
 7b. **Playbook changes:** one card, "Your agent suggests 3 changes to how it works on this project" (`playbook.md` §5).
 8. **Decisions without a reason:** one card with **Add reasons**.
 
-Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You answered for Dana", with "Waiting for agent" and **Change answer**, until the page is left. The save button names the choice ("Save: Yes, add the pass later"), so a pre-selected recommendation is never saved by accident. **Unsaved input survives updates:** text typed or an option picked in one card stays when another card is saved.
+Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You answered for Dana", with "Waiting for agent" and **Change answer**, until the page is left. The save button says **Save**; the chosen option is the selected one in the list, and the button's accessible name names it ("Save: Yes, add the pass later"). **Unsaved input survives updates:** text typed or an option picked in one card stays when another card is saved.
 
 ### Features
 - **New from the client,** at the top when there are any: client notes nothing has come from yet (no requirement cites them, and none of their quotes became one), each with its kind, date and summary, and "Your agent turns these into features." Each opens the note's own page.

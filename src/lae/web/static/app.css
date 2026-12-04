@@ -8,7 +8,10 @@
   --info:#2b5885; --info-mid:#6f9acb; --info-soft:#e0e9f3;
   --track:#e2e5dd; --canvas:#f6f6f2; --dot:#d9ddd3; --scrim:rgb(16 20 18 / .32);
   --sel:#d8ddd2; --neutral-soft:#e6e8e1; --code-bg:#e9ebe4; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6963' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+  --btn:#1a6155; --btn-hover:#154f46; --on-btn:#ffffff;
   --ctl:36px; --ctl-sm:30px;
+  /* Three text sizes (page title, body, meta) and one rhythm: a row's padding, the gap between cards, between sections. */
+  --fs-title:26px; --fs-body:15px; --fs-meta:13px; --row-y:12px; --row-x:16px; --gap:8px; --sect:24px;
   --radius:12px;
   --font:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
@@ -23,6 +26,7 @@
   --bad:#f19b8d; --bad-soft:#3a1c18;
   --info:#94b9e1; --info-mid:#4f76a3; --info-soft:#172535;
   --track:#262e2a; --canvas:#131815; --dot:#232a26; --scrim:rgb(0 0 0 / .55); color-scheme:dark;
+  --btn:#2f7a64; --btn-hover:#378a71; --on-btn:#ffffff;
   --sel:#2c3631; --neutral-soft:#222925; --code-bg:#262d29; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e9993' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
 }}
 :root[data-theme=dark]{
@@ -34,6 +38,7 @@
   --bad:#f19b8d; --bad-soft:#3a1c18;
   --info:#94b9e1; --info-mid:#4f76a3; --info-soft:#172535;
   --track:#262e2a; --canvas:#131815; --dot:#232a26; --scrim:rgb(0 0 0 / .55); color-scheme:dark;
+  --btn:#2f7a64; --btn-hover:#378a71; --on-btn:#ffffff;
   --sel:#2c3631; --neutral-soft:#222925; --code-bg:#262d29; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e9993' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
 }
 *{box-sizing:border-box}
@@ -64,9 +69,10 @@ a.quiet:hover{color:var(--ink);text-decoration:underline}
 html[data-pointer] :focus-visible{outline:none!important}
 button,input,textarea,select{font:inherit;color:inherit}
 h1,h2,h3{margin:0;line-height:1.25;text-wrap:balance}
-h1{font-size:28px;letter-spacing:-.02em;font-weight:650}
-h2{font-size:17px;font-weight:650;letter-spacing:-.01em}
+h1{font-size:var(--fs-title);letter-spacing:-.015em;font-weight:600}
+h2{font-size:16px;font-weight:600;letter-spacing:-.005em}
 h3{font-size:15px;font-weight:600}
+strong,b{font-weight:600}
 p{margin:0;text-wrap:pretty}
 pre{margin:0;font:12.5px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--sunk);border:1px solid var(--line2);border-radius:8px;padding:10px 12px;color:var(--ink2)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -96,35 +102,35 @@ code .w{white-space:nowrap}
 .brand b span{color:var(--brand)}
 .brand em{font-style:normal;font-size:13px;color:var(--ink2)}
 .proj{padding:6px 10px 14px;margin:0 0 10px;border-bottom:1px solid var(--line)}
-.proj strong{display:block;font-size:14.5px}
+.proj strong{display:block;font-size:15px}
 .proj .small{color:var(--ink2)}
-.tag{display:inline-block;margin-top:6px;font-size:12.5px;color:var(--ink3)}
+.tag{display:inline-block;margin-top:6px;font-size:13px;color:var(--ink3)}
 nav ul{list-style:none;margin:0;padding:0}
 nav li+li{margin-top:2px}
 nav .sep{height:1px;background:var(--line);margin:10px 8px}
-.nav{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:9px;color:var(--ink2);text-decoration:none;font-size:14.5px}
+.nav{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:9px;color:var(--ink2);text-decoration:none;font-size:15px}
 .nav:hover{background:var(--sunk);color:var(--ink)}
-.nav .count{margin-left:auto;font-size:12px;font-weight:650;min-width:22px;text-align:center;padding:1px 7px;border-radius:999px;background:var(--raise);color:var(--ink)}  /* quiet, and visible on the sidebar and on its selected item */
+.nav .count{margin-left:auto;font-size:13px;font-weight:600;min-width:22px;text-align:center;padding:1px 7px;border-radius:999px;background:var(--raise);color:var(--ink)}  /* quiet, and visible on the sidebar and on its selected item */
 .side-foot{margin-top:auto;padding-top:14px}
 .scrim{display:none}
 /* A laptop screen (900 px or less) holds the whole sidebar, "Waiting for agent" included, without scrolling it. */
 @media (min-width:761px) and (max-height:960px){.brand{padding-bottom:12px}.proj{padding-bottom:10px;margin-bottom:8px}.nav{padding-top:6px;padding-bottom:6px}nav .sep{margin:7px 8px}}
 .bridge{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);padding:12px}
 .bridge p{font-size:13px;color:var(--ink2)}
-.bridge strong{display:block;font-size:13.5px;margin-bottom:2px;color:var(--ink)}
-.bridge ul{margin:6px 0 10px;padding-left:16px;font-size:12.5px;color:var(--ink2)}
+.bridge strong{display:block;font-size:13px;margin-bottom:2px;color:var(--ink)}
+.bridge ul{margin:6px 0 10px;padding-left:16px;font-size:13px;color:var(--ink2)}
 .top{display:none}
 .main{min-width:0;padding:34px 44px 80px;outline:none}
 .page{max-width:1160px;margin:0 auto}
 .head{display:flex;align-items:flex-start;gap:16px;justify-content:space-between;margin-bottom:24px}
 .head .lede{margin-top:8px;color:var(--ink2);max-width:68ch;font-size:16px}
-.crumb{display:inline-flex;align-items:center;gap:4px;font-size:13.5px;color:var(--ink2);text-decoration:none;margin-bottom:12px}
+.crumb{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--ink2);text-decoration:none;margin-bottom:12px}
 .crumb:hover{color:var(--accent-ink)}
 
 /* surfaces */
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
 .panel-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 12px;padding:16px 20px 12px}
-.panel-h a{font-size:13.5px}
+.panel-h a{font-size:13px}
 .grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px;align-items:start}
 .stack{display:grid;gap:22px}
 /* A grid item is as wide as its longest unbreakable line unless told otherwise: a one-line summary cut with "…" widened
@@ -135,25 +141,85 @@ nav .sep{height:1px;background:var(--line);margin:10px 8px}
 .list>li:first-child{border-top:0}
 .list.flat>li{padding-left:0;padding-right:0}
 .rowlink{display:block;color:inherit;text-decoration:none}
-.rowlink .t{font-weight:600}
+.rowlink .t{font-weight:500}
 .rowlink:hover .t{color:var(--accent-ink)}
+/* Rows that open something (DESIGN.md, Rows and cards). The whole row is the link (its title link stretches over it),
+   it fills on hover, a chevron sits at its right, nothing is underlined; buttons inside stay their own targets, above
+   the stretched link. A short list (up to 6 rows) shows each row as its own card with a small gap; a long one is one
+   surface with dividers, its row a box only under the mouse. */
+.list:has(.rowlink){display:grid;padding:4px 8px 8px}
+.list>li{min-width:0}
+.list:has(.rowlink)>li,.list:has(.rowlink)>li:first-child{position:relative;border:0;border-top:1px solid var(--line2);border-radius:8px;padding:var(--row-y) 44px var(--row-y) 12px}
+.list:has(.rowlink)>li:first-child{border-top-color:transparent}
+.list:has(.rowlink)>li:not(:has(.rowlink)){padding-right:12px}
+.list:has(.rowlink)>li:has(.rowlink):hover{background:var(--neutral-soft)}
+.list:has(.rowlink)>li:hover,.list:has(.rowlink)>li:hover+li{border-top-color:transparent}
+.list:has(.rowlink):not(:has(>li:nth-child(7))){gap:var(--gap);padding:4px var(--row-x) var(--row-x)}
+.list:has(.rowlink):not(:has(>li:nth-child(7)))>li{border:1px solid var(--line);border-radius:10px;padding-left:var(--row-x);background:var(--surface)}
+.list:has(.rowlink):not(:has(>li:nth-child(7)))>li:not(:has(.rowlink)){padding-right:var(--row-x)}
+.list:has(.rowlink):not(:has(>li:nth-child(7)))>li:has(.rowlink):hover{border-color:var(--ink3);background:var(--neutral-soft)}
+.list.flat:has(.rowlink){padding:0}
+.list:has(.rowlink)>li:has(.rowlink)::after{content:"";position:absolute;right:18px;top:50%;width:7px;height:7px;margin-top:-4px;border-right:1.6px solid var(--ink3);border-bottom:1.6px solid var(--ink3);transform:rotate(-45deg);pointer-events:none}
+.list .rowlink{display:block;color:inherit;text-decoration:none}
+.list .rowlink::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.list .rowlink:focus-visible{outline:none}
+.list>li:has(.rowlink:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+.list:has(.rowlink)>li :is(button, a:not(.rowlink), input, select, textarea, label, summary){position:relative;z-index:1}
+.rowlink:hover .t{color:inherit}
+/* A table whose rows open something is a long list: one surface, dividers, the row a box under the mouse. */
+table.reqs tr[data-href] td:last-child{position:relative;padding-right:44px}
+table.reqs tr[data-href] td:last-child::after{content:"";position:absolute;right:18px;top:50%;width:7px;height:7px;margin-top:-4px;border-right:1.6px solid var(--ink3);border-bottom:1.6px solid var(--ink3);transform:rotate(-45deg)}
+table.reqs tr[data-href]:hover td{background:var(--neutral-soft)}
+table.reqs tr[data-href]:hover td:first-child{border-radius:8px 0 0 8px}
+table.reqs tr[data-href]:hover td:last-child{border-radius:0 8px 8px 0}
+table.reqs tr[data-href]:hover td,table.reqs tr[data-href]:hover+tr td{border-top-color:transparent}
+table.reqs tr[data-href] a{color:inherit;text-decoration:none}
+/* Linked items (a trail of links under a record) are small hover cards too. */
+.trail{gap:var(--gap)}
+.trail a{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;padding:3px 10px;font-size:13px;color:var(--ink);text-decoration:none}
+.trail a:hover{background:var(--neutral-soft);border-color:var(--ink3);text-decoration:none}
+.trail a::after{content:none}
+
+/* A row that opens in place is a hover card too (DESIGN.md, Disclosures): the whole row toggles, its chevron at the
+   right turns as it opens, and what it opens follows inside the same card. */
+details:is(.more, .tech, .risk, .card){border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+details:is(.more, .tech, .risk, .card)>summary{display:flex!important;align-items:flex-start;gap:12px;width:auto!important;margin:0!important;padding:12px 14px;border-radius:9px;cursor:pointer;list-style:none;color:var(--ink);font-size:15px;font-weight:500}
+details:is(.more, .tech, .risk, .card)>summary::-webkit-details-marker{display:none}
+details:is(.more, .tech, .risk, .card)>summary::before{content:none!important}
+details:is(.more, .tech, .risk, .card)>summary::after{content:"";flex:none;width:7px;height:7px;margin:calc(.5lh - 6px) 4px 0 auto;border-right:1.6px solid var(--ink3);border-bottom:1.6px solid var(--ink3);transform:rotate(45deg);transition:transform .15s}
+details:is(.more, .tech, .risk, .card)[open]>summary::after{transform:rotate(-135deg);margin-top:calc(.5lh - 2px)}
+details:is(.more, .tech, .risk, .card):has(>summary:hover){background:var(--neutral-soft);border-color:var(--ink3)}
+details:is(.more, .tech, .risk, .card)>:not(summary){margin-inline:14px}
+details:is(.more, .tech, .risk, .card)>:last-child:not(summary){margin-bottom:12px}
+:root{interpolate-size:allow-keywords}
+details:is(.more, .tech, .risk, .card)::details-content{height:0;overflow:clip;transition:height .2s ease}
+details:is(.more, .tech, .risk, .card)[open]::details-content{height:auto}
+@media (prefers-reduced-motion:reduce){details::details-content{transition:none!important}}
 
 /* controls: one height per row (--ctl), so a search, its selects and its buttons line up */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:var(--ctl);border:1px solid var(--line);background:var(--raise);color:var(--ink);padding:4px 13px;border-radius:9px;font-size:14px;font-weight:550;cursor:pointer;text-decoration:none;line-height:1.35}
-.btn:hover{border-color:var(--ink3)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
-.btn.quiet{border-color:transparent;background:none;color:var(--accent-ink);padding-left:6px;padding-right:6px}
-.btn.quiet:hover{background:var(--accent-soft)}
+/* Buttons (DESIGN.md, Links and buttons): one main button per area in the accent tone; a secondary one a subtle
+   outline; a minor action quiet text with a hover fill. Words alone: an icon only on a button without words. */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:var(--ctl);border:1px solid var(--line);background:transparent;color:var(--ink);padding:4px 14px;border-radius:9px;font-size:15px;font-weight:500;cursor:pointer;text-decoration:none;line-height:1.35;white-space:nowrap}
+.btn:hover{border-color:var(--ink3);background:var(--neutral-soft)}
+.btn.primary{background:var(--btn);border-color:var(--btn);color:var(--on-btn)}
+.btn.primary:hover{background:var(--btn-hover);border-color:var(--btn-hover)}
+.btn.quiet{border-color:transparent;background:none;color:var(--ink2);padding-left:8px;padding-right:8px}
+.btn.quiet:hover{background:var(--neutral-soft);color:var(--ink)}
+/* A confirm/deny pair (Right · Not right) is one joined control. */
+.pair{display:inline-flex;align-items:stretch}
+.pair>.btn{border-radius:0;margin-left:-1px}
+.pair>.btn:first-child{border-radius:9px 0 0 9px;margin-left:0}
+.pair>.btn:last-child{border-radius:0 9px 9px 0}
+.pair>.btn:hover,.pair>.btn:focus-visible{position:relative;z-index:1}
 .btn.small{min-height:var(--ctl-sm);padding:3px 10px;font-size:13px}
 .btn.icon{min-width:var(--ctl-sm);min-height:var(--ctl-sm);padding:0}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .btn svg.i{width:16px;height:16px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 /* A quiet button that starts a row lines its words up with the text above it. */
-.btn.quiet.small{padding-left:6px;padding-right:6px}
-.actions>.btn.quiet:first-child{margin-left:-6px}
-textarea,input[type=text],input[type=search],select{width:100%;border:1px solid var(--field);background:var(--raise);border-radius:9px;padding:8px 11px;font-size:14.5px;line-height:1.35}
+.btn.quiet.small{padding-left:8px;padding-right:8px}
+.actions>.btn.quiet:first-child{margin-left:-8px}
+textarea,input[type=text],input[type=search],select{width:100%;border:1px solid var(--field);background:var(--raise);border-radius:9px;padding:8px 11px;font-size:15px;line-height:1.35}
 input[type=text],input[type=search],select{height:var(--ctl);padding-block:0}
 ::placeholder{color:var(--ink3);opacity:1}
 /* The app's own select: the field's border and height, its own chevron; the list that opens is the system's. */
@@ -161,28 +227,23 @@ select{width:auto;max-width:100%;appearance:none;padding-right:32px;background:v
 textarea{min-height:72px;resize:vertical}
 /* A field shows focus by its border, on click as on Tab: that's where the typing goes. */
 textarea:focus,input[type=text]:focus,input[type=search]:focus,select:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-label.lbl{display:block;font-size:13.5px;font-weight:600;margin-bottom:6px}
+label.lbl{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
 
 /* chips and status */
-.id{font-family:var(--mono);font-size:12px;color:var(--ink2);background:var(--neutral-soft);border:1px solid transparent;border-radius:6px;padding:0 6px;white-space:nowrap}
-a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(--ink3)}
-/* A status chip: one shape, always filled. A state without a tone (Idea, Planned, Adopted) gets the neutral fill. */
-.chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:550;border-radius:999px;padding:2px 10px;background:var(--neutral-soft);color:var(--ink2);border:1px solid transparent;white-space:nowrap}
-.chip svg.i{width:14px;height:14px}
-/* A status: its glyph and word in the tone's colour on the tone's soft fill, a chip like every other state. */
-.st{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap;padding:2px 10px 2px 8px;border-radius:999px;background:var(--neutral-soft)}
-.st.t-ok{background:var(--ok-soft)} .st.t-warn{background:var(--warn-soft)} .st.t-bad{background:var(--bad-soft)} .st.t-info{background:var(--info-soft)} .st.t-muted{color:var(--ink2)}
-.st svg{width:13px;height:13px;flex:none}
+/* An ID (ORD-1) is plain grey text, never a box. */
+.id{font-family:var(--mono);font-size:12px;color:var(--ink3);white-space:nowrap}
+a.id{text-decoration:none;color:var(--ink3)} a.id:hover{color:var(--ink)}
+/* A status is a thin outlined pill in its colour: no fill, no icon (the words say it; the colour says its tone). A
+   state without a tone (Idea, Planned, Adopted) is grey. */
+.chip,.st{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;line-height:18px;border-radius:999px;padding:1px 9px;background:none;color:var(--ink2);border:1px solid color-mix(in srgb,currentColor 42%,transparent);white-space:nowrap}
+.chip svg.i,.st svg{display:none}
+.st.t-muted{color:var(--ink2)}
 .t-ok{color:var(--ok)} .t-warn{color:var(--warn)} .t-bad{color:var(--bad)} .t-info{color:var(--info)} .t-muted{color:var(--ink3)}
-.chip.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
-.chip.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
-.chip.bad{background:var(--bad-soft);color:var(--bad);border-color:transparent}
-.chip.info{background:var(--info-soft);color:var(--info);border-color:transparent}
-.chip.accent{background:var(--accent-soft);color:var(--accent-ink);border-color:transparent}
+.chip.ok{color:var(--ok)} .chip.warn{color:var(--warn)} .chip.bad{color:var(--bad)} .chip.info{color:var(--info)} .chip.accent{color:var(--ink)}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:13px;color:var(--ink2)}
 
 /* progress */
-.seg{display:flex;gap:2px;height:8px;border-radius:99px;overflow:hidden;background:var(--track)}
+.seg{display:flex;gap:2px;height:4px;border-radius:99px;overflow:hidden;background:var(--track)}
 .seg span{display:block;height:100%}
 .s-confirmed{background:var(--ok)} .s-evidence{background:var(--ok-mid)} .s-reported{background:repeating-linear-gradient(135deg,var(--ok-low) 0 3px,var(--ok-mid) 3px 4.5px)}
 .s-stale{background:repeating-linear-gradient(135deg,var(--warn-soft) 0 3px,var(--warn-mid) 3px 4.5px)}
@@ -193,10 +254,11 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .feat-row .seg,.feat-row .full{flex-basis:100%}
 
 /* needs you */
-.need{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 12px}
-.need>svg.i{margin-top:2px;color:var(--ink3)}
-.need .t{font-weight:600}
-.need .why{font-size:13.5px;color:var(--ink2);margin-top:2px}
+.need{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:2px 12px;align-items:start}
+.need>.need-act{align-self:center}
+.need>svg.i{width:16px;height:16px;margin-top:3px;color:var(--ink3)}
+.need .t{font-weight:500}
+.need .why{font-size:13px;color:var(--ink2);margin-top:2px}
 .opts{display:grid;gap:8px;margin:12px 0 10px}
 .opt{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;align-items:start;border:1px solid var(--field);border-radius:10px;padding:10px 12px;background:var(--raise);cursor:pointer}
 .opt:hover{border-color:var(--ink3)}
@@ -220,13 +282,13 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .answered-by .lbl{margin:0}
 /* Search: one list, each group's label a row of it. */
 .sresults .sgroup+.sgroup{border-top:1px solid var(--line)}
-.sresults .sgroup h2{padding:16px 20px 2px;font-size:13.5px;font-weight:600;color:var(--ink2)}
+.sresults .sgroup h2{padding:16px 20px 2px;font-size:13px;font-weight:600;color:var(--ink2)}
 .sresults .smore{padding:0 20px 14px}
 /* A feature's "Not included", every item its own line. */
 .notincl ul{margin:4px 0 0;padding-left:18px}
 .notincl p{margin-top:2px}
 .qhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
-.done-note{display:flex;align-items:flex-start;gap:8px;font-size:14px;margin-top:8px}
+.done-note{display:flex;align-items:flex-start;gap:8px;font-size:15px;margin-top:8px}
 
 /* Tabs: a pill bar. The current view has the selected look; the others are quiet pills. A label keeps the width of
    its bold self (.bs), so selecting one moves nothing. */
@@ -234,15 +296,15 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .tabs.wrap{flex-wrap:wrap;overflow:visible}
 .bs{display:inline-grid}
 .bs::after{content:attr(data-t);grid-area:1/1;font-weight:600;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
-.tabs a{display:inline-flex;align-items:center;gap:6px;min-height:var(--ctl-sm);padding:4px 12px;border-radius:999px;color:var(--ink2);text-decoration:none;white-space:nowrap;font-size:14.5px}
+.tabs a{display:inline-flex;align-items:center;gap:6px;min-height:var(--ctl-sm);padding:4px 12px;border-radius:999px;color:var(--ink2);text-decoration:none;white-space:nowrap;font-size:15px}
 .tabs a:hover{color:var(--ink);background:var(--neutral-soft)}
 :is(h2, h3, summary, .tabs a, .chipbtn) .cnt{margin-left:6px}
 /* A count badge: a number in a quiet pill beside a heading, tab or row; its unit is in its tooltip and, for screen
    readers, in hidden words. */
-.cnt{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--neutral-soft);color:var(--ink2);font-size:12px;font-weight:600;line-height:1;vertical-align:middle;white-space:nowrap}
+.cnt{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--neutral-soft);color:var(--ink2);font-size:13px;font-weight:600;line-height:1;vertical-align:middle;white-space:nowrap}
 
 /* A popover (components.js popover()): a small panel over the page, under the button that opens it. */
-.pop{inset:auto;margin:0;box-sizing:border-box;width:max-content;max-width:min(360px,calc(100vw - 16px));padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--raise);color:var(--ink);box-shadow:0 10px 30px rgb(16 20 18 / .22);font-size:13.5px;line-height:1.45;overflow:auto}
+.pop{inset:auto;margin:0;box-sizing:border-box;width:max-content;max-width:min(360px,calc(100vw - 16px));padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--raise);color:var(--ink);box-shadow:0 10px 30px rgb(16 20 18 / .22);font-size:13px;line-height:1.45;overflow:auto}
 .pop-h{margin:0 0 8px;font-weight:600}
 .poplist{list-style:none;margin:0 0 10px;padding:0}
 .poplist li{display:flex;flex-direction:column;gap:1px;padding:5px 0}
@@ -268,7 +330,7 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 /* The sort and its direction are one control: one border, one height. */
 .sortgrp{display:inline-flex;align-items:stretch}
 .sortgrp select,.sortgrp .segc{border-top-right-radius:0;border-bottom-right-radius:0}
-.sortgrp>.lbl{align-self:center;margin:0 8px 0 0;font-size:13px;font-weight:550;color:var(--ink2)}
+.sortgrp>.lbl{align-self:center;margin:0 8px 0 0;font-size:13px;font-weight:500;color:var(--ink2)}
 .sortgrp .btn{border-color:var(--field);border-top-left-radius:0;border-bottom-left-radius:0;margin-left:-1px;width:var(--ctl);min-height:var(--ctl);padding:0}
 /* The map's tool row keeps its small controls (a search beside small buttons). */
 .sortgrp .btn:hover{background:var(--sunk);border-color:var(--field)}
@@ -276,35 +338,35 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .noresults{padding:22px 20px;color:var(--ink2);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 
 /* requirements */
-.req{border-top:1px solid var(--line2)}
-.req:first-child{border-top:0}
-.req>button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:62px minmax(0,1fr) auto 18px;gap:12px;align-items:start;width:100%;padding:14px 20px;cursor:pointer}
+/* A requirement is an expandable hover card: the whole row opens it, the chevron at its right turns. */
+.panel:has(>.req){display:grid;gap:var(--gap);padding:var(--row-x)}
+.req{border:1px solid var(--line);border-radius:10px}
+.req:has(>button:hover){background:var(--neutral-soft);border-color:var(--ink3)}
+.req>button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:62px minmax(0,1fr) auto 18px;gap:12px;align-items:start;width:100%;padding:var(--row-y) var(--row-x);cursor:pointer}
 .req>button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:10px}
-.req>button:hover .rt{color:var(--accent-ink)}
-.req .rt{font-weight:550}
-.req .sub{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:5px;font-size:12.5px;color:var(--ink3)}
-.req .chev{transition:transform .18s ease-out;color:var(--ink3);margin-top:2px}
-.req.open .chev{transform:rotate(90deg)}
-.req .body{display:none;padding:0 20px 18px 94px}
+.req .rt{font-weight:500}
+.req .sub{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:5px;font-size:13px;color:var(--ink3)}
+.req .chev{transition:transform .18s ease-out;color:var(--ink3);margin-top:2px;transform:rotate(90deg)}
+.req.open .chev{transform:rotate(-90deg)}
+.req .body{display:none;padding:0 var(--row-x) 16px 90px}
 .req.open .body{display:block}
-.kv{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px 18px;font-size:14px}
+.kv{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px 18px;font-size:15px}
 .kv dt{color:var(--ink3);font-size:13px;padding-top:1px}
 .kv dd{margin:0}
 .kv ol{margin:0;padding-left:18px}
 .quote{border-left:2px solid var(--line);padding:2px 0 2px 12px;color:var(--ink2);font-style:italic}
 
 .note-amber{font-size:13px;color:var(--warn);background:var(--warn-soft);border-radius:8px;padding:6px 10px;display:inline-block}
-details.more summary{cursor:pointer;color:var(--accent-ink);font-size:13.5px;margin-top:8px;width:max-content}
-details.more[open] summary{margin-bottom:8px}
+details.more{margin-top:10px}
 
 /* timeline */
-.day{font-size:13px;font-weight:650;color:var(--ink2);margin:24px 0 10px}
+.day{font-size:13px;font-weight:600;color:var(--ink2);margin:24px 0 10px}
 .entry{display:grid;grid-template-columns:62px minmax(0,1fr);gap:16px;padding:16px 20px;border-top:1px solid var(--line2)}
 .entry:first-child{border-top:0}
 .entry time{font-size:13px;color:var(--ink3);padding-top:1px}
-.entry .t{font-weight:600}
+.entry .t{font-weight:500}
 .entry .sum{color:var(--ink2);margin-top:3px;max-width:75ch}
-.entry .why{margin-top:4px;font-size:14px;color:var(--ink2)}
+.entry .why{margin-top:4px;font-size:15px;color:var(--ink2)}
 /* A piece of work's own page: its date and time on one line. */
 .entry.solo{grid-template-columns:max-content minmax(0,1fr)}
 /* One measure for every paragraph of a piece of work's page. */
@@ -313,10 +375,11 @@ details.more[open] summary{margin-bottom:8px}
 @media (max-width:599px){.fl-if .fl-part{display:flex;width:max-content;max-width:100%;margin:0 0 4px}}
 .entry time{white-space:nowrap}
 .entry .shot{display:block;max-width:min(100%,420px);margin-top:10px;border:1px solid var(--line);border-radius:8px}
-.proofline{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13.5px}
+.proofline{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px}
 .proofline>span:first-child:has(>svg){display:flex;align-items:center;height:1lh;flex:none}
+.proofline>span{min-width:0}
 .proofline>span:first-child svg{width:14px;height:14px}
-.cp{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2)}
+.cp{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
 
 /* list + detail */
 .ld{max-width:900px}
@@ -329,18 +392,17 @@ details.more[open] summary{margin-bottom:8px}
 /* The selected row's tint follows the panel's rounded corners. */
 .ld>.panel:first-child{overflow:hidden}
 /* On the selected row's tint the quietest grey falls below 4.5:1, so its quieter text steps up one shade. */
-.ld .list .t{font-weight:600;display:block}
+.ld .list .t{font-weight:500;display:block}
 .ldfoot{padding:12px 18px 14px;border-top:1px solid var(--line2)}
 .detail h2 a{color:inherit;text-decoration:none}
 .detail h2 a:hover{text-decoration:underline}
 .detail{padding:24px 26px}
-.detail h2,.detail h1{font-size:22px;letter-spacing:-.015em;margin:8px 0 6px}
+.detail h2,.detail h1{font-size:26px;letter-spacing:-.015em;margin:8px 0 6px}
 .detail section{margin-top:20px}
 .detail>section:first-child{margin-top:0}
-.detail section h3{font-size:13.5px;color:var(--ink3);font-weight:600;margin-bottom:6px}
+.detail section h3{font-size:13px;color:var(--ink3);font-weight:600;margin-bottom:6px}
 .callout{background:var(--accent-soft);border-radius:10px;padding:12px 14px;color:var(--ink)}
-details.tech{margin-top:20px;border-top:1px solid var(--line2);padding-top:14px}
-details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
+details.tech{margin-top:20px}
 
 /* map canvas */
 .mapgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
@@ -355,10 +417,12 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 /* The map's own controls on its lower right corner, over the canvas (Fit keeps the drawing above them). */
 .mapctl{position:absolute;right:10px;bottom:10px;z-index:2;display:flex;align-items:center;gap:6px}
 .mapctl .btn{background:var(--raise);box-shadow:0 1px 3px rgb(16 20 18 / .14)}
+/* Over the canvas and in its toolbars, a control keeps its raised face. */
+:is(.maptool, .mapctl, .zoomctl, .flowhead) .btn:not(.primary):not(.quiet){background:var(--raise)}
 .canvas{position:relative;height:clamp(380px,calc(100vh - 218px - var(--band,0px)),860px);background:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);overflow:hidden;overflow:clip;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
 .canvas.dragging{cursor:grabbing}
 .maptool{display:flex;align-items:center;gap:8px;padding:6px 14px}
-.maptool .scope{display:flex;align-items:center;gap:10px;font-size:14px;margin-right:auto;flex:1 1 auto;min-width:0}
+.maptool .scope{display:flex;align-items:center;gap:10px;font-size:15px;margin-right:auto;flex:1 1 auto;min-width:0}
 .maptool .scope a{text-decoration:none}
 /* A deep level's breadcrumb wraps; it is never cut. */
 .maptool .crumbs{min-width:0;line-height:1.35}
@@ -374,7 +438,7 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 /* The toolbar's buttons say their words beside their icons; on a phone, the icons alone (named for screen readers),
    and the breadcrumb is the level's own name, so the toolbar keeps to one row. */
 /* What may be out of date: a warning chip, as tall as the buttons beside it. */
-.maptool .chip{flex:none;font:inherit;font-size:12.5px;font-weight:550;cursor:pointer;height:36px;box-sizing:border-box}
+.maptool .chip{flex:none;font:inherit;font-size:13px;font-weight:500;cursor:pointer;height:36px;box-sizing:border-box}
 .maptool .chip:hover{border-color:currentColor}
 .findbtn{display:none}
 @media (min-width:600px){.findpop{display:contents}}
@@ -457,7 +521,7 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .mbox.shared .ms,.mbox.support .ms,.mbox.compact .ms{display:none}
 .mchips-t{color:var(--ink3);font-weight:600;margin-right:4px}
 .mchip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border:1px solid transparent;border-radius:999px;background:var(--neutral-soft);color:var(--ink);text-decoration:none;font-size:13px;line-height:20px}
-.mchip .cnt{min-width:18px;height:18px;padding:0 5px;font-size:11.5px}
+.mchip .cnt{min-width:18px;height:18px;padding:0 5px;font-size:13px}
 .mchip:hover{border-color:var(--ink3)}
 .mchip.on{background:var(--sel);color:var(--ink);font-weight:600}
 .mchip.dim{color:var(--ink2);background:none;border-color:var(--line2)}
@@ -469,7 +533,7 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .canvas:focus,.mbox:focus:not(:focus-visible){outline:none}
 .flowhead{display:flex;align-items:center;gap:10px 16px;padding:12px 20px}
 .flowhead-t{flex:1 1 auto;min-width:0}
-.flowhead h2{margin:0;font-size:17px;line-height:1.3}
+.flowhead h2{margin:0;font-size:16px;line-height:1.3}
 .flowhead .actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
 @media (max-width:599px){.flowhead{flex-wrap:wrap}.flowhead .actions{width:100%;justify-content:space-between}}
 /* Full screen makes a flow bigger: its text larger, in a wide column across the middle of the screen. */
@@ -500,7 +564,7 @@ body.fullmap .mapgrid>#compdetail.more{-webkit-mask-image:linear-gradient(#000 c
   body.fullmap .mapgrid>#compdetail{max-height:42vh}
 }
 
-.mcards-h{font-size:13.5px;color:var(--ink3);font-weight:600;padding:16px 16px 4px;border-top:1px solid var(--line2)}
+.mcards-h{font-size:13px;color:var(--ink3);font-weight:600;padding:16px 16px 4px;border-top:1px solid var(--line2)}
 .conns{list-style:none;margin:0;padding:0}
 .conns>li{padding:5px 0;line-height:1.4}
 /* A connection's row: the row that opens to its links, and its map button beside it. */
@@ -514,7 +578,7 @@ body.fullmap .mapgrid>#compdetail.more{-webkit-mask-image:linear-gradient(#000 c
 .conns>li>details.crow{flex:1 1 auto;min-width:0}
 .conns>li>.btn.icon{flex:none;margin:-4px -6px -4px 0}
 .conns .cw{color:var(--ink3);margin-right:2px}
-.conns a{font-weight:550;text-decoration:none}
+.conns a{font-weight:500;text-decoration:none}
 .conns a:hover{text-decoration:underline}
 details.under{margin:2px 0 0 18px;font-size:13px;color:var(--ink2)}
 details.under summary{cursor:pointer;color:var(--ink3)}
@@ -524,7 +588,7 @@ details.under summary{cursor:pointer;color:var(--ink3)}
 .conns details.crow>summary{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:baseline;column-gap:4px;cursor:pointer;color:inherit}
 .conns details.crow>summary>.cnt{margin-left:8px;align-self:center}
 .conns details.crow>summary::before{align-self:baseline;margin-top:0}
-.conns .cname{font-weight:550}
+.conns .cname{font-weight:500}
 /* A "through" row: chevron and the part, with "through N parts" as a quiet line under the name (beside it, long
    names wrapped in the narrow panel, or the count fell onto a line of its own). */
 .conns.thru details.crow>summary{grid-template-columns:auto minmax(0,1fr)}
@@ -541,7 +605,7 @@ details.under summary{cursor:pointer;color:var(--ink3)}
 .authored .prose ul,.authored .prose ol{padding-left:20px}
 details.under ul{margin:4px 0 0;padding-left:18px}
 .kfiles{list-style:none;margin:0 0 8px;padding:0}
-.kfiles li{display:flex;flex-direction:column;padding:4px 0;font-size:13.5px}
+.kfiles li{display:flex;flex-direction:column;padding:4px 0;font-size:13px}
 /* A folder breaks only after its "/"s (each is followed by a <wbr>); a file's name never breaks. */
 .kfiles .mono{font-size:12.5px;overflow-wrap:normal;word-break:normal}
 .kfiles .kdir{color:var(--ink2)}
@@ -552,35 +616,35 @@ details.under ul{margin:4px 0 0;padding-left:18px}
 .mfiles{padding:6px 20px 20px;border-top:1px solid var(--line2)}
 /* A part's own words: what it does, and what people can do there as a table (stacked on a phone). */
 .mdoes,.mcando{margin:14px 0 22px}
-.mdoes h3,.mcando h3,.mfiles-h{font-size:15px;font-weight:650;margin:0 0 8px}
+.mdoes h3,.mcando h3,.mfiles-h{font-size:15px;font-weight:600;margin:0 0 8px}
 .mdoes .prose p{margin:0 0 8px;line-height:1.5;font-size:15px;max-width:72ch}
 .mfiles-h{margin-top:8px}
 /* A part's own page names it at the top of its main column. */
 .mhead{margin:10px 0 4px}
-.mhead h2{font-size:22px;letter-spacing:-.015em;margin:0 0 4px}
+.mhead h2{font-size:26px;letter-spacing:-.015em;margin:0 0 4px}
 .mhead .soft{max-width:72ch}
 /* What people can do: the runs after the first under small headings; maintainers' commands folded away. */
-.mcando .crun{font-size:13.5px;color:var(--ink3);font-weight:600;margin:16px 0 2px}
+.mcando .crun{font-size:13px;color:var(--ink3);font-weight:600;margin:16px 0 2px}
 .mcando details.crun{margin:12px 0 0}
 .mcando details.crun>summary{color:var(--ink2)}
 /* Beside a part's own page the details start with its connections (their name is for screen readers). */
 #compdetail>h2.sr+section{margin-top:0}
 /* The rest of a part's details, behind one "More". */
 #compdetail .pmore{margin-top:20px;border-top:1px solid var(--line2);padding-top:12px}
-#compdetail .pmore>summary{font-size:14px;margin-top:0}
+#compdetail .pmore>summary{font-size:15px;margin-top:0}
 #compdetail .pmore>section:first-of-type{margin-top:10px}
 .mstory{margin-top:22px;padding:4px 20px 8px}
-table.ctable{width:100%;border-collapse:collapse;font-size:14px;line-height:1.5}
+table.ctable{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5}
 table.ctable td{padding:12px 16px 12px 0;border-top:1px solid var(--line2);vertical-align:baseline}
 table.ctable td.cwhat{width:32%}
 table.ctable td.cwho{width:11em;text-align:right;padding-right:0;vertical-align:top}
 .whotag{display:inline-block;max-width:100%;box-sizing:border-box;padding:1px 9px;border:1px solid transparent;border-radius:999px;background:var(--neutral-soft);color:var(--ink2);font-size:13px;line-height:20px;text-align:left}
 @media (max-width:599px){table.ctable,table.ctable tbody,table.ctable tr,table.ctable td{display:block;width:auto}
   table.ctable tr{padding:12px 0;border-top:1px solid var(--line2)}table.ctable td,table.ctable td.cwhat,table.ctable td.cwho{border:0;padding:2px 0;width:auto;text-align:left;white-space:normal}}
-ul.cando{list-style:none;margin:4px 0 8px;padding:0;font-size:14px;line-height:1.45}
+ul.cando{list-style:none;margin:4px 0 8px;padding:0;font-size:15px;line-height:1.45}
 ul.cando>li{padding:3px 0 3px 12px;text-indent:-12px}
 ul.cando>li::before{content:'·';display:inline-block;width:12px;text-indent:0;color:var(--ink3)}
-.mdo{font-size:15.5px;line-height:1.5}
+.mdo{font-size:15px;line-height:1.5}
 
 .fsum{margin:8px 0 2px}
 .fgroup{margin-top:16px}
@@ -588,24 +652,24 @@ ul.cando>li::before{content:'·';display:inline-block;width:12px;text-indent:0;c
 .fpre{margin:14px 0 0;color:var(--ink2)}
 .fpre .mono{font-size:12.5px;color:var(--ink)}
 .fpre+.fgroup{margin-top:8px}
-.fdir{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-size:13.5px;font-weight:600;color:var(--ink);margin:0 0 4px}
+.fdir{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-size:13px;font-weight:600;color:var(--ink);margin:0 0 4px}
 .fdir .fr{font-weight:400;color:var(--ink2)}
 .flist{list-style:none;margin:0;padding:0}
 .flist>li{border-top:1px solid var(--line2)}
-.frow{display:grid;grid-template-columns:minmax(170px,300px) minmax(0,1fr);align-items:baseline;gap:4px 18px;padding:7px 0;color:inherit;text-decoration:none;font-size:14px}
+.frow{display:grid;grid-template-columns:minmax(170px,300px) minmax(0,1fr);align-items:baseline;gap:4px 18px;padding:7px 0;color:inherit;text-decoration:none;font-size:15px}
 a.frow:hover .fn{text-decoration:underline}
 .frow .fn{overflow-wrap:break-word;color:var(--ink)}
 .frow .fr{color:var(--ink2)}
 .frow .fr.muted{color:var(--ink3);font-style:italic}
-details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--ink2);border-top:1px solid var(--line2)}
+details.fmore summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--ink2);border-top:1px solid var(--line2)}
 .fbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 16px}
-.fbar .search{flex:1 1 260px;max-width:420px;font:inherit;font-size:14.5px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--raise);color:var(--ink)}
+.fbar .search{flex:1 1 260px;max-width:420px;font:inherit;font-size:15px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--raise);color:var(--ink)}
 .fsecs{display:grid;gap:18px}
 .fsec .panel-h{padding:0;flex-wrap:nowrap}
 .fsec .panel-h h2{margin:0;flex:1 1 auto;min-width:0}
 .fsec-t{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;gap:2px 0;width:100%;padding:14px 20px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:var(--radius)}
 .fsec-t:hover{background:var(--sunk)}
-.fsec-n{font-size:16px;font-weight:650}
+.fsec-n{font-size:16px;font-weight:600}
 /* The app's one disclosure marker (a chevron that turns when open), on the areas' and parts' headings too. */
 .fsec-t::before,.fpart-t::before{content:"";display:inline-block;width:6px;height:6px;margin:0 9px 2px 1px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);transition:transform .15s;align-self:baseline;color:var(--ink2)}
 .fsec.open>.panel-h .fsec-t::before,.fpart.open>.fpart-h .fpart-t::before{transform:rotate(45deg);margin-bottom:4px}
@@ -628,7 +692,7 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .fpart{margin-top:6px}
 /* A part with parts inside: its name and count, then its parts one indent further in, under a rule line. */
 .fgrp{margin-top:14px}
-.fgrp-h{font-size:14px;font-weight:650;color:var(--ink2);margin:0 0 2px}
+.fgrp-h{font-size:15px;font-weight:600;color:var(--ink2);margin:0 0 2px}
 .fgrp-b{padding-left:15px;border-left:1px solid var(--line2)}
 .fsec>.panel-h{position:sticky;top:0;z-index:3;background:var(--surface);border-radius:var(--radius) var(--radius) 0 0;border-bottom:1px solid var(--line2)}
 .fsecs .flist{margin-left:6px;padding-left:16px;border-left:1px solid var(--line2)}
@@ -643,36 +707,36 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .mcards{list-style:none;margin:0;padding:0;border-top:1px solid var(--line2)}
 .mcards>li{padding:14px 16px;border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:3px}
 .mcards>li:first-child{border-top:0}
-.mcards .mct{display:inline-flex;align-items:center;gap:4px;font-weight:650;font-size:15.5px;text-decoration:none;color:var(--ink)}
+.mcards .mct{display:inline-flex;align-items:center;gap:4px;font-weight:600;font-size:15px;text-decoration:none;color:var(--ink)}
 .mcards .mct .chev{width:16px;height:16px;color:var(--ink3)}
 .mcards .mct:hover{text-decoration:underline}
-.mcards .mk{font-size:12.5px;color:var(--ink3)}
+.mcards .mk{font-size:13px;color:var(--ink3)}
 .mcards .mcardc{margin-top:4px;line-height:1.5}
-.mcards .mcardc a{font-weight:550;text-decoration:none}
+.mcards .mcardc a{font-weight:500;text-decoration:none}
 .mouts{padding:12px 16px;border-top:1px solid var(--line2)}
 @media (max-width:1080px){.fsec>.panel-h{top:64px}}
 @media (max-width:599px){.fsecs .flist .frow{grid-template-columns:minmax(0,1fr)}.frow{grid-template-columns:minmax(0,1fr);gap:1px}.mfiles{padding:4px 16px 16px}.fbody{padding:0 16px 16px}}
 .edge{stroke:var(--ink3);stroke-width:1.3;fill:none}
 .edge.planned{stroke-dasharray:5 4}
-.el{fill:var(--ink2);font:500 12.5px var(--font);paint-order:stroke;stroke:var(--canvas);stroke-width:4px;stroke-linejoin:round}
+.el{fill:var(--ink2);font:500 13px var(--font);paint-order:stroke;stroke:var(--canvas);stroke-width:4px;stroke-linejoin:round}
 .st-col .untried{display:block;margin-top:2px;text-align:inherit}
 .flowwrap{overflow-x:auto;border-top:1px solid var(--line2);background:var(--canvas)}
 .flowwrap svg{display:block;max-width:none}
 .flowwrap.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 56px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 56px),transparent)}
-.lanelab text{fill:var(--ink2);font:600 14.5px var(--font)}
+.lanelab text{fill:var(--ink2);font:600 15px var(--font)}
 .lane rect{fill:var(--surface);stroke:var(--line2)}
 .lanelab rect{fill:var(--surface)}
 .fstep rect{fill:var(--raise);stroke:var(--line);stroke-width:1.2}
 .fstep.branch rect{stroke-dasharray:4 3;fill:var(--warn-soft);stroke:var(--warn-mid)}
-.fstep text{fill:var(--ink);font:500 14.5px var(--font)}
-.fstep text.n{fill:var(--accent-ink);font:700 13px var(--font)}
+.fstep text{fill:var(--ink);font:500 15px var(--font)}
+.fstep text.n{fill:var(--accent-ink);font:600 13px var(--font)}
 .steps{list-style:none;margin:0;padding:0;counter-reset:s}
 .steps li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:start;padding:11px 0;border-top:1px solid var(--line2)}
 .steps li:first-child{border-top:0}
 @media (max-width:700px){.steps li{grid-template-columns:28px minmax(0,1fr)}.steps li>:nth-child(2){grid-column:2;justify-self:start}}
-.steps li::before{counter-increment:s;content:counter(s);width:24px;height:24px;border-radius:50%;background:var(--sunk);border:1px solid var(--line);display:grid;place-items:center;font-size:12.5px;font-weight:650;color:var(--ink2)}
+.steps li::before{counter-increment:s;content:counter(s);width:24px;height:24px;border-radius:50%;background:var(--sunk);border:1px solid var(--line);display:grid;place-items:center;font-size:13px;font-weight:600;color:var(--ink2)}
 .seg-switch{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
-.seg-switch a{padding:5px 12px;font-size:13.5px;text-decoration:none;color:var(--ink2)}
+.seg-switch a{padding:5px 12px;font-size:13px;text-decoration:none;color:var(--ink2)}
 /* a flow as a numbered list (flowList) */
 .flowlist{border-top:1px solid var(--line2);padding:6px 20px 14px}
 .flowlist ol{list-style:none;margin:0;padding:0}
@@ -695,8 +759,8 @@ a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
 .fl-step.dim .fl-say{color:var(--ink2)}
 .fl-summary{padding:16px 20px 2px;color:var(--ink2);max-width:76ch}
 /* A branch: a quiet box, its "If" in the warning colour; never a coloured side stripe (DESIGN.md). */
-.fl-if{margin:6px 0 8px;padding:7px 12px 8px;border:1px solid var(--line);border-radius:8px;background:var(--sunk);font-size:14px}
-.fl-cond{display:flex;align-items:center;gap:6px;color:var(--warn);font-weight:600;font-size:13.5px}
+.fl-if{margin:6px 0 8px;padding:7px 12px 8px;border:1px solid var(--line);border-radius:8px;background:var(--sunk);font-size:15px}
+.fl-cond{display:flex;align-items:center;gap:6px;color:var(--warn);font-weight:600;font-size:13px}
 .fl-cond svg.i{width:14px;height:14px}
 @media (max-width:599px){
   .flowlist{padding:4px 16px 12px}
@@ -711,20 +775,20 @@ a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
 }
 
 /* misc */
-.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;box-shadow:0 8px 24px rgb(0 0 0 / .18);transition:opacity .2s ease-out,transform .2s ease-out;max-width:min(92vw,520px)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;box-shadow:0 8px 24px rgb(0 0 0 / .18);transition:opacity .2s ease-out,transform .2s ease-out;max-width:min(92vw,520px)}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .empty{padding:22px 20px;color:var(--ink2)}
 .verrow{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--line2)}
 .diff del{background:var(--bad-soft);color:var(--bad);text-decoration:line-through;padding:0 3px;border-radius:4px}
 .diff ins{background:var(--ok-soft);color:var(--ok);text-decoration:none;padding:0 3px;border-radius:4px}
-table.reqs{width:100%;border-collapse:collapse;font-size:14px}
-table.reqs th{text-align:left;font-size:12.5px;color:var(--ink3);font-weight:600;padding:10px 14px;border-bottom:1px solid var(--line)}
+table.reqs{width:100%;border-collapse:collapse;font-size:15px}
+table.reqs th{text-align:left;font-size:13px;color:var(--ink3);font-weight:600;padding:10px 14px;border-bottom:1px solid var(--line)}
 table.reqs td{padding:11px 14px;border-top:1px solid var(--line2);vertical-align:top}
 table.reqs tr:hover td{background:var(--sunk)}
 /* A choice of two to four: a segmented control. Its radios are real (arrow keys move the choice, forms read them) and
    hidden; the chosen segment has the selected look. */
 .segc{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:2px;min-height:var(--ctl);border:1px solid var(--field);border-radius:9px;background:var(--sunk);vertical-align:middle}
-.segc label{position:relative;display:flex;align-items:center;justify-content:center;text-align:center;padding:2px 12px;border:1px solid transparent;border-radius:7px;font-size:14px;font-weight:550;line-height:1.25;color:var(--ink2);cursor:pointer;-webkit-user-select:none;user-select:none}
+.segc label{position:relative;display:flex;align-items:center;justify-content:center;text-align:center;padding:2px 12px;border:1px solid transparent;border-radius:7px;font-size:15px;font-weight:500;line-height:1.25;color:var(--ink2);cursor:pointer;-webkit-user-select:none;user-select:none}
 .segc label:hover{color:var(--ink)}
 .segc label:has(:disabled){color:var(--ink3);cursor:not-allowed}
 .segc input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
@@ -740,7 +804,7 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
 /* Every setting's control is the same width, so the controls line up down the page. */
 .setting{display:grid;grid-template-columns:minmax(0,1fr) min(440px,58%);align-items:center;gap:2px 24px;padding:16px 20px;border-top:1px solid var(--line2)}
 .setting:first-child{border-top:0}
-.setting h2{font-size:15px;font-weight:650;letter-spacing:0}
+.setting h2{font-size:15px;font-weight:600;letter-spacing:0}
 .setting .hint{grid-column:1;font-size:13px;color:var(--ink2);margin-top:2px}
 .setting>.segc{grid-column:2;grid-row:1 / span 2;display:grid}
 .setting.info{display:block}
@@ -750,13 +814,13 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
      what the chosen one means follows them. */
   .setting>.segc{grid-column:1;grid-row:auto}.setting>.segc label{min-height:44px;padding-inline:8px}.setting .hint{grid-row:auto}}
 /* A message under a field, in words, instead of the browser's bubble. */
-.ferr{display:flex;align-items:flex-start;gap:6px;margin-top:6px;font-size:13.5px;color:var(--bad)}
+.ferr{display:flex;align-items:flex-start;gap:6px;margin-top:6px;font-size:13px;color:var(--bad)}
 .ferr svg.i{width:16px;height:16px;margin-top:calc((1lh - 16px) / 2)}
 .findwrap{position:relative;display:inline-flex}
 .findlist{position:absolute;top:calc(100% + 4px);right:0;z-index:6;width:max-content;min-width:100%;max-width:320px;max-height:340px;overflow:auto;margin:0;padding:4px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
-.findlist [role=option]{padding:7px 10px;border-radius:7px;cursor:pointer;font-size:14px;line-height:1.35}
+.findlist [role=option]{padding:7px 10px;border-radius:7px;cursor:pointer;font-size:15px;line-height:1.35}
 .findlist [role=option]:hover{background:var(--sunk)}
-.findin{display:block;font-size:12.5px;color:var(--ink2)}
+.findin{display:block;font-size:13px;color:var(--ink2)}
 .findmsg{position:absolute;top:calc(100% + 4px);left:0;z-index:5;margin:0;padding:4px 8px;white-space:nowrap;background:var(--surface);border:1px solid var(--line);border-radius:8px}
 [aria-invalid=true]{border-color:var(--bad)!important}
 /* A screenshot goes where the words go: pasted or dropped into the box; "Add a picture" is the quiet way in. */
@@ -780,6 +844,10 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
   .req .body{padding:0 20px 18px}
   table.reqs thead{display:none}
   table.reqs tr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;padding:12px 16px;border-top:1px solid var(--line2)}
+  table.reqs tr[data-href]{position:relative;padding-right:44px;border-radius:8px}
+  table.reqs tr[data-href]:hover{background:var(--neutral-soft)}
+  table.reqs tr[data-href] td,table.reqs tr[data-href]:hover td{background:none;border-radius:0}
+  table.reqs tr[data-href] td:last-child{position:static;padding-right:0}
   table.reqs td{border:0;padding:0}
   table.reqs td:nth-child(n+2){grid-column:2}
   /* Without the header row, a bare "None" or "Low" needs its column's name. */
@@ -796,17 +864,17 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
   .top{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:30;height:64px;background:var(--bg);border-bottom:1px solid var(--line);padding:0 16px}
   .top button{border:1px solid var(--line);background:var(--surface);border-radius:9px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
   .top strong{font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .top .count{margin-left:auto;flex:none;font-size:12.5px;font-weight:650;background:var(--neutral-soft);color:var(--ink);border-radius:999px;padding:7px 12px;text-decoration:none}
+  .top .count{margin-left:auto;flex:none;font-size:13px;font-weight:600;background:var(--neutral-soft);color:var(--ink);border-radius:999px;padding:7px 12px;text-decoration:none}
   /* Tap targets: 44 px for actions, at least 24 px for every link and disclosure (WCAG 2.2 target size). A link in a
      line of text gets the room from padding, which leaves the line where it is; one laid out as a box gets what it lacks. */
   :root{--ctl:44px;--ctl-sm:44px}
   textarea{min-height:44px}
   .nav{min-height:44px}
   :where(#main a),.ld .detail .list a{padding-block:5px}
-  a.id{padding-block:4px}  /* an ID chip that links ("ORD-1") is a 24 px target too */
+  a.id{display:inline-block;padding-block:5px}  /* an ID that links ("ORD-1") is a 24 px target too */
   :where(#main :is(.crumb,.panel-h a,.trail>a,.meta>a,.kind>a,.scope>a,a.rowlink:not(.since a),summary)){padding-block:max(0px,(24px - 1lh) / 2)}
   .main{padding:20px 16px 72px}
-  h1{font-size:24px}
+  h1{font-size:26px}
   .head{flex-direction:column;margin-bottom:18px}
   .list>li,.panel-h{padding-left:16px;padding-right:16px}
   .req>button{padding:14px 16px}
@@ -825,7 +893,7 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
   .collfilters .sortgrp select{flex:1}
 }
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
-.chipbtn{font:inherit;font-size:13.5px;border:1px solid var(--line);background:var(--surface);color:var(--ink2);border-radius:999px;padding:4px 12px;cursor:pointer}
+.chipbtn{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--ink2);border-radius:999px;padding:4px 12px;cursor:pointer}
 .chipbtn .n{color:var(--ink3);font-weight:500;margin-left:4px}
 .chipbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .morerow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
@@ -847,33 +915,34 @@ details.group>summary:focus-visible{outline:2px solid var(--focus);outline-offse
 .review .review-act{padding:8px 20px 18px}
 .review .review-nav{margin-left:auto;display:inline-flex;gap:4px}
 .review kbd{font:600 11px/1 var(--mono);margin-left:4px;padding:2px 5px;border-radius:4px;background:var(--neutral-soft);color:var(--ink2)}
+.review .btn.primary kbd{background:rgb(0 0 0 / .22);color:var(--on-btn)}
 .btn.primary kbd{background:color-mix(in srgb,var(--on-accent) 20%,transparent);color:var(--on-accent)}
 /* Jumps within a page (the guide's sections): pills in the tab pills' shape, none of them selected. */
 .pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-.pill{font:inherit;font-size:14px;border:0;background:var(--neutral-soft);color:var(--ink2);border-radius:999px;min-height:var(--ctl-sm);padding:4px 14px;cursor:pointer}
+.pill{font:inherit;font-size:15px;border:0;background:var(--neutral-soft);color:var(--ink2);border-radius:999px;min-height:var(--ctl-sm);padding:4px 14px;cursor:pointer}
 .pill:hover{color:var(--ink)}
 .pill:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 /* A row that is a button (a month in History) looks like a row link; a record's title in a list is ink, not
    underlined until the mouse is on it. Underlined links are for sentences only (DESIGN.md, Links and buttons). */
 button.rowlink{all:unset;display:block;box-sizing:border-box;width:100%;cursor:pointer}
-button.rowlink .t{font-weight:600}
+button.rowlink .t{font-weight:500}
 button.rowlink:hover .t{text-decoration:underline}
 button.rowlink:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
-a.tl{color:var(--ink);text-decoration:none;font-weight:550}
+a.tl{color:var(--ink);text-decoration:none;font-weight:500}
 a.tl:hover{text-decoration:underline}
 .edge.dim{opacity:.28}
 .clamp1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gsearch{margin:0 0 12px}
-.gsearch input{width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}
+.gsearch input{width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}
 .flowsel{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:16px}
 .flowsel select{min-width:min(100%,360px)}
-.maptool .search{max-width:180px;min-width:120px;box-sizing:border-box;font:inherit;font-size:13.5px;padding:5px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}
+.maptool .search{max-width:180px;min-width:120px;box-sizing:border-box;font:inherit;font-size:13px;padding:5px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}
 @media (max-width:760px){.qtoggle{grid-template-columns:auto minmax(0,1fr) 18px}.qtoggle .muted{display:none}}
 .ackrow{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line2)}
 .ackrow:first-child{border-top:0}
 .ackgroup{padding:10px 0 2px;border-top:1px solid var(--line2)}
 .ackgroup>.ackrow{border-top:0;margin-top:8px;padding:2px 0 2px 14px;border-left:2px solid var(--line)}
-.pbgroup h4{font-size:13.5px;color:var(--ink3);font-weight:600;margin:12px 0 4px}
+.pbgroup h4{font-size:13px;color:var(--ink3);font-weight:600;margin:12px 0 4px}
 .pbgroup ul{margin:0;padding-left:18px}
 .pbgroup li{margin:3px 0}
 .blocklist{margin:0;padding-left:18px}
@@ -911,13 +980,13 @@ table.reqs tr[data-href]{cursor:pointer}
 .shotprev.big{flex-wrap:wrap}
 .shotprev.big .shotzoom{cursor:zoom-out}
 .shotprev.big img{max-width:100%;max-height:70vh}
-.dropzone.over::after{content:"Drop the picture to add it";position:absolute;inset:-4px;display:grid;place-items:center;border:2px dashed var(--accent);border-radius:12px;background:color-mix(in srgb,var(--surface) 88%,transparent);color:var(--ink);font-weight:650;pointer-events:none}
+.dropzone.over::after{content:"Drop the picture to add it";position:absolute;inset:-4px;display:grid;place-items:center;border:2px dashed var(--accent);border-radius:12px;background:color-mix(in srgb,var(--surface) 88%,transparent);color:var(--ink);font-weight:600;pointer-events:none}
 .rb+.rb{margin-top:8px}
 /* A guide section in labelled rows: the label in a narrow column, stacked above on a phone. */
 .lrows{margin:0}
 .lrow{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:4px 20px;padding:12px 0;border-top:1px solid var(--line2)}
 .lrow:first-child{border-top:0;padding-top:2px}
-.lrow dt{font-weight:600;font-size:14px;line-height:1.6}
+.lrow dt{font-weight:600;font-size:15px;line-height:1.6}
 .lrow dd{margin:0;max-width:75ch}
 @media (max-width:760px){.lrow{grid-template-columns:minmax(0,1fr)}}
 /* The Project guide: two columns of one width, running it beside the status cards; the reference cards then fill
@@ -926,26 +995,34 @@ table.reqs tr[data-href]{cursor:pointer}
 .gcols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
 .gpool{margin-top:22px}
 /* A risk with technical detail is a row that opens to it; its next step stays in view under it. */
-.risks details.risk>summary{display:flex;align-items:baseline;list-style:none;cursor:pointer}
-.risks details.risk>summary::-webkit-details-marker{display:none}
-.risks details.risk>summary::before{position:relative;top:-3.5px}  /* on the centre of its words' first line, beside the mark */
-.risks>li>p.proofline{margin-left:16px!important}
-.risks .risk-d{margin:6px 0 0 24px}
-.risks .risk-n{margin:4px 0 0 40px}
+/* Risks: each a card, its severity a small dot in its colour (not a warning sign); one with more to say opens in place. */
+.list.risks{display:grid;gap:var(--gap);padding:4px var(--row-x) var(--row-x)}
+.list.risks>li,.list.risks>li:first-child{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.list.risks>li:has(>details.risk){padding:0}
+.list.risks>li:has(>details.risk>summary:hover){background:var(--neutral-soft);border-color:var(--ink3)}
+.risks details.risk,.risks details.risk:has(>summary:hover){border:0;background:none}
+.risks>li:has(>details.risk)>.risk-n{margin:0 14px 10px 30px!important}
+.risks .proofline{margin:0}
+.risks .proofline>span:first-child{width:8px;height:1lh;display:flex;align-items:center;flex:none}
+.risks .proofline>span:first-child::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.risks .proofline>span:first-child svg{display:none}
+.risks .risk-d{margin:2px 14px 0 30px!important;color:var(--ink2)}
+.risks .risk-n{margin:6px 14px 0 30px!important}
+.risks>li>.risk-n{margin:6px 0 0 16px!important}
 .gbody{padding:0 20px 18px}
 /* On a phone a card's words start where its heading does (the header's padding narrows to 16px there). */
 @media (max-width:760px){.gbody{padding-inline:16px}}
 /* Prose keeps a 75ch measure; list rows (features, milestones) use the card's width, their chips at its right edge. */
 :is(.gcols, .gpool) :is(.gbody, .gtop) :is(p, li):not(.list > li, .steps > li, .list > li *, .steps > li *){max-width:75ch}
-.kv.words dt{color:var(--ink);font-weight:600;font-size:14px}
+.kv.words dt{color:var(--ink);font-weight:600;font-size:15px}
 @media (max-width:1080px){.gcols{grid-template-columns:minmax(0,1fr)}}
-h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
+h4.rb{font-size:13px;font-weight:600;color:var(--ink2);margin:0}
 .rb+h4.rb{margin-top:14px}
 .blocklist .blocklist{margin-top:3px}
 @media (max-width:760px){.tabs{mask-image:linear-gradient(to right,#000 85%,transparent);scroll-padding-inline:16px}}
 @media (forced-colors:active){textarea,input,select,.opt{border-color:CanvasText}.seg span{border:1px solid CanvasText}.node rect,.fstep rect{stroke:CanvasText}.chip,.st{border:1px solid CanvasText}}
 @media print{.side,.top,.toast,.btn,.coll{display:none!important}.app{display:block}.panel{break-inside:avoid}}
-.kind{display:inline-flex;align-items:center;gap:6px;color:var(--ink3);font-size:12.5px;white-space:nowrap}
+.kind{display:inline-flex;align-items:center;gap:6px;color:var(--ink3);font-size:13px;white-space:nowrap}
 .kind svg.i{width:14px;height:14px}
 .entry .t a{color:inherit;text-decoration:none}
 .entry .t a:hover{text-decoration:underline}
@@ -957,19 +1034,19 @@ h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
 .proof>.nc{min-width:0;max-width:100%}
 .proof>.nc>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stepper{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:14px 20px;border-bottom:1px solid var(--line2)}
-.stepper .n{color:var(--ink3);font-size:13.5px;margin-right:auto}
+.stepper .n{color:var(--ink3);font-size:13px;margin-right:auto}
 .flowwrap{-webkit-user-select:none;user-select:none}
 .flowwrap.dragging{cursor:grabbing}
 .demo-frame{display:block;width:100%;height:240px;border:0;border-top:1px solid var(--line2);border-radius:0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px);background:var(--surface)}
 .qa{margin-top:12px;padding-left:12px;border-left:2px solid var(--line)}
 .qa p+p{margin-top:2px}
-.refreshbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:-8px 0 18px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:14px}
+.refreshbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:-8px 0 18px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:15px}
 .errrow p{margin:0}
-.undo-panel{flex-basis:100%;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);font-size:14px;max-width:640px}
+.undo-panel{flex-basis:100%;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);font-size:15px;max-width:640px}
 .undo-panel p+p{margin-top:6px}
 .since li{padding-top:12px;padding-bottom:12px}
 .report section+section{margin-top:18px}
-.report h3{font-size:13.5px;color:var(--ink3);font-weight:600;margin-bottom:6px}
+.report h3{font-size:13px;color:var(--ink3);font-weight:600;margin-bottom:6px}
 .report ul{margin:0;padding-left:18px}
 /* workflows */
 .wstep{cursor:pointer;outline:none}
@@ -978,19 +1055,19 @@ h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
 .wstep.sel rect{stroke:var(--sel);fill:var(--sel)}
 .wstep:focus-visible rect{stroke:var(--focus);stroke-width:2.4}
 .wstep text.cond{fill:var(--ink2);font:italic 500 12.5px var(--font)}
-.wstep text.tag{fill:var(--ink2);font:600 12px var(--font)}
+.wstep text.tag{fill:var(--ink2);font:600 13px var(--font)}
 .lv{fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .edge.loop{stroke-dasharray:5 4}
 .wfdetail{padding:16px 20px 18px;border-top:1px solid var(--line2)}
 .wfdetail .wft{font-weight:600;font-size:16px;margin:2px 0 0;max-width:70ch}
-.wffacts{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;font-size:14px;max-width:72ch}
+.wffacts{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;font-size:15px;max-width:72ch}
 .wffacts li,.wfleaves li{display:flex;gap:8px;align-items:flex-start}
 .wffacts svg.i,.wfleaves svg.i,.wfsteps .lvline svg.i{width:16px;height:16px;margin-top:2px;color:var(--ink2)}
 .wfleaves{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .wfhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 34px;padding:16px 20px 18px}
-.wfhead h3{font-size:13.5px;color:var(--ink3);font-weight:600;margin-bottom:6px}
+.wfhead h3{font-size:13px;color:var(--ink3);font-weight:600;margin-bottom:6px}
 .wfhead .wide{grid-column:1/-1}
-.wfchanges{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:14px}
+.wfchanges{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:15px}
 .wfchanges li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px}
 .wfchanges .what{font-size:13px;color:var(--ink3);padding-top:1px}
 .wfchanges .lvline{display:inline-flex;gap:6px;align-items:flex-start;margin-top:3px}
@@ -1003,7 +1080,14 @@ h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
 .wfdiff del{background:var(--bad-soft);color:var(--bad);text-decoration:line-through}
 .wfdiff .gap{color:var(--ink3);text-indent:0}
 .wflist .t{font-weight:600}
-.wfsteps .who{font-size:13px;color:var(--ink3);white-space:nowrap}
+/* Who does a step: an icon beside its number, in the left column (never a line of its own, never the words). */
+.actor{display:inline-flex;align-items:center;justify-content:center;flex:none;width:20px;height:20px;color:var(--ink2)}
+.actor svg.i{width:17px;height:17px}
+.actor.a-agent{color:var(--brand)}
+.wfsteps li,.wfsteps li:first-child{grid-template-columns:24px 20px minmax(0,1fr);gap:10px}
+.wfsteps li>.actor{margin-top:calc((1lh - 20px) / 2)}
+@media (max-width:700px){.wfsteps li>:nth-child(2){grid-column:auto;justify-self:auto}}
+.wfstep-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .wfsteps li{margin:0 -10px;padding:11px 10px;cursor:pointer}
 /* Selected like the map's box, by its outline: a tinted fill would hide the "Changed" chip, which uses that tint. */
 .wfsteps li.sel{border-top-color:transparent;border-radius:8px}
@@ -1013,10 +1097,10 @@ h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
 .wftop .crumb{margin:0}
 /* What the agent reads, rendered. */
 .wfreads{margin-top:10px;max-width:80ch}
-.wfreads h4.rb{font-size:14px;margin:14px 0 4px}
+.wfreads h4.rb{font-size:15px;margin:14px 0 4px}
 .wfreads p.rb{margin:0 0 6px}
 .wfsteps .lvline{display:inline-flex;gap:6px;align-items:flex-start}
-.wfcopies{margin:8px 0;padding-left:18px;font-size:13.5px}
+.wfcopies{margin:8px 0;padding-left:18px;font-size:13px}
 .wfgroup-note{padding:0 20px 10px;margin-top:-6px}
 .verrow .note{flex-basis:100%}
 .detail .decide{margin-top:16px;padding:14px 0;border-block:1px solid var(--line2)}
@@ -1041,22 +1125,22 @@ h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
 .rec{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
 .rec.solo{grid-template-columns:minmax(0,1fr)}
 .rec-main{padding:22px 24px 20px;min-width:0}
-.rec-side{padding:22px 24px 20px;border-left:1px solid var(--line2);font-size:14.5px}
+.rec-side{padding:22px 24px 20px;border-left:1px solid var(--line2);font-size:15px}
 .rec-side h3{font-size:13px;color:var(--ink3);font-weight:600;margin-bottom:4px}
 .rec-side p+h3{margin-top:18px}
-.rec-short{font-size:18px;line-height:1.45;font-weight:600;letter-spacing:-.01em;max-width:62ch}
-.rec .how{display:flex;align-items:flex-start;gap:6px;margin-top:8px;font-size:13.5px;color:var(--ink2)}
+.rec-short{font-size:16px;line-height:1.45;font-weight:600;letter-spacing:-.01em;max-width:62ch}
+.rec .how{display:flex;align-items:flex-start;gap:6px;margin-top:8px;font-size:13px;color:var(--ink2)}
 .rec .how svg.i{width:16px;height:16px;flex:none;margin-top:calc((1lh - 16px) / 2)}
-.rec dl{display:grid;grid-template-columns:132px minmax(0,1fr);gap:9px 16px;margin:16px 0 0;font-size:14.5px;max-width:80ch}
+.rec dl{display:grid;grid-template-columns:132px minmax(0,1fr);gap:9px 16px;margin:16px 0 0;font-size:15px;max-width:80ch}
 .rec dt{color:var(--ink3);font-size:13px;padding-top:2px}
 .rec dd{margin:0}
 .rec dd ul{margin:0;padding-left:18px}
 .rec-act{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:14px 24px;border-top:1px solid var(--line2)}
 .rec-act:first-child{border-top:0}
 .rec-act>[data-study-aside]{margin-left:auto}
-.rec-act .accept{flex:1 1 300px;font-size:13.5px;color:var(--ink2)}
-.rec-act .accept .muted,.pick .muted{display:block;margin-top:2px;font-size:12.5px}
-.waits{flex:1 1 320px;font-size:13.5px;color:var(--warn)}
+.rec-act .accept{flex:1 1 300px;font-size:13px;color:var(--ink2)}
+.rec-act .accept .muted,.pick .muted{display:block;margin-top:2px;font-size:13px}
+.waits{flex:1 1 320px;font-size:13px;color:var(--warn)}
 .waits p{display:flex;gap:6px;align-items:flex-start}
 .waits p+p{margin-top:4px}
 .waits svg.i{width:15px;height:15px;margin-top:2px}
@@ -1065,25 +1149,25 @@ h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
 .aside-form .opts{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin:6px 0 0}
 .aside-form fieldset{border:0;padding:0;margin:14px 0 0}
 .cmpwrap{overflow-x:auto}
-table.cmp{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
+table.cmp{width:100%;border-collapse:collapse;table-layout:fixed;font-size:15px}
 table.cmp th,table.cmp td{text-align:left;vertical-align:top;padding:10px 16px;border-top:1px solid var(--line2);overflow-wrap:break-word}
-table.cmp thead th,table.cmp thead td{border-top:0;padding-top:0;font-size:15px;font-weight:650}
+table.cmp thead th,table.cmp thead td{border-top:0;padding-top:0;font-size:15px;font-weight:600}
 table.cmp thead td:first-child{width:170px}
-table.cmp tbody th{color:var(--ink3);font-size:13px;font-weight:550;padding-top:11px}
+table.cmp tbody th{color:var(--ink3);font-size:13px;font-weight:500;padding-top:11px}
 table.cmp tfoot td{padding-top:12px;padding-bottom:14px}
 table.cmp .sel{background:var(--sel)}
-.pick{padding:14px 20px 16px;border-top:1px solid var(--line2);font-size:14px}
+.pick{padding:14px 20px 16px;border-top:1px solid var(--line2);font-size:15px}
 .pick .actions{margin-top:10px}
 .ruled{padding:12px 20px 16px;border-top:1px solid var(--line2)}
 .walk{display:grid;grid-template-columns:250px minmax(0,1fr);border-top:1px solid var(--line2)}
 .steplist{list-style:none;margin:0;padding:12px;border-right:1px solid var(--line2)}
-.steplist button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;align-items:start;width:100%;padding:8px 10px;border-radius:9px;cursor:pointer;font-size:14px;color:var(--ink2)}
+.steplist button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;align-items:start;width:100%;padding:8px 10px;border-radius:9px;cursor:pointer;font-size:15px;color:var(--ink2)}
 .steplist button:hover{background:var(--sunk);color:var(--ink)}
 .steplist button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
-.stepn{width:22px;height:22px;border-radius:50%;background:var(--sunk);border:1px solid var(--line);display:grid;place-items:center;font-size:12px;font-weight:650;color:var(--ink2)}
+.stepn{width:22px;height:22px;border-radius:50%;background:var(--sunk);border:1px solid var(--line);display:grid;place-items:center;font-size:13px;font-weight:600;color:var(--ink2)}
 .stepbody{padding:20px 24px 22px;min-width:0}
 .stepbody+.stepbody{border-top:1px solid var(--line2)}
-.stepbody h3{display:flex;align-items:center;gap:10px;font-size:17px;margin-bottom:6px}
+.stepbody h3{display:flex;align-items:center;gap:10px;font-size:16px;margin-bottom:6px}
 .stepbody>p{max-width:68ch}
 .stepfig{display:block;max-width:100%;height:auto;max-height:440px;margin:4px 0 12px;border:1px solid var(--line2);border-radius:8px;background:var(--sunk)}
 .stepbody form{margin-top:14px}
@@ -1104,7 +1188,7 @@ table.cmp .sel{background:var(--sel)}
   table.cmp tr{padding:12px 16px;border-top:1px solid var(--line2)}
   table.cmp tbody tr:first-child{border-top:0}
   table.cmp th,table.cmp td,table.cmp tfoot td{padding:0;border:0}
-  table.cmp tbody th{color:var(--ink);font-size:14px;font-weight:650;margin-bottom:4px}
+  table.cmp tbody th{color:var(--ink);font-size:15px;font-weight:600;margin-bottom:4px}
   table.cmp td+td{margin-top:6px}
   table.cmp td[data-label]::before{content:attr(data-label) ': ';font-weight:600;color:var(--ink)}
   table.cmp td:empty{display:none}

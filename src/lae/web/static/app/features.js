@@ -27,7 +27,7 @@ function vFeatures(sub){
   const before = builtBefore(), rest = D.features.filter(f => !before.includes(f)), fresh = newFromClient();
   const notes = fresh.length ? `<section class="panel" aria-labelledby="h-fromclient">${cardHead(`${(h => h === 'Your requests' ? 'Your new requests' : h.startsWith('From ') ? 'New f' + h.slice(1) : 'New notes')(notesHeading(fresh))} ${countBadge(fresh.length, 'note')}`, '', 'h-fromclient')}
     <p class="small soft" style="padding:0 20px 10px;margin-top:-4px">Your agent turns these into features.</p>
-    <ul class="list">${fresh.map(x => `<li><a class="rowlink" href="#/notes/${x.id}"><span class="t" style="font-weight:600">${rich(x.title)}</span><p class="small soft">${noteMeta(x)}</p>${x.summary ? `<p class="small soft">${rich(x.summary)}</p>` : ''}</a></li>`).join('')}</ul></section>` : '';
+    <ul class="list">${fresh.map(x => `<li><a class="rowlink" href="#/notes/${x.id}"><span class="t">${rich(x.title)}</span><p class="small soft">${noteMeta(x)}</p>${x.summary ? `<p class="small soft">${rich(x.summary)}</p>` : ''}</a></li>`).join('')}</ul></section>` : '';
   let list;
   if (!D.features.length) list = `${emptyCard(`No features yet. Tell your agent what you want to build, or add an idea.`)}`;
   else if (!rest.length) list = '';
@@ -37,9 +37,9 @@ function vFeatures(sub){
       ['ideas','Ideas', f => f.status === 'idea', true, true],['done','Done', f => f.status === 'done', true, true],['paused','Paused and dropped', f => ['paused','dropped'].includes(f.status), true, true]]
       .map(([k, title, test, collapsed, compact]) => { const fs = rest.filter(f => !used.has(f) && test(f)); fs.forEach(f => used.add(f)); return fs.length ? groupBox('feat:' + k, title, countBadge(fs.length, 'feature'), `<ul class="list">${fs.map(f => featRow(f, compact)).join('')}</ul>`, collapsed) : ''; }).join('')}</div>`; }
   return `<div class="page">
-  <div class="head"><h1>Features</h1>${sub === 'new' ? '' : `<a class="btn" href="#/features/new">${icon('plus')}Add an idea</a>`}</div>
+  <div class="head"><h1>Features</h1>${sub === 'new' ? '' : `<a class="btn" href="#/features/new">Add idea</a>`}</div>
   ${sub === 'new' ? `<form class="panel" style="padding:18px 20px;margin-bottom:22px" id="idea-form" novalidate><label class="lbl" for="idea">Your idea</label><textarea id="idea" rows="3" placeholder="e.g. Send people a text message an hour before class"></textarea>
-    <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save idea</button><a class="btn quiet" href="#/features">${icon('close')}Cancel</a><span class="small muted">Your agent drafts requirements and questions from it.</span></div></form>` : ''}
+    <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save idea</button><a class="btn quiet" href="#/features">Cancel</a><span class="small muted">Your agent drafts requirements and questions from it.</span></div></form>` : ''}
   ${tabBar('Feature views', [['list', '#/features', 'By feature'], ['all', '#/features/all', 'All requirements']], view)}
   ${view === 'all' ? reqTable() : `<div class="stack">${notes}${list}${before.length ? builtBeforeBox(before) : ''}</div>`}
 </div>`;
@@ -121,7 +121,7 @@ function featureReqs(f, qs, notes, focus, sub){
 function featureHistory(f, logs, decs, events){
   const items = [...logs.map(l => ({at: l.date, html: entry(l, false, true, true)})), ...decs.map(d => ({at: d.at, html: decisionEntry(d, true)})),
     ...f.versions.map(v => ({at: v.iso, html: versionEntry(f, v)})), ...events.map(e => ({at: e.at, html: eventEntry(e, true)}))].sort((a, b) => String(b.at).localeCompare(String(a.at)));
-  return `${f.draftChanges ? `<section class="panel" style="margin-bottom:18px">${agreeRow(f)}</section>` : ''}<section class="panel">${items.slice(0, 40).map(x => x.html).join('')}</section>${items.length > 40 ? `<div class="morerow"><button class="btn small" type="button" data-act-feature="${f.slug}">See all ${items.length} in History</button></div>` : ''}`;
+  return `${f.draftChanges ? `<section class="panel" style="margin-bottom:18px">${agreeRow(f)}</section>` : ''}<section class="panel">${items.slice(0, 40).map(x => x.html).join('')}</section>${items.length > 40 ? `<div class="morerow"><button class="btn small" type="button" data-act-feature="${f.slug}" aria-label="See all ${items.length} in History">See all</button></div>` : ''}`;
 }
 // An agreed version, as a dated row: who agreed it, what changed, and its actions.
 function versionEntry(f, v){
@@ -129,7 +129,7 @@ function versionEntry(f, v){
     <p class="t"><a href="#/features/${f.slug}/versions/${v.v}">Version ${v.v} agreed</a></p>
     <div class="proof"><span class="kind">Agreed by ${esc(v.by)}${v === f.versions[0] ? ' · the current version' : ''}</span></div>
     ${v.note ? `<p class="why">${rich(v.note)}</p>` : ''}
-    <div class="actions" style="margin-top:6px">${D.project.client ? action(`Export for ${esc(D.project.client)}`, 'download', { attrs: `data-export-version="${f.slug}:${v.v}"` }) : ''}${f.justAgreed === v.v ? `<button class="btn small" type="button" data-withdraw-agree="${f.slug}" data-v="${v.v}">${icon('undo')}Withdraw</button>` : ''}</div>
+    <div class="actions" style="margin-top:6px">${D.project.client ? action('Export', { aria: `Export for ${esc(D.project.client)}`, attrs: `data-export-version="${f.slug}:${v.v}"` }) : ''}${f.justAgreed === v.v ? `<button class="btn small" type="button" data-withdraw-agree="${f.slug}" data-v="${v.v}">Withdraw</button>` : ''}</div>
   </div></article>`;
 }
 // What a group of notes is, in the notes' own words: "Your requests", "From the client", or "Notes" when they differ.
@@ -143,11 +143,11 @@ function agreeRow(f){
   if (!f.draftChanges) return `<div class="verrow"><span class="soft">Built before LAE${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''}. Nothing has been agreed or changed since.</span></div>`;
   const what = `<strong>Draft version ${n}</strong> <span class="soft">· not agreed yet · ${rich(f.draftChanges)}</span>`;
   return `<div class="verrow"><span>${what}</span>
-    <form class="actions" data-agree="${f.slug}"><label class="sr" for="agree-${f.slug}">Who agreed, and how</label><select id="agree-${f.slug}" name="how"><option value="">Who agreed, and how?</option>${D.project.client ? `<option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · in-person">${esc(D.project.client)}, in person</option>` : ''}<option value="you">I agreed it myself</option></select><button class="btn primary" type="submit">${icon('check')}Agree version ${n}</button></form></div>`;
+    <form class="actions" data-agree="${f.slug}"><label class="sr" for="agree-${f.slug}">Who agreed, and how</label><select id="agree-${f.slug}" name="how"><option value="">Who agreed, and how?</option>${D.project.client ? `<option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · in-person">${esc(D.project.client)}, in person</option>` : ''}<option value="you">I agreed it myself</option></select><button class="btn primary" type="submit" aria-label="Agree version ${n}">Agree</button></form></div>`;
 }
 function versionsBody(f){
-  const row = v => `<div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${rich(v.note)}</span></span><span class="actions">${v === f.versions[0] ? '<span class="small muted">Current</span>' : ''}<a class="btn small" href="#/features/${f.slug}/versions/${v.v}">View</a>${action(`Export for ${esc(D.project.client)}`, 'download', { attrs: `data-export-version="${f.slug}:${v.v}"` })}${f.justAgreed === v.v ? `<button class="btn small" type="button" data-withdraw-agree="${f.slug}" data-v="${v.v}">${icon('undo')}Withdraw</button>` : ''}</span></div>
-    ${v.changes && v.changes.length ? `<div style="padding:14px 20px" class="diff"><h3 style="font-size:13.5px;color:var(--ink3);margin-bottom:8px">Changes from version ${v.v - 1}</h3>${v.changes.map(c => `<p style="margin-top:8px"><span class="id">${c.id}</span> <del>${rich(c.from)}</del> <ins>${rich(c.to)}</ins></p>${c.src || c.srcText ? `<p class="small soft" style="margin-top:4px">From ${c.src ? `<a href="#/notes/${c.src}">${rich(D.sources.find(s => s.id === c.src).title)}</a>` : rich(c.srcText)}</p>` : ''}`).join('')}</div>` : ''}`;
+  const row = v => `<div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${rich(v.note)}</span></span><span class="actions">${v === f.versions[0] ? '<span class="small muted">Current</span>' : ''}<a class="btn small" href="#/features/${f.slug}/versions/${v.v}">View</a>${action('Export', { aria: `Export for ${esc(D.project.client)}`, attrs: `data-export-version="${f.slug}:${v.v}"` })}${f.justAgreed === v.v ? `<button class="btn small" type="button" data-withdraw-agree="${f.slug}" data-v="${v.v}">Withdraw</button>` : ''}</span></div>
+    ${v.changes && v.changes.length ? `<div style="padding:14px 20px" class="diff"><h3 style="font-size:13px;color:var(--ink3);margin-bottom:8px">Changes from version ${v.v - 1}</h3>${v.changes.map(c => `<p style="margin-top:8px"><span class="id">${c.id}</span> <del>${rich(c.from)}</del> <ins>${rich(c.to)}</ins></p>${c.src || c.srcText ? `<p class="small soft" style="margin-top:4px">From ${c.src ? `<a href="#/notes/${c.src}">${rich(D.sources.find(s => s.id === c.src).title)}</a>` : rich(c.srcText)}</p>` : ''}`).join('')}</div>` : ''}`;
   const older = f.versions.slice(3), key = 'ver:' + f.slug;
   const rows = f.versions.slice(0, 3).map(row).join('') + (older.length ? `<details class="group" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary class="panel-h"><span>Older versions ${countBadge(older.length, 'version')}</span>${icon('chev','i chev')}</summary>${older.map(row).join('')}</details>` : '');
   return `<section class="panel">${agreeRow(f)}${rows || (agreeRow(f) ? '' : emptyLine(`Nothing agreed yet.`))}</section>`;
@@ -156,7 +156,7 @@ function versionView(f, n){
   const v = f.versions.find(x => x.v === +n); if (!v) return `${emptyCard(`There is no version ${esc(n)}.`)}`;
   const later = f.versions.filter(x => x.v > v.v);
   const textAt = r => later.reduce((t, x) => { const c = (x.changes||[]).find(c => c.id === r.id); return c ? c.from : t; }, r.text);
-  return `<section class="panel"><div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${v === f.versions[0] ? 'the current version' : 'an older version, as it was agreed'}</span></span><span class="actions">${action('All versions', 'activity', { href: `#/features/${f.slug}/history` })}${action(`Export for ${esc(D.project.client)}`, 'download', { attrs: `data-export-version="${f.slug}:${v.v}"` })}</span></div>
+  return `<section class="panel"><div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${v === f.versions[0] ? 'the current version' : 'an older version, as it was agreed'}</span></span><span class="actions">${action('See all', { aria: 'See all versions', href: `#/features/${f.slug}/history` })}${action('Export', { aria: `Export for ${esc(D.project.client)}`, attrs: `data-export-version="${f.slug}:${v.v}"` })}</span></div>
     <ul class="list">${f.reqs.filter(r => r.agreement !== 'draft').map(r => `<li><span class="id">${r.id}</span> ${rich(textAt(r))}</li>`).join('')}</ul></section>`;
 }
 function liveText(r){ const ls = D.log.filter(l => l.checkpoint && l.delivers.includes(r.id)).sort(byDate); if (!ls.length) return 'Not built yet'; return ls[0].date <= D.live.since ? `Live since version ${esc(D.live.version)}` : '<span class="t-warn">Not live yet</span> · in the next release'; }
@@ -217,11 +217,11 @@ function reqItem(r, open, same){
         ${r.agreement === 'learned' ? '' : `<dt>Agreed?</dt><dd>${r.agreement === 'agreed' ? `Yes, in version ${r.feature.versions[0]?.v ?? 1}` : agreeChip(r)}${r.changed ? ` · changed ${fmtShort(r.changed)} (<a href="#/features/${r.feature.slug}/versions">see versions</a>)` : ''}</dd>`}
         <dt>How to check</dt><dd><ol>${r.check.map(s => `<li>${rich(s)}</li>`).join('')}</ol></dd>
         <dt>Came from</dt><dd>${r.src.quote ? `<p class="quote">“${rich(r.src.quote)}”</p><p class="small soft" style="margin-top:4px">${sourceText(r.src)}</p>` : sourceText(r.src)}</dd>
-        <dt>Proof</dt><dd>${proofText(r, k)}${showsConfirmation(r, k) ? `<div class="actions" style="margin-top:8px"><button class="btn small quiet" type="button" data-takeback="${r.id}">${icon('undo')}Take back</button></div>` : ''}</dd>
+        <dt>Proof</dt><dd>${proofText(r, k)}${showsConfirmation(r, k) ? `<div class="actions" style="margin-top:8px"><button class="btn small quiet" type="button" data-takeback="${r.id}">Take back</button></div>` : ''}</dd>
         ${D.live ? `<dt>Live</dt><dd>${liveText(r)}</dd>` : ''}
         ${trail.length ? `<dt>Linked</dt><dd><div class="trail">${trail.join('')}</div></dd>` : ''}
       </dl>
-      ${['evidence','reported','built','recheck','stale','unsaved'].includes(k) ? `<div class="actions" style="margin-top:16px"><button class="btn primary small" type="button" data-works="${r.id}" aria-expanded="false">${icon('check')}It works</button><button class="btn small" type="button" data-wrong="${r.id}">${icon('alert')}Something’s wrong</button></div>
+      ${['evidence','reported','built','recheck','stale','unsaved'].includes(k) ? `<div class="actions" style="margin-top:16px"><button class="btn primary small" type="button" data-works="${r.id}" aria-expanded="false">It works</button><button class="btn small" type="button" data-wrong="${r.id}">Something’s wrong</button></div>
       <form data-works-form="${r.id}" hidden novalidate class="actions" style="margin-top:12px;gap:10px 12px">${D.project.client ? `<label class="lbl" for="ww-${r.id}" style="margin:0">Who tried it?</label><select id="ww-${r.id}" name="who"><option value="you">I did</option><option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · message">${esc(D.project.client)}, by message</option><option value="client · in-person">${esc(D.project.client)}, in person</option></select>` : '<input type="hidden" name="who" value="you">'}
         <span class="lbl" id="wo-${r.id}" style="margin:0">Where?</span>${segc('on', D.live ? 'live' : 'local', [['live', 'On the live version'], ['local', 'On my computer']], 'wo-' + r.id)}<button class="btn primary" type="submit">Save</button></form>
       <form data-problem="${r.id}" hidden novalidate style="margin-top:12px;max-width:640px"><label class="lbl" for="p-${r.id}">What happened?</label>${shotBox('p:' + r.id, 'p-' + r.id, 'e.g. I pressed Cancel but the booking is still there')}<div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Report problem</button></div></form>` : ''}

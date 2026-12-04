@@ -113,20 +113,22 @@ spacing:
   xl: "34px"
 components:
   button-primary:
-    backgroundColor: "{colors.accent}"
-    textColor: "{colors.raise}"
+    backgroundColor: "#1a6155"   # dark theme #2f7a64; white text in both
+    textColor: "#ffffff"
     rounded: "{rounded.control}"
-    padding: "7px 13px"
+    padding: "7px 14px"
   button-primary-hover:
-    backgroundColor: "{colors.accent-hover}"
+    backgroundColor: "#154f46"   # dark theme #378a71
   button-secondary:
-    backgroundColor: "{colors.raise}"
+    backgroundColor: "transparent"
+    border: "1px {colors.line}"
     textColor: "{colors.ink}"
     rounded: "{rounded.control}"
-    padding: "7px 13px"
+    padding: "7px 14px"
   chip:
-    backgroundColor: "{colors.neutral-soft}"
-    textColor: "{colors.ink-2}"
+    backgroundColor: "transparent"
+    border: "1px, the status colour at 42%"
+    textColor: "the status colour, or {colors.ink-2}"
     rounded: "{rounded.pill}"
     padding: "2px 10px"
   count-badge:
@@ -177,7 +179,7 @@ The world comes from the earlier LAE demo the owner pointed to, refined for non-
 ## Colors
 
 ### Actions
-- **Ink** (`#1f2924`; dark theme `#e5ebe7`): primary buttons and links. Actions are dark, not coloured, so that colour is free to mean something.
+- **Action green** (`#1a6155`; dark theme `#2f7a64`, white text in both): the one main button of an area. Links and quiet actions are Ink.
 - **Selection** (`#d8ddd2`; dark theme `#2c3631`): the one fill for whatever is selected (see Selection below), with Ink text. **Neutral Soft** (`#e6e8e1`; dark `#222925`) fills a state chip without a tone and a count badge; it is never used for a selection.
 - **Focus** (`#1a6155`; dark theme `#86cfb1`): keyboard focus rings only, in the palette's own green (at least 3:1 against every surface in both themes; a ring is an outline, never a fill, so it never reads as a status).
 - **Brand green** (`#1a6155`; dark theme `#86cfb1`): the logo mark only.
@@ -215,15 +217,13 @@ Green (`ok`), amber (`warn`), red (`bad`) and blue (`info`), each with `-soft` b
 One system sans for everything. Mono is reserved for identifiers (`BK-4`, `DEC-…`), commands and checkpoints. Numbers are tabular.
 
 ### Hierarchy
-- **Page title** (650, 28px, −0.02em; 24px below 760px wide): one per page.
-- **Detail title** (650, 22px): the selected record in a reading pane.
-- **Wordmark** (700, 21px): "lae↗" in the sidebar only.
-- **Lead** (16px): the one-line summary under a title, and the card titles of questions.
-- **Control** (550, 14px): buttons and tab labels.
-- **Section title** (650, 17px): panel and section headings.
-- **Body** (400, 15px / 1.5): prose and list items, capped near 70ch in reading panes.
-- **Meta** (400, 13px): dates, attribution, legends, counts.
-- **ID** (mono 12px): in a quiet bordered tag beside, never inside, the title.
+Four sizes and two weights beyond regular, and nothing else (`app_lint.mjs` checks every text on every page):
+- **Title** (600, 26px): the page's title, and a record's title on its own page.
+- **Section title** (600, 16px): panel and section headings, and the lead under a title.
+- **Body** (400, 15px / 1.5): prose and list items, capped near 70ch in reading panes. A row's title is 500, never bold; buttons and tabs are 500.
+- **Meta** (400, 13px): dates, attribution, legends, counts, a row's one quiet line.
+- **ID** (mono 12px, Ink 3): plain grey text beside, never inside, the title; never a box.
+- **Wordmark** (600, 21px): "lae↗" in the sidebar only. Code and diagrams keep their own sizes.
 
 **The No Kicker Rule.** No eyebrow labels above headings. The heading carries its own weight.
 
@@ -262,15 +262,16 @@ Every page builds from one shared set of components (`src/lae/web/static/app/com
 
 | Component | Function | Used for |
 |---|---|---|
-| Status chip | `chip(label, tone)` | a state: one shape, always filled |
+| Status chip | `chip(label, tone)` | a state: a thin outlined pill in its colour |
 | Tab bar | `tabBar(label, items, current)` | the views of one place, as pills |
 | Card heading row | `cardHead(title, end, id)` | a card's title and what sits at the row's end |
 | Disclosure | `disclosure(summary, body)` | detail one click away |
 | Count badge | `countBadge(n, unit)` | a number beside a heading, tab or row |
-| Action | `action(label, icon, {href \| attrs})` | an action standing on its own |
+| Action | `action(label, {href \| attrs, aria, ic})` | an action standing on its own: a verb of at most two words, the full meaning in `aria` |
+| Actor | `actor(who)` | who does a step: an icon only (a person for you, the agent's for your agent, a cloud for a service), the name in its tooltip and accessible name |
 | Heading-row navigation | `iconLink(icon, label, href)` | going somewhere from a card's heading row |
 | Segmented control | `segc(…)` | a choice of two to four |
-| List row | `listRow({href, id, title, sub})` | a row that opens its record: an ID chip, the title at weight 600, one quiet line |
+| List row | `listRow({href, id, title, sub})` | a row that opens its record: a grey ID, the title at weight 500, one quiet line |
 | Empty state | `emptyCard(text, action)`, `emptyLine(text)` | what will appear and how, when there is nothing to show |
 | Focused review | `focusReview({key, label, items, body, answers})` | a long list of one question, asked one item at a time |
 | Popover | `popover(id, trigger, body, {cls, label})` | a small panel a button opens over the page (the map's Key, what may be out of date); Esc or a click outside closes it |
@@ -280,23 +281,31 @@ Every page builds from one shared set of components (`src/lae/web/static/app/com
 There is one selected look: the **Selection** fill, Ink text, weight 600. It is used wherever a place or a choice is selected: the sidebar's current page, the current tab, a segmented control's choice, a filter that is on, a pressed toggle, a selected row, card or step, a highlighted suggestion. A selection is never shown only by an underline or a border. (A selected row of running text, such as a flow's step, keeps its weight: the fill marks it, so its words don't reflow under the pointer.) Tabs are a **pill bar**: quiet pills, the current one filled; a label keeps the width of its bold self, so selecting one moves nothing. A box on a diagram (a map part of any kind, a workflow's step) is selected the same way: the fill, no outline. An outline is keyboard focus only.
 
 ### Links and buttons
-- **Underlined text links appear only inside sentences.** A link that is a list row's title is a row (Ink, not underlined; underlined under the mouse).
-- **An action standing on its own** ("Show on the map", "Back to the map", "Open", "See all", "Show in Files", "Not now", "Show 6 more") is the one quiet button: an icon and words, one size. Its icon says the kind of action: an arrow to go somewhere, the map to show on the map, a chevron down or up to show more or fewer.
+- **Underlined text links appear only inside sentences.** A row that opens something is the link itself (see Rows and cards), never underlined.
+- **A button's label is a verb of at most two words** ("Adopt", "Approve", "Save", "Copy", "Not now", "Set aside", "Show all", "Request changes"). What it acts on is in the heading or text around it and in the button's accessible name, which starts with the words it shows ("Adopt Email each order", "Approve version 2", "Copy as a message to Lena"). The same action has the same word everywhere: **Copy** for a message to paste, **See all** to go to the full list, **Show more** / **Show all** to open more in place, **Ask agent** to queue a request for your agent, **Approve** / **Request changes** for a version. `app_lint.mjs` fails a longer label; an exception needs a reason in its allow-list.
+- **An action standing on its own** ("Open", "See all", "Show files", "Not now", "Show more") is the quiet button: its words alone, Ink 2, a soft fill under the mouse.
 - **Navigation on a card's heading row** is an icon button whose tooltip and accessible name say where it goes ("All work in History"); it is not a line of its own.
 - **Jumps within a page** (the guide's sections) are a row of pills.
-- **Every quiet action has its icon** (Not now and Keep open a clock, Cancel and Decline a cross, Take back and Undo the undo arrow, Set aside and Retire a minus, a download for Export), and **a label has one style everywhere**: Approve is primary wherever it is, Add an idea is the bordered button, an optional chore ("Add 4 reasons") is quiet.
+- **An icon only where it adds meaning:** a button with words has none; an icon button (no words) has its tooltip and accessible name; a toolbar button whose words a phone hides keeps its icon. **A label has one style everywhere**: Approve is primary wherever it is, Add idea is the outlined button, an optional chore ("Add reasons") is quiet.
+- **A confirm/deny pair is one joined control** ("Right · Not right"): two halves of one outline.
 - **A row that opens is itself the link** (a map card's title opens its part; never a row of identical "Open" buttons).
 - **A record opens one way:** as its own page, with a crumb back to the list it came from (a decision, a piece of work, a client note, a plan).
 - **Filters:** search, then one **Filter** button that says how many are on, at every width; the sort and filters open under it.
-- **Primary:** Ink fill, white text (dark theme: near-white fill, ink text). One per view. **Secondary:** Raise fill with a hairline border. Labels are direct verbs ("Save answer", "Approve version 1"); every button has hover, focus and disabled states.
+- **Primary:** Action green fill, white text. One per area. **Secondary:** a subtle outline, no fill; a soft fill under the mouse. **Quiet:** words alone, a soft fill under the mouse. Every button has hover, focus and disabled states.
+
+### Rows and cards
+- **A row that opens something is one target:** the whole row is the link (its title link covers it), it fills under the mouse, and a chevron at its right says it opens. Buttons inside it stay their own targets. Nothing in it is underlined.
+- **A short list (up to six rows) shows each row as its own card**, with an 8px gap. **A long list is one surface with dividers**; its row becomes a box only under the mouse. Tables whose rows open something follow the long-list rule.
+- **A row that opens in place** (a risk, Technical detail, "What your agent reads") is a hover card too: the whole row toggles, its chevron at the right turns as it opens, and what it opens follows inside the same card. A risk's severity is a small dot in its colour, not a warning sign.
+- **Who does a step is an icon only,** in the step's left column beside its number: never "You" or "Your agent" in words, and never on a line of its own. The name is in the icon's tooltip and accessible name.
 
 ### Chips and counts
-- **Status chips:** one shape (a pill) and one fill style. Each state has a soft tone fill; a state without a tone (Idea, Planned, Adopted) has the Neutral Soft fill. None is outline-only. Kinds and categories ("Bug fix", "Feature plan") are muted text, never pills.
+- **Status chips:** a thin outlined pill in the status colour, with no fill and no icon (the owner's choice, 4 Dec): the word says the state, the colour its tone. A state without a tone (Idea, Planned, Adopted) is grey. At most one per row. Kinds and categories ("Bug fix", "Feature plan") are muted text, never pills.
 - **Count badges:** a small number in a quiet pill beside a heading, a tab or a row, with no unit word where the heading or row already names what it counts ("Connections" with a badge "2"; a connection's row with a badge "1"). The unit is in the badge's tooltip and, for screen readers, in hidden words ("2 links").
 - **Inside a sentence a count keeps its unit**, and a line on a diagram ("35 links") keeps it too, as nothing beside it names it. "All described" is said only when it isn't true ("2 not described").
 - **The sidebar's Needs you count and the phone's "3 need you"** are quiet badges, not the loudest thing on the page.
 - **A progress bar's sentence** ("2 reported working · 1 being built") is the feature's own; lists show the bar.
-- **A status is a chip wherever it shows** (a requirement's glyph and word too), never coloured or grey text alone; ID chips, a step's part and who can use a command are filled tags, never outlines.
+- **A status is a chip wherever it shows** (a requirement's status too), never coloured or grey text alone. IDs are plain grey text; a step's part and who can use a command are filled tags.
 
 ### Remove what the page already says
 No line repeats what the same screen already shows: a disclosure listing the paths of files listed just above it, a "Show X on the map" line under every heading (the heading row carries a map button), a legend explaining what is obvious.
@@ -313,7 +322,7 @@ Persistent labels, realistic placeholders and a focus outline. Question options 
 - The "Needs you" count is a quiet badge, the only count in the sidebar.
 
 ### Status label (signature)
-A 13px glyph (filled, outlined, dashed, half, dot, triangle, arrow) plus a word, in the tone's colour, on the tone's soft fill: a chip like every other state.
+A word in the tone's colour inside a thin outline of that colour: a chip like every other state. The progress bar keeps the three proofs apart by fill (solid, mid, hatched).
 
 ### Map canvas (signature)
 - A dot grid on `canvas`, with typed, labelled connectors.
@@ -334,7 +343,7 @@ The owner should understand any screen within a few seconds. These conventions f
 4. **One line per row; a second only for an exception** (a problem, an agent assumption, something not agreed). Descriptions live on the detail page.
 5. **Help appears only where a choice has a consequence that isn't obvious,** in one short line. How LAE works is explained once, in the Project guide, never repeated on every screen.
 6. **Each number appears once per view:** in the badge, the heading or the list footer, not all three.
-7. **Buttons are 1 to 4 words, verb first,** and say what happens ("Save: Yes, add the pass later", "Approve version 1").
+7. **Buttons are a verb of at most two words** ("Adopt", "Approve", "Save"); what they act on is in the text around them and in their accessible name.
 
 ### Layout
 1. **One primary action per view.** Other actions are quiet. Rare or risky actions (undo, withdraw, take back) live on the record's own page or row, never repeated down a list.
@@ -396,7 +405,11 @@ The owner judged an earlier build "not up to standard" on details no review had 
 ### The component system, checked
 - **No underlined link outside a sentence** (`underlined-link`), and no text link on a card's heading row (`heading-link`).
 - **Every selected state has the selected look** (`selection`): the Selection fill, Ink text, weight 600.
-- **Every status chip is filled** (`outline-chip`): a fill of its own, no outline.
+- **Every status is a thin outlined pill** (`status-pill`): an outline in its colour, no fill, no icon.
+- **Buttons say a verb in at most two words** (`button-words`), on every button of every page, the sidebar's and those in closed forms included.
+- **Who does a step is an icon** (`actor-words`): named in its tooltip and accessible name, never in words beside it.
+- **Four sizes and two weights** (`type-size`, `type-weight`): 26, 16, 15 and 13 px; 400, 500 and 600.
+- **A row that opens is never underlined** (`underlined-row`).
 - **No unit word in a count badge** (`count-unit`): "1 link" beside a row is the badge "1".
 - **No two actions with the same words in one card or row** (`same-action`): rows and table columns are separate subjects.
 - **No page wider than the screen** (`page-wide`): a long path or name breaks after a "/" or ".", or anywhere, rather than push the page sideways.

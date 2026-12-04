@@ -174,15 +174,16 @@ if (flow) {
 await go('#/needs');
 const recorded = await run('D.acks.map(a => a.id)'), listed = await run(`[...document.querySelectorAll('[data-ackyes]')].map(b => b.dataset.ackyes)`);
 check('the sample has more statements to check than are shown at first', recorded.length > 3, String(recorded.length));
-check('what the agent recorded shows three at first, then "Show n more"', listed.length === 3 && await run(`document.querySelector('[data-ackmore]')?.textContent`) === `Show ${recorded.length - 3} more`, `${listed.length} shown`);
+check('what the agent recorded shows three at first, then "Show more" (its accessible name says how many)', listed.length === 3 && await run(`document.querySelector('[data-ackmore]')?.textContent`) === 'Show more'
+  && await run(`document.querySelector('[data-ackmore]')?.getAttribute('aria-label')`) === `Show ${recorded.length - 3} more`, `${listed.length} shown`);
 const allRight = await center('[data-ackall]');
 if (allRight) { await click(...allRight); await settle(); }
 const still = await run('D.acks.map(a => a.id)');
 check('"All correct" confirms exactly the ones shown', !!allRight && still.length === recorded.length - 3 && !still.some(id => listed.includes(id)), `${recorded} → ${still}`);
 // Earlier suites may have used up the sample's "Not now" items, so measure the same button as the page renders it.
-// An action standing on its own is the one quiet button with an icon (DESIGN.md, Links and buttons), never underlined text.
-check('"Not now" is the quiet button with its icon', await run(`(() => { const b = document.querySelector('[data-defer]'); if (!b) return 'no Not now';
-  return b.matches('.btn.quiet.small') && b.querySelector('svg') && getComputedStyle(b).textDecorationLine === 'none' ? 'ok' : b.outerHTML.slice(0, 160); })()`) === 'ok');
+// An action standing on its own is the quiet button, its words alone (DESIGN.md, Links and buttons), never underlined text.
+check('"Not now" is the quiet button, words alone', await run(`(() => { const b = document.querySelector('[data-defer]'); if (!b) return 'no Not now';
+  return b.matches('.btn.quiet.small') && !b.querySelector('svg') && getComputedStyle(b).textDecorationLine === 'none' ? 'ok' : b.outerHTML.slice(0, 160); })()`) === 'ok');
 
 // --- other pages ---
 await go('#/studies/should-the-bakery-take-card-payments');

@@ -59,6 +59,8 @@ const submit = async sel => { await waitFor(sel); await run(`document.querySelec
 // Real typing into whatever has focus, one character at a time.
 const type = async text => { for (const ch of text) { await send('Input.insertText', { text: ch }); await sleep(20); } };
 const text = sel => run(`document.querySelector(${q(sel)})?.textContent ?? null`);
+// A button's accessible name: its words say the verb, its name what it acts on ("Approve" · "Approve version 2").
+const named = sel => run(`document.querySelector(${q(sel)})?.getAttribute('aria-label') ?? null`);
 const feature = s => s.features.find(f => f.slug === 'order-a-cake');
 const plan = (s, key) => s.plans.find(p => p.key === key);
 const cards = () => run(`[...document.querySelectorAll('#main [data-need]')].map(x => x.dataset.card || x.dataset.need)`);
@@ -119,13 +121,13 @@ await step('…and confirming withdraws it', async () => {
 await step('agreeing again names the version freeze writes (a withdrawn one counts), and can be withdrawn', async () => {
   await go('#/features/order-a-cake/versions');
   await waitFor('form[data-agree="order-a-cake"]');
-  if (!(await text('form[data-agree="order-a-cake"] button')).endsWith('Agree version 2')) throw new Error('says ' + await text('form[data-agree="order-a-cake"] button'));
+  if (await named('form[data-agree="order-a-cake"] button') !== 'Agree version 2') throw new Error('says ' + await named('form[data-agree="order-a-cake"] button'));
   await fill('form[data-agree="order-a-cake"] select', 'you');
   await submit('form[data-agree="order-a-cake"]');
   await settle();
   if (feature(await state()).versions[0]?.v !== 2) throw new Error('version 2 was not agreed');
   await click('[data-withdraw-agree="order-a-cake"]');
-}, async s => !feature(s).versions.length && (await text('form[data-agree="order-a-cake"] button')).endsWith('Agree version 3'));
+}, async s => !feature(s).versions.length && await named('form[data-agree="order-a-cake"] button') === 'Agree version 3');
 
 await step('approve a flow', async () => {
   await go('#/map/flows/someone-orders-a-cake');
@@ -135,7 +137,7 @@ await step('approve a flow', async () => {
 await step('withdraw the flow’s approval while the agent hasn’t used it; the next one is version 2', async () => {
   await click('[data-withdraw-flow="someone-orders-a-cake"]');
   await settle();
-  if (!(await text('[data-approve-flow="someone-orders-a-cake"]')).endsWith('Approve version 2')) throw new Error('says ' + await text('[data-approve-flow="someone-orders-a-cake"]'));
+  if (await named('[data-approve-flow="someone-orders-a-cake"]') !== 'Approve version 2') throw new Error('says ' + await named('[data-approve-flow="someone-orders-a-cake"]'));
   await click('[data-approve-flow="someone-orders-a-cake"]');
 }, s => s.flows[0].versions[0]?.v === 2 && !s.flows[0].draft);
 
@@ -180,7 +182,7 @@ await step('approve a plan: the button says “Saving…” at once, then Withdr
 await step('withdraw the plan’s approval; approving again writes the version the button names', async () => {
   await click('[data-withdraw-plan="BU"]');
   await settle();
-  if (!(await text('[data-approve="BU"]')).endsWith('Approve version 2')) throw new Error('says ' + await text('[data-approve="BU"]'));
+  if (await named('[data-approve="BU"]') !== 'Approve version 2') throw new Error('says ' + await named('[data-approve="BU"]'));
   await click('[data-approve="BU"]');
 }, s => plan(s, 'BU').status === 'approved' && plan(s, 'BU').version === 2);
 
@@ -189,7 +191,7 @@ await step('a plan changed after its approval and ready again still offers to wi
   writeFileSync(path, readFileSync(path, 'utf8').replace('saved somewhere else each night', 'saved on another computer each night'));
   await run('reload()');
   await go('#/plans/BU');
-  const label = await text('[data-withdraw-plan="BU"]');
+  const label = await named('[data-withdraw-plan="BU"]');
   if (label !== 'Withdraw approval of version 2') throw new Error('withdraw button: ' + label + ' · row: ' + await text('.verrow'));
   await click('[data-withdraw-plan="BU"]');
 }, s => plan(s, 'BU').status === 'waiting' && plan(s, 'BU').version === 0 && plan(s, 'BU').next === 3);
@@ -386,8 +388,8 @@ await step('set aside an adopted study: it asks why, then whether its decision s
 
 await step('adopt the recommended option: Adopt names it and what you accept; the decision says it came from the study', async () => {
   await go(`#/studies/${LENA}`);
-  const row = await text('.rec-act');
-  if (!row.includes('Adopt Email each order') || !row.includes('You accept: Orders arrive among Lena')) throw new Error(row);
+  const row = await text('.rec-act'), adopt = await named(`.rec-act [data-study-adopt="${LENA}"]`);
+  if (adopt !== 'Adopt Email each order' || !row.includes('You accept: Orders arrive among Lena')) throw new Error(row + ' · ' + adopt);
   await press(`.rec-act [data-study-adopt="${LENA}"]`);
 }, async s => { const dec = studyDecision(s, LENA), top = await topPanel();
   return study(s, LENA).status === 'adopted' && study(s, LENA).adopted === 'O1' && dec?.reason === 'study' && dec.reasonBy === 'you'
