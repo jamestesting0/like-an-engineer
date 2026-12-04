@@ -4,6 +4,7 @@
 
 const ORIGIN = {'Read in the code':'muted','Said in a past session':'info','From git history':'muted','Agent assumption':'warn'};
 function vGuide(sub){
+  if (sub === 'learned') return vLearned();
   const A = D.adoption, G = D.guide;
   const topParts = Object.entries(D.comps).filter(([,c]) => !c.parent);
   // Work from the project's history happened before LAE joined, though adoption wrote it up after; LAE's own work after.
@@ -13,16 +14,18 @@ function vGuide(sub){
   const milestones = timeline.length > 15 ? timeline.filter(x => x.lae || x.release || x.origin) : timeline, earlier = milestones.slice(0, Math.max(0, milestones.length - 10)), recent = milestones.slice(-10);
   // The server says "not recorded on this computer" when it has no count of what adoption read; that isn't worth a line.
   const read = A && A.read !== 'not recorded on this computer' ? A.read : '', left = A ? A.steps.filter(s => !s[1]).map(s => s[0].toLowerCase()) : [];
-  const tlItem = x => x.lae ? `<li><span><strong>LAE joined the project</strong><br><span class="small soft">${A.joined}${read ? ` · LAE read ${esc(read)}` : ''}</span></span></li>` : `<li><span><a class="tl" href="#/activity/${x.id}">${rich(x.title)}</a><br><span class="small soft">${fmtShort(x.date)}${x.origin ? ' · ' + esc(x.origin) : ''}</span></span>${x.release ? '<span class="kind">Live</span>' : ''}</li>`;
-  const openL = A ? A.learned.filter(l => l.state === 'open') : [], learnedShown = A ? (UI.learnedAll ? A.learned : [...openL, ...A.learned.filter(l => l.state !== 'open')].slice(0, 8)) : [];
+  const tlItem = x => x.lae ? `<li><span><strong>LAE joined the project</strong><br><span class="small soft">${A.joined}${read ? ` · LAE read ${esc(read)}` : ''}</span></span></li>` : `<li><span><a class="tl" href="#/activity/${x.id}">${rich(x.title)}</a><br><span class="small soft">${fmtShort(x.date)}</span></span>${x.release ? '<span class="kind">Live</span>' : ''}</li>`;
+  const openL = A ? A.learned.filter(l => l.state === 'open') : [];
   // Preferences and house rules the playbook lists under Always or Never aren't listed again under Things to know.
   const inPlaybook = new Set(D.playbook && D.playbook.exists ? [...D.playbook.always, ...D.playbook.never].map(([t]) => t) : []);
   const adoptedP = D.prefs.filter(p => p.status === 'adopted' && !inPlaybook.has(p.text));
   const done = A ? A.steps.filter(s => s[1]).length : 0;
+  const confirmed = A ? A.learned.filter(l => ['right', 'adopted'].includes(l.state)).length : 0;
   const learned = A ? `<section class="panel" id="learned" aria-labelledby="g-learned">${cardHead('What LAE learned', `<span class="small muted">${A.joined}</span>`, 'g-learned')}
-        ${read || left.length ? `<div style="padding:0 20px 6px">${left.length ? `<p class="small soft">Still learning: ${done} of ${A.steps.length} steps done</p>` : ''}${disclosure('How LAE learned this project', `<p class="small soft">${[read && 'When it joined, it read the project’s files and its history of saved changes.', left.length && `Still to do: ${left.join(', ')}.`].filter(Boolean).join(' ')}</p>`)}</div>` : ''}
-        <ul class="list">${learnedShown.map(l => `<li id="${l.id}"><p class="meta">${l.kind === 'Other' ? '' : `<span class="kind">${esc(l.kind)}</span>`}<span class="t-${ORIGIN[l.origin] || 'muted'}">${esc(l.origin)}</span></p>${l.plain ? `<p style="font-weight:600;margin-top:6px">${rich(l.plain)}</p>${disclosure('Technical detail', `<p>${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>`)}` : `<p style="font-weight:600;margin-top:6px">${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>`}
-          ${l.state === 'open' ? `<div class="actions" style="margin-top:10px">${l.rule ? `<button class="btn small" type="button" data-learn="${l.id}" data-to="adopted" aria-label="Adopt rule: ${esc(bare(l.plain || l.text))}">Adopt rule</button><button class="btn small" type="button" data-learn="${l.id}" data-to="rejected" aria-label="Not a rule: ${esc(bare(l.plain || l.text))}">Not a rule</button>` : `<button class="btn small" type="button" data-learn="${l.id}" data-to="right" aria-label="Right: ${esc(bare(l.plain || l.text))}">Right</button><button class="btn small" type="button" data-learn="${l.id}" data-to="wrong" aria-label="Not quite: ${esc(bare(l.plain || l.text))}">Not quite</button>`}</div>` : `<p class="done-note small">${icon('check')}<span>${l.state === 'wrong' ? 'Marked not quite · waiting for agent' : l.state === 'rejected' ? 'Not a rule · waiting for agent' : 'You confirmed'}</span></p>`}</li>`).join('')}</ul>${A.learned.length > learnedShown.length ? `<div class="morerow" style="padding:0 20px 16px"><button class="btn small" type="button" data-more="learned">Show all ${A.learned.length}</button><span class="small muted">${openL.length} still to check</span></div>` : ''}</section>` : '';
+    <div class="gbody"><p>${openL.length ? `${openL.length} to check · ${confirmed} confirmed` : A.learned.length ? `All ${plural(A.learned.length, 'thing')} checked` : 'Nothing to check'}</p>
+      ${left.length ? `<p class="small soft" style="margin-top:2px">Still learning: ${done} of ${A.steps.length} steps done</p>` : ''}
+      ${A.learned.length ? `<div class="actions" style="margin-top:10px">${openL.length ? `<a class="btn primary small" href="#/guide/learned">${icon('check')}Check them</a>` : action('See what it learned', 'go', { href: '#/guide/learned' })}</div>` : ''}
+      ${read || left.length ? disclosure('How LAE learned this project', `<p class="small soft">${[read && 'When it joined, it read the project’s files and its history of saved changes.', left.length && `Still to do: ${left.join(', ')}.`].filter(Boolean).join(' ')}</p>`) : ''}</div></section>` : '';
   // The guide reads as a document of cards; the status cards sit beside its start and the document takes the full
   // width once they end, so neither column runs on beside an empty one.
   const card = (id, title, body, extra = '') => `<section class="panel gsec"${id ? ` id="${id}"` : ''} aria-label="${title}">${cardHead(title, extra)}<div class="gbody">${body}</div></section>`;
@@ -35,8 +38,8 @@ function vGuide(sub){
     G.live && card('g-live', 'Going live', guideBlock(asGuide(G.live))),
     G.breaks && card('g-breaks', 'If something breaks', guideBlock(asGuide(G.breaks))),
     G.accounts.length && card('g-accounts', noCost ? 'Accounts' : 'Accounts and costs', `<ul class="list flat">${G.accounts.map(([svc, what, whose, cost, renew]) => `<li><p><strong>${rich(svc)}</strong></p>${what || whose || cost || renew ? `<p class="small soft" style="margin-top:2px">${[what && rich(what), whose && rich(whose), cost && rich(cost), renew && `<span class="${Date.parse(renew) - NOW < 30 * 864e5 ? 't-warn' : ''}">renews ${fmtShort(renew)}</span>`].filter(Boolean).join(' · ')}</p>` : ''}</li>`).join('')}</ul>${G.accountsNote ? `<p class="small soft">${rich(G.accountsNote)}</p>` : ''}`),
-    topParts.length && card('', 'How it fits together', `<ul class="list flat gparts">${topParts.map(([id,c]) => `<li><a class="rowlink" href="#/map/root/${id}"><span class="t" style="font-weight:600">${rich(c.title)}</span>${c.planned || c.kind.startsWith('Outside') ? ` <span class="small muted">${esc(c.kind.split(' · ').filter(k => k.toLowerCase() !== plain(c.title).toLowerCase()).join(' · '))}</span>` : ''}<p class="small soft">${rich(c.summary)}</p></a></li>`).join('')}</ul>`),
-    D.features.length && card('', 'Features', `<ul class="list flat">${D.features.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${rich(f.title)}</span>${fchip(f)}</div></a></li>`).join('')}</ul>`),
+    topParts.length && card('', 'How it fits together', fitsLine(topParts)),
+    D.features.length && card('', 'Features', featuresLine()),
     G.branch && card('', `This branch compared with ${esc(G.branch.base.split('/').pop())}`, `<p class="small soft">You’re working on <span class="mono">${esc(G.branch.name)}</span>.</p>
       ${G.branch.hereN ? `<p style="margin-top:8px">${plural(G.branch.hereN, 'change')} here that ${esc(G.branch.base.split('/').pop())} doesn’t have yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.here.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.hereN > G.branch.here.length ? `<li class="soft">and ${G.branch.hereN - G.branch.here.length} more</li>` : ''}</ul>` : ''}
       ${G.branch.thereN ? `<p style="margin-top:8px">${plural(G.branch.thereN, 'change')} on ${esc(G.branch.base.split('/').pop())} that aren’t here yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.there.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.thereN > G.branch.there.length ? `<li class="soft">and ${G.branch.thereN - G.branch.there.length} more</li>` : ''}</ul>` : ''}`),
@@ -47,22 +50,60 @@ function vGuide(sub){
   // Running it (what it needs, how, going live, if it breaks, accounts) sits beside the status cards; the rest is
   // reference, two cards to a row below, so every card keeps one measure and no column runs on beside an empty one.
   const sections = all.slice(0, 5).filter(Boolean), refs = all.slice(5).filter(Boolean);
-  const jumps = [['g-needs','What it needs', G.needs],['g-run','How to run it', true],['g-live','Going live', G.live],['g-breaks','If something breaks', G.breaks],['g-play','How your agent works', D.playbook && (D.playbook.exists || D.playbook.proposals.length)],['g-health','Risks', true]].filter(([, , shown]) => shown);
-  return `<div class="page"><div class="head"><h1>Project guide</h1><button class="btn" type="button" data-export-guide="1">${icon('copy')}Export guide</button></div>
-  <div class="grid2 gpage">
-    <div class="stack gmain">
+  // The jumps in the order of the page (initGuide orders them by where their cards land on a wide screen).
+  const jumps = [['g-needs','What it needs', G.needs],['g-run','How to run it', true],['g-live','Going live', G.live],['g-breaks','If something breaks', G.breaks],['g-health','Risks', true],['g-play','How your agent works', D.playbook && (D.playbook.exists || D.playbook.proposals.length)]].filter(([, , shown]) => shown);
+  return `<div class="page"><div class="head"><h1>Project guide</h1><button class="btn" type="button" data-export-guide="1">${icon('download')}Export guide</button></div>
+  <div class="gcols gpage">
+    <div class="stack gcol gmain">
     <section class="panel detail gsec gtop" aria-labelledby="g-what"><h2 id="g-what" style="margin-top:0">${esc(D.project.name)}</h2>${D.project.summary ? `<p class="soft" style="font-size:16px">${rich(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : '<p class="soft">Your agent writes this once you’ve said what you’re building.</p>'}${liveLine()}<nav class="pills jump" aria-label="On this page">${jumps.map(([id, l]) => `<button class="pill" type="button" data-jump="${id}">${l}</button>`).join('')}</nav></section>
     ${sections.join('\n    ')}
     </div>
-    <div class="gside stack">
+    <div class="stack gcol gside">
       ${learned}
       ${coveragePanel()}
       ${qualityPanel()}
-      <section class="panel" id="g-health" aria-labelledby="g-health-h">${cardHead('Risks and safeguards', '', 'g-health-h')}${health.length ? `<ul class="list">${health.map(([tone,text,next,detail]) => `<li><p class="proofline" style="margin:0"><span class="t-${tone === 'ok' ? 'ok' : 'warn'}">${icon(tone === 'ok' ? 'check' : 'alert')}</span><span>${rich(text)}${healthNext(next)}${detail ? `${disclosure('Technical detail', `<p>${rich(detail)}</p>`)}` : ''}</span></p></li>`).join('')}</ul>` : emptyLine(`Nothing to report yet.`)}</section>
+      <section class="panel" id="g-health" aria-labelledby="g-health-h">${cardHead('Risks and safeguards', '', 'g-health-h')}${health.length ? `<ul class="list risks">${health.map(([tone, text, next, detail]) => { const mark = `<span class="t-${tone === 'ok' ? 'ok' : 'warn'}">${icon(tone === 'ok' ? 'check' : 'alert')}</span>`;
+        return `<li>${detail ? `<details class="risk"><summary><span class="proofline">${mark}<span>${rich(text)}</span></span></summary><p class="small soft risk-d">${rich(detail)}</p></details>` : `<p class="proofline" style="margin:0">${mark}<span>${rich(text)}</span></p>`}${next ? `<div class="risk-n">${healthNext(next).replace(/^<br>/, '')}</div>` : ''}</li>`; }).join('')}</ul>` : emptyLine(`Nothing to report yet.`)}</section>
     </div>
   </div>
-  ${refs.length ? `<div class="gref">${refs.join('\n    ')}</div>` : ''}</div>`;
+  ${refs.length ? `<div class="stack gpool">${refs.join('\n    ')}</div>` : ''}</div>`;
 }
+// "How it fits together", said short: its areas by name, and the way to How it works, which shows them all.
+function fitsLine(top){
+  const inside = top.filter(([, c]) => !c.kind.startsWith('Outside')), outside = top.filter(([, c]) => c.kind.startsWith('Outside'));
+  const names = xs => { const n = xs.map(([, c]) => rich(c.title)); return n.length > 6 ? `${n.slice(0, 6).join(', ')} and ${n.length - 6} more` : n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n.join(''); };
+  return `<p>${[inside.length && `${plural(inside.length, 'area')}: ${names(inside)}.`, outside.length && `${plural(outside.length, 'outside service')}: ${names(outside)}.`].filter(Boolean).join(' ')}</p><div class="actions" style="margin-top:10px">${action('See how it works', 'map', { href: '#/map/root' })}</div>`;
+}
+// Features, said in a line: how many, and where they stand ("21 features · all built, not checked").
+function featuresLine(){
+  const by = new Map(); D.features.forEach(f => { const k = plainOf(fchip(f)); by.set(k, (by.get(k) || 0) + 1); });
+  const where = by.size === 1 ? `all ${[...by.keys()][0].toLowerCase()}` : [...by].map(([k, n]) => `${n} ${k.toLowerCase()}`).join(', ');
+  return `<p>${plural(D.features.length, 'feature')} · ${where}</p><div class="actions" style="margin-top:10px">${action('See the features', 'go', { href: '#/features' })}</div>`;
+}
+// What LAE learned, checked one at a time (the focused review); what's already checked under it.
+function vLearned(){
+  const A = D.adoption, open = A ? A.learned.filter(l => l.state === 'open') : [], rest = A ? A.learned.filter(l => l.state !== 'open') : [];
+  const said = l => `${l.plain ? `<p style="font-weight:600">${rich(l.plain)}</p>${disclosure('Technical detail', `<p>${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>`)}` : `<p style="font-weight:600">${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>`}`;
+  const meta = l => `<p class="meta" style="margin-bottom:6px">${l.kind === 'Other' ? '' : `<span class="kind">${esc(l.kind)}</span>`}<span class="soft">${esc(l.origin)}</span></p>`;
+  const state = l => l.state === 'wrong' ? chip('Not quite · waiting for agent', 'warn') : l.state === 'rejected' ? chip('Not a rule · waiting for agent') : chip(l.state === 'adopted' ? 'Adopted as a rule' : 'You confirmed', 'ok');
+  return `<div class="page"><a class="crumb" href="#/guide">${icon('back')}Project guide</a><div class="head"><h1>What LAE learned</h1></div>
+    ${focusReview({ key: 'learned', label: 'Is this right?', items: open, done: 'Everything LAE learned is checked.', body: l => meta(l) + said(l),
+      answers: l => l.rule ? [{ key: 'a', label: 'Adopt rule', icon: 'check', primary: true, attrs: x => `data-learn="${x.id}" data-to="adopted"` }, { key: 'n', label: 'Not a rule', icon: 'close', attrs: x => `data-learn="${x.id}" data-to="rejected"` }]
+        : [{ key: 'r', label: 'Right', icon: 'check', primary: true, attrs: x => `data-learn="${x.id}" data-to="right"` }, { key: 'n', label: 'Not quite', icon: 'close', attrs: x => `data-learn="${x.id}" data-to="wrong"` }] })}
+    ${rest.length ? `<section class="panel" style="margin-top:22px">${cardHead(`Checked ${countBadge(rest.length, 'thing')}`)}<ul class="list">${rest.map(l => `<li>${meta(l)}${said(l)}<div style="margin-top:6px">${state(l)}</div></li>`).join('')}</ul></section>` : ''}</div>`;
+}
+/* The guide's reference cards go, in order, into whichever column is shorter, so neither column runs on beside an
+   empty one; its jumps follow where their cards land. In one column (1080 px and narrower) they follow the rest. */
+function initGuide(){
+  const pool = document.querySelector('#main .gpool'), cols = [...document.querySelectorAll('#main .gcols > .gcol')];
+  if (!pool || cols.length !== 2 || !matchMedia('(min-width: 1081px)').matches) return;
+  for (const c of [...pool.children]) cols.reduce((a, b) => a.offsetHeight <= b.offsetHeight ? a : b).appendChild(c);
+  pool.remove();
+  // The page reads down the left column, then the right: so do its jumps.
+  const nav = document.querySelector('#main .jump'), at = b => { const t = document.getElementById(b.dataset.jump); return t ? [cols.findIndex(c => c.contains(t)), t.getBoundingClientRect().top] : [9, 0]; };
+  if (nav) [...nav.children].sort((a, b) => { const [ca, ta] = at(a), [cb, tb] = at(b); return ca - cb || ta - tb; }).forEach(b => nav.appendChild(b));
+}
+matchMedia('(min-width: 1081px)').addEventListener('change', () => { if (document.querySelector('#main .gcols')) render(true); });
 /* What LAE has accounted for: every conversation, change, file and piece of work since it joined, counted from git
    and the agents' own session files rather than from what an agent chose to write down (harness.md §8). */
 function coveragePanel(){
@@ -92,10 +133,11 @@ const healthNext = next => { if (!next) return ''; if (next.startsWith('#')) ret
 /* Code health: the project's own formatter, linter, type and architecture checks, as last run by `lae quality`. */
 function qualityPanel(){
   const Q = D.guide.quality; if (!Q) return '';
-  const word = {ok:['t-ok','check','passes'], problems:['t-warn','alert','found problems'], unavailable:['t-warn','alert','set up, but not installed on this computer']};
+  const word = {ok:['t-ok','check','passes'], problems:['t-warn','alert','found problems'], unavailable:['t-warn','alert','set up, but not installed on this computer'], unused:['t-muted','minus','not used here']};
   return `<section class="panel" aria-labelledby="g-q-h">${cardHead('Code health', `<span class="small muted">checked ${fmtShort(Q.at)}</span>`, 'g-q-h')}
     <ul class="list">${Q.checks.map(c => { const [tone, ic, w] = word[c.state]; return `<li><p class="proofline" style="margin:0"><span class="${tone}">${icon(ic)}</span><span><strong style="font-weight:600">${rich(c.what)}</strong> · ${w}${c.state === 'problems' && c.summary ? `<br><span class="small soft">${rich(c.summary)}</span>` : ''}</span></p></li>`; }).join('')}
-      ${Q.notSetUp.map(k => `<li><p class="proofline" style="margin:0"><span class="t-warn">${icon('alert')}</span><span><strong style="font-weight:600">${esc(k)}</strong> · nothing checks this automatically yet</span></p></li>`).join('')}</ul>
+      ${Q.notSetUp.map(k => `<li><p class="proofline" style="margin:0"><span class="t-warn">${icon('alert')}</span><span><strong style="font-weight:600">${esc(k)}</strong> · nothing checks this automatically yet</span></p></li>`).join('')}
+      ${(Q.notUsed || []).map(k => `<li><p class="proofline" style="margin:0"><span class="t-muted">${icon('minus')}</span><span><strong style="font-weight:600">${esc(k)}</strong> · not used here, by the project’s own rules</span></p></li>`).join('')}</ul>
     <p class="small soft" style="padding:0 20px 14px">Your agent runs the project’s own checking tools and fixes what they find. Ask it: “How healthy is the code?”</p></section>`;
 }
 function vPlaybook(){

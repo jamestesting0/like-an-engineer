@@ -1022,7 +1022,7 @@ def guide_state(store: Store, engine: Engine, health_items: list) -> dict:
             note.append(line.strip())
     words = []
     for line in p.section("Words we use").splitlines():
-        mm = re.match(r"^-\s*\*{0,2}([^*:]+?)\*{0,2}\s*[:—-]\s*(.+)$", line)
+        mm = re.match(r"^-\s*\*\*(.+?)\*\*\s*[:—–-]?\s*(.+)$", line) or re.match(r"^-\s*([^*:]+?)\s*(?::|\s[—–-])\s*(.+)$", line)
         if mm:
             words.append([mm.group(1).strip(), mm.group(2).strip()])
     # Everything the agent wrote about running the project, its commands in place under the step each belongs to: a

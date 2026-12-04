@@ -211,6 +211,18 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .opts:has(input[value=__own]:checked)+.own{display:block}
 .qcard{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:18px 20px}
 .qcard+.qcard{margin-top:14px}
+.qgroup .qcard{border:0;border-top:1px solid var(--line2);border-radius:0;background:none}
+.qgroup .qcard+.qcard{margin-top:0}
+.qgroup .qgroup-note{padding:0 20px 12px;margin-top:-4px}
+.answered-by{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
+.answered-by .lbl{margin:0}
+/* Search: one list, each group's label a row of it. */
+.sresults .sgroup+.sgroup{border-top:1px solid var(--line)}
+.sresults .sgroup h2{padding:16px 20px 2px;font-size:13.5px;font-weight:600;color:var(--ink2)}
+.sresults .smore{padding:0 20px 14px}
+/* A feature's "Not included", every item its own line. */
+.notincl ul{margin:4px 0 0;padding-left:18px}
+.notincl p{margin-top:2px}
 .qhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
 .done-note{display:flex;align-items:flex-start;gap:8px;font-size:14px;margin-top:8px}
 
@@ -314,6 +326,7 @@ details.more[open] summary{margin-bottom:8px}
 .detail{padding:24px 26px}
 .detail h2,.detail h1{font-size:22px;letter-spacing:-.015em;margin:8px 0 6px}
 .detail section{margin-top:20px}
+.detail>section:first-child{margin-top:0}
 .detail section h3{font-size:13.5px;color:var(--ink3);font-weight:600;margin-bottom:6px}
 .callout{background:var(--accent-soft);border-radius:10px;padding:12px 14px;color:var(--ink)}
 details.tech{margin-top:20px;border-top:1px solid var(--line2);padding-top:14px}
@@ -752,6 +765,7 @@ details.group>summary:focus-visible{outline:2px solid var(--focus);outline-offse
 .qtoggle .t{font-weight:600}
 .qtoggle:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:10px}
 /* A focused review: one item at a time, its answers with their keys, how far along, and the arrows to move. */
+.review{max-width:760px}
 .review .review-bar{height:4px;margin:0 20px;border-radius:999px;background:var(--neutral-soft);overflow:hidden}
 .review .review-bar>span{display:block;height:100%;background:var(--ok-mid)}
 .review .review-item{padding:18px 20px 6px}
@@ -831,16 +845,25 @@ table.reqs tr[data-href]{cursor:pointer}
 .lrow dt{font-weight:600;font-size:14px;line-height:1.6}
 .lrow dd{margin:0;max-width:75ch}
 @media (max-width:760px){.lrow{grid-template-columns:minmax(0,1fr)}}
-/* The Project guide: running it beside the status cards, then the reference cards two to a row, so every card keeps
-   one measure (in one column they stack). Lines stay under 75ch. */
-.gref{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start;margin-top:22px}
+/* The Project guide: two columns of one width, running it beside the status cards; the reference cards then fill
+   whichever column is shorter (initGuide), so neither runs on beside an empty one. In one column they all stack.
+   Lines stay under 75ch. */
+.gcols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
+.gpool{margin-top:22px}
+/* A risk with technical detail is a row that opens to it; its next step stays in view under it. */
+.risks details.risk>summary{display:flex;align-items:baseline;list-style:none;cursor:pointer}
+.risks details.risk>summary::-webkit-details-marker{display:none}
+.risks details.risk>summary::before{position:relative;top:-3.5px}  /* on the centre of its words' first line, beside the mark */
+.risks>li>p.proofline{margin-left:16px!important}
+.risks .risk-d{margin:6px 0 0 24px}
+.risks .risk-n{margin:4px 0 0 40px}
 .gbody{padding:0 20px 18px}
 /* On a phone a card's words start where its heading does (the header's padding narrows to 16px there). */
 @media (max-width:760px){.gbody{padding-inline:16px}}
 /* Prose keeps a 75ch measure; list rows (features, milestones) use the card's width, their chips at its right edge. */
-:is(.gpage, .gref) :is(.gbody, .gtop) :is(p, li):not(.list > li, .steps > li, .list > li *, .steps > li *){max-width:75ch}
+:is(.gcols, .gpool) :is(.gbody, .gtop) :is(p, li):not(.list > li, .steps > li, .list > li *, .steps > li *){max-width:75ch}
 .kv.words dt{color:var(--ink);font-weight:600;font-size:14px}
-@media (max-width:1080px){.gref{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1080px){.gcols{grid-template-columns:minmax(0,1fr)}}
 h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
 .rb+h4.rb{margin-top:14px}
 .blocklist .blocklist{margin-top:3px}

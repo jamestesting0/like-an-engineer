@@ -2,14 +2,15 @@
 // Loaded by app.html as a classic script, in order; top-level names are shared across the files.
 'use strict';
 
-function entry(l, solo, dated){
+function entry(l, solo, dated, inFeature){
   if (solo) return entryFull(l);
   const f = l.feature ? feat(l.feature) : null, ev = l.evidence[0], bits = [];
   if (l.status === 'in-progress') bits.push(chip('In progress', 'info'));
   if (l.release) bits.push(`<span><span class="t-ok">${icon('live')}</span>${releaseWhere(l)}</span>`);
   // Work checked in several runs says what every run showed ("3 test runs passed: 22, 4 and 18 automated tests").
   if (ev) bits.push(`<span><span class="t-ok">${glyph('evidence')}</span>${rich(l.evidencePlain || ev.plain)}</span>`);
-  if (l.how && l.checked.length) bits.push(`<span><span class="t-ok">${glyph('reported')}</span>Reported working</span>`);
+  // `checked` is what someone tried by hand: only that is "Reported working".
+  if (l.checked.length) bits.push(`<span><span class="t-ok">${glyph('reported')}</span>Reported working</span>`);
   if (l.recheck) bits.push(`<span><span class="${l.recheck.exit ? 't-bad' : 't-ok'}">${glyph(l.recheck.exit ? 'failing' : 'evidence')}</span>Earlier work re-checked</span>`);
   // A row says that something wasn't checked, with its first clause when that is short; the whole note is on the
   // entry's page, one click away.
@@ -18,7 +19,7 @@ function entry(l, solo, dated){
   if (l.undoRequested) bits.push('<span>Undo requested · waiting for agent</span>');
   return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${dated ? fmtAt(l.date, true) : fmtTime(l.date)}</time><div>
     <p class="t"><a href="#/activity/${l.id}">${rich(l.title)}</a></p>
-    <div class="proof"><span class="kind">${esc(l.type)}${l.origin ? ' · before LAE' : ''}${f ? ` · ${rich(f.title)}` : ''}</span>${bits.join('')}</div>
+    <div class="proof"><span class="kind">${esc(l.type)}${l.origin ? ' · before LAE' : ''}${f && !inFeature ? ` · ${rich(f.title)}` : ''}</span>${bits.join('')}</div>
   </div></article>`;
 }
 function entryFull(l){
@@ -88,21 +89,42 @@ function workList(){
 /* Work, with the decisions made along the way at their time. A decision only proposed isn't history yet: it waits
    in Needs you, and under Decisions. */
 function timeline(){
-  const all = [...D.log.map(l => ({l, at:l.date})), ...D.decisions.filter(d => d.status !== 'proposed' && d.at).map(d => ({d, at:d.at}))];
-  const items = collApply('history', all, {text:x => x.l ? x.l.title + ' ' + x.l.summary : `${x.d.title} ${x.d.summary} ${x.d.why || ''}`, sortKey:{date:x => x.at, title:x => (x.l || x.d).title}});
-  const shown = items.slice(0, UI.histLimit), row = x => x.l ? entry(x.l) : decisionEntry(x.d);
+  // Work, decisions, and what you (or your client) did: agreements, approvals, answers; and each change to a risk.
+  const all = [...D.log.map(l => ({l, at:l.date})), ...D.decisions.filter(d => d.status !== 'proposed' && d.at).map(d => ({d, at:d.at})), ...(D.historyEvents || []).map(e => ({e, at:e.at}))];
+  const items = collApply('history', all, {text:x => x.l ? x.l.title + ' ' + x.l.summary : x.d ? `${x.d.title} ${x.d.summary} ${x.d.why || ''}` : `${x.e.title} ${x.e.detail}`, sortKey:{date:x => x.at, title:x => (x.l || x.d || x.e).title}});
+  const shown = items.slice(0, UI.histLimit), row = x => x.l ? entry(x.l) : x.d ? decisionEntry(x.d) : eventEntry(x.e);
   const list = !items.length ? `<section class="panel">${noResults()}</section>` : UI.coll.history.sort === 'date' ? byDay(shown, x => x.at, row) : `<section class="panel">${shown.map(row).join('')}</section>`;
   return `${collBar('history', items.length, all.length)}${list}${moreRow('hist', shown.length, items.length, 30)}`;
 }
 // A reason written before decisions linked their study names it by ID ("Adopted from the study STU-261121-R3SN"):
 // the page shows the study's question instead, linked.
 const studyRefs = html => html.replace(/\bSTU-\d{6}-[A-Z0-9]{4}\b/g, id => { const st = (D.studies || []).find(x => x.id === id); return st ? `<a href="#/studies/${st.slug}">${rich(st.question)}</a>` : id; });
-function decisionEntry(d){
-  const tone = REASON[d.reason][1];
-  return `<article class="entry" data-kind="decision" id="${d.id}"><time datetime="${d.at}">${fmtTime(d.at)}</time><div>
+// A decision in a timeline: who decided, its reason's label (a chip when the reason is missing or a draft, said once,
+// never followed by a sentence saying the same) and the reason. `inFeature`: on its feature's page, which names it.
+function decisionEntry(d, inFeature){
+  const tone = REASON[d.reason][1], why = d.reason === 'unknown' ? '' : d.why;
+  return `<article class="entry" data-kind="decision" id="${d.id}"><time datetime="${d.at}">${inFeature ? fmtAt(d.at, true) : fmtTime(d.at)}</time><div>
     <p class="t"><a href="#/decisions/${d.id}">${rich(d.title)}</a></p>
-    <div class="proof"><span class="kind">Decision${d.feature ? ` · ${rich(feat(d.feature).title)}` : ''}</span>${decStateChip(d)}</div>
-    <p class="why">${tone === 'muted' ? `<span class="soft">${reasonLabel(d)}${d.whyFrom ? `, ${rich(fileCode(d.whyFrom[0].toLowerCase() + d.whyFrom.slice(1)))}` : ''}</span>` : chip(reasonLabel(d), tone)}${d.why ? ` · ${studyRefs(rich(fileCode(wordCut(d.why, 130))))}` : ''}</p>
+    <div class="proof"><span class="kind">Decision · ${esc(d.decided)}${d.feature && !inFeature ? ` · ${rich(feat(d.feature).title)}` : ''}</span>${decStateChip(d)}${tone === 'muted' ? '' : chip(reasonLabel(d), tone)}</div>
+    ${tone === 'muted' || why ? `<p class="why">${tone === 'muted' ? `<span class="soft">${reasonLabel(d)}${d.whyFrom ? `, ${rich(fileCode(d.whyFrom[0].toLowerCase() + d.whyFrom.slice(1)))}` : ''}</span>${why ? ' · ' : ''}` : ''}${why ? studyRefs(rich(fileCode(wordCut(why, 130)))) : ''}</p>` : ''}
+  </div></article>`;
+}
+// What you (or your client) did, as History lists it: an agreement, an approval, an answer; and a risk that changed.
+const EVENT = {'spec-agreed':'Agreed', 'plan-approved':'Plan approved', 'flow-approved':'Steps approved', answer:'Answered', health:'Risk'};
+function eventHref(e){
+  const [key, , v] = String(e.ref || '').split(' ');
+  if (e.kind === 'spec-agreed') { const f = D.features.find(x => x.key === key); return f ? `#/features/${f.slug}/versions/${String(v).replace(/^v/, '')}` : null; }
+  if (e.kind === 'plan-approved') return D.plans.some(p => p.key === key) ? `#/plans/${key}` : null;
+  if (e.kind === 'flow-approved') return `#/map/flows/${encodeURIComponent(e.ref)}`;
+  if (e.kind === 'answer') { const f = D.features.find(x => (x.questions || []).some(q => q.id === e.ref)); return f ? `#/features/${f.slug}/reqs` : null; }
+  return e.kind === 'health' ? '#/guide/g-health' : null;
+}
+function eventEntry(e, dated){
+  const href = eventHref(e), who = e.who === 'you' ? 'You' : e.who === 'client' ? esc(D.project.client || 'Your client') : e.who ? esc(e.who) : '';
+  return `<article class="entry" data-kind="event" data-event="${esc(e.kind)}"><time datetime="${e.at}">${dated ? fmtAt(e.at, true) : fmtTime(e.at)}</time><div>
+    <p class="t">${href ? `<a href="${href}">${rich(e.title)}</a>` : rich(e.title)}</p>
+    <div class="proof"><span class="kind">${EVENT[e.kind] || 'Event'}${who ? ` · ${who}` : ''}</span>${e.detail === 'withdrawn' ? chip('Withdrawn') : ''}</div>
+    ${e.detail && e.detail !== 'withdrawn' ? `<p class="why">${e.kind === 'answer' ? `“${rich(e.detail)}”` : rich(e.detail)}</p>` : ''}
   </div></article>`;
 }
 function vEntry(id){
@@ -113,8 +135,13 @@ const PSTAT = {adopted:['Adopted','muted'], proposed:['Proposed','warn'], confli
 function vPrefs(){
   // "House rule" is a kind, not a state: said in words, and only when the list holds both kinds.
   const mixed = D.prefs.some(p => p.rule) && D.prefs.some(p => !p.rule), many = D.prefs.length > 12, retired = D.prefs.filter(p => p.status === 'retired').length, ORDP = {conflicting:0, proposed:1, adopted:2, retired:3};
-  const ps = many ? D.prefs.filter(p => UI.showRetired || p.status !== 'retired').slice().sort((a, b) => ORDP[a.status] - ORDP[b.status]) : D.prefs;
+  const ps = (many ? D.prefs.filter(p => UI.showRetired || p.status !== 'retired').slice().sort((a, b) => ORDP[a.status] - ORDP[b.status]) : D.prefs).filter(p => p.status !== 'proposed' && p.status !== 'conflicting');
+  const proposed = D.prefs.filter(p => p.status === 'proposed' || p.status === 'conflicting'), kind = p => p.rule ? 'house rule' : 'preference';
+  const review = proposed.length ? focusReview({ key: 'prefs', label: `Adopt this ${proposed.length > 1 ? 'one' : kind(proposed[0])}?`, items: proposed, done: '',
+    body: p => `<p class="meta"><span class="id">${esc(p.id)}</span><span class="kind">${cap(kind(p))}</span>${p.conflict ? chip(`Conflicts with ${esc(p.conflict)}`, 'bad') : ''}</p><p style="font-weight:600;margin-top:6px">${rich(p.plain || p.text)}</p>${p.plain ? disclosure('Technical detail', `<p>${rich(fileCode(p.text))}</p>`) : ''}<p class="small soft" style="margin-top:6px">${rich(fileCode(p.source))}</p>`,
+    answers: [{ key: 'a', label: 'Adopt', icon: 'check', primary: true, attrs: p => `data-pref="${p.id}" data-to="adopted"` }, { key: 'n', label: 'Don’t adopt', icon: 'close', attrs: p => `data-pref="${p.id}" data-to="retired"` }] }) : '';
   return `<div class="page">${historyCrumb('decisions')}<div class="head"><h1>Preferences and house rules</h1></div>
+  ${review ? `<div style="margin-bottom:22px">${review}</div>` : ''}
   <section class="panel"><table class="reqs"><thead><tr><th>ID</th><th>${mixed ? 'Preference or house rule' : D.prefs.every(p => p.rule) ? 'House rule' : 'Preference'}</th><th>Source</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
   ${ps.map(p => { const [l,tn] = PSTAT[p.status]; return `<tr><td><span class="id">${esc(p.id)}</span></td><td>${p.plain ? `${rich(p.plain)}${disclosure('Technical detail', `<p>${rich(fileCode(p.text))}</p>`, 'more small')}` : rich(fileCode(p.text))}${mixed && p.rule ? '<span class="small muted kindline">House rule</span>' : ''}${p.conflict ? `<br><span class="small t-bad">Conflicts with ${p.conflict}</span>` : ''}</td><td class="small soft srccol" data-label="Source">${rich(fileCode(p.source))}</td><td data-label="Status">${chip(l, tn === 'muted' ? '' : tn)}</td><td>${p.status === 'adopted' ? `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="retired" aria-label="Retire ${esc(p.id)}">${icon('minus')}Retire</button>` : p.status !== 'retired' ? `<button class="btn small" type="button" data-pref="${p.id}" data-to="adopted" aria-label="Adopt ${esc(p.id)}">Adopt</button>` : `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="adopted" aria-label="Adopt ${esc(p.id)} again">${icon('undo')}Adopt again</button>`}</td></tr>`; }).join('')}
   </tbody></table>${many && retired ? `<p style="padding:12px 18px">${action(`${UI.showRetired ? 'Hide' : 'Show'} retired (${retired})`, UI.showRetired ? 'less' : 'down', { attrs: 'data-retired="1"' })}</p>` : ''}</section></div>`;
@@ -140,9 +167,11 @@ function vDecisions(id){
   </div></div>`;
 }
 /* `alone`: the decision is the whole page (one column), so its title is the page's heading. */
+// A field the agent filled with a placeholder ("Not recorded.") is an empty field.
+const filled = xs => (xs || []).filter(x => !/^(?:not recorded|none|unknown|n\/a)\.?$/i.test(String(x).trim()));
 function decisionDetail(d, alone){
-  const [, rt] = REASON[d.reason], rl = reasonLabel(d), comp = D.comps[d.comp], h = alone ? 'h1' : 'h2', st = d.study && (D.studies || []).find(x => x.id === d.study), w = d.withdrawn;
-  const related = [d.feature && `<a href="#/features/${d.feature}/decisions">Feature: ${rich(feat(d.feature).title)}</a>`, st && `<a href="#/studies/${st.slug}">Study: ${rich(st.question)}</a>`,
+  const options = filled(d.options), [, rt] = REASON[d.reason], rl = reasonLabel(d), comp = D.comps[d.comp], h = alone ? 'h1' : 'h2', st = d.study && (D.studies || []).find(x => x.id === d.study), w = d.withdrawn;
+  const related = [d.feature && `<a href="#/features/${d.feature}/history">Feature: ${rich(feat(d.feature).title)}</a>`, st && `<a href="#/studies/${st.slug}">Study: ${rich(st.question)}</a>`,
     comp && `<a href="${partHref(d.comp)}">Part: ${rich(comp.title)}</a>`].filter(Boolean);
   return `<article class="panel detail" aria-labelledby="dt">
     <div class="meta"><span>${esc(d.decided)} · ${esc(d.date)}</span>${rt === 'muted' ? `<span>${rl}</span>` : `${chip(rl, rt)}`}${decStateChip(d)}</div>
@@ -150,9 +179,9 @@ function decisionDetail(d, alone){
     ${d.status === 'proposed' ? decideRow(d) : ''}
     ${w ? `<p class="small soft" style="margin-top:6px">Withdrawn ${esc(w.date)} by ${w.by === 'you' ? 'you' : w.by === 'client' ? esc(D.project.client || 'your client') : esc(w.by)}${w.why ? `: ${rich(w.why)}` : ''}</p>` : ''}
     ${d.forYou ? `<section><h3>What this means for you</h3><p class="callout">${rich(d.forYou)}</p></section>` : ''}
-    <section><h3>Why</h3>${d.why ? `<p>${studyRefs(rich(fileCode(d.why)))}</p>${d.whyFrom ? `<p class="small soft" style="margin-top:4px">${rich(fileCode(d.whyFrom))}</p>` : ''}` : `<p class="soft">The reason wasn’t recorded when this was decided.</p><div class="actions" style="margin-top:10px"><a class="btn small" href="#/decisions/review">Add reasons</a></div>`}</section>
-    ${d.options.length ? `<section><h3>Other options considered</h3><ul style="margin:0;padding-left:18px">${d.options.map(o => `<li>${rich(o)}</li>`).join('')}</ul></section>` : ''}
-    ${d.revisit.length ? `<section><h3>Revisit if</h3>${d.revisit.length > 1 ? `<ul style="margin:0;padding-left:18px">${d.revisit.map(x => `<li>${rich(x)}</li>`).join('')}</ul>` : `<p>${rich(d.revisit[0])}</p>`}</section>` : ''}
+    <section><h3>Why</h3>${d.why && d.reason !== 'unknown' ? `<p>${studyRefs(rich(fileCode(d.why)))}</p>${d.whyFrom ? `<p class="small soft" style="margin-top:4px">${rich(fileCode(d.whyFrom))}</p>` : ''}` : `<p class="soft">If you know why, add it.</p><div class="actions" style="margin-top:10px">${action('Add the reason', 'plus', { href: '#/decisions/review' })}</div>`}</section>
+    ${options.length ? `<section><h3>Other options considered</h3><ul style="margin:0;padding-left:18px">${options.map(o => `<li>${rich(o)}</li>`).join('')}</ul></section>` : ''}
+    ${filled(d.revisit).length ? `<section><h3>Revisit if</h3>${d.revisit.length > 1 ? `<ul style="margin:0;padding-left:18px">${d.revisit.map(x => `<li>${rich(x)}</li>`).join('')}</ul>` : `<p>${rich(d.revisit[0])}</p>`}</section>` : ''}
     ${d.technical ? `${disclosure('Technical detail', richBlock(d.technical))}` : ''}
     ${related.length ? `<section><h3>Related</h3><div class="trail">${related.join('')}</div></section>` : ''}
   </article>`;
@@ -168,12 +197,12 @@ function decideRow(d){
       <div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Tell your agent</button><button class="btn quiet small" type="button" data-dec-not-cancel="${d.id}">${icon('close')}Cancel</button></div></form>` : ''}</section>`;
 }
 function vReview(){
-  const all = D.decisions.filter(d => d.reason === 'unknown' || d.reviewDraft), items = all.slice(0, 10);
-  return `<div class="page">${historyCrumb('decisions')}<div class="head"><div><h1>Add reasons</h1>${all.length > 10 ? `<p class="lede">Showing 10 of ${all.length}. Save these and the next ones appear. Leave a field empty if you don’t remember.</p>` : ''}</div></div>
-  ${items.length ? `<form class="panel" id="review-form" style="max-width:760px">
-    ${items.map(d => `<div style="padding:18px 22px;border-bottom:1px solid var(--line2)"><p class="meta"><span>${esc(d.decided)} · ${esc(d.date)}</span>${chip(d.reviewDraft ? 'Agent draft · added later' : 'Original reason unknown', 'warn')}</p>
-      <h2 style="margin:8px 0 4px">${rich(d.title)}</h2><p class="small soft" style="margin-bottom:10px">${rich(d.summary)}</p>
-      <label class="lbl" for="rv-${d.id}">Reason</label><textarea id="rv-${d.id}" data-review="${d.id}" rows="2" placeholder="${esc(bare(d.hint || ''))}">${esc(d.reviewDraft || '')}</textarea></div>`).join('')}
-    <div class="actions" style="padding:16px 22px"><button class="btn primary" type="submit">Save</button><a class="btn" href="#/history/decisions">Discard</a><button class="btn quiet" type="button" data-draft-rest="1">${icon('note')}Ask agent to draft the empty ones</button></div>
-  </form>` : `${emptyCard(`Every decision has a reason.`)}`}</div>`;
+  const all = D.decisions.filter(d => d.reason === 'unknown' || d.reviewDraft);
+  const body = d => `<p class="meta"><span>${esc(d.decided)} · ${esc(d.date)}</span>${chip(d.reviewDraft ? 'Agent draft · added later' : 'Original reason unknown', 'warn')}</p>
+    <h2 style="margin:8px 0 4px"><a class="tl" href="#/decisions/${d.id}">${rich(d.title)}</a></h2><p class="small soft" style="margin-bottom:12px">${rich(d.summary)}</p>
+    <form id="review-form" novalidate><label class="lbl" for="rv-${d.id}">Why was this decided?</label><textarea id="rv-${d.id}" data-reason="${d.id}" rows="3" placeholder="${esc(bare(d.hint || 'Leave it empty and skip if you don’t remember.'))}">${esc(d.reviewDraft || '')}</textarea></form>`;
+  return `<div class="page">${historyCrumb('decisions')}<div class="head"><h1>Add reasons</h1></div>
+  ${focusReview({ key: 'reasons', label: 'Why was this decided?', items: all, body, done: 'Every decision has a reason.',
+    answers: [{ key: 's', label: 'Save reason', icon: 'check', primary: true, submit: true, attrs: () => 'form="review-form"' }, { key: 'k', label: 'Skip', icon: 'chev', attrs: () => 'data-review-go="1"' }] })}
+  ${all.length ? `<div class="actions" style="margin-top:14px">${action('Ask your agent to draft the empty ones', 'note', { attrs: 'data-draft-rest="1"' })}</div>` : ''}</div>`;
 }

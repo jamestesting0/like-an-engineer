@@ -61,7 +61,7 @@ function searchAll(q){
     ['Plans', D.plans.filter(p => has(p.key, p.title, p.summary)).map(p => ({href:`#/plans/${p.key}`, title:p.title, sub:p.status === 'waiting' ? 'Waiting for you' : p.status === 'drafting' && !p.changedSince ? 'Being written' : `Approved ${p.approved}${p.changedSince ? ' · being changed' : ''}`}))],
     ['Decisions', D.decisions.filter(d => has(d.id, d.title, d.summary)).map(d => ({href:`#/decisions/${d.id}`, title:d.title, sub:`${REASON[d.reason][0]} · ${d.date}`}))],
     ['Work', D.log.filter(l => has(l.id, l.title, l.summary)).map(l => ({href:`#/activity/${l.id}`, title:l.title, sub:`${l.type} · ${fmtShort(l.date)}`}))],
-    ['From the client', D.sources.filter(x => has(x.title, x.summary, ...x.quotes.map(y => y.q))).map(x => ({href:`#/notes/${x.id}`, title:x.title, sub:`${x.type} · ${x.date}`}))],
+    [notesHeading(D.sources), D.sources.filter(x => has(x.title, x.summary, ...x.quotes.map(y => y.q))).map(x => ({href:`#/notes/${x.id}`, title:x.title, sub:`${x.label || 'Note'} · ${x.type} · ${x.date}`}))],
     ['Parts of the system', Object.entries(D.comps).filter(([, c]) => has(c.title, c.summary)).map(([id, c]) => ({href:partHref(id), title:c.title, sub:c.kind}))],
     ['Flows', systemFlows().filter(fl => has(fl.title)).map(fl => ({href:`#/map/flows/${fl.id}`, title:fl.title, sub:fl.kind}))],
     ['Workflows', [...WFS().filter(w => has(w.title, w.when)).map(w => ({href:`#/workflows/${w.id}`, title:w.title, sub:w.statusWords})),
@@ -72,7 +72,7 @@ function vSearch(raw, kind){
   const q = decodeURIComponent(raw || ''), groups = q ? searchAll(q) : [], total = groups.reduce((n, [, a]) => n + a.length, 0);
   const one = kind && groups.find(([k]) => slugify(k) === kind), list = one ? [one] : groups, cap = one ? 50 : 5;
   return `<div class="page">${one ? `<a class="crumb" href="#/search/${encodeURIComponent(q)}">${icon('back')}All results</a>` : ''}<div class="head"><div><h1>Search</h1><p class="lede">${q ? `${plural(total,'result')} for “${esc(q)}”` : 'Type in the search box to find anything in the project.'}</p></div></div>
-  <div class="stack">${list.map(([k, a]) => `<section class="panel" aria-label="${k}">${cardHead(`${k} ${countBadge(a.length, 'result')}`)}<ul class="list">${a.slice(0, cap).map(x => listRow({ href: x.href, id: x.id, title: rich(x.title), sub: rich(x.sub) })).join('')}</ul>
-    ${!one && a.length > cap ? `<p style="padding:0 20px 14px">${action('Show all', 'go', { href: `#/search/${encodeURIComponent(q)}/${slugify(k)}` })}</p>` : one && a.length > cap ? `<p class="small soft" style="padding:0 20px 14px">Showing the first ${cap}. Add words to narrow it down.</p>` : ''}</section>`).join('') || (q ? emptyCard(`Nothing matches. Try fewer or different words.`) : '')}</div></div>`;
+  ${list.length ? `<div class="panel sresults">${list.map(([k, a]) => `<section class="sgroup" aria-label="${k}"><h2>${k} ${countBadge(a.length, 'result')}</h2><ul class="list">${a.slice(0, cap).map(x => listRow({ href: x.href, id: x.id, title: rich(x.title), sub: rich(x.sub) })).join('')}</ul>
+    ${!one && a.length > cap ? `<p class="smore">${action('Show all', 'go', { href: `#/search/${encodeURIComponent(q)}/${slugify(k)}` })}</p>` : one && a.length > cap ? `<p class="small soft smore">Showing the first ${cap}. Add words to narrow it down.</p>` : ''}</section>`).join('')}</div>` : q ? emptyCard(`Nothing matches. Try fewer or different words.`) : ''}</div>`;
 }
 function resetLimits(k){ if (k === 'activity') UI.actLimit = 20; if (k === 'history') UI.histLimit = 30; if (k === 'reqs') UI.allLimit = 50; if (k === 'decisions') UI.decLimit = 30; }

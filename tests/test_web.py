@@ -637,6 +637,33 @@ def test_the_project_guide_reads_what_adoption_read_and_the_accounts_as_written(
     assert state["adoption"]["read"] == "1 file and 1 saved change (not counting merges)"
 
 
+def test_the_pages_scripts_never_declare_one_name_twice():
+    """The page's scripts are classic scripts sharing one scope: a name declared at the top of two files (a helper
+    added to one page that another already has) stops the whole page at load."""
+    import re
+    from importlib import resources
+    names = []
+    for f in sorted((resources.files("lae") / "web" / "static" / "app").iterdir()):
+        if f.name.endswith(".js"):
+            names += [(m.group(1), f.name) for m in re.finditer(r"^(?:const|let|var|function|async function|class) ([\w$]+)", f.read_text(encoding="utf-8"), re.M)]
+    from collections import Counter
+    twice = sorted({(n, f) for n, f in names if Counter(x for x, _ in names)[n] > 1})
+    assert not twice, twice
+
+
+def test_the_guide_keeps_a_hyphenated_word_whole_in_words_we_use(repo):
+    """An owner's guide showed "War | style match**: each player…": the word list split a bold term at its hyphen and
+    left the asterisks in its meaning."""
+    from lae.web.state import build
+    brief = repo.root / ".lae/project.md"
+    brief.write_text(brief.read_text(encoding="utf-8").replace("## Words we use\n", "## Words we use\n"
+                     "- **Same-day cake**: a cake ordered before 9 am for that afternoon. **Next-day cake**: any other.\n"
+                     "- Pickup slot - half an hour at the counter.\n- Tray-bake: a cake sold by the slice.\n"), encoding="utf-8")
+    words = build(repo.store())["guide"]["words"]
+    assert ["Same-day cake", "a cake ordered before 9 am for that afternoon. **Next-day cake**: any other."] in words
+    assert ["Pickup slot", "half an hour at the counter."] in words and ["Tray-bake", "a cake sold by the slice."] in words
+
+
 def test_a_flow_reads_as_whole_steps_and_every_branch(repo):
     """The swimlane cut steps to three lines and drew one branch. The list shows each step whole, a file path aside
     as its technical detail, and every branch, a "back to n" one as a loop."""

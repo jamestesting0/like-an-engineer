@@ -202,7 +202,8 @@ const feat = slug => D.features.find(f => f.slug === slug);
 const featOfId = id => D.features.find(f => id.startsWith(f.key + '-'));
 const reqLink = id => { const f = featOfId(id); return f ? `<a class="id" href="#/features/${f.slug}/req/${id}">${id}</a>` : esc(id); };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
-const sourceText = s => s.agent ? chip('Agent assumption', 'warn') : s.chat ? esc(s.chat) : `${esc(s.who)}, <a href="#/notes/${esc(s.note)}">${rich(D.sources.find(x => x.id === s.note)?.title ?? s.note)}</a>`;
+const sourceText = s => { if (s.agent) return chip('Agent assumption', 'warn'); if (s.chat) return esc(s.chat); const x = D.sources.find(y => y.id === s.note);
+  return `${esc(x?.label || s.who)}: <a href="#/notes/${esc(s.note)}">${rich(x?.title ?? s.note)}</a>`; };
 function counts(f){ const c = Object.fromEntries(ORDER.map(k => [k,0])); f.reqs.forEach(r => c[delivery(r)]++); return c; }
 const working = c => WORKING.reduce((n,k) => n + c[k], 0);
 const badFeature = f => D.errors.unreadable && D.errors.unreadable.feature === f.slug;

@@ -137,16 +137,15 @@ function walkPanel(st){
   const picture = s => { if (s && s.image) return '';
     const fl = (s && s.flowId && D.flows.find(x => x.id === s.flowId)) || st.flow; if (!fl) return '';
     const hi = s && fl.id === s.flowId ? s.flowStep : null;
-    if (phone) return hi != null ? `<p class="small soft flowline">Step ${hi + 1} of “${rich(fl.title)}” · in ${esc(laneName(fl, fl.steps[hi].c))}</p>` : '';
-    return `<div class="flowpic">${flowList(fl, fl.steps.map(x => ({...x, added:null})), fl.branches, {hi})}</div>`; };
-  const body = n => { const s = st.steps[n], qa = st.qa.filter(x => x.step === n + 1);
+    return hi != null ? `<p class="small soft flowline">Step ${hi + 1} of <a class="tl" href="#/map/flows/${fl.id}">“${rich(fl.title)}”</a> · in ${esc(laneName(fl, fl.steps[hi].c))}</p>` : ''; };
+  const body = (n, ask = true) => { const s = st.steps[n], qa = st.qa.filter(x => x.step === n + 1);
     return `<div class="stepbody"><h3><span class="stepn">${n + 1}</span>${rich(s.title)}</h3>${s.image ? `<img class="stepfig" src="${esc(s.image)}" alt="${esc(bare(s.title))}">` : ''}<p>${rich(s.text)}</p>
       ${s.tech ? `${disclosure('Technical detail', `<p class="soft">${rich(s.tech)}</p>`)}` : ''}
       ${qa.map(x => `<div class="qa"><p class="small"><strong>You asked:</strong> ${rich(x.q)}</p><p class="small soft">${x.a ? rich(x.a) : 'Waiting for agent'}</p></div>`).join('')}
-      <form id="study-ask-${n + 1}" data-study-ask="${slug}" data-step="${n + 1}" class="actions"><label class="sr" for="sq-${n + 1}">Ask about step ${n + 1}</label><input type="text" id="sq-${n + 1}" placeholder="Ask about this step"><button class="btn" type="submit">Ask</button></form></div>`; };
+      ${ask ? `<form id="study-ask-${n + 1}" data-study-ask="${slug}" data-step="${n + 1}" class="actions"><label class="sr" for="sq-${n + 1}">Ask about step ${n + 1}</label><input type="text" id="sq-${n + 1}" placeholder="Ask about this step"><button class="btn" type="submit">Ask</button></form>` : ''}</div>`; };
   return `<section class="panel study-sec" id="study-walkthrough" aria-labelledby="h-walk"><div class="panel-h"><h2 id="h-walk">${title}</h2>
     ${st.steps.length > 1 ? action(all ? 'Show one step at a time' : 'Show all steps', all ? 'less' : 'down', { attrs: `data-steps-all="${slug}"` }) : ''}</div>
-    ${all ? `${picture(null)}<div>${st.steps.map((_, n) => body(n)).join('')}</div>`
+    ${all ? `<div>${st.steps.map((s, n) => picture(s) + body(n, false)).join('')}</div>`
       : `${picture(st.steps[i])}<div class="walk"><ol class="steplist">${st.steps.map((s, n) => `<li><button type="button" data-study-step="${slug}:${n}" ${n === i ? 'aria-current="step"' : ''}><span class="stepn">${n + 1}</span><span>${rich(s.title)}</span></button></li>`).join('')}</ol>${body(i)}</div>`}</section>`;
 }
 function evidencePanel(st){

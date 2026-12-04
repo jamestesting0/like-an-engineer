@@ -2,10 +2,11 @@
 // Loaded by app.html as a classic script, in order; top-level names are shared across the files.
 'use strict';
 
-function featRow(f, compact){
+// One design for a feature's row everywhere: its title, its chip (or, where the group already says the state, how many
+// requirements it has), its line, and its bar when it has more than one kind of progress to show.
+function featRow(f, compact, count){
   if (badFeature(f)) return `<li>${errRow(f)}</li>`;
-  if (compact) return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span><span class="t" style="font-weight:600">${rich(f.title)}</span></span>${fchip(f)}<span class="small soft full clamp1">${rich(f.summary)}</span></div></a></li>`;
-  return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row" style="gap:8px 16px"><span><span class="t" style="font-weight:650;font-size:16px">${rich(f.title)}</span></span>${fchip(f)}<p class="soft full">${rich(f.summary)}</p>${seg(f)}</div></a></li>`;
+  return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t">${rich(f.title)}</span>${count ? countBadge(f.reqs.length, 'requirement') : fchip(f)}<p class="small soft full${compact ? ' clamp1' : ''}">${rich(f.summary)}</p>${compact || count ? '' : seg(f)}</div></a></li>`;
 }
 // A group of rows in a card, its count a badge (`count`: countBadge(n, unit)); a folded group opens from its heading.
 const groupBox = (key, title, count, body, collapsed) => collapsed
@@ -16,7 +17,7 @@ function builtBeforeBox(fs){
   const when = fs[0].learnedSince ? ` when LAE started (${fmtShort(fs[0].learnedSince)})` : '';
   return `<section class="panel" aria-labelledby="h-before">${cardHead(`Built before LAE · not checked yet ${countBadge(fs.length, 'feature')}`, '', 'h-before')}
     <p class="small soft" style="padding:0 20px 12px">These were already working${when}. Your agent described them from the code; nothing has been checked yet.</p>
-    <ul class="list">${fs.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span><span class="t" style="font-weight:600">${rich(f.title)}</span></span>${countBadge(f.reqs.length, 'requirement')}<span class="small soft full">${rich(f.summary)}</span></div></a></li>`).join('')}</ul></section>`;
+    <ul class="list">${fs.map(f => featRow(f, false, true)).join('')}</ul></section>`;
 }
 // A client note nothing came from yet: no requirement cites it, and none of its quotes became one.
 const newFromClient = () => { const cited = new Set(allReqs().map(r => r.src.note).filter(Boolean)); return D.sources.filter(x => !cited.has(x.id) && !x.quotes.some(q => findReq(q.r))); };
@@ -24,7 +25,7 @@ const noteMeta = x => `${esc(x.type)} · ${esc(x.date)}${x.people ? ' · ' + esc
 function vFeatures(sub){
   const view = sub === 'all' ? 'all' : 'list';
   const before = builtBefore(), rest = D.features.filter(f => !before.includes(f)), fresh = newFromClient();
-  const notes = fresh.length ? `<section class="panel" aria-labelledby="h-fromclient">${cardHead(`New from the client ${countBadge(fresh.length, 'note')}`, '', 'h-fromclient')}
+  const notes = fresh.length ? `<section class="panel" aria-labelledby="h-fromclient">${cardHead(`${(h => h === 'Your requests' ? 'Your new requests' : h.startsWith('From ') ? 'New f' + h.slice(1) : 'New notes')(notesHeading(fresh))} ${countBadge(fresh.length, 'note')}`, '', 'h-fromclient')}
     <p class="small soft" style="padding:0 20px 10px;margin-top:-4px">Your agent turns these into features.</p>
     <ul class="list">${fresh.map(x => `<li><a class="rowlink" href="#/notes/${x.id}"><span class="t" style="font-weight:600">${rich(x.title)}</span><p class="small soft">${noteMeta(x)}</p>${x.summary ? `<p class="small soft">${rich(x.summary)}</p>` : ''}</a></li>`).join('')}</ul></section>` : '';
   let list;
@@ -61,7 +62,8 @@ function reqList(f, focus, sub){
   const chips = big ? `<div class="chips" role="group" aria-label="Show requirements">${[['all','All'],['attention','Needs attention'],['try','Ready to try'],['confirmed','Confirmed'],['progress','Being built or planned'],['notstarted','Not started']]
     .map(([k, l]) => [k, l, k === 'all' ? f.reqs.length : f.reqs.filter(r => BUCKET[k](delivery(r))).length]).filter(([k,, n]) => k === 'all' || n)
     .map(([k, l, n]) => `<button type="button" class="chipbtn" data-reqfilter="${sl}:${k}" aria-pressed="${cur === k}">${l}${countBadge(n, 'requirement')}</button>`).join('')}</div>` : '';
-  return `${chips}<section class="panel">${shown.map(r => reqItem(r, r.id === focus)).join('') || emptyLine(`No requirements match.`)}</section>${moreRow('req:' + sl, shown.length, rs.length, 25)}${f.notIncluded.length ? `<p class="small soft" style="margin-top:14px"><strong>Not included:</strong> ${f.notIncluded.map(rich).join(' · ')}</p>` : ''}`;
+  const same = plainOf(fchip(f));
+  return `${chips}<section class="panel">${shown.map(r => reqItem(r, r.id === focus, same)).join('') || emptyLine(`No requirements match.`)}</section>${moreRow('req:' + sl, shown.length, rs.length, 25)}${f.notIncluded.length ? `<div class="small soft notincl" style="margin-top:14px"><strong>Not included</strong>${f.notIncluded.length > 1 ? `<ul>${f.notIncluded.map(x => `<li>${rich(x)}</li>`).join('')}</ul>` : `<p>${rich(f.notIncluded[0])}</p>`}</div>` : ''}`;
 }
 // What a client said, quote by quote, and the requirement each became.
 const quoteRow = q => { const r = findReq(q.r);
@@ -73,36 +75,67 @@ function notesOf(f){
     f.reqs.filter(r => r.src.note === x.id && r.src.quote && !quotes.some(q => q.r === r.id)).forEach(r => quotes.push({q:r.src.quote, r:r.id}));
     return {x, quotes}; }).filter(n => n.quotes.length);
 }
+// The old tabs' addresses land on the tab that now holds what they showed.
+const FEATURE_TAB = {client:'reqs', questions:'reqs', activity:'history', decisions:'history', versions:'history', studies:'research'};
 function vFeature(slug, tab, focus, vnum, sub){
   const f = feat(slug); if (!f) return notFound();
   if (badFeature(f)) return `<div class="page"><a class="crumb" href="#/features">${icon('back')}Features</a><div class="head"><h1>${rich(f.title)}</h1></div><section class="panel detail">${errRow(f)}</section></div>`;
   const plan = D.plans.find(p => p.key === f.key), qs = (f.questions||[]).map(q => ({q, f}));
   const logs = D.log.filter(l => l.feature === slug), decs = D.decisions.filter(d => d.feature === slug), sts = (D.studies || []).filter(st => st.feature === slug);
-  const openN = qs.filter(x => x.q.status === 'open').length, notes = notesOf(f);
-  // A tab that would only say there's nothing is left out (UI-CLARITY); What it does is always there, and a link to a
-  // tab that isn't lands on it. Versions stays while a draft waits to be agreed there.
-  const tabs = [['reqs', f.learned && !f.draftChanges ? 'What it does' : 'What it should do', f.reqs.length || '', true], ['client', 'From the client', notes.length, notes.length],
-    ['questions', 'Questions', openN || '', qs.length], ['plan', 'Plan', '', plan], ['activity', 'Activity', logs.length || '', logs.length], ['decisions', 'Decisions', decs.length || '', decs.length],
-    ['studies', 'Studies', sts.length, sts.length], ['versions', 'Versions', f.versions.length || '', f.versions.length || f.draftChanges]].filter(t => t[3]);
+  const events = (D.historyEvents || []).filter(e => e.kind !== 'spec-agreed' && String(e.ref || '').startsWith(f.key + ' ')), notes = notesOf(f);
+  // At most four tabs (owner review): what it should do, with what the client said and the questions in place; the
+  // plan; its history (work, decisions, versions, your approvals) in one dated list; research, when there is any. A tab
+  // with nothing in it is left out, and an old tab's address lands on the one that holds it now.
+  const tabs = [['reqs', 'Requirements', true], ['plan', 'Plan', plan], ['history', 'History', logs.length || decs.length || f.versions.length || events.length], ['research', 'Research', sts.length]].filter(t => t[2]);
+  if (vnum) tab = 'history';
+  tab = FEATURE_TAB[tab] || tab;
   tab = tabs.some(([k]) => k === tab) ? tab : 'reqs';
   let body = '';
-  if (tab === 'reqs') body = f.reqs.length ? reqList(f, focus, sub) : `${emptyCard(`Waiting for agent: requirements and questions will appear here.`)}`;
-  if (tab === 'client') body = notes.length ? `<div class="stack">${notes.map(({x, quotes}) => `<section class="panel detail" aria-label="${esc(bare(x.title))}"><p class="meta">${icon('note', 'i')}<span>${noteMeta(x)}</span></p>
-    <h2><a href="#/notes/${x.id}">${rich(x.title)}</a></h2><ul class="list flat">${quotes.map(quoteRow).join('')}</ul></section>`).join('')}</div>` : '';
-  if (tab === 'questions') body = qs.map(x => qCard(x)).join('');
-  if (tab === 'plan') body = planBody(plan);
-  if (tab === 'activity') body = `<section class="panel">${logs.slice(0, 20).map(l => entry(l)).join('')}</section>${logs.length > 20 ? `<div class="morerow"><button class="btn small" type="button" data-act-feature="${slug}">See all ${logs.length} in History</button></div>` : ''}`;
-  if (tab === 'decisions') body = `<section class="panel"><ul class="list">${decs.slice(0, 30).map(d => listRow({ href: `#/decisions/${d.id}`, title: rich(d.title), sub: `${esc(d.decided)} · ${esc(d.date)}${d.forYou ? ` · ${rich(d.forYou)}` : ''}` })).join('')}</ul></section>${decs.length > 30 ? `<div class="morerow"><button class="btn small" type="button" data-dec-feature="${slug}">See all ${decs.length} in History</button></div>` : ''}`;
-  if (tab === 'studies') body = `<section class="panel"><ul class="list">${sts.map(st => studyRow(st)).join('')}</ul></section>`;
-  if (tab === 'versions') body = vnum ? versionView(f, vnum) : versionsBody(f);
+  if (tab === 'reqs') body = featureReqs(f, qs, notes, focus, sub);
+  if (tab === 'plan') body = planBody(plan, false, f);
+  if (tab === 'history') body = vnum ? versionView(f, vnum) : featureHistory(f, logs, decs, events);
+  if (tab === 'research') body = `<section class="panel"><ul class="list">${sts.map(st => studyRow(st)).join('')}</ul></section>`;
+  // One meta line: where it stands, what was agreed and the plan.
+  const agreed = f.versions.length ? `Agreed version ${f.versions[0].v} (${f.versions[0].date}, ${esc(f.versions[0].by)})` : f.learned && !f.draftChanges ? `Built before LAE${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''} · described by your agent` : 'Not agreed yet';
+  const planned = !plan || tab === 'plan' ? '' : plan.status === 'approved' ? `Plan approved ${esc(plan.approved)}` : plan.status === 'drafting' ? (plan.changedSince ? `Plan approved ${esc(plan.approved)}, being changed` : 'Plan being written') : 'Plan waiting for you';
   return `<div class="page">
   <a class="crumb" href="#/features">${icon('back')}Features</a>
   <div class="head"><div><h1>${rich(f.title)}</h1><p class="lede">${rich(f.summary)}</p>
-    <div class="meta" style="margin-top:12px">${fchip(f)}<span>${f.versions.length ? `Agreed version ${f.versions[0].v} (${f.versions[0].date}, ${esc(f.versions[0].by)})` : f.learned && !f.draftChanges ? `Already built when LAE started${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''} · described by your agent` : 'Not agreed yet'}${f.draftChanges ? ` · <a href="#/features/${f.slug}/versions">draft waiting for agreement</a>` : ''}</span>${tab === 'plan' ? '' : plan ? `<span>${plan.status==='approved' ? `Plan approved ${esc(plan.approved)}` : plan.status === 'drafting' ? (plan.changedSince ? `Plan approved ${esc(plan.approved)} · being changed` : 'Plan being written') : 'Plan waiting for you'}</span>` : ['built','done'].includes(f.status) ? '' : '<span>No plan yet</span>'}</div>
-    ${disclosure('Why and how people will use it', `<p>${rich(f.why)}</p>${f.usage.length ? `<ul style="margin:8px 0 0;padding-left:18px">${f.usage.map(u => `<li>${rich(u)}</li>`).join('')}</ul>` : ''}`)}</div></div>
-  ${Object.values(counts(f)).filter(Boolean).length > 1 ? `<div style="margin:-4px 0 22px">${seg(f)}<p class="small soft" style="margin-top:6px">${standLine(f)}</p></div>` : ''}
+    <div class="meta" style="margin-top:12px">${fchip(f)}<span>${agreed}${f.draftChanges ? ` · <a href="#/features/${f.slug}/reqs">draft waiting for agreement</a>` : ''}</span>${planned ? `<span>${planned}</span>` : ''}</div></div></div>
   ${tabs.length > 1 ? tabBar(esc(bare(f.title)), tabs.map(([k, l]) => [k, `#/features/${slug}/${k}`, l]), tab) : ''}
   ${body}</div>`;
+}
+// Requirements: the questions waiting for an answer first, then where it stands (its bar and line) and what it should
+// do; a draft to agree, what the client said (or you asked) behind it, the answered questions and why it's wanted.
+function featureReqs(f, qs, notes, focus, sub){
+  const open = qs.filter(x => x.q.status === 'open'), answered = qs.filter(x => x.q.status !== 'open');
+  const stand = Object.values(counts(f)).filter(Boolean).length > 1 ? `<div style="margin:0 0 18px">${seg(f)}<p class="small soft" style="margin-top:6px">${standLine(f)}</p></div>` : '';
+  const said = notes.length ? `<section class="panel" style="margin-top:22px" aria-labelledby="h-said-${f.slug}">${cardHead(notesHeading(notes.map(n => n.x)), '', `h-said-${f.slug}`)}<ul class="list">${notes.map(({x, quotes}) => `<li><p class="meta">${icon('note', 'i')}<span><a href="#/notes/${x.id}">${rich(x.title)}</a> · ${noteMeta(x)}</span></p><ul class="list flat">${quotes.map(quoteRow).join('')}</ul></li>`).join('')}</ul></section>` : '';
+  const why = f.why || f.usage.length ? `<div style="margin-top:18px">${disclosure('Why and how people will use it', `<p>${rich(f.why)}</p>${f.usage.length ? `<ul style="margin:8px 0 0;padding-left:18px">${f.usage.map(u => `<li>${rich(u)}</li>`).join('')}</ul>` : ''}`)}</div>` : '';
+  return `${open.length ? `<div class="stack" style="margin-bottom:22px">${open.map(x => qCard(x, false, false, false, true)).join('')}</div>` : ''}
+    ${stand}${f.draftChanges ? `<section class="panel" style="margin-bottom:18px">${agreeRow(f)}</section>` : ''}
+    ${f.reqs.length ? reqList(f, focus, sub) : emptyCard('Waiting for agent: requirements and questions will appear here.')}
+    ${said}${answered.length ? `<div class="stack" style="margin-top:22px">${answered.map(x => qCard(x, false, false, false, true)).join('')}</div>` : ''}${why}`;
+}
+// A feature's history: its work, decisions, agreed versions and your approvals, newest first, as on the History page.
+function featureHistory(f, logs, decs, events){
+  const items = [...logs.map(l => ({at: l.date, html: entry(l, false, true, true)})), ...decs.map(d => ({at: d.at, html: decisionEntry(d, true)})),
+    ...f.versions.map(v => ({at: v.iso, html: versionEntry(f, v)})), ...events.map(e => ({at: e.at, html: eventEntry(e, true)}))].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return `${f.draftChanges ? `<section class="panel" style="margin-bottom:18px">${agreeRow(f)}</section>` : ''}<section class="panel">${items.slice(0, 40).map(x => x.html).join('')}</section>${items.length > 40 ? `<div class="morerow"><button class="btn small" type="button" data-act-feature="${f.slug}">See all ${items.length} in History</button></div>` : ''}`;
+}
+// An agreed version, as a dated row: who agreed it, what changed, and its actions.
+function versionEntry(f, v){
+  return `<article class="entry" id="ver-${f.slug}-${v.v}"><time datetime="${v.iso || ''}">${v.iso ? fmtAt(v.iso, true) : esc(v.date)}</time><div>
+    <p class="t"><a href="#/features/${f.slug}/versions/${v.v}">Version ${v.v} agreed</a></p>
+    <div class="proof"><span class="kind">Agreed by ${esc(v.by)}${v === f.versions[0] ? ' · the current version' : ''}</span></div>
+    ${v.note ? `<p class="why">${rich(v.note)}</p>` : ''}
+    <div class="actions" style="margin-top:6px">${D.project.client ? action(`Export for ${esc(D.project.client)}`, 'download', { attrs: `data-export-version="${f.slug}:${v.v}"` }) : ''}${f.justAgreed === v.v ? `<button class="btn small" type="button" data-withdraw-agree="${f.slug}" data-v="${v.v}">${icon('undo')}Withdraw</button>` : ''}</div>
+  </div></article>`;
+}
+// What a group of notes is, in the notes' own words: "Your requests", "From the client", or "Notes" when they differ.
+function notesHeading(xs){
+  const labels = [...new Set(xs.map(x => x.label || 'From the client'))];
+  return labels.length > 1 ? 'Notes' : labels[0] === 'Your request' ? 'Your requests' : labels[0] === 'Note' ? 'Notes' : labels[0];
 }
 function agreeRow(f){
   if (!f.draftChanges && !f.learned) return '';
@@ -123,7 +156,7 @@ function versionView(f, n){
   const v = f.versions.find(x => x.v === +n); if (!v) return `${emptyCard(`There is no version ${esc(n)}.`)}`;
   const later = f.versions.filter(x => x.v > v.v);
   const textAt = r => later.reduce((t, x) => { const c = (x.changes||[]).find(c => c.id === r.id); return c ? c.from : t; }, r.text);
-  return `<section class="panel"><div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${v === f.versions[0] ? 'the current version' : 'an older version, as it was agreed'}</span></span><span class="actions"><a class="btn small quiet" href="#/features/${f.slug}/versions">${icon('activity')}All versions</a>${action(`Export for ${esc(D.project.client)}`, 'download', { attrs: `data-export-version="${f.slug}:${v.v}"` })}</span></div>
+  return `<section class="panel"><div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${v === f.versions[0] ? 'the current version' : 'an older version, as it was agreed'}</span></span><span class="actions">${action('All versions', 'activity', { href: `#/features/${f.slug}/history` })}${action(`Export for ${esc(D.project.client)}`, 'download', { attrs: `data-export-version="${f.slug}:${v.v}"` })}</span></div>
     <ul class="list">${f.reqs.filter(r => r.agreement !== 'draft').map(r => `<li><span class="id">${r.id}</span> ${rich(textAt(r))}</li>`).join('')}</ul></section>`;
 }
 function liveText(r){ const ls = D.log.filter(l => l.checkpoint && l.delivers.includes(r.id)).sort(byDate); if (!ls.length) return 'Not built yet'; return ls[0].date <= D.live.since ? `Live since version ${esc(D.live.version)}` : '<span class="t-warn">Not live yet</span> · in the next release'; }
@@ -162,7 +195,8 @@ function proofWords(r, k){
   if (k === 'undone') return 'The change that built this was undone. Its records are kept in History.';
   return 'Nothing to check yet.';
 }
-function reqItem(r, open){
+// `same`: the feature's own status; a row shows its status only where it differs (the header already says it).
+function reqItem(r, open, same){
   open = open || UI.openReqs.has(r.id);
   const k = delivery(r), trail = [];
   D.plans.forEach(p => p.steps.forEach(s => { if (s.covers.includes(r.id)) trail.push(`<a href="#/plans/${p.key}">Plan step: ${rich(s.title)}</a>`); }));
@@ -176,7 +210,7 @@ function reqItem(r, open){
     <button type="button" aria-expanded="${open}" aria-controls="rb-${r.id}" data-toggle-req="${r.id}">
       <span class="id-col"><span class="id">${r.id}</span></span>
       <span class="txt-col"><span class="rt">${rich(r.text)}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span>
-      <span class="st-col">${status(k)}${untried(k, r)}</span>${icon('chev','i chev')}
+      <span class="st-col">${same && ST[k].label === same ? '' : `${status(k)}${untried(k, r)}`}</span>${icon('chev','i chev')}
     </button>
     <div class="body" id="rb-${r.id}">
       <dl class="kv">

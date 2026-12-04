@@ -25,14 +25,15 @@ const listRow = ({ href, id = '', title, sub = '' }) => `<li><a class="rowlink" 
    adopt) asked one item at a time. The item, its answers (each with its key, shown on it), how far along it is, and the
    arrow keys to move between items. An answer's button carries the page's own action (`attrs`), so answering works as
    it does anywhere; the answered item leaves `items` on the next state and the next one takes its place. */
-const focusReview = ({ key, label, items, body, answers, done = 'Nothing left to check.' }) => {
+const focusReview = ({ key, label, items, body, answers, done = 'Nothing left to check.' }) => {  // `answers`: a list, or item => list
   if (!items.length) return emptyCard(done);
   const i = Math.min(UI.review[key] || 0, items.length - 1), item = items[i];
+  if (typeof answers === 'function') answers = answers(item);
   return `<section class="panel review" data-review="${key}" data-review-n="${items.length}" aria-label="${label}">
     <div class="panel-h"><h2>${label}</h2><span class="small muted review-n" aria-live="polite">${i + 1} of ${items.length}</span></div>
     <div class="review-bar" aria-hidden="true"><span style="width:${(i + 1) / items.length * 100}%"></span></div>
     <div class="review-item">${body(item)}</div>
-    <div class="actions review-act">${answers.map(a => `<button class="btn${a.primary ? ' primary' : ''} small" type="button" data-review-key="${a.key}" aria-keyshortcuts="${a.key}" ${a.attrs(item)}>${a.icon ? icon(a.icon) : ''}${a.label}<kbd aria-hidden="true">${a.key.toUpperCase()}</kbd></button>`).join('')}
+    <div class="actions review-act">${answers.map(a => `<button class="btn${a.primary ? ' primary' : ''} small" type="${a.submit ? 'submit' : 'button'}" data-review-key="${a.key}" aria-keyshortcuts="${a.key}" ${a.attrs(item)}>${a.icon ? icon(a.icon) : ''}${a.label}<kbd aria-hidden="true">${a.key.toUpperCase()}</kbd></button>`).join('')}
       <span class="review-nav"><button class="btn icon quiet small" type="button" data-review-go="-1" title="Previous" aria-label="Previous"${i ? '' : ' disabled'}>${icon('back')}</button><button class="btn icon quiet small" type="button" data-review-go="1" title="Next" aria-label="Next"${i < items.length - 1 ? '' : ' disabled'}>${icon('chev')}</button></span></div>
   </section>`; };
 // A count badge: the number alone in a quiet pill beside a heading, tab or row, where they name what it counts. Its

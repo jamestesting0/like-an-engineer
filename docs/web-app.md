@@ -77,22 +77,26 @@ The page to read first, and the one to hand to anyone new (`adoption.md` §5). I
 - **Accounts and costs:** each outside service, what it's for, whose account, monthly cost, and when it renews or expires (shown amber 30 days before). Never a key.
 - **Going live** and **If something breaks:** where it runs, how a release is made and undone, where the data is and how it's restored; what to tell the agent when something breaks.
 - **How your agent works here:** the project playbook in plain words (*Where things go*, *Always*, *Never*, *Checks before saving*), each with why; proposals open the review page `#/guide/playbook` (`playbook.md` §5).
-- **How it fits together:** the top-level parts, linked to the map.
+- **How it fits together:** said short ("11 areas: …; 4 outside services: …") with **See how it works**.
+- **Features:** one line, how many and where they stand ("21 features · all built, not checked"), with **See the features**.
 - **Features at a glance**, with their status.
 - **How it got here:** a timeline of milestones from git episodes, past sessions, log entries and releases, including when LAE joined: the project's own history first (adoption writes it up after joining, but it happened before), then LAE joining, then LAE's work.
 - **Things to know:** key decisions, adopted preferences and house rules, except those the playbook already lists under *Always* or *Never*.
-- **Risks and safeguards** (named apart from Code health, the project's own checks): each finding in plain words with the same amber mark, with its proposed plan as a link to that plan; a finding LAE and the agent both report (no backup) is listed once.
+- **Risks and safeguards** (named apart from Code health, the project's own checks): each finding in plain words with the same amber mark, a row that opens to its technical detail when it has some (never a "Technical detail" disclosure per row), its next step in view under it, its proposed plan as a link to that plan; a finding LAE and the agent both report (no backup) is listed once.
 - **What LAE has covered** (`harness.md` §8): conversations, changes, unsaved work, code and work, each one plain line ("3 files aren't on the map yet"), with the files or pieces of work behind **Which**. Unsaved work counts the project's code ("none in the code"), and LAE's own unsaved records quietly beneath it ("37 LAE records not saved yet"); Code says, as quietly, how many more files are about the whole project and belong to no part by design, so its total and git's agree.
-- **What LAE learned** (when the project was adopted):
-  - while adoption is still running, "Still learning: 3 of 10 steps done"; what it read and what's left sit behind **How LAE learned this project**;
-  - items to check, each with its origin label ("Read in the code", "From git history", "Said in a past session", "Agent assumption") and its kind when it has one; each leads with its meaning in plain words (`plain`) when the agent wrote one, the original wording behind **Technical detail**; house rules and preferences likewise;
+- **What LAE learned** (when the project was adopted), a short card: how many are left to check and how many you confirmed ("17 to check · 0 confirmed") with **Check them**; while adoption is still running, "Still learning: 3 of 10 steps done"; what it read and what's left sit behind **How LAE learned this project**. **Check them** opens `#/guide/learned`, a focused review: one item at a time, with how far along, its answers on keys and the arrow keys to move, and what's already checked listed under it:
+  - each item with its origin label ("Read in the code", "From git history", "Said in a past session", "Agent assumption") and its kind when it has one; each leads with its meaning in plain words (`plain`) when the agent wrote one, the original wording behind **Technical detail**; house rules and preferences likewise;
   - what the project held when LAE joined ("the project then had 832 files, 213 commits"), said as of that day; What LAE has covered counts the files on the map by the Files tab's rule, so the two pages agree;
   - **Right** or **Not quite** (with a note); house rules get **Adopt** or **Not a rule**.
 - **Words we use:** the project glossary.
 
-**Export guide** writes the guide as a file (`lae guide --export`).
+**Export guide** (a download icon) writes the guide as a file (`lae guide --export`).
+
+**Layout:** two columns of one width: the summary and running it on the left, the status cards on the right; the reference cards then go, in order, into whichever column is shorter, so neither runs on beside an empty one. The jump pills follow the page: down the left column, then the right. In one column everything stacks.
 
 ### Needs you
+Every group is a card with its heading inside: the questions for you, the questions for your client (with **Copy all as one message** and "Ask them, then record their answers here"), the answered ones, and the rest. On a client's question, **Answered by** sits on the Save row and is optional: "You, for Dana" unless you say they told you by email, on a call, by message or in person.
+
 The count in the sidebar, the top-bar badge on phones, and the number of cards on this page are always the same number.
 
 **Grouped by kind, most urgent first within each kind.** The kinds come in the order below. Within a kind, cards are ordered by what blocks your agent or the next release, then by how long they've waited; a plan waits from when it became ready to approve, not from when its empty template was made. A card shows its wait only from three days ("waiting 2 weeks"). Home shows this page's first four cards in the same order. Cards that don't block anything can be put off with **Not now** until the next release; they leave the count until then. Cards, in this order:
@@ -123,14 +127,11 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
   - Below 1080 px, rows become stacked cards.
 
 ### Feature page
-- **Header:**
-  - name and key, summary;
-  - status, agreed version (date, by whom), plan status;
-  - **"Why and how people will use it"** disclosure;
-  - progress bar, as wide as the page, with its line (the line is the feature's own: Home and the Features list show the bar alone) ("1 confirmed · 2 checked, evidence attached · 1 reported working · 1 built, not checked · 1 being built").
-- **Tabs:** What it should do · From the client · Questions · Plan · Activity · Decisions · Versions. No tab carries a count (none in the app does: a list says its number once, at its foot or in its filter bar). A tab with nothing in it is left out (From the client without a note behind the requirements, Questions, Plan, Activity, Decisions, Studies, and Versions while nothing is agreed or waiting to be); What it should do is always there, a link to a missing tab opens it, and a feature left with only that has no tab bar.
-- **From the client:** each client note behind the feature's requirements (kind, date, who was there, linked to the note's page), with its exact quotes, each followed by the requirement it became and that requirement's status.
-- **Requirement row** (collapsed): ID, plain requirement, delivery status. A second line appears only when something is unusual: not agreed (beside agreed ones; a feature with nothing agreed yet says "Not agreed yet" once, in its header), changed and agreed again, or an agent assumption.
+- **Header:** name, summary, and one meta line: status, agreed version (date, by whom), plan status.
+- **Tabs:** at most four: **Requirements** · **Plan** · **History** · **Research**. No tab carries a count. A tab with nothing in it is left out (Plan without a plan, History with nothing in it, Research without a study); Requirements is always there, and a feature left with only that has no tab bar. The old tabs' addresses land on the tab that holds what they showed (From the client and Questions on Requirements; Activity, Decisions and Versions on History; Studies on Research).
+- **Requirements:** the questions waiting for an answer first (without naming the feature again); then the progress bar, as wide as the page, with its line, the feature's own ("1 confirmed · 2 checked, evidence attached · 1 being built"); a draft version waiting to be agreed, with **Agree version n**; the requirements; **Not included**, every item; then what was said behind them, headed in the notes' own words ("From the client", "Your requests", "From Lena", or "Notes"): each note (kind, date, who was there, linked to its page) with its exact quotes, each followed by the requirement it became and that requirement's status; the answered questions; and **Why and how people will use it**.
+- **History:** its work, decisions, agreed versions and your approvals in one dated list, newest first, as on the History page; none of them names the feature. A version opens as it was agreed (`#/features/<slug>/versions/<n>`), with **Export for Dana**.
+- **Requirement row** (collapsed): ID, plain requirement, and its delivery status where it differs from the feature's own (the header already says that). A second line appears only when something is unusual: not agreed (beside agreed ones; a feature with nothing agreed yet says "Not agreed yet" once, in its header), changed and agreed again, or an agent assumption.
 - **Requirement row** (expanded):
   - **Agreed?** (version; link to Versions if it changed);
   - **How to check** (numbered steps);
@@ -172,7 +173,7 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
 
 ### History
 What happened and why, in one place: the work the agent did and the decisions made along the way (`UI-CLARITY-REQUIREMENTS.md` §5.2, §5.3). Three filters as tabs:
-- **All** (the default): a timeline of work with decisions at their time, grouped by day, newest first. A decision's row has the decision icon, its title, and its reason line: the reason label ("Reason given at the time", "Original reason unknown", …) with where the reason came from ("Reason given at the time, from your docs (`docs/architecture.md`)"), and the reason. A decision only proposed isn't history yet; it waits in Needs you and under Decisions. Search, sort (date, title) and direction; 30 at a time.
+- **All** (the default): a timeline of work with decisions at their time, and what you (or your client) did: agreements, plan and step approvals, answers, and each change to a risk (`historyEvents`), each with who did it; grouped by day, newest first. A decision's row says who decided, its title, and its reason line (a missing reason is its chip, said once, never followed by a sentence saying the same): the reason label ("Reason given at the time", "Original reason unknown", …) with where the reason came from ("Reason given at the time, from your docs (`docs/architecture.md`)"), and the reason. A decision only proposed isn't history yet; it waits in Needs you and under Decisions. Search, sort (date, title) and direction; 30 at a time.
 - **Work:** the pieces of work alone, as below.
 - **Decisions:** the ledger, as below.
 
@@ -200,15 +201,16 @@ A piece of work keeps its page at `#/activity/<LOG>`, and a decision its place a
   - summary, then, on a proposed decision, **Waiting for your decision** beside **Accept** and **Not this**. Accept records the owner's yes (as `lae decision accept` does) and tells the agent; it's refused if the recommendation changed since the page loaded. Not this asks why and sends that to the agent; the decision stays proposed, showing "You said not this: …" with "Waiting for agent", until the agent answers;
   - **What this means for you**, Why (with where the reason came from once, quietly beneath it, never inside the reason), Other options considered (for a decision adopted from a study, the options it didn't choose; no heading when there were none), Revisit if (every sign, as a list), and the libraries, versions and files behind **Technical detail**;
   - Related (labelled **Feature:** / **Study:** / **Part of the system:**).
-- **Add reasons (n)** is a quiet action beside the History title while Decisions is open (an optional chore, not the page's main action). It opens **one batch view** of all decisions without a reason:
-  - each has its title, summary, attribution label and a reason field with an example that fits that decision;
-  - one **Save / Discard** area;
+- **Add reasons (n)** is a quiet action beside the History title while Decisions is open (an optional chore, not the page's main action). It opens a **focused review**, one decision at a time:
+  - its title, summary, attribution label and a reason field with an example that fits that decision;
+  - **Save reason** and **Skip**, with how far along; the next one takes its place;
   - **Ask agent to draft the empty ones** queues a request ("Waiting for agent"). Nothing is simulated.
   - Saving never overwrites a given or person-written reason.
 
 ### Preferences and house rules
 `#/decisions/preferences`, linked under the decisions list and from the Project guide; its crumb says History (`UI-CLARITY-REQUIREMENTS.md` §3.1, §5.4).
-- Rows in aligned columns: the preference or rule, where it came from, status.
+- What's proposed is decided first, one at a time (the focused review): its plain meaning, its technical wording on demand, **Adopt** or **Don't adopt**.
+- The rest in aligned columns: the preference or rule, where it came from, status.
 - Adopted ones use quiet text. **Proposed** and **Proposed · conflicting** stay conspicuous.
 - Preferences have **Adopt** or **Retire**, and a retired one **Adopt again**; house rules **Adopt** or **Not a rule**.
 - One line explains why they're here: "Your agent follows these in every session, whichever agent you use."
@@ -505,7 +507,7 @@ Projects run for years, and records pile up. Every screen must stay short, scann
 - **Finished and old things fold away, and are counted.** "Done (15)", "Older versions (5)", "Earlier milestones (40)" and "Show replaced decisions (30)" are one line each until opened. Opened groups stay open while you move around.
 - **Groups replace repetition.** Many similar items become one line that says how many there are.
 - **Links always reach the exact record,** however far back it is. A link to a two-year-old piece of work opens it directly; a link to requirement 51 opens that row.
-- **Search finds anything** from the sidebar (or by pressing `/`). Results are grouped by kind, five per group with "Show all n", and each opens the exact record.
+- **Search finds anything** from the sidebar (or by pressing `/`). Results are one list, grouped by kind with each group's label and count in it, five per group with **Show all**, and each opens the exact record; notes are named by their own labels ("From the client", "Your requests", "Notes").
 
 | Surface | What stays bounded | How the rest is reached |
 |---|---|---|

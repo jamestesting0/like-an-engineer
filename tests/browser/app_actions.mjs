@@ -474,7 +474,7 @@ await step('approve a playbook change', async () => {
 
 await step('give a missing reason', async () => {
   await go('#/decisions/review');
-  await fill('[data-review]', 'It was the cheapest host that runs Python.');
+  await fill('[data-reason]', 'It was the cheapest host that runs Python.');
   await submit('#review-form');
 }, s => !s.decisions.some(d => d.reason === 'unknown'));
 

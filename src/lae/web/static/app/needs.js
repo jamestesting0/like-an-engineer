@@ -57,9 +57,9 @@ function withdrawQuestion(x){
   return `Withdraw the approval of ${kind === 'plan' ? (p && p.feature ? `the plan for ${feat(p.feature).title}` : p ? p.title : key) : fl ? fl.title : key}, version ${n}?`;
 }
 /* `grouped`: the card sits under "Questions for you" or "Questions for Dana", which already say who it's for. */
-function qCard({q, f}, need, compact, grouped){
+function qCard({q, f}, need, compact, grouped, inFeature){
   if (compact && q.status === 'open' && !UI.openQ.has(q.id)) return `<article class="qcard qrow" id="${q.id}" ${need ? `data-need="question" data-card="question:${q.id}"` : ''}><button type="button" class="qtoggle" data-openq="${q.id}" aria-expanded="false"><span class="id">${esc(q.id)}</span><span class="t">${rich(q.text)}</span><span class="small muted">${rich(f.title)}</span>${icon('chev','i chev')}</button></article>`;
-  const head = `<div class="qhead"><span class="id">${esc(q.id)}</span>${grouped ? '' : `<span class="kind">${q.for==='client' ? 'For ' + esc(D.project.client) : 'For you'}</span>`}<span class="small muted">${rich(f.title)}${q.affects.length ? ` · affects ${q.affects.map(reqLink).join(', ')}` : ''}</span></div><h3 style="font-size:16px">${rich(q.text)}</h3>`;
+  const head = `<div class="qhead"><span class="id">${esc(q.id)}</span>${grouped ? '' : `<span class="kind">${q.for==='client' ? 'For ' + esc(D.project.client) : 'For you'}</span>`}<span class="small muted">${inFeature ? '' : rich(f.title)}${q.affects.length ? `${inFeature ? 'Affects' : ' · affects'} ${q.affects.map(reqLink).join(', ')}` : ''}</span></div><h3 style="font-size:16px">${rich(q.text)}</h3>`;
   if (q.status !== 'open') {
     const label = q.status === 'kept-open' ? 'Kept open on purpose' : q.for === 'client' ? (q.via === 'self' ? `You answered for ${esc(D.project.client)}` : `${esc(D.project.client)}’s answer (${esc(q.via)})`) : 'Your answer';
     return `<article class="qcard" id="${q.id}">${head}<p class="done-note">${icon(q.status==='kept-open' ? 'q' : 'check')}<span><strong>${label}</strong>${q.answer ? `: ${rich(q.answer)}` : ''}<br><span class="small soft">Waiting for agent</span></span></p></article>`;
@@ -70,10 +70,10 @@ function qCard({q, f}, need, compact, grouped){
       <div class="opts">${q.options.map(o => `<label class="opt"><input type="radio" name="a-${q.id}" value="${esc(o.v)}" ${o.rec && q.for !== 'client' ? 'checked' : ''}><span><b>${rich(o.v)}</b>${o.rec ? '<span class="small muted rec">· recommended</span>' : ''}<span class="c">${rich(o.c)}</span></span></label>`).join('')}
         <label class="opt"><input type="radio" name="a-${q.id}" value="__own"><span><b>Something else</b></span></label></div>
       <div class="own"><label class="lbl" for="own-${q.id}">Answer in your own words</label><input type="text" id="own-${q.id}" placeholder="e.g. 90 minutes, but never after 9 pm"></div></fieldset>
-      ${q.for === 'client' ? `<div class="actions" style="margin-top:4px"><label class="lbl" for="via-${q.id}" style="margin:0">How did ${esc(D.project.client)} answer?</label><select id="via-${q.id}" name="via"><option value="">Choose…</option><option value="email">Email</option><option value="call">Call</option><option value="message">Message</option><option value="in-person">In person</option><option value="self">I’m answering for ${esc(D.project.client)}</option></select></div>` : ''}
       <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">${icon('check')}${q.for==='client' ? `Save ${esc(D.project.client)}’s answer` : (q.options.find(o => o.rec) ? `Save: ${rich(q.options.find(o => o.rec).v)}` : 'Save answer')}</button>
       ${q.for==='client' ? `<button class="btn" type="button" data-copy-q="${q.id}">${icon('copy')}Copy as a message to ${esc(D.project.client)}</button>` : ''}
-      <button class="btn quiet" type="button" data-keep-open="${q.id}">${icon('activity')}Keep open</button></div>
+      <button class="btn quiet" type="button" data-keep-open="${q.id}">${icon('activity')}Keep open</button>
+      ${q.for === 'client' ? `<span class="answered-by"><label class="lbl" for="via-${q.id}">Answered by</label><select id="via-${q.id}" name="via"><option value="self">You, for ${esc(D.project.client)}</option><option value="email">${esc(D.project.client)}, by email</option><option value="call">${esc(D.project.client)}, on a call</option><option value="message">${esc(D.project.client)}, by message</option><option value="in-person">${esc(D.project.client)}, in person</option></select></span>` : ''}</div>
     </form></article>`;
 }
 function vNeeds(){
@@ -83,11 +83,11 @@ function vNeeds(){
   const panel = (id, title, items) => items.length ? `<section class="panel" aria-labelledby="${id}">${cardHead(title, '', id)}<ul class="list">${items.map(it => needRow(it, true)).join('')}</ul></section>` : '';
   return `<div class="page"><div class="head"><h1>Needs you</h1></div>
   ${UI.deferred.size ? `<p class="small soft" style="margin:-8px 0 16px">${plural(UI.deferred.size, 'thing')} put off until the next release ${action('Show again', 'undo', { attrs: 'data-undefer="1"' })}</p>` : ''}<div class="stack">
-    ${own.length ? `<section aria-labelledby="h-q"><h2 id="h-q" style="margin-bottom:12px">Questions for you</h2>${own.map((x, i) => qCard(x, true, own.length > 3 && i >= 3, true)).join('')}</section>` : ''}
-    ${client ? `<section aria-labelledby="h-c" id="client" data-need="client" data-card="client:"><div class="panel-h" style="padding:0 0 12px"><h2 id="h-c">Questions for ${esc(D.project.client)}</h2><span class="small soft" style="margin-right:auto">Ask them, then record their answers here</span>${client.qs.length > 1 ? `<button class="btn small" type="button" data-copy-client="1">${icon('copy')}Copy all as one message</button>` : ''}</div>${client.qs.map((x, i) => qCard(x, false, client.qs.length > 3 && i >= 3, true)).join('')}</section>` : ''}
+    ${own.length ? `<section class="panel qgroup" aria-labelledby="h-q">${cardHead('Questions for you', '', 'h-q')}${own.map((x, i) => qCard(x, true, own.length > 3 && i >= 3, true)).join('')}</section>` : ''}
+    ${client ? `<section class="panel qgroup" aria-labelledby="h-c" id="client" data-need="client" data-card="client:">${cardHead(`Questions for ${esc(D.project.client)}`, client.qs.length > 1 ? `<button class="btn small" type="button" data-copy-client="1">${icon('copy')}Copy all as one message</button>` : '', 'h-c')}<p class="small soft qgroup-note">Ask them, then record their answers here.</p>${client.qs.map((x, i) => qCard(x, false, client.qs.length > 3 && i >= 3, true)).join('')}</section>` : ''}
     ${panel('h-p', 'Waiting for your go-ahead', appr)}
     ${panel('h-t', 'Try these', tries)}
     ${panel('h-r', 'To review', review)}
-    ${answered.length ? `<section aria-labelledby="h-a"><h2 id="h-a" style="margin-bottom:12px">Answered · waiting for agent</h2>${answered.map(x => qCard(x)).join('')}</section>` : ''}
+    ${answered.length ? `<section class="panel qgroup" aria-labelledby="h-a">${cardHead('Answered · waiting for agent', '', 'h-a')}${answered.map(x => qCard(x)).join('')}</section>` : ''}
   </div></div>`;
 }

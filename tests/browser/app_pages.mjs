@@ -67,9 +67,10 @@ try {
   await section('History: work and decisions in one place', async () => {
     await go('#/history');
     const all = await run(`({ tab: document.querySelector('#main .tabs [aria-current="page"]')?.textContent, work: document.querySelectorAll('#main .entry').length,
-      decisions: [...document.querySelectorAll('#main [data-kind="decision"]')].map(r => ({ icon: r.querySelector('.kind')?.textContent.startsWith('Decision'), why: r.querySelector('.why')?.textContent || '' })) })`);
-    check('History opens on All: a timeline of work with decisions at their date, each marked “Decision” and with its reason line',
-      all.tab === 'All' && all.work > 0 && all.decisions.length > 0 && all.decisions.every(d => d.icon && d.why.length > 3), JSON.stringify(all));
+      decisions: [...document.querySelectorAll('#main [data-kind="decision"]')].map(r => ({ icon: r.querySelector('.kind')?.textContent.startsWith('Decision'), why: r.querySelector('.why')?.textContent || r.querySelector('.proof .chip')?.textContent || '' })) })`);
+    // A missing reason is its chip, said once; never the chip and then a sentence saying the same (audit #34).
+    check('History opens on All: a timeline of work with decisions at their date, each marked “Decision” with its reason line, or its chip when the reason is missing',
+      all.tab === 'All' && all.work > 0 && all.decisions.length > 0 && all.decisions.every(d => d.icon && d.why.length > 3) && !all.decisions.some(d => /Original reason unknown.*Original reason unknown/.test(d.why)), JSON.stringify(all));
     // An older decision's reason read "Adopted from the study STU-261121-R3SN" (final review, item 18).
     check('…a reason that names a study shows its question, linked, never its ID', await run(`!/STU-\\d/.test(document.getElementById('main').innerText)
       && [...document.querySelectorAll('#main [data-kind="decision"] .why a')].some(a => a.getAttribute('href') === '#/studies/which-service-should-send-the-order-emails'
@@ -95,18 +96,21 @@ try {
     check('Home\'s latest work leads to History', await run(`document.querySelector('[aria-labelledby="h-latest"] .panel-h a')?.getAttribute('href')`) === '#/history');
     await go('#/search/order');
     const groups = await run(`[...document.querySelectorAll('#main section[aria-label]')].map(s => s.getAttribute('aria-label'))`);
-    check('search names its groups as the pages do: From the client, Work, Decisions', groups.includes('From the client') && !groups.includes('Client notes') && !groups.includes('Activity'), groups.join(', '));
+    // Notes are named as their own labels say: the sample has one from the client and one nobody said ("Notes").
+    check('search names its groups as the pages do: Notes, Work, Decisions', groups.includes('Notes') && groups.includes('Work') && groups.includes('Decisions') && !groups.includes('Client notes') && !groups.includes('Activity'), groups.join(', '));
   });
   // --- client notes inside Features ---
   await section('client notes inside Features', async () => {
     const note = await run(`D.sources.find(s => s.title === 'Lena’s email about birthday cakes').id`), kickoff = await run(`D.sources.find(s => s.title === 'Kick-off call with Lena').id`);
     await go('#/notes');
     check('#/notes opens Features', await run('location.hash') === '#/features' && await navCurrent() === 'Features');
-    check('Features shows a note nothing came from yet under "New from the client", and not one that became requirements',
-      await run(`(() => { const s = document.querySelector('[aria-labelledby="h-fromclient"]'); return !!s && s.querySelector('h2').firstChild.textContent.trim() === 'New from the client'
+    // The note says nobody in particular said it, so it's a new note, not "from the client" (sources[].label).
+    check('Features shows a note nothing came from yet under "New notes", and not one that became requirements',
+      await run(`(() => { const s = document.querySelector('[aria-labelledby="h-fromclient"]'); return !!s && s.querySelector('h2').firstChild.textContent.trim() === 'New notes'
         && !!s.querySelector('a[href="#/notes/${note}"]') && !s.querySelector('a[href="#/notes/${kickoff}"]'); })()`));
+    // What the client said sits under the requirements now (a feature has four tabs at most); the old address lands there.
     await go('#/features/order-a-cake/client');
-    check('a feature\'s "From the client" quotes each note and says what each quote became', await tabCurrent() === 'From the client'
+    check('a feature\'s requirements quote each note and say what each quote became', await tabCurrent() === 'Requirements'
       && (await text('#main .quote')).includes('People should pick a cake') && await run(`!!document.querySelector('#main a[href="#/features/order-a-cake/req/ORD-1"]') && !!document.querySelector('#main a[href="#/notes/${kickoff}"]')`));
     await go(`#/notes/${kickoff}`);
     check('a note keeps its address; its crumb says Features', (await text('#main .crumb'))?.trim() === 'Features' && await navCurrent() === 'Features'
@@ -272,8 +276,9 @@ try {
       check(`${slug}: no tab that only says there's nothing`, !empty.length && (!tabs.length || tabs[0] === 'reqs'), JSON.stringify({tabs, empty}));
     }
     await go('#/features/pickup-reminders/plan');
-    check('a link to a tab a feature doesn’t have opens What it should do', await run(`document.querySelector('#main nav.tabs [aria-current=page]')?.getAttribute('href')`) === '#/features/pickup-reminders/reqs'
-      && !await run(`!!document.querySelector('#main nav.tabs a[href$="/plan"]')`), await run('location.hash'));
+    // (A feature with Requirements alone has no tab bar: its questions sit in place there.)
+    check('a link to a tab a feature doesn’t have opens Requirements', (await run(`document.querySelector('#main nav.tabs [aria-current=page]')?.getAttribute('href') ?? '#/features/pickup-reminders/reqs'`)) === '#/features/pickup-reminders/reqs'
+      && !await run(`!!document.querySelector('#main nav.tabs a[href$="/plan"]')`) && await run(`!!document.querySelector('#main .qcard, #main .req, #main .panel.empty')`), await run('location.hash'));
   });
 
   // An agent's whole "Not checked" note printed in every list row (up to five lines); a row says it in one line now.
@@ -360,8 +365,9 @@ try {
     await go('#/history');
     const kinds = await run(`[...document.querySelectorAll('#main .entry .kind')].map(k => [k.textContent.trim(), !!k.querySelector('svg')])`);
     check('no kind has an icon, and work from before LAE says so in its kind', kinds.length && kinds.every(([, svg]) => !svg) && kinds.some(([t]) => /· before LAE/.test(t)), JSON.stringify(kinds.slice(0, 5)));
+    // The bar and its line are the Requirements tab's (the header keeps one meta line).
     await go('#/features/order-a-cake');
-    const line = await text('#main .head + div .small.soft');
+    const line = await run(`document.querySelector('#main .seg')?.nextElementSibling?.textContent || null`);
     check('the feature’s line counts its requirements by their own status words', !!line && !/working/.test(line) && /\d+ (?:confirmed|checked|reported working|built, not checked|being built|planned|not started)/.test(line), line);
   });
 
@@ -422,8 +428,11 @@ try {
   await wide();
   await section('the guide: running it beside the status cards, reference cards two to a row', async () => {
     await go('#/guide');
-    const w = await run(`[[...document.querySelectorAll('.gmain > .gsec')].map(c => Math.round(c.getBoundingClientRect().width)), [...document.querySelectorAll('.gref > .gsec')].map(c => Math.round(c.getBoundingClientRect().width))]`);
-    check('every card in a part has one width', w[0].length > 1 && new Set(w[0]).size === 1 && w[1].length > 1 && new Set(w[1]).size === 1, JSON.stringify(w));
+    // Two columns of one width: every card in the guide is as wide as every other (no column runs on beside an empty one).
+    const w = await run(`[...document.querySelectorAll('#main .gcol > .panel')].map(c => Math.round(c.getBoundingClientRect().width))`);
+    check('every card in the guide has one width', w.length > 4 && new Set(w).size === 1, JSON.stringify(w));
+    const cols = await run(`[...document.querySelectorAll('#main .gcols > .gcol')].map(c => Math.round(c.getBoundingClientRect().height))`);
+    check('…and its two columns end within one card of each other', cols.length === 2 && Math.abs(cols[0] - cols[1]) < 700, JSON.stringify(cols));
     check('a /command in plain words shows as code', await run(`[...document.querySelectorAll('#main .words code')].some(c => c.textContent === '/order')`));
   });
 
@@ -467,6 +476,52 @@ try {
     await go(`#/features/${req[1]}`);
     const linked = await run(`[...document.querySelectorAll('#rb-${req[0]} .trail a')].filter(a => a.textContent.startsWith('Part:')).map(a => a.getAttribute('href'))`);
     check('a requirement’s Linked row leads with the part that implements it', linked[0] === req[2], JSON.stringify([req, linked]));
+  });
+  // Phase 2 of the owner's review: a feature in four tabs at most, the guide compact, History with what you did,
+  // reasons and house rules one at a time, Needs you's question groups as cards, Search as one list.
+  await wide();
+  await section('a feature: four tabs at most, one meta line, its questions in place', async () => {
+    await go('#/features/order-a-cake');
+    const f = await run(`(() => { const tabs = [...document.querySelectorAll('#main nav.tabs a')].map(a => a.textContent.trim()), main = document.getElementById('main');
+      const q = main.querySelector('.qcard'), list = main.querySelector('.req');
+      return { tabs, headBar: !!main.querySelector('.head .seg, .head + div > .seg'), qFirst: !!q && !!list && !!(q.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING),
+        qNamesFeature: q?.querySelector('.qhead')?.textContent.includes('Order a cake') }; })()`);
+    check('at most four tabs: Requirements, Plan, History, Research', f.tabs.length <= 4 && f.tabs.every(t => ['Requirements', 'Plan', 'History', 'Research'].includes(t)), JSON.stringify(f.tabs));
+    check('…the header keeps one meta line (the bar is the Requirements tab’s)', !f.headBar);
+    check('…the question waiting for an answer comes first, without naming the feature again', f.qFirst && !f.qNamesFeature, JSON.stringify(f));
+    await go('#/features/order-a-cake/activity');
+    const h = await run(`[document.querySelector('#main nav.tabs [aria-current=page]')?.textContent.trim(), [...document.querySelectorAll('#main .entry .kind')].map(k => k.textContent), document.querySelectorAll('#main .entry [href*="/versions/"]').length]`);
+    check('…the old Activity address opens History: work, decisions and versions in one dated list, none naming the feature', h[0] === 'History' && h[1].length > 2 && !h[1].some(k => k.includes('Order a cake')) && h[2] > 0, JSON.stringify(h));
+  });
+  await section('the guide: compact cards, What LAE learned one at a time', async () => {
+    await go('#/guide');
+    const g = await run(`(() => { const m = document.getElementById('main'), learned = m.querySelector('#learned');
+      return { buttons: m.querySelectorAll('[data-learn]').length, check: learned?.querySelector('a[href="#/guide/learned"]')?.textContent.trim() || null,
+        techs: [...m.querySelectorAll('#g-health summary')].filter(s => s.textContent.trim() === 'Technical detail').length,
+        none: !D.adoption?.learned?.length, export: !!m.querySelector('[data-export-guide] use[href="#i-download"]'), origin: [...m.querySelectorAll('.steps .small.soft')].some(x => /From project history/.test(x.textContent)) }; })()`);
+    check('What LAE learned is a short card with Check them, never a column of Right / Not quite', g.buttons === 0 && (g.none || /Check them|See what it learned/.test(g.check || '')), JSON.stringify(g));
+    check('…Risks open row by row, no "Technical detail" disclosures; Export shows a download; How it got here says no origin on every row', g.techs === 0 && g.export && !g.origin, JSON.stringify(g));
+    await go('#/guide/learned');
+    check('#/guide/learned asks one thing at a time', await run(`!!document.querySelector('#main [data-review="learned"] .review-n') || !!document.querySelector('#main .panel.empty')`));
+  });
+  await section('History: what you did, who decided; reasons and house rules one at a time', async () => {
+    await go('#/history');
+    const h = await run(`[document.querySelectorAll('#main [data-kind="event"]').length, [...document.querySelectorAll('#main [data-kind="decision"] .kind')].map(k => k.textContent)]`);
+    check('History lists your agreements and approvals beside the work', h[0] > 0, JSON.stringify(h));
+    check('…and says who made each decision', h[1].length > 0 && h[1].every(k => /decided|recommends|Found in the code/i.test(k)), JSON.stringify(h[1]));
+    const unknown = await run(`D.decisions.find(d => d.reason === 'unknown')?.id`);
+    await go(`#/decisions/${unknown}`);
+    check('a decision without its reason says so once, in its chip', (await text('#main article')).split('Original reason unknown').length === 2, await text('#main article'));
+    await go('#/decisions/review');
+    check('Add reasons asks about one decision at a time', await run(`document.querySelectorAll('#main [data-reason]').length === 1 && !!document.querySelector('#main [data-review="reasons"]')`));
+  });
+  await section('Needs you, Search, Update for', async () => {
+    await go('#/needs');
+    check('every group of questions is a card with its heading inside', await run(`[...document.querySelectorAll('#main h2')].filter(h => /^Questions for|^Answered/.test(h.textContent)).every(h => h.closest('.panel'))`));
+    await go('#/search/order');
+    check('Search is one list, its groups labelled in it', await run(`document.querySelectorAll('#main .panel').length === 1 && document.querySelectorAll('#main .panel section[aria-label]').length > 3`));
+    await go('#/report');
+    check('Update for … starts its first section at the card’s padding', await run(`(() => { const p = document.querySelector('#main .report'), h = p?.querySelector('h3'); return !!h && h.getBoundingClientRect().top - p.getBoundingClientRect().top <= 26; })()`));
   });
   // The focused review the long lists of one question will use (What LAE learned, Add reasons, house rules): one item
   // at a time with how far along, the arrows to move, an answer's key to answer the item shown.

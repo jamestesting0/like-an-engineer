@@ -2,7 +2,8 @@
 // Loaded by app.html as a classic script, in order; top-level names are shared across the files.
 'use strict';
 
-function planBody(p, top){
+// `f`: shown on its feature's page, which names it, so the plan's title ("Order a cake: how we'll build it") isn't repeated.
+function planBody(p, top, f){
   const decs = (p.decisions||[]).map(id => D.decisions.find(d => d.id === id));
   // One version row says each fact once: which version, its state, and the action on it (web-app.md, Plans).
   // A change ready to approve heads its row as the next version, beside full-size buttons; there the button names the
@@ -19,7 +20,7 @@ function planBody(p, top){
   // On the feature's own page the feature needs no naming; the Plans page links to it. A kind is muted text, not a pill.
   const kind = !top ? '' : p.system ? `<p class="kind">System plan · ${p.comp ? `<a href="${partHref(p.comp)}">${esc(p.scope)}</a>` : esc(p.scope)}</p>` : `<p class="kind">Feature plan · <a href="#/features/${p.feature}">${rich(feat(p.feature).title)}</a></p>`;
   return `<section class="panel">${ver}<div class="detail">
-      ${kind}${top ? '' : `<h2 style="margin-top:0">${rich(p.title)}</h2>`}
+      ${kind}${top || f ? '' : `<h2 style="margin-top:0">${rich(p.title)}</h2>`}
       <section style="margin-top:8px;max-width:70ch">${richBlock(p.inShort || p.summary)}</section>
       ${p.users.length ? `<section><h3>What will change for the people who use it</h3><ul style="margin:0;padding-left:18px">${p.users.map(u => `<li>${rich(u)}</li>`).join('')}</ul></section>` : ''}
       ${p.cost && !(p.status === 'waiting' && p.cost === p.costShort) ? `<section><h3>Cost</h3>${richBlock(p.cost)}</section>` : ''}

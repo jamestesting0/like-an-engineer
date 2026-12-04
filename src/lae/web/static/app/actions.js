@@ -226,14 +226,13 @@ document.addEventListener('submit', async e => {
     if (!pick) return invalid(f.querySelector('input[type=radio]'), 'Choose an answer.');
     const answer = pick === '__own' ? said('input[type=text]', 'Write your answer.') : pick; if (!answer) return;
     const via = q.for === 'client' ? f.querySelector('select[name=via]').value : '';
-    if (q.for === 'client' && !via) return invalid(f.querySelector('select[name=via]'), `Say how ${D.project.client} answered, or that you’re answering for them.`);
     act({action:'answer', id:q.id, answer, who: q.for === 'client' ? q.forSlug : 'owner', via, rev:featOfId(q.id)?.rev}, null, by); return; }
   if (f.dataset.problem) { const text = said('textarea', 'Say what happened.'); if (!text) return;
     act({action:'problem', id:f.dataset.problem, text, image:UI.shots['p:' + f.dataset.problem] || null, on:'local'}, null, by); return; }
   if (f.dataset.changesForm) { const text = said('textarea', 'Say what should change.'); if (!text) return; const p = D.plans.find(x => x.feature === f.dataset.changesForm || x.key === f.dataset.changesForm);
     act({action:'plan-changes', key:p ? p.key : f.dataset.changesForm, text}, null, by); return; }
-  if (f.id === 'review-form') { const reasons = {}; f.querySelectorAll('[data-review]').forEach(ta => { const v = ta.value.trim(); if (v) reasons[ta.dataset.review] = v; });
-    if (!Object.keys(reasons).length) return invalid(f.querySelector('[data-review]'), 'Write a reason, or Discard.');
+  if (f.id === 'review-form') { const reasons = {}; f.querySelectorAll('[data-reason]').forEach(ta => { const v = ta.value.trim(); if (v) reasons[ta.dataset.reason] = v; });
+    if (!Object.keys(reasons).length) return invalid(f.querySelector('[data-reason]'), 'Write the reason, or skip this one.');
     if (await act({action:'reasons', reasons}, null, by) && !missingReasons().length) location.hash = '#/decisions'; return; }
   if (f.dataset.agree) { const how = f.querySelector('select').value; if (!how) return invalid(f.querySelector('select'), 'Choose who agreed, and how.');
     act({action:'agree', key:feat(f.dataset.agree).key, rev:feat(f.dataset.agree).rev, ...who(how)}, null, by); return; }
