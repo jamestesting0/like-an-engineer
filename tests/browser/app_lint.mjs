@@ -126,6 +126,15 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS}
     const word = m[1].toLowerCase().replace(/s$/, '');
     if (new RegExp('\\b' + word + 's?\\b', 'i').test(m[2])) add('word-twice', row, JSON.stringify(m[1]) + ' is said again in ' + JSON.stringify(m[2].slice(0, 60))); }
 
+  // A disclosure starts where the text above it stops: its first sentence isn't that text again (brackets aside).
+  const said = t => t.replace(/\([^()]*\)/g, '').replace(/[^a-z0-9]+/gi, ' ').trim().toLowerCase();
+  for (const d of main.querySelectorAll('details')) { const above = d.previousElementSibling, first = [...d.children].find(c => c.tagName !== 'SUMMARY');
+    if (!above || !first || !shown(above)) continue; const a = said(above.textContent), f = said((first.textContent.match(/^[\s\S]*?[.!?](?=\s|$)/) || [first.textContent])[0]);
+    if (a && f && (a === f || f.startsWith(a))) add('repeat-disclosure', d, 'opens with the text above it: ' + JSON.stringify(above.textContent.trim().slice(0, 60))); }
+
+  // A choice of two to four in a filter bar is a segmented control (DESIGN.md, Detail standard), not a dropdown.
+  for (const sel of main.querySelectorAll('.coll select')) if (sel.options.length >= 2 && sel.options.length <= 4) add('segmented-choice', sel, sel.options.length + ' options in a dropdown');
+
   // Inline code: a short one never breaks; a long one breaks only at its spaces.
   for (const c of main.querySelectorAll('code')) { if (!vis(c) || !shown(c)) continue; const t = c.textContent;
     if (t.length <= 24 && c.getClientRects().length > 1) add('code-break', c, 'a short code is split over two lines');

@@ -14,7 +14,7 @@
   --bad:#a2342a; --bad-soft:#f6e0db;
   --info:#2b5885; --info-mid:#6f9acb; --info-soft:#e0e9f3;
   --track:#e2e5dd; --canvas:#f6f6f2; --dot:#d9ddd3; --scrim:rgb(16 20 18 / .32);
-  --code-bg:#e9ebe4; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6963' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+  --nav-on:#d5dacf; --code-bg:#e9ebe4; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6963' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
   --ctl:36px; --ctl-sm:30px;
   --radius:12px;
   --font:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
@@ -30,7 +30,7 @@
   --bad:#f19b8d; --bad-soft:#3a1c18;
   --info:#94b9e1; --info-mid:#4f76a3; --info-soft:#172535;
   --track:#262e2a; --canvas:#131815; --dot:#232a26; --scrim:rgb(0 0 0 / .55); color-scheme:dark;
-  --code-bg:#262d29; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e9993' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+  --nav-on:#262d29; --code-bg:#262d29; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e9993' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
 }}
 :root[data-theme=dark]{
   --bg:#101412; --surface:#161b18; --side:#121714; --raise:#1b211e; --sunk:#131815;
@@ -41,7 +41,7 @@
   --bad:#f19b8d; --bad-soft:#3a1c18;
   --info:#94b9e1; --info-mid:#4f76a3; --info-soft:#172535;
   --track:#262e2a; --canvas:#131815; --dot:#232a26; --scrim:rgb(0 0 0 / .55); color-scheme:dark;
-  --code-bg:#262d29; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e9993' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+  --nav-on:#262d29; --code-bg:#262d29; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e9993' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -113,7 +113,7 @@ nav li+li{margin-top:2px}
 nav .sep{height:1px;background:var(--line);margin:10px 8px}
 .nav{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:9px;color:var(--ink2);text-decoration:none;font-size:14.5px}
 .nav:hover{background:var(--sunk);color:var(--ink)}
-.nav[aria-current=page]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.nav[aria-current=page]{background:var(--nav-on);color:var(--accent-ink);font-weight:600}
 .nav .count{margin-left:auto;font-size:12px;font-weight:650;min-width:22px;text-align:center;padding:1px 7px;border-radius:999px;background:var(--accent);color:var(--on-accent)}
 .side-foot{margin-top:auto;padding-top:14px}
 .scrim{display:none}
@@ -244,7 +244,8 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .collfilters{display:contents}
 /* The sort and its direction are one control: one border, one height. */
 .sortgrp{display:inline-flex;align-items:stretch}
-.sortgrp select{border-top-right-radius:0;border-bottom-right-radius:0}
+.sortgrp select,.sortgrp .segc{border-top-right-radius:0;border-bottom-right-radius:0}
+.sortgrp>.lbl{align-self:center;margin:0 8px 0 0;font-size:13px;font-weight:550;color:var(--ink2)}
 .sortgrp .btn{border-color:var(--field);border-top-left-radius:0;border-bottom-left-radius:0;margin-left:-1px;width:var(--ctl);min-height:var(--ctl);padding:0}
 /* The map's tool row keeps its small controls (a search beside small buttons). */
 .sortgrp .btn:hover{background:var(--sunk);border-color:var(--field)}
@@ -813,16 +814,14 @@ table.reqs tr[data-href]{cursor:pointer}
 .lrow dt{font-weight:600;font-size:14px;line-height:1.6}
 .lrow dd{margin:0;max-width:75ch}
 @media (max-width:760px){.lrow{grid-template-columns:minmax(0,1fr)}}
-/* The Project guide: a document of cards. The status cards float beside its start, so the document takes the full
-   width once they end; in one column they follow it. Lines stay under 75ch. */
-.gpage::after{content:"";display:block;clear:both}
-.gpage>.gsec{margin-bottom:22px}
+/* The Project guide: running it beside the status cards, then the reference cards two to a row, so every card keeps
+   one measure (in one column they stack). Lines stay under 75ch. */
+.gref{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start;margin-top:22px}
 .gbody{padding:0 20px 18px}
 /* Prose keeps a 75ch measure; list rows (features, milestones) use the card's width, their chips at its right edge. */
-.gpage :is(.gbody, .gtop) :is(p, li):not(.list > li, .steps > li, .list > li *, .steps > li *){max-width:75ch}
+:is(.gpage, .gref) :is(.gbody, .gtop) :is(p, li):not(.list > li, .steps > li, .list > li *, .steps > li *){max-width:75ch}
 .kv.words dt{color:var(--ink);font-weight:600;font-size:14px}
-@media (min-width:1081px){.gside{float:right;width:calc(40% - 11px);margin:0 0 22px 22px}.gpage>.gsec{display:flow-root}}
-@media (max-width:1080px){.gpage{display:flex;flex-direction:column;gap:22px}.gpage>.gsec{margin:0}.gside{order:1}}
+@media (max-width:1080px){.gref{grid-template-columns:minmax(0,1fr)}}
 h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
 .rb+h4.rb{margin-top:14px}
 .blocklist .blocklist{margin-top:3px}
@@ -1117,6 +1116,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const codeHtml = c => c.length <= 24 ? `<code>${c}</code>` : `<code class="long">${c.split(' ').map(w => w.length > 30 ? w : `<span class="w">${w}</span>`).join(' ')}</code>`;
 // A chip right inside brackets gets no extra room on that side, so "(`x`)" reads as one thing, not "( x )".
 const rich = s => esc(s).split(/(`[^`\n]+`)/).map((part, i) => i % 2 ? codeHtml(part.slice(1, -1)) : part.replace(/\*\*(\S(?:[^*\n]*?\S)?)\*\*/g, '<strong>$1</strong>')).join('')
+  .replace(/(^|[\s(“"])(\/[a-z][\w-]*)(?=$|[\s),.;:”"])/g, '$1<code>$2</code>')
   .replace(/(\(?)<code( class="long")?>(.*?)<\/code>(\)?)/g, (m, open, long, inner, close) => { const cls = [long && 'long', open && 'po', close && 'pc'].filter(Boolean).join(' ');
     return `${open}<code${cls ? ` class="${cls}"` : ''}>${inner}</code>${close}`; });
 // An owner's sentence without the code's own names. Agents sometimes name a function or module in a step ("`save_order`
@@ -1197,7 +1197,8 @@ function leadOf(md){
   let end = first; while (end + 1 < lines.length && lines[end + 1].trim() && !LIST_ITEM.test(lines[end + 1])) end++;
   const para = lines.slice(first, end + 1).join(' ').trim(), sentence = firstSentence(para), after = lines.slice(end + 1);
   let lead = withoutAsides(sentence);
-  const restPara = lead !== sentence ? para : para.slice(sentence.length).trim();
+  const asides = lead === sentence ? '' : [...sentence.matchAll(/\(((?:[^()`]|`[^`]*`)*)\)/g)].map(m => cap(m[1].trim()).replace(/([^.!?])$/, '$1.')).join(' ');
+  const restPara = [asides, para.slice(sentence.length).trim()].filter(Boolean).join(' ');
   // "Names only:" followed by a list leads with the names.
   if (/:$/.test(lead) && !restPara) { const names = topItems(after); if (names.length) lead += ' ' + names.join(', ') + '.'; }
   return [lead, [restPara, ...after].join('\n').trim()];
@@ -1229,7 +1230,7 @@ const envCode = s => String(s ?? '').split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? 
 // The same words where markup can't go (an attribute, an accessible name, a select's option): without the backticks.
 const bare = s => String(s ?? '').replaceAll('`', '').replaceAll('**', '');
 // A choice of two to four, as a segmented control: `opts` are [value, label, hint, disabled].
-const segc = (name, cur, opts, labelledby) => `<div class="segc" role="radiogroup" aria-labelledby="${labelledby}">${opts.map(([v, l, , dis]) => `<label><input type="radio" name="${name}" value="${esc(v)}" ${cur === v ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${l}</span></label>`).join('')}</div>`;
+const segc = (name, cur, opts, labelledby, attrs = '') => `<div class="segc" role="radiogroup" aria-labelledby="${labelledby}">${opts.map(([v, l, , dis]) => `<label><input type="radio" name="${name}" value="${esc(v)}" ${cur === v ? 'checked' : ''} ${dis ? 'disabled' : ''} ${attrs}><span>${l}</span></label>`).join('')}</div>`;
 // A field that takes a screenshot: pasted or dropped into the box, or chosen with "Add a picture". The picture is kept
 // in UI.shots under the form's key until the form is saved, so a redraw keeps it.
 const shotBox = (k, id, placeholder) => { const img = UI.shots[k];
@@ -1415,8 +1416,9 @@ function collBar(kind, shown, total){
   const active = s.q || spec.filters.some(([k]) => s[k] !== 'all'), nActive = spec.filters.filter(([k]) => s[k] !== 'all').length;
   return `<div class="coll" role="search" aria-label="Filter ${spec.label}">
     <label class="sr" for="q-${kind}">Search ${spec.label}</label><input class="search" type="search" id="q-${kind}" data-coll="${kind}" data-key="q" value="${esc(s.q)}" placeholder="Search ${spec.label}">
-    ${few ? '' : `<button class="btn collbtn" type="button" data-coll-sheet="${kind}" aria-expanded="${!!UI.collSheet[kind]}" aria-controls="cf-${kind}">Filter${nActive ? ` · ${nActive}` : ''}</button><span class="collfilters${UI.collSheet[kind] ? ' open' : ''}" id="cf-${kind}"><span class="sortgrp"><label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select><button class="btn icon" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>`}
-    ${few ? '' : `${spec.filters.filter(([k]) => !(kind === 'activity' && ['month','feature'].includes(k) && D.log.length < 30)).map(([k,l,opts]) => `<label class="sr" for="f-${kind}-${k}">${l}</label><select id="f-${kind}-${k}" data-coll="${kind}" data-key="${k}">${opts.map(([v,t]) => `<option value="${v}" ${s[k]===v?'selected':''}>${t}</option>`).join('')}</select>`).join('')}</span>`}
+    ${few ? '' : `<button class="btn collbtn" type="button" data-coll-sheet="${kind}" aria-expanded="${!!UI.collSheet[kind]}" aria-controls="cf-${kind}">Filter${nActive ? ` · ${nActive}` : ''}</button><span class="collfilters${UI.collSheet[kind] ? ' open' : ''}" id="cf-${kind}"><span class="sortgrp">${spec.sorts.length <= 4 ? `<span class="lbl" id="sort-l-${kind}">Sort</span>${segc(`sort-${kind}`, s.sort, spec.sorts, `sort-l-${kind}`, `data-coll="${kind}" data-key="sort"`)}` : `<label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select>`}<button class="btn icon" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>`}
+    ${few ? '' : `${spec.filters.filter(([k]) => !(kind === 'activity' && ['month','feature'].includes(k) && D.log.length < 30)).map(([k,l,opts]) => opts.length <= 4 ? `<span class="sr" id="f-${kind}-${k}">${l}</span>${segc(`f-${kind}-${k}`, s[k], opts, `f-${kind}-${k}`, `data-coll="${kind}" data-key="${k}"`)}`
+      : `<label class="sr" for="f-${kind}-${k}">${l}</label><select id="f-${kind}-${k}" data-coll="${kind}" data-key="${k}">${opts.map(([v,t]) => `<option value="${v}" ${s[k]===v?'selected':''}>${t}</option>`).join('')}</select>`).join('')}</span>`}
     ${active ? '' : `<span class="count">${plural(total, ...spec.noun)}</span>`}
     ${active ? `<span class="collend"><span class="count">${shown} of ${total}</span><button class="btn quiet" type="button" data-coll-clear="${kind}">Clear filters</button></span>` : ''}
   </div><style>[data-coll-dir="${kind}"] svg{transform:rotate(${s.dir==='asc'?0:180}deg)}</style>`;
@@ -1507,7 +1509,7 @@ function standLine(f){
 /* `grouped`: the row sits under a heading that already says what to do ("Try these"). */
 function needRow(it, grouped){
   const blk = blocks(it), defer = it.kind === 'workflow' ? ` <button class="linkbtn small" type="button" data-wf-notnow="${it.wf.id}">Not now</button>`
-    : !blk && ['try','trygroup','learned','reasons'].includes(it.kind) ? ` <button class="linkbtn small" type="button" data-defer="${needKey(it)}">Not now</button>` : '';
+    : !blk && ['try','trygroup','learned','reasons','flow','flows','proc','procs','read','playbook'].includes(it.kind) ? ` <button class="linkbtn small" type="button" data-defer="${needKey(it)}">Not now</button>` : '';
   const row = (ic, href, title, why) => { const note = [why, waitText(needSince(it)).replace(/^ · /, '')].filter(Boolean).join(' · ');
     return `<li data-need="${it.kind}" data-card="${esc(needKey(it))}"><div class="need">${icon(ic)}<div><a class="rowlink" href="${href}"><span class="t">${title}</span></a><p class="why">${note}${defer && note ? ' ·' : ''}${defer}</p></div></div></li>`; };
   if (it.kind === 'question') { const q = it.q; return row('q', `#/needs/${q.id}`, rich(q.text), rich(it.f.title)); }
@@ -1834,7 +1836,7 @@ function wordCut(s, max){
 }
 // A note's first clause, if it fits about one row (56 letters), else cut to it; "…" says there is more.
 const shortClause = s => { const first = s.split(/[;:.](?=\s|$)/)[0].trim();
-  return first.length > 56 ? wordCut(first, 56) : first + (first.length < s.replace(/\.$/, '').trim().length ? '…' : ''); };
+  return first.length > 140 ? wordCut(first, 140) : first + (first.length < s.replace(/\.$/, '').trim().length ? '…' : ''); };
 function entry(l, solo, dated){
   if (solo) return entryFull(l);
   const f = l.feature ? feat(l.feature) : null, ev = l.evidence[0], bits = [];
@@ -2756,7 +2758,7 @@ function vSettings(){
     ${setting('theme', 'Appearance', theme, [['light', 'Light'], ['auto', 'Match system'], ['dark', 'Dark']])}
     ${info('You and the people on this project', D.people.map(p => { const you = p.name === D.project.owner, role = p.role === 'builder' ? 'the owner' : esc(p.role);
       return `${you ? 'You' : `<strong>${esc(p.name)}</strong>`} — ${role.replace(/^the /, '')}${p.approves && p.approves.length ? `; ${you ? 'you approve' : 'approves'} ${esc(p.approves.join(' and '))}` : ''}`; }).join('<br>') || `On this computer you are <strong>${esc(D.project.owner)}</strong>.`)}
-    ${info('Places', st.places && st.places.length ? st.places.map(p => `${esc(p.name === 'live' ? 'Live version' : p.name)}: ${esc(p.url || 'no address yet')}${p.branch ? ` (released from ${esc(p.branch)})` : ''}`).join(' · ') : 'None yet. Your agent adds where it runs the first time it goes live.')}
+    ${info('Places', st.places && st.places.length ? st.places.map(p => `${esc(p.name === 'live' ? 'Live version' : p.name)}: ${esc(p.url || 'no address yet')}${p.branch ? ` (released from ${esc(p.branch)})` : ''}`).join(' · ') : D.guide.live ? 'Where it runs is described in the <a href="#/guide/g-live">Project guide, Going live</a>.' : 'None yet. Your agent adds where it runs the first time it goes live.')}
   </form></div>`;
 }
 const ORIGIN = {'Read in the code':'muted','Said in a past session':'info','From git history':'muted','Agent assumption':'warn'};
@@ -2786,13 +2788,13 @@ function vGuide(sub){
   const noCost = G.accounts.every(a => !a[3]);
   // "No backup" said by LAE and again by the agent's own health note is one finding.
   const health = G.health.filter(([, text], i, all) => !(/^No backup off this computer/.test(text) && all.some(([, t], j) => j !== i && /backup/i.test(t))));
-  const sections = [
+  const all = [
     G.needs && card('g-needs', 'What it needs to run', guideBlock(asGuide(envCode(G.needs)))),
     card('g-run', 'How to run it', G.run ? guideBlock(asGuide(G.run)) : '<p class="soft">Your agent fills this in once there’s something to run.</p>'),
     G.live && card('g-live', 'Going live', guideBlock(asGuide(G.live))),
     G.breaks && card('g-breaks', 'If something breaks', guideBlock(asGuide(G.breaks))),
     G.accounts.length && card('g-accounts', noCost ? 'Accounts' : 'Accounts and costs', `<ul class="list flat">${G.accounts.map(([svc, what, whose, cost, renew]) => `<li><p><strong>${rich(svc)}</strong></p>${what || whose || cost || renew ? `<p class="small soft" style="margin-top:2px">${[what && rich(what), whose && rich(whose), cost && rich(cost), renew && `<span class="${Date.parse(renew) - NOW < 30 * 864e5 ? 't-warn' : ''}">renews ${fmtShort(renew)}</span>`].filter(Boolean).join(' · ')}</p>` : ''}</li>`).join('')}</ul>${G.accountsNote ? `<p class="small soft">${rich(G.accountsNote)}</p>` : ''}`),
-    topParts.length && card('', 'How it fits together', `<ul class="list flat gparts">${topParts.map(([id,c]) => `<li><a class="rowlink" href="#/map/root/${id}"><span class="t" style="font-weight:600">${rich(c.title)}</span>${c.planned || c.kind.startsWith('Outside') ? ` <span class="small muted">${esc(c.kind)}</span>` : ''}<p class="small soft">${rich(c.summary)}</p></a></li>`).join('')}</ul>`),
+    topParts.length && card('', 'How it fits together', `<ul class="list flat gparts">${topParts.map(([id,c]) => `<li><a class="rowlink" href="#/map/root/${id}"><span class="t" style="font-weight:600">${rich(c.title)}</span>${c.planned || c.kind.startsWith('Outside') ? ` <span class="small muted">${esc(c.kind.split(' · ').filter(k => k.toLowerCase() !== plain(c.title).toLowerCase()).join(' · '))}</span>` : ''}<p class="small soft">${rich(c.summary)}</p></a></li>`).join('')}</ul>`),
     D.features.length && card('', 'Features', `<ul class="list flat">${D.features.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${rich(f.title)}</span>${fchip(f)}</div></a></li>`).join('')}</ul>`),
     G.branch && card('', `This branch compared with ${esc(G.branch.base.split('/').pop())}`, `<p class="small soft">You’re working on <span class="mono">${esc(G.branch.name)}</span>.</p>
       ${G.branch.hereN ? `<p style="margin-top:8px">${plural(G.branch.hereN, 'change')} here that ${esc(G.branch.base.split('/').pop())} doesn’t have yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.here.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.hereN > G.branch.here.length ? `<li class="soft">and ${G.branch.hereN - G.branch.here.length} more</li>` : ''}</ul>` : ''}
@@ -2800,19 +2802,25 @@ function vGuide(sub){
     milestones.length && card('', 'How it got here', `${earlier.length ? `<details class="more" data-keep="guide:tl" ${UI.openGroups['guide:tl'] ? 'open' : ''}><summary>Earlier milestones (${earlier.length})</summary><ol class="steps" style="margin-top:8px">${earlier.map(tlItem).join('')}</ol></details>` : ''}<ol class="steps">${recent.map(tlItem).join('')}</ol>`),
     D.playbook && (D.playbook.exists || D.playbook.proposals.length) && card('g-play', 'How your agent works here', `${D.playbook.exists ? '' : '<p class="small soft">No playbook yet.</p>'}<div class="pbgroup">${[['Where things go', D.playbook.where],['Always', D.playbook.always],['Never', D.playbook.never],['Checks before saving', D.playbook.checks]].filter(([, xs]) => xs.length).map(([h, xs]) => `<h4>${h}</h4><ul>${xs.map(([t, w]) => `<li>${rich(t)} <span class="small muted">· ${h === 'Where things go' ? w.split(', ').map(x => codeHtml(esc(x))).join(' ') : esc(w)}</span></li>`).join('')}</ul>`).join('')}</div>${D.playbook.proposals.some(p => p.state === 'open') ? `<p class="small" style="margin-top:8px"><a href="#/guide/playbook">${plural(D.playbook.proposals.filter(p => p.state === 'open').length, 'suggested change')} · Review</a></p>` : ''}`),
     (D.decisions.length || D.prefs.length) && card('', 'Things to know', `<ul style="margin:0;padding-left:18px">${D.decisions.filter(d => d.status === 'accepted').slice(0,3).map(d => `<li><a href="#/decisions/${d.id}">${rich(d.title)}</a></li>`).join('')}${adoptedP.slice(0, 6).map(p => `<li>${rich(p.plain || p.text)} <span class="small muted">(${p.rule ? 'house rule' : 'preference'})</span></li>`).join('')}</ul>${adoptedP.length > 6 ? `<p class="small" style="margin-top:6px"><a href="#/decisions/preferences">All ${adoptedP.length} preferences and house rules</a></p>` : ''}`),
-    G.words.length && card('', 'Words we use', `<dl class="kv words">${G.words.slice(0, 8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl>${G.words.length > 8 ? `<details class="more" data-keep="guide:words" ${UI.openGroups['guide:words'] ? 'open' : ''}><summary>All ${G.words.length} words</summary><dl class="kv words" style="margin-top:8px">${G.words.slice(8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl></details>` : ''}`)].filter(Boolean);
+    G.words.length && card('', 'Words we use', `<dl class="kv words">${G.words.slice(0, 8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl>${G.words.length > 8 ? `<details class="more" data-keep="guide:words" ${UI.openGroups['guide:words'] ? 'open' : ''}><summary>All ${G.words.length} words</summary><dl class="kv words" style="margin-top:8px">${G.words.slice(8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl></details>` : ''}`)];
+  // Running it (what it needs, how, going live, if it breaks, accounts) sits beside the status cards; the rest is
+  // reference, two cards to a row below, so every card keeps one measure and no column runs on beside an empty one.
+  const sections = all.slice(0, 5).filter(Boolean), refs = all.slice(5).filter(Boolean);
   const jumps = [['g-needs','What it needs', G.needs],['g-run','How to run it', true],['g-live','Going live', G.live],['g-breaks','If something breaks', G.breaks],['g-play','How your agent works', D.playbook && (D.playbook.exists || D.playbook.proposals.length)],['g-health','Risks', true]].filter(([, , shown]) => shown);
   return `<div class="page"><div class="head"><h1>Project guide</h1><button class="btn" type="button" data-export-guide="1">${icon('copy')}Export guide</button></div>
-  <div class="gpage">
+  <div class="grid2 gpage">
+    <div class="stack gmain">
+    <section class="panel detail gsec gtop" aria-labelledby="g-what"><h2 id="g-what" style="margin-top:0">${esc(D.project.name)}</h2>${D.project.summary ? `<p class="soft" style="font-size:16px">${rich(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : '<p class="soft">Your agent writes this once you’ve said what you’re building.</p>'}${liveLine()}<p class="small jump" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 18px">${jumps.map(([id, l]) => `<button class="linkbtn" type="button" data-jump="${id}">${l}</button>`).join('')}</p></section>
+    ${sections.join('\n    ')}
+    </div>
     <div class="gside stack">
       ${learned}
       ${coveragePanel()}
       ${qualityPanel()}
       <section class="panel" id="g-health" aria-labelledby="g-health-h"><div class="panel-h"><h2 id="g-health-h">Risks and safeguards</h2></div>${health.length ? `<ul class="list">${health.map(([tone,text,next,detail]) => `<li><p class="proofline" style="margin:0"><span class="t-${tone === 'ok' ? 'ok' : 'warn'}">${icon(tone === 'ok' ? 'check' : 'alert')}</span><span>${rich(text)}${healthNext(next)}${detail ? `<details class="more"><summary>Technical detail</summary><p>${rich(detail)}</p></details>` : ''}</span></p></li>`).join('')}</ul>` : '<p class="empty">Nothing to report yet.</p>'}</section>
     </div>
-    <section class="panel detail gsec gtop" aria-labelledby="g-what"><h2 id="g-what" style="margin-top:0">${esc(D.project.name)}</h2>${D.project.summary ? `<p class="soft" style="font-size:16px">${rich(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : '<p class="soft">Your agent writes this once you’ve said what you’re building.</p>'}${liveLine()}<p class="small jump" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 18px">${jumps.map(([id, l]) => `<button class="linkbtn" type="button" data-jump="${id}">${l}</button>`).join('')}</p></section>
-    ${sections.join('\n    ')}
-  </div></div>`;
+  </div>
+  ${refs.length ? `<div class="gref">${refs.join('\n    ')}</div>` : ''}</div>`;
 }
 /* What LAE has accounted for: every conversation, change, file and piece of work since it joined, counted from git
    and the agents' own session files rather than from what an agent chose to write down (harness.md §8). */
@@ -3700,7 +3708,8 @@ document.addEventListener('change', e => {
   if (el.id === 'flowsel') { location.hash = '#/map/flows/' + el.value; return; }
   if (el.id === 'wfsel') { location.hash = '#/workflows/' + el.value; return; }
   if (el.type === 'radio' && el.name.startsWith('a-')) { const f = el.form, b = f.querySelector('button[type=submit]'), q = D.features.flatMap(x => x.questions || []).find(x => x.id === f.dataset.q); if (q && q.for !== 'client') b.innerHTML = `${icon('check')}Save: ${rich(el.value === '__own' ? 'my own answer' : el.value)}`; return; }
-  if (el.dataset.coll && el.dataset.key !== 'q') { UI.coll[el.dataset.coll][el.dataset.key] = el.value; resetLimits(el.dataset.coll); render(true); document.getElementById(el.id)?.focus(); return; }
+  if (el.dataset.coll && el.dataset.key !== 'q') { UI.coll[el.dataset.coll][el.dataset.key] = el.value; resetLimits(el.dataset.coll); render(true);
+    (el.type === 'radio' ? document.querySelector(`input[name="${el.name}"]:checked`) : document.getElementById(el.id))?.focus(); return; }
   if (el.closest('#settings')) { if (el.name === 'theme') { setTheme(el.value); toast('Saved'); return; } act({action:'settings', name:el.name, value:el.value}); }
 });
 /* A field the owner has to fill says so under itself, in words; the browser's own bubble never shows (forms are

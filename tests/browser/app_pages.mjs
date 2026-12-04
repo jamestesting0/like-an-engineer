@@ -281,7 +281,7 @@ try {
       await go(page);
       const nc = await run(`[...document.querySelectorAll('#main .entry .nc')].map(x => [x.textContent, x.getClientRects().length, x.getBoundingClientRect().height])`);
       const long = nc.find(([t]) => t.startsWith('Not checked: the order page'));
-      check(`${page}: the long note is one short line`, !!long && long[0] === 'Not checked: the order page was not opened on a phone and nobody…' && long[2] < 24, JSON.stringify(nc));
+      check(`${page}: the long note is its first clause, on one line`, !!long && long[0] === 'Not checked: the order page was not opened on a phone and nobody placed a real order…' && long[2] < 24, JSON.stringify(nc));
     }
     const id = await run(`D.log.find(l => (l.notChecked || '').includes('the order page was not opened')).id`);
     await go(`#/activity/${id}`);
@@ -301,10 +301,8 @@ try {
   await section('the guide leads each labelled row with one plain sentence; the rest is behind Details', async () => {
     await go('#/guide');
     const rows = await run(`[...document.querySelectorAll('#g-needs .lrow dd')].map(dd => [dd.querySelector(':scope > p')?.textContent, dd.querySelectorAll(':scope > p').length, dd.querySelector(':scope > details > summary')?.textContent || '', dd.querySelector(':scope > details')?.textContent || ''])`);
-    check('Runtime says its sentence without the brackets, and keeps them under Details', rows[0]?.[0] === 'Python 3.12, with the libraries in requirements.txt.' && rows[0][1] === 1 && rows[0][2] === 'Details' && rows[0][3].includes('(Flask and SQLAlchemy)'), JSON.stringify(rows));
+    check('Runtime says its sentence without the brackets; Details starts with them, not the sentence again', rows[0]?.[0] === 'Python 3.12, with the libraries in requirements.txt.' && rows[0][1] === 1 && rows[0][2] === 'Details' && rows[0][3].startsWith('DetailsFlask and SQLAlchemy.'), JSON.stringify(rows));
     check('Settings names its settings in its one line', rows[1]?.[0] === 'In a .env file on this computer and on the server, never in git: RESEND_API_KEY, SHOP_SECRET_KEY.', JSON.stringify(rows[1]));
-    const side = await run(`(() => { const s = document.querySelector('.gside').getBoundingClientRect(), last = [...document.querySelectorAll('.gpage > .gsec')].at(-1).getBoundingClientRect(), main = document.querySelector('.gpage').getBoundingClientRect(); return [Math.round(s.bottom), Math.round(last.top), Math.round(last.width), Math.round(main.width)]; })()`);
-    check('below the status cards the guide takes the full width', side[1] < side[0] || side[2] === side[3], JSON.stringify(side));
   });
 
   await section('a flow step says its sentence without the code’s names; they are in Technical detail', async () => {
@@ -417,6 +415,31 @@ try {
     const x = await run(`(() => { const b = document.querySelector('[data-takeback]'), dd = b.closest('dd'), r = document.createRange(); r.selectNodeContents(b); const t = [...r.getClientRects()].find(q => q.width > 20) || b.querySelector('svg').getBoundingClientRect();
       return [Math.round(b.querySelector('svg').getBoundingClientRect().left), Math.round(dd.getBoundingClientRect().left)]; })()`);
     check('its icon starts on the text column', Math.abs(x[0] - x[1]) <= 1, JSON.stringify(x));
+  });
+  // Review 4 (round 6): Details repeating the line above, cards of two widths, a bare /command, Places "None yet"
+  // beside a guide that says where it runs, a Not now missing on one item, a faint selected item in light.
+  await wide();
+  await section('the guide: running it beside the status cards, reference cards two to a row', async () => {
+    await go('#/guide');
+    const w = await run(`[[...document.querySelectorAll('.gmain > .gsec')].map(c => Math.round(c.getBoundingClientRect().width)), [...document.querySelectorAll('.gref > .gsec')].map(c => Math.round(c.getBoundingClientRect().width))]`);
+    check('every card in a part has one width', w[0].length > 1 && new Set(w[0]).size === 1 && w[1].length > 1 && new Set(w[1]).size === 1, JSON.stringify(w));
+    check('a /command in plain words shows as code', await run(`[...document.querySelectorAll('#main .words code')].some(c => c.textContent === '/order')`));
+  });
+
+  await section('Needs you, Settings and the sidebar', async () => {
+    await go('#/needs');
+    const rows = await run(`[...document.querySelectorAll('#main [data-need]')].filter(r => ['flow','flows','proc','procs','read','playbook','learned','reasons','try','trygroup'].includes(r.dataset.need)).map(r => [r.dataset.need, !!r.querySelector('[data-defer]')])`);
+    check('every item that can wait offers Not now', rows.length && rows.every(([, d]) => d), JSON.stringify(rows));
+    await go('#/settings');
+    const places = await run(`D.settings.places?.length ? 'has places' : D.guide.live ? !!document.querySelector('#settings a[href="#/guide/g-live"]') : 'no guide'`);
+    check('with no place recorded, Places points to the guide’s Going live', places !== false, String(places));
+    await theme('light');
+    const nav = await run(`(() => { const rgb = c => c.match(/[\\d.]+/g).slice(0, 3).map(Number), lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+      const on = getComputedStyle(document.querySelector('.nav[aria-current=page]')).backgroundColor, side = getComputedStyle(document.getElementById('side')).backgroundColor, a = lum(on), b = lum(side);
+      return +((Math.max(a, b) + .05) / (Math.min(a, b) + .05)).toFixed(2); })()`);
+    await theme('dark');
+    check('light theme: the selected sidebar item stands out from the sidebar (1.15:1 or more)', nav >= 1.15, String(nav));
+    await theme('light');
   });
   check('no script errors', !errors.length, errors.join(' | '));
   ws.close();

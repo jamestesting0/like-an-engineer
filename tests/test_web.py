@@ -1186,6 +1186,8 @@ def needs_to_run(root):
          "Run the database tests (this computer, with Docker):\n\n```sh\ndocker run --detach --rm --name corner-bakery-test-database \\\n"
          "  --publish 127.0.0.1:55432:5432 --env POSTGRES_PASSWORD=throwaway-password-for-tests \\\n"
          "  postgres:16-alpine --max-connections=200\npython -m pytest tests/integration --verbose --maxfail=1\n```\n\n")
+    # A command the owner's customers type, written without backticks.
+    edit(brief, "## Words we use\n", "## Words we use\n- **Order command**: customers type /order to start an order.\n")
     # An account whose key is named as code.
     edit(root / ".lae/project.md", "| Domain |", "| Email sending | order emails | Lena's account (`RESEND_API_KEY`) | Free | |\n| Domain |")
 
