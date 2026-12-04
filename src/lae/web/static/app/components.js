@@ -6,21 +6,55 @@
 /* ===== Components ===== */
 // A status chip: one shape for every state. `tone` is ok, warn, bad, info, accent or muted.
 const chip = (label, tone = '') => `<span class="chip${tone ? ' ' + tone : ''}">${label}</span>`;
-// A tab bar: the views of one place, each a link, the current one marked. `items` are [key, href, label].
-const tabBar = (label, items, cur) => `<nav class="tabs" aria-label="${label}">${items.map(([key, href, text]) => `<a href="${href}" ${cur === key ? 'aria-current="page"' : ''}>${text}</a>`).join('')}</nav>`;
+// A label that keeps the width of its bold self, so selecting it moves nothing beside it.
+const boldSafe = text => `<span class="bs" data-t="${plainOf(text)}">${text}</span>`;
+// A tab bar: the views of one place as pills, each a link, the current one with the selected look. `items` are
+// [key, href, label, extra] (extra: a count badge or a chip after the label); `cls` 'wrap' lets the pills wrap.
+const tabBar = (label, items, cur, cls = '') => `<nav class="tabs${cls ? ' ' + cls : ''}" aria-label="${label}">${items.map(([key, href, text, extra = '']) => `<a href="${href}" ${cur === key ? 'aria-current="page"' : ''}>${boldSafe(text)}${extra}</a>`).join('')}</nav>`;
 // A card's heading row: its title, and what sits at the row's end (a count, a date, an action).
 const cardHead = (title, end = '', id = '') => `<div class="panel-h"><h2${id ? ` id="${id}"` : ''}>${title}</h2>${end}</div>`;
 // A disclosure: a summary that opens to more.
 const disclosure = (summary, body, cls = 'more') => `<details class="${cls}"><summary>${summary}</summary>${body}</details>`;
+// An empty state: what will appear here and how, in one quiet sentence, with an action when there's one to take. A
+// card of its own (`emptyCard`) where a whole view is empty; a line (`emptyLine`) inside a card or list that has none.
+const emptyCard = (text, act = '') => `<section class="panel empty">${text}${act ? `<div class="actions empty-act">${act}</div>` : ''}</section>`;
+const emptyLine = (text, tag = 'p') => `<${tag} class="empty">${text}</${tag}>`;
+// A list row that opens its record: its ID as a chip when it has one, the title (weight 600), and one quiet line.
+const listRow = ({ href, id = '', title, sub = '' }) => `<li><a class="rowlink" href="${href}">${id ? `<span class="id">${esc(id)}</span> ` : ''}<span class="t">${title}</span>${sub ? `<p class="small soft">${sub}</p>` : ''}</a></li>`;
+/* A focused review: a long list of the same question (what LAE learned, decisions without a reason, house rules to
+   adopt) asked one item at a time. The item, its answers (each with its key, shown on it), how far along it is, and the
+   arrow keys to move between items. An answer's button carries the page's own action (`attrs`), so answering works as
+   it does anywhere; the answered item leaves `items` on the next state and the next one takes its place. */
+const focusReview = ({ key, label, items, body, answers, done = 'Nothing left to check.' }) => {
+  if (!items.length) return emptyCard(done);
+  const i = Math.min(UI.review[key] || 0, items.length - 1), item = items[i];
+  return `<section class="panel review" data-review="${key}" data-review-n="${items.length}" aria-label="${label}">
+    <div class="panel-h"><h2>${label}</h2><span class="small muted review-n" aria-live="polite">${i + 1} of ${items.length}</span></div>
+    <div class="review-bar" aria-hidden="true"><span style="width:${(i + 1) / items.length * 100}%"></span></div>
+    <div class="review-item">${body(item)}</div>
+    <div class="actions review-act">${answers.map(a => `<button class="btn${a.primary ? ' primary' : ''} small" type="button" data-review-key="${a.key}" aria-keyshortcuts="${a.key}" ${a.attrs(item)}>${a.icon ? icon(a.icon) : ''}${a.label}<kbd aria-hidden="true">${a.key.toUpperCase()}</kbd></button>`).join('')}
+      <span class="review-nav"><button class="btn icon quiet small" type="button" data-review-go="-1" title="Previous" aria-label="Previous"${i ? '' : ' disabled'}>${icon('back')}</button><button class="btn icon quiet small" type="button" data-review-go="1" title="Next" aria-label="Next"${i < items.length - 1 ? '' : ' disabled'}>${icon('chev')}</button></span></div>
+  </section>`; };
+// A count badge: the number alone in a quiet pill beside a heading, tab or row, where they name what it counts. Its
+// unit ('link', or ['piece of work', 'pieces of work']) is in its tooltip and, for screen readers, in hidden words.
+const countBadge = (n, unit) => { const [one, many = one + 's'] = Array.isArray(unit) ? unit : [unit], word = +n === 1 ? one : many;
+  return `<span class="cnt" title="${n} ${word}">${n}<span class="sr"> ${word}</span></span>`; };
+// An action standing on its own (not inside a sentence): the one quiet button, with an icon. A link when it goes
+// somewhere (`href`), a button when it does something.
+const action = (label, ic, { href, attrs = '', cls = '' } = {}) => href
+  ? `<a class="btn quiet small${cls ? ' ' + cls : ''}" href="${href}"${attrs ? ' ' + attrs : ''}>${icon(ic)}${label}</a>`
+  : `<button class="btn quiet small${cls ? ' ' + cls : ''}" type="button"${attrs ? ' ' + attrs : ''}>${icon(ic)}${label}</button>`;
+// Navigation on a heading row: an icon button, its tooltip and accessible name saying where it goes.
+const iconLink = (ic, label, href, attrs = '') => `<a class="btn icon quiet small" href="${href}" title="${label}" aria-label="${label}"${attrs ? ' ' + attrs : ''}>${icon(ic)}</a>`;
 
 // A choice of two to four, as a segmented control: `opts` are [value, label, hint, disabled].
-const segc = (name, cur, opts, labelledby, attrs = '') => `<div class="segc" role="radiogroup" aria-labelledby="${labelledby}">${opts.map(([v, l, , dis]) => `<label><input type="radio" name="${name}" value="${esc(v)}" ${cur === v ? 'checked' : ''} ${dis ? 'disabled' : ''} ${attrs}><span>${l}</span></label>`).join('')}</div>`;
+const segc = (name, cur, opts, labelledby, attrs = '') => `<div class="segc" role="radiogroup" aria-labelledby="${labelledby}">${opts.map(([v, l, , dis]) => `<label><input type="radio" name="${name}" value="${esc(v)}" ${cur === v ? 'checked' : ''} ${dis ? 'disabled' : ''} ${attrs}>${boldSafe(l)}</label>`).join('')}</div>`;
 // A field that takes a screenshot: pasted or dropped into the box, or chosen with "Add a picture". The picture is kept
 // in UI.shots under the form's key until the form is saved, so a redraw keeps it.
 const shotBox = (k, id, placeholder) => { const img = UI.shots[k];
   return `<div class="dropzone" data-shot="${esc(k)}"><textarea id="${id}" rows="4" placeholder="${placeholder}"></textarea>
-    <div class="attach">${img ? `<span class="shotprev"><button type="button" class="shotzoom" data-shot-zoom="1" aria-expanded="false" aria-label="Show the picture larger"><img src="${esc(img)}" alt="The picture you added"></button><button class="linkbtn small" type="button" data-shot-remove="${esc(k)}">Remove picture</button></span>`
-      : `<button class="linkbtn small" type="button" data-shot-add="${esc(k)}">${icon('plus')}Add a picture</button><span class="hint-mouse">or paste a screenshot into the box</span>`}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden data-shot-file="${esc(k)}"></div></div>`; };
+    <div class="attach">${img ? `<span class="shotprev"><button type="button" class="shotzoom" data-shot-zoom="1" aria-expanded="false" aria-label="Show the picture larger"><img src="${esc(img)}" alt="The picture you added"></button>${action('Remove picture', 'close', { attrs: `data-shot-remove="${esc(k)}"` })}</span>`
+      : `${action('Add a picture', 'plus', { attrs: `data-shot-add="${esc(k)}"` })}<span class="hint-mouse">or paste a screenshot into the box</span>`}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden data-shot-file="${esc(k)}"></div></div>`; };
 const icon = (n, cls='i') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const GLYPH = {
   confirmed:'<circle cx="7" cy="7" r="6.5" fill="currentColor"/><path d="M4 7.2 6 9.2 10 5" fill="none" stroke="var(--surface)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -72,11 +106,11 @@ function collBar(kind, shown, total){
   const active = s.q || spec.filters.some(([k]) => s[k] !== 'all'), nActive = spec.filters.filter(([k]) => s[k] !== 'all').length;
   return `<div class="coll" role="search" aria-label="Filter ${spec.label}">
     <label class="sr" for="q-${kind}">Search ${spec.label}</label><input class="search" type="search" id="q-${kind}" data-coll="${kind}" data-key="q" value="${esc(s.q)}" placeholder="Search ${spec.label}">
-    ${few ? '' : `<button class="btn collbtn" type="button" data-coll-sheet="${kind}" aria-expanded="${!!UI.collSheet[kind]}" aria-controls="cf-${kind}">Filter${nActive ? ` · ${nActive}` : ''}</button><span class="collfilters${UI.collSheet[kind] ? ' open' : ''}" id="cf-${kind}"><span class="sortgrp">${spec.sorts.length <= 4 ? `<span class="lbl" id="sort-l-${kind}">Sort</span>${segc(`sort-${kind}`, s.sort, spec.sorts, `sort-l-${kind}`, `data-coll="${kind}" data-key="sort"`)}` : `<label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select>`}<button class="btn icon" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>`}
+    ${few ? '' : `<button class="btn collbtn" type="button" data-coll-sheet="${kind}" aria-expanded="${!!UI.collSheet[kind]}" aria-controls="cf-${kind}">${icon('settings')}Filter${nActive ? ` · ${nActive}` : ''}</button><span class="collfilters${UI.collSheet[kind] ? ' open' : ''}" id="cf-${kind}"><span class="sortgrp">${spec.sorts.length <= 4 ? `<span class="lbl" id="sort-l-${kind}">Sort</span>${segc(`sort-${kind}`, s.sort, spec.sorts, `sort-l-${kind}`, `data-coll="${kind}" data-key="sort"`)}` : `<label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select>`}<button class="btn icon" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>`}
     ${few ? '' : `${spec.filters.filter(([k]) => !(kind === 'activity' && ['month','feature'].includes(k) && D.log.length < 30)).map(([k,l,opts]) => opts.length <= 4 ? `<span class="sr" id="f-${kind}-${k}">${l}</span>${segc(`f-${kind}-${k}`, s[k], opts, `f-${kind}-${k}`, `data-coll="${kind}" data-key="${k}"`)}`
       : `<label class="sr" for="f-${kind}-${k}">${l}</label><select id="f-${kind}-${k}" data-coll="${kind}" data-key="${k}">${opts.map(([v,t]) => `<option value="${v}" ${s[k]===v?'selected':''}>${t}</option>`).join('')}</select>`).join('')}</span>`}
-    ${active ? '' : `<span class="count">${plural(total, ...spec.noun)}</span>`}
-    ${active ? `<span class="collend"><span class="count">${shown} of ${total}</span><button class="btn quiet" type="button" data-coll-clear="${kind}">Clear filters</button></span>` : ''}
+    ${active ? '' : `<span class="count">${countBadge(total, spec.noun)}</span>`}
+    ${active ? `<span class="collend"><span class="count">${shown} of ${total}</span><button class="btn quiet" type="button" data-coll-clear="${kind}">${icon('close')}Clear filters</button></span>` : ''}
   </div><style>[data-coll-dir="${kind}"] svg{transform:rotate(${s.dir==='asc'?0:180}deg)}</style>`;
 }
 const noResults = () => '<div class="noresults">Nothing matches these filters.</div>';

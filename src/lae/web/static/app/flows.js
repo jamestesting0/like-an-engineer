@@ -32,7 +32,7 @@ function flowList(fl, steps, branches, {base = null, sel = null, hi = null} = {}
       <div class="fl-body">${show}<p class="fl-text">${chip(s.c)} <span class="fl-say">${rich(said)}</span>${s.added ? ' ' + chip('New or reworded in this version', 'accent') : ''}</p>
         ${tech.length ? `${disclosure('Technical detail', `<p class="mono">${tech.map(esc).join('<br>')}</p>`)}` : ''}</div></div>`;
     const branchRows = branches.filter(b => b.after === i).map(b => `<div class="fl-row fl-branch${b.back != null ? ' loop' : ''}"><span></span>
-      <div class="fl-if"><p class="fl-cond">${b.back != null ? icon('undo') : ''}${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? `<a href="${stepHref(b.back)}">Back to step ${b.back}</a>` : `Back to step ${b.back}`) : `${chip(b.c)} ${rich(b.t)}`}</p></div></div>`).join('');
+      <div class="fl-if"><p class="fl-cond">${b.back != null ? icon('undo') : ''}${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? action(`Back to step ${b.back}`, 'up', { href: stepHref(b.back) }) : `Back to step ${b.back}`) : `${chip(b.c)} ${rich(b.t)}`}</p></div></div>`).join('');
     return `<li>${step}${branchRows}</li>`; }).join('');
   return `<div class="flowlist"${base ? ` data-base="${base}"` : ''}><ol aria-label="${esc(bare(fl.title))}: ${plural(steps.length, 'step')}">${rows}</ol></div>`;
 }
@@ -48,9 +48,9 @@ const flowNote = x => x.draft && systemFlows().some(y => !y.draft) ? 'Waiting fo
 const flowHref = fl => (fl.kind === 'Work procedure' ? '#/workflows/' : '#/map/flows/') + fl.id;
 function vFlows(id, extra){
   const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('flows')}`, flows = systemFlows();
-  if (!flows.length) return head + `<section class="panel empty">No flows yet. Ask your agent how something works, and it can draw the steps here.</section></div>`;
+  if (!flows.length) return head + `${emptyCard(`No flows yet. Ask your agent how something works, and it can draw the steps here.`)}</div>`;
   const fl = flows.find(x => x.id === id) || flows[0];
-  const picker = flows.length > 6 ? flowSelect(fl, flows) : `<nav class="flowpick" style="padding:0 0 16px" aria-label="Choose a flow">${flows.map(x => `<a href="#/map/flows/${x.id}" ${x.id === fl.id ? 'aria-current="page"' : ''}>${rich(x.title)}${flowNote(x) ? `<span>${esc(flowNote(x))}</span>` : ''}</a>`).join('')}</nav>`;
+  const picker = flows.length > 6 ? flowSelect(fl, flows) : tabBar('Choose a flow', flows.map(x => [x.id, `#/map/flows/${x.id}`, rich(x.title), flowNote(x) ? chip(esc(flowNote(x)), 'warn') : '']), fl.id, 'wrap');
   return head + picker + flowPanel(fl, extra) + '</div>';
 }
 /* A flow's version rows and its steps. `extra`: `v<n>` opens an approved version, read-only; a number selects that
@@ -67,7 +67,7 @@ function flowPanel(fl, extra, alone){
   // other versions are rows under it.
   const verLine = x => `<strong>Version ${x.v}</strong> · approved ${esc(x.approved)}${x.note ? ' · ' + rich(x.note) : ''}`;
   let ver = '', acts = '', rows = '';
-  if (old) { ver = `${verLine(old)} · an older version, read-only`; acts = `<a class="btn small" href="${flowHref(fl)}">Back to the latest version</a>`; }
+  if (old) { ver = `${verLine(old)} · an older version, read-only`; acts = action('Back to the latest version', 'back', { href: flowHref(fl) }); }
   else {
     if (fl.draft) { ver = `<strong>Draft version ${fl.draft.v}</strong> · written ${fl.draft.written ? esc(fl.draft.written) + ' ' : ''}by your agent`;
       acts = fl.steps.length ? `<button class="btn primary" type="button" data-approve-flow="${fl.id}">${icon('check')}Approve version ${fl.draft.v}</button>` : ''; }
@@ -75,7 +75,7 @@ function flowPanel(fl, extra, alone){
       ver = `${verLine(x)}${used.length ? ` · used by ${used.map(l => `<a href="#/activity/${l.id}">${rich(l.title)}</a>`).join(', ')}` : ''}`;
       acts = fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">${icon('undo')}Withdraw approval</button>` : ''; }
     if (fl.learned) rows += `<div class="verrow"><span class="soft">How it works today, read from the code by your agent${fl.learned !== 'now' ? ` when LAE started (${fmtShort(fl.learned)})` : ''}. If a step is wrong, tell your agent.</span></div>`;
-    rows += fl.versions.slice(fl.draft ? 0 : 1).map(x => `<div class="verrow"><span>${verLine(x).replace('</strong> ·', '</strong> <span class="soft">·')}</span></span><span class="actions"><a class="btn small quiet" href="${flowHref(fl)}/v${x.v}">View</a>${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
+    rows += fl.versions.slice(fl.draft ? 0 : 1).map(x => `<div class="verrow"><span>${verLine(x).replace('</strong> ·', '</strong> <span class="soft">·')}</span></span><span class="actions"><a class="btn small quiet" href="${flowHref(fl)}/v${x.v}">${icon('go')}View</a>${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">${icon('undo')}Withdraw approval</button>` : ''}</span></div>`).join('');
   }
   // A procedure's page already has its title, so there the heading is for screen readers.
   return `<section class="panel fullable flowcard" aria-labelledby="fl-h"><div class="flowhead"><div class="flowhead-t"><h2 id="fl-h"${alone ? ' class="sr"' : ''}>${rich(fl.title)}</h2>${ver ? `<p class="small soft">${ver}</p>` : ''}</div><span class="actions">${acts}${fullButton()}</span></div>

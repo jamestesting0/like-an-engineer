@@ -29,7 +29,7 @@ function planBody(p, top){
     </div></section>`;
 }
 function vPlans(){
-  if (!D.plans.length) return `<div class="page"><div class="head"><h1>Plans</h1></div><section class="panel empty">No plans yet. Your agent writes one, and asks for your go-ahead, before building anything bigger than a small fix.</section></div>`;
+  if (!D.plans.length) return `<div class="page"><div class="head"><h1>Plans</h1></div>${emptyCard(`No plans yet. Your agent writes one, and asks for your go-ahead, before building anything bigger than a small fix.`)}</div>`;
   // A plan approved before and changed since is still being built as approved, so its progress is that version's; until
   // the change is ready to approve, it's filed by that version too.
   const steps = p => p.approvedSteps || p.steps, built = p => p.status === 'approved' || (p.status === 'drafting' && p.changedSince);
@@ -37,9 +37,9 @@ function vPlans(){
   const row = p => { const done = steps(p).filter(s => stepStatus(s)[0].startsWith('Done')).length; return `<li><a class="rowlink" href="#/plans/${p.key}"><div class="feat-row"><span><span class="t" style="font-weight:600">${rich(p.title)}</span> <span class="id">${p.key}</span></span><span class="kind">${p.system ? 'System plan · ' + esc(p.scope) : rich(feat(p.feature).title)}</span><p class="small soft full">${rich(p.summary)} · ${done} of ${plural(steps(p).length,'step')} done${changed(p)}</p></div></a></li>`; };
   const groups = [['waiting','Waiting for you', p => p.status === 'waiting'],['drafting','Being written', p => p.status === 'drafting' && !p.changedSince],['progress','In progress', p => built(p) && steps(p).some(s => stepStatus(s)[0] !== 'Done and checked')],['done','Done', p => built(p) && steps(p).every(s => stepStatus(s)[0] === 'Done and checked')]];
   return `<div class="page"><div class="head"><h1>Plans</h1></div><div class="stack">${groups.map(([k, title, test]) => { const ps = D.plans.filter(test); if (!ps.length) return '';
-    if (k === 'done' && ps.length > 5) return groupBox('plans:done', 'Done', ps.length, `<ul class="list">${ps.map(row).join('')}</ul>`, true);
+    if (k === 'done' && ps.length > 5) return groupBox('plans:done', 'Done', countBadge(ps.length, 'plan'), `<ul class="list">${ps.map(row).join('')}</ul>`, true);
     const mk = 'plans:' + k + ':more', more = ps.length > 10 ? `<details class="group" data-keep="${mk}" ${UI.openGroups[mk] ? 'open' : ''}><summary class="panel-h"><span class="small">Show ${ps.length - 10} more</span>${icon('chev','i chev')}</summary><ul class="list">${ps.slice(10).map(row).join('')}</ul></details>` : '';
-    return groupBox('plans:' + k, title, ps.length, `<ul class="list">${ps.slice(0, 10).map(row).join('')}</ul>${more}`, false); }).join('')}</div></div>`;
+    return groupBox('plans:' + k, title, countBadge(ps.length, 'plan'), `<ul class="list">${ps.slice(0, 10).map(row).join('')}</ul>${more}`, false); }).join('')}</div></div>`;
 }
 function vPlan(key){ const p = D.plans.find(x => x.key === key); if (!p) return notFound(); return `<div class="page"><a class="crumb" href="#/plans">${icon('back')}Plans</a><div class="head"><h1>${rich(p.title)}</h1></div>${planBody(p, true)}</div>`; }
 // A release records its place by name ("live"); the owner knows it by its address. Only the latest release is live.

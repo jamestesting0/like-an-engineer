@@ -78,11 +78,12 @@ try {
     check('#/activity opens History at Work', await run('location.hash') === '#/history/work' && await tabCurrent() === 'Work'
       && await run(`document.querySelectorAll('#main .entry').length > 0 && !document.querySelector('#main [data-kind="decision"]')`) && await navCurrent() === 'History', await run('location.hash'));
     await go('#/decisions');
-    check('#/decisions opens History at Decisions, the ledger with its reading pane', await run('location.hash') === '#/history/decisions' && await tabCurrent() === 'Decisions'
+    check('#/decisions opens History at Decisions, the list of decisions', await run('location.hash') === '#/history/decisions' && await tabCurrent() === 'Decisions'
       && await run(`!!document.querySelector('#main .ld .list a')`) && await navCurrent() === 'History', await run('location.hash'));
     const coded = await run(`D.decisions.find(d => d.title === 'Keep the orders in one file').id`);
     await go(`#/decisions/${coded}`);
-    check('a decision keeps its address, selected in History', await navCurrent() === 'History' && await run(`document.querySelector('.ld .list a[aria-current="true"]')?.getAttribute('href')`) === `#/decisions/${coded}`);
+    // A decision opens as its own page, as every record does, with a crumb back to the list (consistency audit #58).
+    check('a decision keeps its address and opens as its own page under History, with a crumb back to Decisions', await navCurrent() === 'History' && await run(`!document.querySelector('#main .ld') && document.querySelector('#main .crumb')?.getAttribute('href')`) === '#/history/decisions');
     check('…and its record text shows inline code as code, its title without backticks', await text('.detail code') === 'orders.db'
       && !(await text('#dt')).includes('`'), await text('.detail'));
     const entry = await run(`D.log.find(l => l.workflow)?.id`);
@@ -102,7 +103,7 @@ try {
     await go('#/notes');
     check('#/notes opens Features', await run('location.hash') === '#/features' && await navCurrent() === 'Features');
     check('Features shows a note nothing came from yet under "New from the client", and not one that became requirements',
-      await run(`(() => { const s = document.querySelector('[aria-labelledby="h-fromclient"]'); return !!s && s.querySelector('h2').textContent === 'New from the client'
+      await run(`(() => { const s = document.querySelector('[aria-labelledby="h-fromclient"]'); return !!s && s.querySelector('h2').firstChild.textContent.trim() === 'New from the client'
         && !!s.querySelector('a[href="#/notes/${note}"]') && !s.querySelector('a[href="#/notes/${kickoff}"]'); })()`));
     await go('#/features/order-a-cake/client');
     check('a feature\'s "From the client" quotes each note and says what each quote became', await tabCurrent() === 'From the client'
@@ -255,9 +256,9 @@ try {
     }
     await go('#/history/decisions');
     const contrast = await run(`(() => { const rgb = c => c.match(/[\\d.]+/g).slice(0, 3).map(Number), lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
-      const row = document.querySelector('.ld .list a[aria-current="true"]'), bg = getComputedStyle(row).backgroundColor;
+      const row = document.querySelector('.ld .list a'), bg = getComputedStyle(row.closest('.panel')).backgroundColor;
       return [...row.querySelectorAll('.meta span')].map(s => { const a = lum(getComputedStyle(s).color), b = lum(bg); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); }); })()`);
-    check('light theme: the selected row\'s quieter text keeps a contrast of at least 4.5:1', contrast.length > 0 && contrast.every(c => c >= 4.5), JSON.stringify(contrast));
+    check('light theme: a row\'s quieter text keeps a contrast of at least 4.5:1', contrast.length > 0 && contrast.every(c => c >= 4.5), JSON.stringify(contrast));
   });
   // A built feature's Activity once said "Nothing built yet"; a tab with nothing in it is left out instead, and a
   // feature left with What it does alone has no tab bar.
@@ -291,7 +292,7 @@ try {
   await section('the guide lays out What it needs to run as labelled rows', async () => {
     await go('#/guide');
     const rows = await run(`[...document.querySelectorAll('#g-needs .lrow')].map(r => [r.querySelector('dt').textContent, r.querySelector('dd').textContent.slice(0, 30), !!r.querySelector('dd ul code')])`);
-    check('a row per label, with the label beside what follows it', rows.map(r => r[0]).join() === 'Runtime,Settings,Outside services,Where it runs'
+    check('a row per label, with the label beside what follows it', rows.map(r => r[0]).join() === 'Runtime,Settings,Outside services,Test settings,Where it runs'
       && rows[1][1].startsWith('In a .env file') && rows[1][2], JSON.stringify(rows));
     const [dt, dd] = await run(`[...[...document.querySelectorAll('#g-needs .lrow')][1].children].map(x => Math.round(x.getBoundingClientRect().left))`);
     check('the label sits in a column of its own', dd - dt >= 100, `${dt} ${dd}`);
@@ -343,7 +344,7 @@ try {
   // some rows only, two words for one state, an agent's tools in a work's own sentences, five filters stacked on a phone.
   await section('tabs carry no counts; a button says its number in words', async () => {
     const ns = [];
-    for (const page of ['#/features', '#/features/order-a-cake', '#/map/flows', '#/history/decisions']) { await go(page); ns.push(...await run(`[...document.querySelectorAll('#main .tabs .n')].map(n => location.hash + ' ' + n.textContent)`)); }
+    for (const page of ['#/features', '#/features/order-a-cake', '#/map/flows', '#/history/decisions']) { await go(page); ns.push(...await run(`[...document.querySelectorAll('#main .tabs .n, #main .tabs .cnt')].map(n => location.hash + ' ' + n.textContent)`)); }
     const add = await run(`[...document.querySelectorAll('#main a[href="#/decisions/review"]')].map(a => a.textContent)`);
     check('no tab shows a count', !ns.length, JSON.stringify(ns));
     check('“Add 1 reason”, not “Add reasons (1)”', add.some(t => /^Add \d+ reasons?$/.test(t)) && !add.some(t => /\(/.test(t)), JSON.stringify(add));
@@ -466,6 +467,26 @@ try {
     await go(`#/features/${req[1]}`);
     const linked = await run(`[...document.querySelectorAll('#rb-${req[0]} .trail a')].filter(a => a.textContent.startsWith('Part:')).map(a => a.getAttribute('href'))`);
     check('a requirement’s Linked row leads with the part that implements it', linked[0] === req[2], JSON.stringify([req, linked]));
+  });
+  // The focused review the long lists of one question will use (What LAE learned, Add reasons, house rules): one item
+  // at a time with how far along, the arrows to move, an answer's key to answer the item shown.
+  await section('a focused review: one item at a time, its keys and the arrows', async () => {
+    await go('#/home');
+    const show = `document.getElementById('main').innerHTML = focusReview({ key: 'test', label: 'Check these', items: window.__items,
+      body: x => '<p class="rv-t">' + x.t + '</p>', answers: [{ key: 'r', label: 'Right', attrs: x => 'data-test-answer="' + x.id + '"' }] })`;
+    const first = await run(`(() => { window.__items = [{id: 'a', t: 'First'}, {id: 'b', t: 'Second'}, {id: 'c', t: 'Third'}]; window.__answered = []; UI.review.test = 0;
+      document.addEventListener('click', e => { const b = e.target.closest('[data-test-answer]'); if (b) window.__answered.push(b.dataset.testAnswer); });
+      ${show}; document.querySelector('[data-review] button').focus(); return [document.querySelector('.review-n').textContent, document.querySelector('.rv-t').textContent]; })()`);
+    check('it shows the first item and how far along', JSON.stringify(first) === '["1 of 3","First"]', JSON.stringify(first));
+    await key('ArrowRight', 'ArrowRight', 39);
+    const moved = await run(`(() => { const n = UI.review.test; ${show}; return [n, document.querySelector('.rv-t').textContent, document.querySelector('[data-review-go="-1"]').disabled]; })()`);
+    check('→ moves to the next item', JSON.stringify(moved) === '[1,"Second",false]', JSON.stringify(moved));
+    await run(`document.querySelector('[data-review] button').focus()`);
+    await key('r', 'KeyR', 82);
+    check('an answer’s key answers the item shown', JSON.stringify(await run('window.__answered')) === '["b"]', JSON.stringify(await run('window.__answered')));
+    const none = await run(`focusReview({ key: 'none', label: 'x', items: [], body: () => '', answers: [] })`);
+    check('with nothing left, it says so as an empty state', none.includes('class="panel empty"') && none.includes('Nothing left to check.'), none);
+    await go('#/home');
   });
   check('no script errors', !errors.length, errors.join(' | '));
   ws.close();

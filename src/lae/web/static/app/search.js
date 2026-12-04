@@ -56,8 +56,8 @@ function searchAll(q){
   const t = q.toLowerCase(), has = (...xs) => xs.some(x => String(x || '').toLowerCase().includes(t));
   return [
     ['Features', D.features.filter(f => has(f.title, f.summary, f.key)).map(f => ({href:`#/features/${f.slug}`, title:f.title, sub:f.summary}))],
-    ['Requirements', allReqs().filter(r => has(r.id, r.text)).map(r => ({href:`#/features/${r.feature.slug}/req/${r.id}`, title:`${r.id} · ${r.text}`, sub:`${r.feature.title} · ${ST[delivery(r)].label}`}))],
-    ['Questions', D.features.flatMap(f => (f.questions || []).filter(x => has(x.id, x.text)).map(x => ({href:x.status === 'open' ? `#/needs/${x.id}` : `#/features/${f.slug}/questions`, title:`${x.id} · ${x.text}`, sub:`${f.title} · ${x.status === 'open' ? 'open' : x.status}`})))],
+    ['Requirements', allReqs().filter(r => has(r.id, r.text)).map(r => ({href:`#/features/${r.feature.slug}/req/${r.id}`, id:r.id, title:r.text, sub:`${r.feature.title} · ${ST[delivery(r)].label}`}))],
+    ['Questions', D.features.flatMap(f => (f.questions || []).filter(x => has(x.id, x.text)).map(x => ({href:x.status === 'open' ? `#/needs/${x.id}` : `#/features/${f.slug}/questions`, id:x.id, title:x.text, sub:`${f.title} · ${x.status === 'open' ? 'open' : x.status}`})))],
     ['Plans', D.plans.filter(p => has(p.key, p.title, p.summary)).map(p => ({href:`#/plans/${p.key}`, title:p.title, sub:p.status === 'waiting' ? 'Waiting for you' : p.status === 'drafting' && !p.changedSince ? 'Being written' : `Approved ${p.approved}${p.changedSince ? ' · being changed' : ''}`}))],
     ['Decisions', D.decisions.filter(d => has(d.id, d.title, d.summary)).map(d => ({href:`#/decisions/${d.id}`, title:d.title, sub:`${REASON[d.reason][0]} · ${d.date}`}))],
     ['Work', D.log.filter(l => has(l.id, l.title, l.summary)).map(l => ({href:`#/activity/${l.id}`, title:l.title, sub:`${l.type} · ${fmtShort(l.date)}`}))],
@@ -72,7 +72,7 @@ function vSearch(raw, kind){
   const q = decodeURIComponent(raw || ''), groups = q ? searchAll(q) : [], total = groups.reduce((n, [, a]) => n + a.length, 0);
   const one = kind && groups.find(([k]) => slugify(k) === kind), list = one ? [one] : groups, cap = one ? 50 : 5;
   return `<div class="page">${one ? `<a class="crumb" href="#/search/${encodeURIComponent(q)}">${icon('back')}All results</a>` : ''}<div class="head"><div><h1>Search</h1><p class="lede">${q ? `${plural(total,'result')} for “${esc(q)}”` : 'Type in the search box to find anything in the project.'}</p></div></div>
-  <div class="stack">${list.map(([k, a]) => `<section class="panel" aria-label="${k}">${cardHead(k, `<span class="small muted">${a.length}</span>`)}<ul class="list">${a.slice(0, cap).map(x => `<li><a class="rowlink" href="${x.href}"><span class="t">${rich(x.title)}</span><p class="small soft">${rich(x.sub)}</p></a></li>`).join('')}</ul>
-    ${!one && a.length > cap ? `<p class="small" style="padding:0 20px 14px"><a href="#/search/${encodeURIComponent(q)}/${slugify(k)}">Show all</a></p>` : one && a.length > cap ? `<p class="small soft" style="padding:0 20px 14px">Showing the first ${cap}. Add words to narrow it down.</p>` : ''}</section>`).join('') || (q ? '<section class="panel empty">Nothing matches. Try fewer or different words.</section>' : '')}</div></div>`;
+  <div class="stack">${list.map(([k, a]) => `<section class="panel" aria-label="${k}">${cardHead(`${k} ${countBadge(a.length, 'result')}`)}<ul class="list">${a.slice(0, cap).map(x => listRow({ href: x.href, id: x.id, title: rich(x.title), sub: rich(x.sub) })).join('')}</ul>
+    ${!one && a.length > cap ? `<p style="padding:0 20px 14px">${action('Show all', 'go', { href: `#/search/${encodeURIComponent(q)}/${slugify(k)}` })}</p>` : one && a.length > cap ? `<p class="small soft" style="padding:0 20px 14px">Showing the first ${cap}. Add words to narrow it down.</p>` : ''}</section>`).join('') || (q ? emptyCard(`Nothing matches. Try fewer or different words.`) : '')}</div></div>`;
 }
 function resetLimits(k){ if (k === 'activity') UI.actLimit = 20; if (k === 'history') UI.histLimit = 30; if (k === 'reqs') UI.allLimit = 50; if (k === 'decisions') UI.decLimit = 30; }

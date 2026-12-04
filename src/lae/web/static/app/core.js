@@ -45,7 +45,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 // Record prose as it was meant: `inline code` as code and **words** in bold; everything else is escaped text. A short
 // code stays on one line; a longer one wraps only at its spaces, never after a leading "/" (each word is kept whole,
 // so a copied command has no hidden characters).
-const codeHtml = c => c.length <= 24 ? `<code>${c}</code>` : `<code class="long">${c.split(' ').map(w => w.length > 30 ? w : `<span class="w">${w}</span>`).join(' ')}</code>`;
+// A long code breaks only at its spaces, and a long path or dotted name in it only after a "/" (or a "."): each piece
+// stays whole, so a narrow card never cuts it off.
+const codeWord = w => { if (w.length <= 24) return `<span class="w">${w}</span>`; const sep = w.includes('/') ? '/' : w.includes('.') ? '.' : '';
+  return sep ? w.split(sep).map((p, i, all) => `<span class="w">${p}${i < all.length - 1 ? sep : ''}</span>`).join('<wbr>') : w; };
+const codeHtml = c => c.length <= 24 ? `<code>${c}</code>` : `<code class="long">${c.split(' ').map(codeWord).join(' ')}</code>`;
 // The project's own commands of several words ("/orders list today"), from what its parts say people can do, longest
 // first: text that mentions one shows it as one chip, not "/orders" with plain words after it.
 let commandsOf = null;
@@ -85,30 +89,32 @@ function ownerWords(s, {commands = false} = {}){
 const ownerRich = (s, opts) => { const [t, ids] = ownerWords(s, opts); return rich(t) + (ids.length ? ` <span class="incode">In the code: ${ids.map(x => codeHtml(esc(x))).join(', ')}</span>` : ''); };
 // A record's section as written: "- " and "1." lines as lists (an indented one under the item above it), "### " lines
 // as small headings, a ``` block as its commands behind a disclosure where it stands, the other lines as paragraphs.
-const richBlock = s => { let out = '', list = null, fence = null;
+const richBlock = s => { let out = '', list = null, fence = null, said = '';
   const li = x => `<li>${rich(x.text)}${x.sub.length ? `<ul class="blocklist">${x.sub.map(y => `<li>${rich(y)}</li>`).join('')}</ul>` : ''}</li>`;
   const flush = () => { if (list) out += `<${list.type} class="blocklist rb">${list.items.map(li).join('')}</${list.type}>`; list = null; };
   for (const l of String(s ?? '').split('\n')) {
-    if (fence) { if (/^\s*```/.test(l)) { out += cmdBlock(fence); fence = null; } else if (l.trim()) fence.push(l.trim()); continue; }
+    if (fence) { if (/^\s*```/.test(l)) { out += cmdBlock(fence, said); fence = null; } else if (l.trim()) fence.push(l.trim()); continue; }
     if (/^\s*```/.test(l)) { flush(); fence = []; continue; }
     if (!l.trim()) { flush(); continue; }
     const m = l.match(/^(\s*)([-*]|\d+[.)])\s+(.*)$/);
     if (m && m[1].length >= 2 && list) { list.items.at(-1).sub.push(m[3]); continue; }
     if (m) { const type = /\d/.test(m[2]) ? 'ol' : 'ul'; if (list && list.type !== type) flush(); list = list || {type, items:[]}; list.items.push({text:m[3], sub:[]}); continue; }
     flush(); const h = l.match(/^#{1,6}\s+(.*)$/);
+    said = bare(h ? h[1] : l.trim()).replace(/[:.]$/, '');
     out += h ? `<h4 class="rb">${rich(h[1])}</h4>` : `<p class="rb">${rich(l.trim())}</p>`;
   }
   flush(); return out; };
 // A block of commands, as a terminal takes them: each command once with its "$" (drawn by CSS, so copying gives
 // commands that run), a line that continues one (after "\") indented without it, a "#" note as it is.
-function cmdBlock(lines){
+// `said`: what the commands do (the line before them), so each block's Copy says which commands it copies.
+function cmdBlock(lines, said = ''){
   let html = '', cont = false, n = 0;
   for (const c of lines) { const note = c.startsWith('#'), kind = note ? 'note' : cont ? 'cont' : 'cmd';
     // Each word whole (a flag like --max-connections=200 never splits at its hyphens); lines wrap only at spaces.
     // A closing "\" stays with the word before it, never wrapped onto a line of its own.
     if (kind === 'cmd') n++;
     html += `<span class="${kind}">${c.replace(/ \\$/, '\u00a0\\').split(' ').map(w => `<span class="w">${esc(w).replace(/\u00a0/g, ' ')}</span>`).join(' ')}</span>`; cont = !note && /\\$/.test(c); }
-  return `${disclosure(n > 1 ? 'Exact commands' : 'Exact command', `<div class="cmdwrap"><pre class="cmds">${html}</pre><button class="btn small quiet" type="button" data-copy-cmds="1">${icon('copy')}Copy</button></div>`, 'more rb')}`;
+  return `${disclosure(n > 1 ? 'Exact commands' : 'Exact command', `<div class="cmdwrap"><pre class="cmds">${html}</pre><button class="btn small quiet" type="button" data-copy-cmds="1"${said ? ` aria-label="Copy the commands: ${esc(said)}"` : ''}>${icon('copy')}Copy</button></div>`, 'more rb')}`;
 }
 // A guide section written as labelled paragraphs or items ("**Runtime.** Python 3.12", "- **Settings:** …"): a row per
 // label, the label in a narrow column and one plain sentence beside it; everything else the agent wrote for that label
@@ -140,7 +146,10 @@ function leadOf(md){
   let end = first; while (end + 1 < lines.length && lines[end + 1].trim() && !LIST_ITEM.test(lines[end + 1])) end++;
   const para = lines.slice(first, end + 1).join(' ').trim(), sentence = firstSentence(para), after = lines.slice(end + 1);
   let lead = withoutAsides(sentence);
-  const asides = lead === sentence ? '' : [...sentence.matchAll(/\(((?:[^()`]|`[^`]*`)*)\)/g)].map(m => cap(m[1].trim()).replace(/([^.!?])$/, '$1.')).join(' ');
+  let asides = lead === sentence ? '' : [...sentence.matchAll(/\(((?:[^()`]|`[^`]*`)*)\)/g)].map(m => cap(m[1].trim()).replace(/([^.!?])$/, '$1.')).join(' ');
+  // A sentence that is all brackets ("**Settings** (all in a .env file):" before a list) leads with what they say,
+  // never with the ":" left over.
+  if (!/[\p{L}\p{N}]/u.test(lead)) { lead = asides; asides = ''; }
   const restPara = [asides, para.slice(sentence.length).trim()].filter(Boolean).join(' ');
   // "Names only:" followed by a list leads with the names.
   if (/:$/.test(lead) && !restPara) { const names = topItems(after); if (names.length) lead += ' ' + names.join(', ') + '.'; }
@@ -172,7 +181,12 @@ const asGuide = s => String(s ?? '').replace(/\b([Tt])his brief\b/g, '$1his guid
 const envCode = s => String(s ?? '').split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? p : p.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, '`$&`')).join('');
 // The same words where markup can't go (an attribute, an accessible name, a select's option): without the backticks.
 const bare = s => String(s ?? '').replaceAll('`', '').replaceAll('**', '');
+// Rendered markup's words, for an accessible name (entities stay escaped).
+const plainOf = html => String(html ?? '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
 const fmtTime = iso => new Date(iso).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+// One way to say when something happened: "Today, 10:04", "4 Dec, 10:04" (with the year when it isn't this one); in a
+// narrow time column (`stacked`) the day and the time take a line each. A bare time only under a heading naming the day.
+const fmtAt = (iso, stacked) => `${String(iso).slice(0, 10) === String(D.now).slice(0, 10) ? 'Today' : fmtShort(iso)}${stacked ? '<br>' : ', '}${fmtTime(iso)}`;
 const fmtShort = iso => { const d = new Date(iso); return d.toLocaleDateString('en-GB', d.getFullYear() === new Date(NOW).getFullYear() ? {day:'numeric',month:'short'} : {day:'numeric',month:'short',year:'numeric'}); };
 let NOW = Date.now();
 function ago(iso){ const d = Math.floor((NOW - Date.parse(iso)) / 864e5); return d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 14 ? `${d} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : d < 365 ? `${Math.round(d / 30)} months ago` : d < 730 ? 'over a year ago' : `over ${Math.floor(d / 365)} years ago`; }
@@ -186,7 +200,7 @@ const fmtDay = d => { const y = String(new Date(NOW).getFullYear()), day = new D
 const single = () => matchMedia('(max-width: 1080px)').matches;
 const feat = slug => D.features.find(f => f.slug === slug);
 const featOfId = id => D.features.find(f => id.startsWith(f.key + '-'));
-const reqLink = id => { const f = featOfId(id); return f ? `<a href="#/features/${f.slug}/req/${id}">${id}</a>` : esc(id); };
+const reqLink = id => { const f = featOfId(id); return f ? `<a class="id" href="#/features/${f.slug}/req/${id}">${id}</a>` : esc(id); };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
 const sourceText = s => s.agent ? chip('Agent assumption', 'warn') : s.chat ? esc(s.chat) : `${esc(s.who)}, <a href="#/notes/${esc(s.note)}">${rich(D.sources.find(x => x.id === s.note)?.title ?? s.note)}</a>`;
 function counts(f){ const c = Object.fromEntries(ORDER.map(k => [k,0])); f.reqs.forEach(r => c[delivery(r)]++); return c; }
@@ -242,7 +256,7 @@ const UI = {
     reqs:{q:'', sort:'id', dir:'asc', status:'all', feature:'all', agreement:'all'}
   },
   visit:false, since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, flowView:matchMedia('(max-width: 700px)').matches ? 'steps' : 'map', mapView:matchMedia('(max-width: 599px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, studyAll:{}, studyPick:{}, studyAside:null, decNot:null, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
-  openQ:new Set(), openGroups:{}, shots:{}, collSheet:{}, reqFilter:{}, reqLimit:{}, actLimit:20, histLimit:30, allLimit:50, decLimit:30, historyFilter:null, showReplaced:false, showRetired:false, learnedAll:false
+  openQ:new Set(), openGroups:{}, shots:{}, review:{}, collSheet:{}, reqFilter:{}, reqLimit:{}, actLimit:20, histLimit:30, allLimit:50, decLimit:30, historyFilter:null, showReplaced:false, showRetired:false, learnedAll:false
 };
 // A study's chosen step, and Show all steps, are kept in the browser tab: a refresh keeps them, as a workflow's page does.
 const STUDYKEEP = 'lae-studies';
@@ -314,4 +328,4 @@ const shortClause = s => { const first = s.split(/[;:.](?=\s|$)/)[0].trim();
   return first.length > 140 ? wordCut(first, 140) : first + (first.length < s.replace(/\.$/, '').trim().length ? '…' : ''); };
 const cap = t => t ? t[0].toUpperCase() + t.slice(1) : '';
 const lc = t => t ? t[0].toLowerCase() + t.slice(1) : '';
-const notFound = () => `<div class="page"><h1>Page not found</h1><p class="lede"><a href="#/home">Go to Home</a></p></div>`;
+const notFound = () => `<div class="page"><h1>Page not found</h1>${emptyCard('Nothing is at this address. It may have moved or been removed.', action('Go to Home', 'home', { href: '#/home' }))}</div>`;

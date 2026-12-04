@@ -306,9 +306,9 @@ try {
   await click('#canvas .mbox[data-part="order-server"]');
   check('a click selects a part without moving the map', await selected() === 'order-server' && await transform() === before, `${await selected()} ${before} → ${await transform()}`);
   check('…and its details say its connections in words, inside each part\'s row', (await run(`document.querySelector('#compdetail .conns:not(.thru)').textContent`)).includes('saves orders in Saved orders'), await run(`document.querySelector('#compdetail .conns:not(.thru)')?.innerText`));
-  check('…each connection row only opens and closes, with the one marker; a link inside it goes to the part', await run(`(() => { const row = document.querySelector('#compdetail .conns:not(.thru) > li details'), s = row.querySelector('summary');
+  check('…each connection row only opens and closes, with the one marker; the map button beside it goes to the part', await run(`(() => { const row = document.querySelector('#compdetail .conns:not(.thru) > li details'), s = row.querySelector('summary');
     const b = getComputedStyle(s, '::before'); if (s.querySelector('a') || b.borderBottomStyle !== 'solid') return false;
-    const was = location.hash; s.click(); const a = row.querySelector('a[href^="#/map/"]'); return row.open && location.hash === was && !!a && !!a.offsetParent; })()`),
+    const was = location.hash; s.click(); const a = row.parentElement.querySelector(':scope > a.btn.icon[href^="#/map/"]'); return row.open && location.hash === was && !!a && !!a.offsetParent && /on the map$/.test(a.getAttribute('aria-label')); })()`),
     await run(`document.querySelector('#compdetail .conns:not(.thru) > li')?.innerHTML.slice(0, 200)`));
   check('…marking it and its neighbours, fading the rest', await run(`document.querySelector('#canvas .mbox[data-part="order-pages"]').classList.contains('dim')`) === false
     && await run(`[...document.querySelectorAll('#canvas .medge.on')].length`) === 2, String(await run(`[...document.querySelectorAll('#canvas .medge.on')].length`)));
@@ -415,7 +415,7 @@ try {
   await run(`document.querySelector('#files-order-server [data-fpart]').scrollIntoView({block: 'center'})`);
   await click('#files-order-server [data-fpart]');
   check('…and opening another part closes it', JSON.stringify(await openParts()) === '["files-order-server"]', JSON.stringify(await openParts()));
-  check('Files: every part\'s count in one format ("20 files · 4 described", "2 files · all described")', await run(`[...document.querySelectorAll('.fsecs .fcount')].every(c => /^\\d+ files?( · (\\d+|all) described)?$/.test(c.textContent))`),
+  check('Files: every part\'s count in one format ("20 files", "20 files · 4 not described")', await run(`[...document.querySelectorAll('.fsecs .fcount')].every(c => /^\\d+ files?( · \\d+ not described)?$/.test(c.textContent))`),
     JSON.stringify(await run(`[...new Set([...document.querySelectorAll('.fsecs .fcount')].map(c => c.textContent.replace(/\\d+/g, 'n')))]`)));
   // One disclosure marker everywhere: the chevron the app's other disclosures use, on the areas and parts here too.
   const chevron = sel => run(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return 'missing'; const b = getComputedStyle(e, '::before');
@@ -428,7 +428,7 @@ try {
     && await run(`document.querySelector('.fsec[data-area="for-the-bakery"] [data-farea]').getAttribute('aria-expanded')`) === 'true', JSON.stringify(await openAreas()));
   await click('#files-order-list [data-fpart]');
   check('…each part says how many files it has and how many are described', await run(`[...document.querySelectorAll('.fsecs .fpart[id]')].every(p => /\\d+ files?( · \\d+ described)?/.test(p.querySelector('.fcount')?.textContent || ''))`));
-  check('…counting the described files', (await run(`document.querySelector('#files-order-pages .fcount').textContent`)) === '20 files · all described', await run(`document.querySelector('#files-order-pages .fcount').textContent`));
+  check('…counting the described files: said only when some aren’t ("all described" everywhere was noise)', (await run(`document.querySelector('#files-order-pages .fcount').textContent`)) === '20 files', await run(`document.querySelector('#files-order-pages .fcount').textContent`));
   check('…a folder\'s words on its heading, its pictures quietly "not code"', await run(`(() => { const g = [...document.querySelectorAll('#files-order-pages .fgroup')].find(g => g.querySelector('.fdir').textContent.includes('cakes'));
     return g.querySelector('.fdir').textContent.includes('a picture of each cake') && [...g.querySelectorAll('li .fr')].every(f => f.textContent === 'Not code, no description needed'); })()`));
   // A folder inside the described one (given here in the page's data): its heading doesn't say the words again.
@@ -570,16 +570,16 @@ try {
       await run(`[...document.querySelectorAll('#compdetail .conns:not(.thru) > li')].map(li => li.querySelector('summary').textContent).join(' | ')`));
     await go(`#/map/root/${busiest}`);
     const conns = () => run(`[...document.querySelectorAll('#compdetail .conns:not(.thru) > li')].filter(li => li.offsetParent).map(li => li.querySelector('summary').textContent.trim())`);
-    const shortList = await conns(), heading = await run(`document.querySelector('#compdetail .conns:not(.thru)').closest('section').querySelector('h3 .n')?.textContent`);
+    const shortList = await conns(), heading = await run(`document.querySelector('#compdetail .conns:not(.thru)').closest('section').querySelector('h3 .cnt')?.textContent`);
     const allBtn = () => run(`document.querySelector('#compdetail button[data-allconns]')?.textContent.trim()`);
     check('large map: connections: one row per part in one format, the six most-linked, then "Show all"', shortList.length === 6 && shortList.every(t => /^[→←⇄] .+ \d+[\s\u00a0]links?$/.test(t) && !t.includes('·'))
       && await allBtn() === 'Show all', JSON.stringify([shortList, heading, await allBtn()]));
     await run(`document.querySelector('#compdetail button[data-allconns]').focus()`);
     await key('Enter', 'Enter', 13);
     const longList = await conns(), names = longList.map(t => t.replace(/^[→←⇄] /, '').replace(/ \d+[\s\u00a0]links?$/, ''));
-    check('…"Show all" (by keyboard) shows the rest in place, the order kept, each part once, as many as the heading says', longList.length === +heading && JSON.stringify(longList.slice(0, 6)) === JSON.stringify(shortList)
+    check('…"Show all" (by keyboard) shows the rest in place, the order kept, each part once, as many as the heading says', longList.length === parseInt(heading) && JSON.stringify(longList.slice(0, 6)) === JSON.stringify(shortList)
       && new Set(names).size === names.length && await run(`document.querySelector('#compdetail button[data-allconns]').getAttribute('aria-expanded')`) === 'true', JSON.stringify(longList));
-    check('…a row\'s name keeps 12 px from its count', await run(`[...document.querySelectorAll('#compdetail .conns:not(.thru) > li summary')].every(s => { const n = s.querySelector('.n').getBoundingClientRect(), r = document.createRange();
+    check('…a row\'s name keeps 12 px from its count', await run(`[...document.querySelectorAll('#compdetail .conns:not(.thru) > li summary')].every(s => { const n = s.querySelector('.cnt').getBoundingClientRect(), r = document.createRange();
       r.selectNodeContents(s.querySelector('.cname')); return [...r.getClientRects()].filter(x => x.bottom > n.top && x.top < n.bottom).every(x => n.left - x.right >= 12); })`));
     const chev = await run(`(() => { const st = document.createElement('style'); st.textContent = '.t-nomark::before{content:none!important}'; document.head.append(st);
       const out = [...document.querySelectorAll('#compdetail .conns:not(.thru) summary, #compdetail details.authored > summary')].filter(el => !el.parentElement.open).map(el => { const b = getComputedStyle(el, '::before'), s = document.createElement('span');
@@ -589,7 +589,7 @@ try {
         const g = p.getBoundingClientRect(); p.remove(); s.remove(); el.classList.remove('t-nomark'); return Math.round((c.top + c.height / 2 - g.top - g.height / 2) * 10) / 10; });
       st.remove(); return out.every(x => Math.abs(x) <= 2) ? 'ok' : JSON.stringify(out.slice(0, 8)); })()`);
     check('…each row\'s chevron on the centre of its words\' first line, like the other disclosures (2 px or less)', chev === 'ok', chev);
-    check('…each count kept on one line', await run(`[...document.querySelectorAll('#compdetail .conns:not(.thru) > li')].every(li => getComputedStyle(li.querySelector('summary .n')).whiteSpace === 'nowrap')`));
+    check('…each count kept on one line', await run(`[...document.querySelectorAll('#compdetail .conns:not(.thru) > li')].every(li => getComputedStyle(li.querySelector('summary .cnt')).whiteSpace === 'nowrap')`));
     check('…its button now "Show fewer"', await allBtn() === 'Show fewer', await allBtn());
     await key('Enter', 'Enter', 13);
     check('…which folds them again', (await conns()).length === 6 && await allBtn() === 'Show all', JSON.stringify([await conns(), await allBtn()]));
@@ -604,8 +604,8 @@ try {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
     const short = await run(`children('root').find(id => { const n = ${rowsOf}(id); return n > 1 && n <= 6; })`);
     await go(`#/map/root/${short}`);
-    check('large map: the Connections heading always says how many, also when all are shown', await run(`(() => { const h = document.querySelector('#compdetail .conns:not(.thru)').closest('section').querySelector('h3 .n');
-      return !!h && +h.textContent === document.querySelectorAll('#compdetail .conns:not(.thru) > li').length; })()`));
+    check('large map: the Connections heading always says how many, also when all are shown', await run(`(() => { const h = document.querySelector('#compdetail .conns:not(.thru)').closest('section').querySelector('h3 .cnt');
+      return !!h && parseInt(h.textContent) === document.querySelectorAll('#compdetail .conns:not(.thru) > li').length; })()`));
     // An outside service reached through a part in another area: its details list each part that reaches it that way
     // once, a row that opens to what it goes through ("Classes", with "through 3 parts" at its right), never the same phrase row after
     // row; and its box, its details and the list view say "Used by" the same way: the parts that use it directly, then
@@ -615,7 +615,7 @@ try {
     await go(`#/map/root/${svc}`);
     const via = await run(`(() => { const s = [...document.querySelectorAll('#compdetail h3')].find(h => /^Reached through/.test(h.textContent))?.closest('section'); if (!s) return null;
       const rows = [...s.querySelectorAll(':scope > ul > li')], lead = rows.map(li => [...(li.querySelector('summary') || li).children].map(x => x.textContent.trim()).join(' · '));
-      return {n: +s.querySelector('h3 .n')?.textContent, rows: rows.length, lead, opens: rows.every(li => li.querySelector('details > summary') && li.querySelector('details ul li'))}; })()`);
+      return {n: parseInt(s.querySelector('h3 .cnt')?.textContent), rows: rows.length, lead, opens: rows.every(li => li.querySelector('details > summary') && li.querySelector('details ul li'))}; })()`);
     // An owner's review found "/orders list today" in file descriptions shown as a chip for "/orders" and plain
     // words after it. A command the project's pages name whole is one chip wherever text mentions it.
     const slash = await run(`rich('Handles /class join for students and /self host live, not /opt/data or a bare /class. /self host picks a room.')`);
@@ -626,7 +626,7 @@ try {
       && via.lead.every(t => /^.+ · through \d+ parts?$/.test(t.replace(/ /g, ' '))) && new Set(via.lead.map(t => t.split(' · ')[0])).size === via.rows, JSON.stringify([via, who]));
     const usedLine = who.by ? `Used by ${who.direct} · ${who.by} more through ${who.direct === 1 ? 'it' : 'them'}` : `Used by ${who.direct}`;
     check('…its box, its details and the list view say "Used by" one way', await run(`document.querySelector('#canvas .mbox[data-part="${svc}"] .mused')?.textContent.replace(/\\u00a0/g, ' ')`) === usedLine
-      && await run(`+document.querySelector('#compdetail .conns:not(.thru)')?.closest('section').querySelector('h3 .n')?.textContent`) === who.direct,
+      && await run(`parseInt(document.querySelector('#compdetail .conns:not(.thru)')?.closest('section').querySelector('h3 .cnt')?.textContent)`) === who.direct,
       JSON.stringify([usedLine, await run(`document.querySelector('#canvas .mbox[data-part="${svc}"] .mused')?.textContent`)]));
     await click('[data-mapview="list"]'); await settle();
     check('…the list view too', (await run(`(() => { const card = [...document.querySelectorAll('.mcards .mcard')].find(c => c.querySelector('.mct')?.getAttribute('href').endsWith('/${svc}'));
@@ -693,7 +693,7 @@ try {
     check('large map: choosing a part with no connections on its level fades nothing', await run(`document.querySelectorAll('#canvas .mbox.dim').length`) === 0);
     await go('#/map/root');
     await click('#canvas .mbox[data-part="classes"]');
-    check('large map: selecting a part tags the parts it connects to with a direction and how many links (the words are in the details)', /^→ \d+ links?$/.test(await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`) || ''),
+    check('large map: selecting a part tags the parts it connects to with a direction and how many links, the unit in its tooltip (the words are in the details)', /^→ \d+$/.test(await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`) || '') && /^\d+ links?$/.test(await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.title`) || ''),
       await run(`document.querySelector('#canvas .mbox[data-part="data-and-settings"] .mtag')?.textContent`));
     for (const theme of ['dark', 'light']) {
       await run(`document.documentElement.dataset.theme = '${theme}'`); await sleep(150);

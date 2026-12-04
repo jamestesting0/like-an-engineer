@@ -1186,6 +1186,9 @@ def needs_to_run(root):
          "  - RESEND_API_KEY: lets the order server send emails through Resend.\n"
          "  - `SHOP_SECRET_KEY`: signs the order pages' sessions.\n"
          "- **Outside services:** Resend for emails.\n"
+         # A label whose sentence is all in brackets, then a list: it once showed a bare ":".
+         "- **Test settings** (all in a `.env.test` file next to the code, never in git):\n"
+         "  - `TEST_DATABASE_URL`: the throwaway database the tests use.\n"
          "- **Where it runs:** a small rented server; a release copies the code there and restarts it.\n\n## How to run it\n"
          # A block of commands as agents write them: one runs over three lines with "\", with long flags.
          "Run the database tests (this computer, with Docker):\n\n```sh\ndocker run --detach --rm --name corner-bakery-test-database \\\n"

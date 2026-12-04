@@ -16,7 +16,7 @@ function entry(l, solo, dated){
   if (l.notChecked) { const what = shortClause(l.notCheckedWhat || ''); bits.push(`<span class="nc"><span class="t-warn">${icon('alert')}</span><span>Not checked${what ? ': ' + rich(what) : ''}</span></span>`); }
   if (l.stamped && !l.checkpoint) bits.push(`<span><span class="t-warn">${icon('alert')}</span>Not saved yet</span>`);
   if (l.undoRequested) bits.push('<span>Undo requested · waiting for agent</span>');
-  return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${dated && l.date.slice(0, 10) !== D.now.slice(0, 10) ? fmtShort(l.date) : fmtTime(l.date)}</time><div>
+  return `<article class="entry" id="${l.id}"><time datetime="${l.date}">${dated ? fmtAt(l.date, true) : fmtTime(l.date)}</time><div>
     <p class="t"><a href="#/activity/${l.id}">${rich(l.title)}</a></p>
     <div class="proof"><span class="kind">${esc(l.type)}${l.origin ? ' · before LAE' : ''}${f ? ` · ${rich(f.title)}` : ''}</span>${bits.join('')}</div>
   </div></article>`;
@@ -35,10 +35,10 @@ function entryFull(l){
       ${live ? `<p class="small">This change is live at ${esc(D.live.where)}. Undoing it here doesn’t change the live version until the next release.</p>` : ''}
       ${cant.length ? `<p class="small">Not undone by this: ${cant.join('; ')}.</p>` : ''}
       ${disclosure('Files', `<p class="mono" style="margin-top:6px">${fs.map(esc).join(', ')}</p>`)}
-      <div class="actions" style="margin-top:10px"><button class="btn primary small" type="button" data-undo-ask="${l.id}">Ask your agent to undo this</button><button class="btn quiet small" type="button" data-undo-cancel="1">Cancel</button></div></div>`;
+      <div class="actions" style="margin-top:10px"><button class="btn primary small" type="button" data-undo-ask="${l.id}">Ask your agent to undo this</button><button class="btn quiet small" type="button" data-undo-cancel="1">${icon('close')}Cancel</button></div></div>`;
   }
   // The page's h1 is the entry's title, so the entry starts with what kind of work it was.
-  return `<article class="entry solo" id="${l.id}"><time datetime="${l.date}">${fmtShort(l.date)}, ${fmtTime(l.date)}</time><div>
+  return `<article class="entry solo" id="${l.id}"><time datetime="${l.date}">${fmtAt(l.date)}</time><div>
     <div class="meta" style="margin-bottom:4px"><span class="kind">${esc(l.type)}</span>${hist ? chip('From project history', 'accent') : ''}${l.status==='in-progress' ? chip('In progress', 'info') : ''}${l.undoRequested ? chip('Undo requested · waiting for agent') : ''}${f ? `<a href="#/features/${f.slug}">${rich(f.title)}</a>` : ''}</div>
     ${l.release && /^Version \S+ is live \(.*\)\.$/.test(l.summary) ? '' /* `lae release` writes this summary; it repeats the title */ : `<p class="sum">${ownerRich(l.summary, {commands:true})}</p>`}
     ${l.workflow ? `<p class="proofline"><span class="t-muted">${icon('workflow')}</span><span>Followed the workflow <a href="#/workflows/${l.workflow.id}/versions/${l.workflow.version}">${wf ? rich(wf.title) : esc(l.workflow.id)}, version ${l.workflow.version}</a></span></p>` : ''}
@@ -60,7 +60,7 @@ const historyHref = k => k === 'all' ? '#/history' : `#/history/${k}`;
 const historyCrumb = fallback => `<a class="crumb" href="${historyHref(UI.historyFilter || fallback)}">${icon('back')}History</a>`;
 function historyHead(cur){
   const miss = missingReasons().length;
-  return `<div class="head"><h1>History</h1>${cur === 'decisions' && miss ? `<a class="btn primary" href="#/decisions/review">Add ${plural(miss, 'reason')}</a>` : ''}</div>
+  return `<div class="head"><h1>History</h1>${cur === 'decisions' && miss ? action(`Add ${plural(miss, 'reason')}`, 'plus', { href: '#/decisions/review' }) : ''}</div>
     ${tabBar('History', HISTORY.map(([k, l]) => [k, historyHref(k), l]), cur)}`;
 }
 // Grouped by day, newest first.
@@ -71,7 +71,7 @@ function vHistory(filter){
   filter = HISTORY.some(([k]) => k === filter) ? filter : 'all';
   UI.historyFilter = filter;
   if (filter === 'decisions') return vDecisions();
-  if (!D.log.length && (filter === 'work' || !D.decisions.length)) return `<div class="page">${historyHead(filter)}<section class="panel empty">Nothing recorded yet. Your agent adds each piece of work here when it finishes it, and each decision with why it was made.</section></div>`;
+  if (!D.log.length && (filter === 'work' || !D.decisions.length)) return `<div class="page">${historyHead(filter)}${emptyCard(`Nothing recorded yet. Your agent adds each piece of work here when it finishes it, and each decision with why it was made.`)}</div>`;
   const unrecorded = D.unrecorded.length ? `<p class="small soft ico" style="margin:-8px 0 16px"><span class="t-warn">${icon('alert')}</span><span>Not written up yet: ${plural(D.unrecorded.length,'earlier conversation')}${D.outside ? `, ${D.outside.n} changes ${esc(D.outside.who)} made outside LAE` : ''}. Waiting for agent.</span></p>` : '';
   return `<div class="page">${historyHead(filter)}${unrecorded}${filter === 'work' ? workList() : timeline()}</div>`;
 }
@@ -82,7 +82,7 @@ function workList(){
   let months = '';
   if (dated && !filtered && items.length > shown.length) { const ks = [...new Set(items.slice(shown.length).map(l => l.date.slice(0, 7)))];
     months = `<section class="panel" style="margin-top:22px" aria-labelledby="h-earlier">${cardHead('Earlier, by month', '', 'h-earlier')}<ul class="list">${ks.map(k => { const ls = items.filter(l => l.date.startsWith(k)), rel = ls.filter(l => l.type === 'Release').length, fix = ls.filter(l => l.type === 'Bug fix').length;
-      return `<li><button type="button" class="linkbtn" data-month="${k}">${monthName(k)}</button> <span class="small soft">· ${plural(ls.length,'piece of work','pieces of work')}${rel ? ' · ' + plural(rel,'release') : ''}${fix ? ' · ' + plural(fix,'bug fix','bug fixes') : ''}</span></li>`; }).join('')}</ul></section>`; }
+      return `<li><button type="button" class="rowlink rowbtn" data-month="${k}"><span class="t">${monthName(k)}</span> <span class="small soft">· ${plural(ls.length,'piece of work','pieces of work')}${rel ? ' · ' + plural(rel,'release') : ''}${fix ? ' · ' + plural(fix,'bug fix','bug fixes') : ''}</span></li>`; }).join('')}</ul></section>`; }
   return `${collBar('activity', items.length, D.log.length)}${list}${moreRow('act', shown.length, items.length, 20)}${months}`;
 }
 /* Work, with the decisions made along the way at their time. A decision only proposed isn't history yet: it waits
@@ -102,7 +102,7 @@ function decisionEntry(d){
   return `<article class="entry" data-kind="decision" id="${d.id}"><time datetime="${d.at}">${fmtTime(d.at)}</time><div>
     <p class="t"><a href="#/decisions/${d.id}">${rich(d.title)}</a></p>
     <div class="proof"><span class="kind">Decision${d.feature ? ` · ${rich(feat(d.feature).title)}` : ''}</span>${decStateChip(d)}</div>
-    <p class="why"><span class="t-${tone}">${reasonLabel(d)}${d.whyFrom ? `, ${rich(fileCode(d.whyFrom[0].toLowerCase() + d.whyFrom.slice(1)))}` : ''}</span>${d.why ? ` · ${studyRefs(rich(fileCode(wordCut(d.why, 130))))}` : ''}</p>
+    <p class="why">${tone === 'muted' ? `<span class="soft">${reasonLabel(d)}${d.whyFrom ? `, ${rich(fileCode(d.whyFrom[0].toLowerCase() + d.whyFrom.slice(1)))}` : ''}</span>` : chip(reasonLabel(d), tone)}${d.why ? ` · ${studyRefs(rich(fileCode(wordCut(d.why, 130))))}` : ''}</p>
   </div></article>`;
 }
 function vEntry(id){
@@ -116,27 +116,27 @@ function vPrefs(){
   const ps = many ? D.prefs.filter(p => UI.showRetired || p.status !== 'retired').slice().sort((a, b) => ORDP[a.status] - ORDP[b.status]) : D.prefs;
   return `<div class="page">${historyCrumb('decisions')}<div class="head"><h1>Preferences and house rules</h1></div>
   <section class="panel"><table class="reqs"><thead><tr><th>ID</th><th>${mixed ? 'Preference or house rule' : D.prefs.every(p => p.rule) ? 'House rule' : 'Preference'}</th><th>Source</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
-  ${ps.map(p => { const [l,tn] = PSTAT[p.status]; return `<tr><td><span class="id">${esc(p.id)}</span></td><td>${p.plain ? `${rich(p.plain)}${disclosure('Technical detail', `<p>${rich(fileCode(p.text))}</p>`, 'more small')}` : rich(fileCode(p.text))}${mixed && p.rule ? '<span class="small muted kindline">House rule</span>' : ''}${p.conflict ? `<br><span class="small t-bad">Conflicts with ${p.conflict}</span>` : ''}</td><td class="small soft srccol">${rich(fileCode(p.source))}</td><td>${tn==='muted' ? `<span class="small soft">${l}</span>` : `${chip(l, tn)}`}</td><td>${p.status === 'adopted' ? `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="retired">Retire</button>` : p.status !== 'retired' ? `<button class="btn small" type="button" data-pref="${p.id}" data-to="adopted">Adopt</button>` : `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="adopted">Adopt again</button>`}</td></tr>`; }).join('')}
-  </tbody></table>${many && retired ? `<p class="small" style="padding:12px 18px"><button class="linkbtn" type="button" data-retired="1">${UI.showRetired ? 'Hide' : 'Show'} retired (${retired})</button></p>` : ''}</section></div>`;
+  ${ps.map(p => { const [l,tn] = PSTAT[p.status]; return `<tr><td><span class="id">${esc(p.id)}</span></td><td>${p.plain ? `${rich(p.plain)}${disclosure('Technical detail', `<p>${rich(fileCode(p.text))}</p>`, 'more small')}` : rich(fileCode(p.text))}${mixed && p.rule ? '<span class="small muted kindline">House rule</span>' : ''}${p.conflict ? `<br><span class="small t-bad">Conflicts with ${p.conflict}</span>` : ''}</td><td class="small soft srccol" data-label="Source">${rich(fileCode(p.source))}</td><td data-label="Status">${chip(l, tn === 'muted' ? '' : tn)}</td><td>${p.status === 'adopted' ? `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="retired" aria-label="Retire ${esc(p.id)}">${icon('minus')}Retire</button>` : p.status !== 'retired' ? `<button class="btn small" type="button" data-pref="${p.id}" data-to="adopted" aria-label="Adopt ${esc(p.id)}">Adopt</button>` : `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="adopted" aria-label="Adopt ${esc(p.id)} again">${icon('undo')}Adopt again</button>`}</td></tr>`; }).join('')}
+  </tbody></table>${many && retired ? `<p style="padding:12px 18px">${action(`${UI.showRetired ? 'Hide' : 'Show'} retired (${retired})`, UI.showRetired ? 'less' : 'down', { attrs: 'data-retired="1"' })}</p>` : ''}</section></div>`;
 }
 /* History's Decisions: the ledger, an index beside the decision selected. `#/decisions/<id>` opens it selected. */
 function vDecisions(id){
   if (id === 'review') return vReview();
   if (id === 'preferences') return vPrefs();
-  const prefs = `<p class="small ldfoot"><a href="#/decisions/preferences">Preferences and house rules</a> <span class="muted">${D.prefs.length}</span></p>`;
-  if (!D.decisions.length) return `<div class="page">${historyHead('decisions')}<section class="panel"><p class="empty">No decisions recorded yet. Your agent records important choices here, with the reason and what they mean for you.</p>${prefs}</section></div>`;
-  // In one column the list and a decision are separate views, so tapping one shows it instead of a page further down.
-  const one = single(), alone = one && id && D.decisions.find(x => x.id === id);
+  const prefs = `<p class="ldfoot">${action(`Preferences and house rules ${countBadge(D.prefs.length, ['preference or house rule', 'preferences and house rules'])}`, 'go', { href: '#/decisions/preferences' })}</p>`;
+  if (!D.decisions.length) return `<div class="page">${historyHead('decisions')}<section class="panel">${emptyLine(`No decisions recorded yet. Your agent records important choices here, with the reason and what they mean for you.`)}${prefs}</section></div>`;
+  // A decision opens as its own page, with a crumb back to the list, as every other record does (a piece of work, a
+  // client note, a plan).
+  const alone = id && D.decisions.find(x => x.id === id);
   if (alone) return `<div class="page">${historyCrumb('decisions')}${decisionDetail(alone, true)}</div>`;
   const replaced = D.decisions.filter(x => x.status === 'replaced').length, pool = D.decisions.filter(x => UI.showReplaced || x.status !== 'replaced' || x.id === id);
   const items = collApply('decisions', pool, {text:d => d.title + ' ' + d.summary, reason:d => d.reason, by:d => d.by, feature:d => d.feature || '', sortKey:{date:d => d.iso, title:d => d.title}});
-  const d = id ? items.find(x => x.id === id) : one ? null : items[0], shown = items.slice(0, Math.max(UI.decLimit, d ? items.indexOf(d) + 1 : 0));
+  const shown = items.slice(0, UI.decLimit);
   return `<div class="page">${historyHead('decisions')}${collBar('decisions', items.length, pool.length)}
   <div class="ld">
-    <section class="panel">${items.length ? `<ul class="list">${shown.map(x => `<li><a href="#/decisions/${x.id}" ${d && x.id===d.id?'aria-current="true"':''}><span class="t">${rich(x.title)}</span><span class="meta" style="margin-top:4px"><span>${esc(x.decided)} · ${esc(x.date)}</span><span class="t-${REASON[x.reason][1]}">${reasonLabel(x)}</span>${decStateChip(x)}</span></a></li>`).join('')}</ul>` : noResults()}
+    <section class="panel">${items.length ? `<ul class="list">${shown.map(x => `<li><a href="#/decisions/${x.id}"><span class="t">${rich(x.title)}</span><span class="meta" style="margin-top:4px"><span>${esc(x.decided)} · ${esc(x.date)}</span>${REASON[x.reason][1] === 'muted' ? `<span>${reasonLabel(x)}</span>` : chip(reasonLabel(x), REASON[x.reason][1])}${decStateChip(x)}</span></a></li>`).join('')}</ul>` : noResults()}
       ${items.length > shown.length ? `<div class="morerow" style="padding:0 18px 14px"><button class="btn small" type="button" data-more="dec">Show ${Math.min(30, items.length - shown.length)} more</button><span class="small muted">${shown.length} of ${items.length}</span></div>` : ''}
-      ${replaced ? `<p class="small" style="padding:0 18px 14px"><button class="linkbtn" type="button" data-replaced="1">${UI.showReplaced ? 'Hide' : 'Show'} replaced decisions (${replaced})</button></p>` : ''}${prefs}</section>
-    ${d ? decisionDetail(d) : one ? '' : `<section class="panel empty">${items.length ? 'Select a decision.' : 'No decision selected.'}</section>`}
+      ${replaced ? `<p style="padding:0 18px 14px">${action(`${UI.showReplaced ? 'Hide' : 'Show'} replaced decisions (${replaced})`, UI.showReplaced ? 'less' : 'down', { attrs: 'data-replaced="1"' })}</p>` : ''}${prefs}</section>
   </div></div>`;
 }
 /* `alone`: the decision is the whole page (one column), so its title is the page's heading. */
@@ -163,9 +163,9 @@ function decideRow(d){
   if (d.notThis.length) return `<p class="small decided" id="dec-said" tabindex="-1">You said not this: “${rich(d.notThis.at(-1))}” <span class="soft">· Waiting for agent</span></p>`;
   const asking = UI.decNot === d.id;
   return `<section class="decide" aria-label="Your decision"><div class="actions"><span class="t-warn small decide-st">${icon('alert')}Waiting for your decision</span>
-      <button class="btn primary" type="button" data-dec-accept="${d.id}">${icon('check')}Accept</button><button class="btn quiet" type="button" data-dec-not="${d.id}" aria-expanded="${asking}">Not this</button></div>
+      <button class="btn primary" type="button" data-dec-accept="${d.id}">${icon('check')}Accept</button><button class="btn quiet" type="button" data-dec-not="${d.id}" aria-expanded="${asking}">${icon('close')}Not this</button></div>
     ${asking ? `<form id="dec-not" data-dec="${d.id}" class="note"><label class="lbl" for="dec-why">Why not?</label><textarea id="dec-why" rows="3"></textarea>
-      <div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Tell your agent</button><button class="btn quiet small" type="button" data-dec-not-cancel="${d.id}">Cancel</button></div></form>` : ''}</section>`;
+      <div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Tell your agent</button><button class="btn quiet small" type="button" data-dec-not-cancel="${d.id}">${icon('close')}Cancel</button></div></form>` : ''}</section>`;
 }
 function vReview(){
   const all = D.decisions.filter(d => d.reason === 'unknown' || d.reviewDraft), items = all.slice(0, 10);
@@ -174,6 +174,6 @@ function vReview(){
     ${items.map(d => `<div style="padding:18px 22px;border-bottom:1px solid var(--line2)"><p class="meta"><span>${esc(d.decided)} · ${esc(d.date)}</span>${chip(d.reviewDraft ? 'Agent draft · added later' : 'Original reason unknown', 'warn')}</p>
       <h2 style="margin:8px 0 4px">${rich(d.title)}</h2><p class="small soft" style="margin-bottom:10px">${rich(d.summary)}</p>
       <label class="lbl" for="rv-${d.id}">Reason</label><textarea id="rv-${d.id}" data-review="${d.id}" rows="2" placeholder="${esc(bare(d.hint || ''))}">${esc(d.reviewDraft || '')}</textarea></div>`).join('')}
-    <div class="actions" style="padding:16px 22px"><button class="btn primary" type="submit">Save</button><a class="btn" href="#/history/decisions">Discard</a><button class="btn quiet" type="button" data-draft-rest="1">Ask agent to draft the empty ones</button></div>
-  </form>` : `<section class="panel empty">Every decision has a reason.</section>`}</div>`;
+    <div class="actions" style="padding:16px 22px"><button class="btn primary" type="submit">Save</button><a class="btn" href="#/history/decisions">Discard</a><button class="btn quiet" type="button" data-draft-rest="1">${icon('note')}Ask agent to draft the empty ones</button></div>
+  </form>` : `${emptyCard(`Every decision has a reason.`)}`}</div>`;
 }

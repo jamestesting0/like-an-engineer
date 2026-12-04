@@ -71,11 +71,11 @@ const lae = (...args) => execFileSync(python, ['-m', 'lae', ...args], { cwd: roo
 
 // --- the list, and procedures moved here from How it works ---
 await go('#/workflows');
-const groups = await run(`[...document.querySelectorAll('#main h2')].map(h => h.textContent)`);
+const groups = await run(`[...document.querySelectorAll('#main h2')].map(h => h.firstChild.textContent.trim())`);  // without each group's count badge
 check('the list groups what waits for you, what is in use and the documented procedures', groups.join('|') === 'Waiting for you|In use|Documented procedures', groups.join('|'));
 // A workflow in use with a new version waiting was listed twice, under Waiting for you and under In use.
 const listed = await run(`Object.fromEntries([...document.querySelectorAll('#main section.panel')].filter(x => x.querySelector('h2'))
-  .map(x => [x.querySelector('h2').textContent, [...x.querySelectorAll('a.rowlink')].map(a => [a.querySelector('.t').textContent, a.querySelector('p').textContent])]))`);
+  .map(x => [x.querySelector('h2').firstChild.textContent.trim(), [...x.querySelectorAll('a.rowlink')].map(a => [a.querySelector('.t').textContent, a.querySelector('p').textContent])]))`);
 check('each workflow is listed once: one in use with a new version waiting is under In use, and says so', listed['Waiting for you'].map(([t]) => t).join() === 'Put a new version live'
   && await run(`document.querySelectorAll('#main a[href="#/workflows/add-a-cake"]').length`) === 1
   && listed['In use'].some(([t, line]) => t === 'Add a cake to the order page' && line.startsWith('Version 1 · version 2 waiting for you')), JSON.stringify(listed));
@@ -259,7 +259,7 @@ w = await wf('put-it-live');
 check('Retire with a reason takes it out of every coding app and keeps the record', w.status === 'retired' && !existsSync(join(root, '.claude/skills/put-it-live'))
   && (await text('.verrow')).includes('We release from the hosting dashboard now'));
 await go('#/workflows');
-check('…and the list folds it under Retired and declined', await run(`(() => { const d = [...document.querySelectorAll('#main details.group')].find(x => x.querySelector('h2').textContent === 'Retired and declined'); return !!d && !d.open && d.textContent.includes('Put a new version live'); })()`));
+check('…and the list folds it under Retired and declined', await run(`(() => { const d = [...document.querySelectorAll('#main details.group')].find(x => x.querySelector('h2').firstChild.textContent.trim() === 'Retired and declined'); return !!d && !d.open && d.textContent.includes('Put a new version live'); })()`));
 
 // --- taking back an approval the agent recorded from a chat ---
 const ack = (await state()).acks.find(a => a.kind === 'workflow-approve');
@@ -275,7 +275,7 @@ await go('#/workflows/weekly-order-summary');
 check('the workflow\'s page says the approval was taken back, not that your agent is still writing it',
   (await text('.verrow')).includes('Version 1 · approval taken back') && !(await text('#main')).includes('still writing'), await text('.verrow'));
 await go('#/workflows');
-check('…and the list files it under Not in use yet', await run(`(() => { const s = [...document.querySelectorAll('#main section, #main details')].find(x => x.querySelector('h2')?.textContent === 'Not in use yet');
+check('…and the list files it under Not in use yet', await run(`(() => { const s = [...document.querySelectorAll('#main section, #main details')].find(x => x.querySelector('h2')?.firstChild.textContent.trim() === 'Not in use yet');
   return !!s && s.innerText.includes('Prepare the weekly order summary') && s.innerText.includes('Approval taken back'); })()`));
 
 // --- phone ---

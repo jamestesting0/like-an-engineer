@@ -31,8 +31,10 @@ function shell(route){
   const p = D.pending, rec = D.settings.recording;
   document.getElementById('bridge').innerHTML = p.length
     ? `<strong>Waiting for agent · ${p.length}</strong><p>Sent with your next message.</p><ul><li>${rich(pendingText(p.at(-1)))}</li>${p.length > 1 ? `<li>and ${p.length - 1} more</li>` : ''}</ul><button class="btn small" type="button" id="copy-ai">${icon('copy')}Copy a message for your agent</button>`
-    : `<strong>Your agent has seen everything you did here</strong>`;
-  if (rec !== 'assisted') document.getElementById('bridge').insertAdjacentHTML('beforeend', `<p style="margin-top:8px">Recording: ${rec === 'paused' ? 'paused' : 'on request'}</p>`);
+    : '';
+  if (rec !== 'assisted') document.getElementById('bridge').insertAdjacentHTML('beforeend', `<p${p.length ? ' style="margin-top:8px"' : ''}>Recording: ${rec === 'paused' ? 'paused' : 'on request'}</p>`);
+  // The card speaks only when something is waiting or recording isn't on: "seen everything" on every page was noise.
+  document.getElementById('bridge').hidden = !p.length && rec === 'assisted';
   const top = document.getElementById('top-needs'); top.textContent = n ? `${n} need you` : ''; top.hidden = !n;
   document.getElementById('top-title').textContent = D.project.name || 'Like an Engineer';
 }

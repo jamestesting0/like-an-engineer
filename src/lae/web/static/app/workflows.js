@@ -143,7 +143,7 @@ function wfStepDetail(w, steps, n){
 /* Map or Steps for one version. `key` names it for the diagram's scroll position: the workflow, or `<id>@v<n>`. */
 function wfFlow(w, steps, key, sel, top = ''){
   const changed = key.includes('@') ? new Set() : wfChanged(w), leaves = steps.some(s => s.does);
-  if (!steps.length) return `<section class="panel">${top}<p class="empty">No steps yet. Your agent writes them.</p></section>`;
+  if (!steps.length) return `<section class="panel">${top}${emptyLine(`No steps yet. Your agent writes them.`)}</section>`;
   const n = steps.some(s => s.n === sel) ? sel : steps[0].n;
   // The list marks the selected step too, and a click or Enter on another selects it, as on the map.
   if (UI.flowView === 'steps') return `<section class="panel" aria-label="Steps">${top}<div style="padding:4px 20px 14px"><ol class="steps wfsteps" data-wf="${key}">${steps.map(s => `<li data-wstep="${s.n}" tabindex="0"${s.n === n ? ' class="sel" aria-current="step"' : ''}><span>${rich(s.text)}${changed.has(s.n) ? ' ' + chip('Changed', 'accent') : ''}${s.branches.map(b => `<br><span class="small soft">${branchText(b)}</span>`).join('')}${s.does ? `<br><span class="small lvline">${icon('leaves')}<span>${rich(cap(s.does))}, only after ${rich(s.stop)}</span></span>` : ''}</span><span class="who">${esc(s.who || 'No one named')}</span></li>`).join('')}</ol></div></section>`;
@@ -159,7 +159,7 @@ function wfVersionRows(w){
   // The owner took back an approval: say what that did, until the agent proposes a new version.
   const tb = w.takenBack, rows = [];
   if (w.waiting) rows.push(`<div class="verrow"><span><strong>Version ${w.waiting.version}</strong> <span class="soft">· proposed ${esc(w.waiting.date)} by your agent · not approved yet</span></span>
-    <span class="actions"><button class="btn primary" type="button" data-wf-approve="${w.id}">${icon('check')}Approve version ${w.waiting.version}</button><button class="btn" type="button" data-wf-changes="${w.id}" aria-expanded="${!!(UI.wf.notes['changes:' + w.id] || UI.wf.open['changes:' + w.id])}">Ask for changes</button><button class="btn quiet" type="button" data-wf-decline="${w.id}">Decline</button></span>
+    <span class="actions"><button class="btn primary" type="button" data-wf-approve="${w.id}">${icon('check')}Approve version ${w.waiting.version}</button><button class="btn" type="button" data-wf-changes="${w.id}" aria-expanded="${!!(UI.wf.notes['changes:' + w.id] || UI.wf.open['changes:' + w.id])}">Ask for changes</button><button class="btn quiet" type="button" data-wf-decline="${w.id}">${icon('close')}Decline</button></span>
     <p class="small soft note">Approving installs it for every coding app you use. Nothing runs now.</p>${refused('waiting')}${asked}${form('changes', 'What should change?', 'Save request')}</div>`);
   if (w.installed) rows.push(`<div class="verrow"><span><strong>In use · version ${w.installed.version}</strong> <span class="soft">· approved ${esc(w.installed.approved)}</span></span>
     <span class="actions"><button class="btn small" type="button" data-wf-retire="${w.id}" aria-expanded="${!!(UI.wf.notes['retire:' + w.id] || UI.wf.open['retire:' + w.id])}">Retire</button></span>
@@ -179,18 +179,18 @@ const wfGroups = ws => [ws.filter(w => w.waiting && !w.installed), ws.filter(w =
 function vWorkflows(){
   const ws = WFS(), procs = procedures();
   const head = '<div class="page"><div class="head"><h1>Workflows</h1></div>';
-  if (!ws.length && !procs.length) return head + '<section class="panel empty">No workflows yet. When a job works out, ask your agent to remember how it was done, for example “Remember how we put it live.”</section></div>';
+  if (!ws.length && !procs.length) return head + emptyCard(`No workflows yet. When a job works out, ask your agent to remember how it was done, for example “Remember how we put it live.”`) + '</div>';
   const row = (w, status) => `<li><a class="rowlink" href="#/workflows/${w.id}"><span class="t">${rich(w.title)}</span><p class="small soft">${[status,
     w.run === 'on-request' ? 'Only when you ask' : `When ${rich(w.when)}`, w.people.map(esc).join(' · '), usesWords(w.activity.length)].filter(Boolean).join(' · ')}</p></a></li>`;
-  const group = (key, title, list, status, folded) => list.length ? groupBox('wf:' + key, title, list.length, `<ul class="list wflist">${list.map(w => row(w, status(w))).join('')}</ul>`, folded) : '';
+  const group = (key, title, list, status, folded) => list.length ? groupBox('wf:' + key, title, countBadge(list.length, 'workflow'), `<ul class="list wflist">${list.map(w => row(w, status(w))).join('')}</ul>`, folded) : '';
   const [waiting, inUse, drafts, gone] = wfGroups(ws);
   const flowState = fl => fl.draft ? 'Waiting for approval' : fl.versions.length ? `Version ${fl.versions[0].v}` : '';
   // A workflow in use is listed once, under In use; a new version waiting for you reads as a call to look.
   return head + `<div class="stack">
     ${group('waiting', 'Waiting for you', waiting, () => '')}
-    ${group('inuse', 'In use', inUse, w => `Version ${w.installed.version}${w.waiting ? ` · <span class="t-warn wfwait">version ${w.waiting.version} waiting for you</span>` : w.aside ? ` · version ${w.aside.version} set aside` : ''}`)}
+    ${group('inuse', 'In use', inUse, w => `Version ${w.installed.version}${w.waiting ? ` · <span class="chip warn wfwait">version ${w.waiting.version} waiting for you</span>` : w.aside ? ` · version ${w.aside.version} set aside` : ''}`)}
     ${group('drafts', 'Not in use yet', drafts, w => w.statusWords)}
-    ${procs.length ? `<section class="panel">${cardHead('Documented procedures', `<span class="small muted">${procs.length}</span>`)}<p class="small soft wfgroup-note">Steps written down before workflows. Not installed for your agent.</p><ul class="list wflist">${procs.map(fl => `<li><a class="rowlink" href="#/workflows/${fl.id}"><span class="t">${rich(fl.title)}</span><p class="small soft">${[flowState(fl), fl.lanes.filter(Boolean).map(esc).join(' · ')].filter(Boolean).join(' · ')}</p></a></li>`).join('')}</ul></section>` : ''}
+    ${procs.length ? `<section class="panel">${cardHead(`Documented procedures ${countBadge(procs.length, 'procedure')}`)}<p class="small soft wfgroup-note">Steps written down before workflows. Not installed for your agent.</p><ul class="list wflist">${procs.map(fl => `<li><a class="rowlink" href="#/workflows/${fl.id}"><span class="t">${rich(fl.title)}</span><p class="small soft">${[flowState(fl), fl.lanes.filter(Boolean).map(esc).join(' · ')].filter(Boolean).join(' · ')}</p></a></li>`).join('')}</ul></section>` : ''}
     ${group('gone', 'Retired and declined', gone, w => w.statusWords, true)}</div></div>`;
 }
 /* The way back to the list, and a selector that shows the workflow open and switches to another (UI-CLARITY §5.6),
@@ -217,14 +217,14 @@ function vWorkflow(id, tab, extra){
   const old = tab === 'versions' && extra ? w.versions.find(v => v.version === +extra) : null;
   let body;
   if (old) body = wfFlow(w, old.steps, `${id}@v${old.version}`, null,
-    `<div class="verrow"><span><strong>Version ${old.version}</strong> <span class="soft">· approved ${esc(old.approved)} · read-only</span></span><a class="btn small" href="#/workflows/${id}">Back to the latest version</a></div>`);
+    `<div class="verrow"><span><strong>Version ${old.version}</strong> <span class="soft">· approved ${esc(old.approved)} · read-only</span></span>${action('Back to the latest version', 'back', { href: `#/workflows/${id}` })}</div>`);
   else if (tab === 'flow') body = wfFlow(w, shown, id, sel);
   else if (tab === 'activity') { const OUT = {done:'Done', partial:'Partly done', abandoned:'Stopped', inconclusive:'Inconclusive', 'in-progress':'In progress', 'no-code-change':'Done, no code change'};
     body = `<section class="panel"><ul class="list">${w.activity.map(u => `<li><a class="t" href="#/activity/${u.id}" style="color:inherit;text-decoration:none">${rich(u.title)}</a><p class="small soft">${[u.date ? fmtShort(u.date) : '', `<a href="#/workflows/${id}/versions/${u.version}">version ${u.version}</a>`,
       u.undone ? 'Undone' : u.corrected ? `<span class="t-warn">${OUT[u.outcome]} · needed a correction</span>` : OUT[u.outcome] || ''].filter(Boolean).join(' · ')}</p></li>`).join('')}</ul>
       ${w.notes.length ? `<div class="detail" style="border-top:1px solid var(--line2);padding-top:16px"><h3 style="font-size:13.5px;color:var(--ink3);margin-bottom:6px">Notes</h3><ul style="margin:0;padding-left:18px">${w.notes.map(x => `<li>${rich(x)}</li>`).join('')}</ul></div>` : ''}
       <p class="small muted" style="padding:0 20px 14px">Uses on another computer, or in sessions LAE didn’t record, don’t show here.</p></section>`; }
-  else body = `<section class="panel">${w.versions.map(v => `<div class="verrow"><span><strong>Version ${v.version}</strong> <span class="soft">· approved ${esc(v.approved)}${v.withdrawn ? ' · approval taken back' : ''}${w.installed?.version === v.version ? ' · in use' : ''}</span></span>${w.installed?.version === v.version && !w.waiting ? '' : `<a class="btn small quiet" href="#/workflows/${id}/versions/${v.version}">View</a>`}${v.changes.length ? `<div class="note">${wfChanges(v.changes, v.steps)}</div>` : ''}</div>`).join('')}</section>`;
+  else body = `<section class="panel">${w.versions.map(v => `<div class="verrow"><span><strong>Version ${v.version}</strong> <span class="soft">· approved ${esc(v.approved)}${v.withdrawn ? ' · approval taken back' : ''}${w.installed?.version === v.version ? ' · in use' : ''}</span></span>${w.installed?.version === v.version && !w.waiting ? '' : `<a class="btn small quiet" href="#/workflows/${id}/versions/${v.version}">${icon('go')}View</a>`}${v.changes.length ? `<div class="note">${wfChanges(v.changes, v.steps)}</div>` : ''}</div>`).join('')}</section>`;
   const facts = [
     (w.installed || w.waiting) && `<section><h3>${changing ? `What version ${w.installed.version} does that leaves this computer` : 'What your agent will do that leaves this computer'}</h3>${leaves.length ? `<ul class="wfleaves">${leaves.map(s => `<li>${icon('leaves')}<span>Step ${s.n} · ${rich(cap(s.does))}, only after ${rich(s.stop)}</span></li>`).join('')}</ul>` : '<p class="soft">Nothing. Everything stays on this computer.</p>'}</section>`,
     (w.learnedFrom || w.checkedRuns) && `<section><h3>Learned from</h3>${w.learnedFrom ? `<p>${rich(cap(w.learnedFrom.replace(/\.$/, '')))}.</p>` : ''}${w.checkedRuns ? `<p class="small soft" style="margin-top:4px">${rich(w.checkedRuns)}</p>` : ''}</section>`,

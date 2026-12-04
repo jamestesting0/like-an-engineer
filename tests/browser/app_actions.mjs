@@ -218,7 +218,7 @@ await step('the Plans list files a plan being changed where its approved version
   writeFileSync(path, was.replace(/## Steps\n[\s\S]*?(?=\n## )/, '## Steps\n'));
   await run('reload()');
   await go('#/plans');
-  filed = await run(`[...document.querySelectorAll('#main section.panel, #main details.panel')].map(g => [g.querySelector('h2')?.textContent, g.querySelector('a[href="#/plans/ORD"]')?.textContent]).find(([, row]) => row)`);
+  filed = await run(`[...document.querySelectorAll('#main section.panel, #main details.panel')].map(g => [g.querySelector('h2')?.firstChild?.textContent.trim(), g.querySelector('a[href="#/plans/ORD"]')?.textContent]).find(([, row]) => row)`);
   writeFileSync(path, was);
   await run('reload()');
 }, () => (filed?.[0] === 'In progress' && filed[1].includes('of 2 steps done · being changed')) || console.log(filed));

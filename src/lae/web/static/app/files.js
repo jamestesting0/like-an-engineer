@@ -9,7 +9,7 @@ function partFiles(id){
   const c = D.comps[id], described = c.described;
   const tool = `<div class="maptool"><span class="scope"><a class="btn small" href="${partHref(id)}" aria-label="Up one level">${icon('up')}Up</a>${crumbs(id)}</span></div>`;
   return `<div class="mapgrid"><section class="panel mappanel" aria-labelledby="files-h"><h2 id="files-h" class="sr">Files of ${esc(c.title)}</h2>${tool}
-    <div class="mfiles" id="mfiles">${partStory(c)}${c.does || c.canDo ? '<h3 class="mfiles-h">Files</h3>' : ''}${c.fileCount ? `<p class="small soft fsum mfilesline">${[plural(c.fileCount, 'file'), allDescribed(c) ? 'all described by your agent' : described ? `${described} described by your agent` : '', c.files.length < c.fileCount ? `${c.files.length} listed here` : ''].filter(Boolean).join(' · ')}<a class="btn small quiet" href="#/map/files/${id}">Show in Files</a></p>${fileList(c, '', 3)}` : '<p class="soft">No files belong to this part yet.</p>'}${c.paths.length ? `<details class="tech"><summary>Where its files are</summary><p class="mono" style="margin-top:8px">${esc(c.paths.join(', '))}</p></details>` : ''}${authoredSections(c, id, false)}</div></section>
+    <div class="mfiles" id="mfiles">${partStory(c)}${c.does || c.canDo ? '<h3 class="mfiles-h">Files</h3>' : ''}${c.fileCount ? `<p class="small soft fsum mfilesline">${[plural(c.fileCount, 'file'), allDescribed(c) ? 'all described by your agent' : described ? `${described} described by your agent` : '', c.files.length < c.fileCount ? `${c.files.length} listed here` : ''].filter(Boolean).join(' · ')}${action('Show in Files', 'go', { href: `#/map/files/${id}` })}</p>${fileList(c, '', 3)}` : '<p class="soft">No files belong to this part yet.</p>'}${authoredSections(c, id, false)}</div></section>
     <article class="panel detail" id="compdetail" aria-labelledby="ct">${compDetail(id, parentOf(id), true)}</article></div>`;
 }
 // Files grouped by folder. A folder of more than 15 files shows the described ones and folds the rest away.
@@ -47,10 +47,12 @@ function fileList(c, href, level, bare){
 // opens at a time (initFiles), the filter opens those with a match, and `#/map/files/<part>` opens at that part.
 function vFiles(){
   const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('files')}`;
-  if (!Object.keys(D.comps).length) return head + `<section class="panel empty">The files appear once there’s a map. Your agent draws it as the project takes shape.</section></div>`;
+  if (!Object.keys(D.comps).length) return head + `${emptyCard(`The files appear once there’s a map. Your agent draws it as the project takes shape.`)}</div>`;
   const comps = Object.values(D.comps), shown = comps.reduce((n, c) => n + c.files.length, 0), total = comps.reduce((n, c) => n + c.fileCount, 0);
   // How many files a part has and how many say what they're for ("all described": every one that needs a line).
-  const count = c => `<span class="fcount small muted">${plural(c.fileCount, 'file')}${allDescribed(c) ? ' · all described' : c.described ? ` · ${c.described} described` : ''}</span>`;
+  // How many files, and how many still need a line only when some do ("all described" everywhere was noise).
+  const undescribed = c => Math.max(0, c.fileCount - (c.needNone || 0) - (c.described || 0));
+  const count = c => `<span class="fcount small muted">${countBadge(c.fileCount, 'file')}${c.fileCount && !allDescribed(c) && undescribed(c) ? ` · ${undescribed(c)} not described` : ''}</span>`;
   // A part in an open area: a heading with its name, how many files and its summary, the button that opens its files;
   // one part opens at a time (an area's whole list ran to thousands of pixels). `self`: the own files of a part with
   // parts inside ("In Ordering online itself"). `depth`: how many levels under its area (`--ind`, so what each file does still
@@ -58,19 +60,19 @@ function vFiles(){
   const part = (id, depth, self) => { const c = D.comps[id];
     const files = `${c.files.length ? fileList(c, partHref(id), self && !depth && !children(id).length ? 2 : 3) : '<p class="small muted">No files yet.</p>'}${c.files.length < c.fileCount ? `<p class="small muted">and ${c.fileCount - c.files.length} more not listed</p>` : ''}`;
     if (self && !children(id).length) return `<div class="fpart">${files}</div>`;
-    return `<div class="fpart"${self ? '' : ` id="files-${esc(id)}"`} data-fp="${esc(id)}${self ? ':self' : ''}" style="--ind:${depth * 16}px"><h3 class="fpart-h"><button class="fpart-t" type="button" data-fpart="${esc(id)}${self ? ':self' : ''}" aria-expanded="false" aria-controls="fpb-${esc(id)}"><span class="fpart-n">${self ? `In ${rich(c.title)} itself` : rich(c.title)}</span>${count(c)}${self ? '' : `<span class="small soft fpart-sum">${rich(c.summary)}</span>`}</button></h3><div class="fpart-b" id="fpb-${esc(id)}" hidden>${self ? '' : `<p class="small fsec-map"><a href="${partHref(id)}">Show ${rich(c.title)} on the map</a></p>`}${files}</div></div>`; };
+    return `<div class="fpart"${self ? '' : ` id="files-${esc(id)}"`} data-fp="${esc(id)}${self ? ':self' : ''}" style="--ind:${depth * 16}px"><h3 class="fpart-h"><button class="fpart-t" type="button" data-fpart="${esc(id)}${self ? ':self' : ''}" aria-expanded="false" aria-controls="fpb-${esc(id)}"><span class="fpart-n">${self ? `In ${rich(c.title)} itself` : rich(c.title)}</span>${count(c)}${self ? '' : `<span class="small soft fpart-sum">${rich(c.summary)}</span>`}</button>${self ? '' : iconLink('map', `Show ${esc(bare(c.title))} on the map`, partHref(id))}</h3><div class="fpart-b" id="fpb-${esc(id)}" hidden>${files}</div></div>`; };
   // An area's parts, as many as its heading says: a part with parts inside is a heading with its count, and its parts
   // under it one indent (16 px, a rule line) further in; its own files first, as "In … itself". The same at every level.
   const level = (id, depth) => children(id).map(k => children(k).length
-    ? `<div class="fgrp" id="files-${esc(k)}" style="--ind:${depth * 16}px"><h3 class="fgrp-h">${rich(D.comps[k].title)} <span class="fcount small muted">${plural(children(k).length, 'part')} inside · ${plural(allFiles(k), 'file')}</span></h3><div class="fgrp-b">${D.comps[k].files.length ? part(k, depth + 1, true) : ''}${level(k, depth + 1)}</div></div>`
+    ? `<div class="fgrp" id="files-${esc(k)}" style="--ind:${depth * 16}px"><h3 class="fgrp-h">${rich(D.comps[k].title)} <span class="fcount small muted">${plural(children(k).length, 'part')} inside ${countBadge(allFiles(k), 'file')}</span></h3><div class="fgrp-b">${D.comps[k].files.length ? part(k, depth + 1, true) : ''}${level(k, depth + 1)}</div></div>`
     : part(k, depth, false)).join('');
   // An area's heading is the button that opens it: its name, how many files, and its summary in one line.
-  const area = (id, title, line, count, body, link) => `<section class="panel fsec" id="files-${esc(id)}" data-area="${esc(id)}"><div class="panel-h"><h2><button class="fsec-t" type="button" data-farea="${esc(id)}" aria-expanded="false" aria-controls="fbody-${esc(id)}"><span class="fsec-n">${title}</span><span class="small muted fsec-c">${count}</span><span class="small soft fsec-sum">${line}</span></button></h2></div><div class="fbody" id="fbody-${esc(id)}" hidden>${link}${body}</div></section>`;
+  const area = (id, title, line, count, body, link) => `<section class="panel fsec" id="files-${esc(id)}" data-area="${esc(id)}"><div class="panel-h"><h2><button class="fsec-t" type="button" data-farea="${esc(id)}" aria-expanded="false" aria-controls="fbody-${esc(id)}"><span class="fsec-n">${title}</span><span class="small muted fsec-c">${count}</span><span class="small soft fsec-sum">${line}</span></button></h2>${link}</div><div class="fbody" id="fbody-${esc(id)}" hidden>${body}</div></section>`;
   const section = id => { const c = D.comps[id], n = allFiles(id), k = children(id).length;
-    return area(id, rich(c.title), rich(c.summary), [k && plural(k, 'part') + ' inside', plural(n, 'file')].filter(Boolean).join(' · '),
-      (c.files.length ? part(id, 0, true) : '') + level(id, 0) || '<p class="small soft">No files yet.</p>', `<p class="small fsec-map"><a href="${partHref(id)}">Show ${rich(c.title)} on the map</a></p>`); };
+    return area(id, rich(c.title), rich(c.summary), `${k ? plural(k, 'part') + ' inside ' : ''}${countBadge(n, 'file')}`,
+      (c.files.length ? part(id, 0, true) : '') + level(id, 0) || '<p class="small soft">No files yet.</p>', iconLink('map', `Show ${esc(bare(c.title))} on the map`, partHref(id))); };
   const M = D.mapFiles || {unmapped: [], unmappedN: 0};
-  const none = M.unmappedN ? area('none', 'Not in any part', 'These files belong to no part yet, so the map doesn’t show them. Your agent adds them to a part when it next updates the map.', plural(M.unmappedN, 'file'),
+  const none = M.unmappedN ? area('none', 'Not in any part', 'These files belong to no part yet, so the map doesn’t show them. Your agent adds them to a part when it next updates the map.', countBadge(M.unmappedN, 'file'),
     `${fileList({files: M.unmapped, keyFiles: []}, '', 2, true)}${M.unmappedN > M.unmapped.length ? `<p class="small muted">and ${M.unmappedN - M.unmapped.length} more</p>` : ''}`, '') : '';
   return head + `<div class="fbar"><label class="sr" for="filefind">Find a file</label><input class="search" id="filefind" type="search" placeholder="Find a file, or what it does" autocomplete="off" value="${esc(UI.fileQ || '')}"><span class="small muted" id="filecount" aria-live="polite"></span></div>
     ${shown < total ? `<p class="small soft" style="margin:-6px 0 14px">Listing ${shown} of ${total} files; each part lists its described files first.</p>` : ''}

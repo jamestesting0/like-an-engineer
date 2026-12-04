@@ -8,7 +8,7 @@ function vHome(){
   <div class="head"><div><h1>${esc(D.project.name)}</h1><p class="lede">Tell your agent what you want to build. For example:</p></div><a class="btn" href="#/features/new">${icon('plus')}Add an idea</a></div>
   <section class="panel detail"><ul style="margin:0;padding-left:18px"><li>“I want a website where people can book a class and cancel if their plans change.”</li><li style="margin-top:6px">“My client sent this email about what they need. Please turn it into a plan.”</li></ul>
     <p class="small soft" style="margin-top:14px">Your agent writes down what you want, asks a few questions, and shows the plan here before building anything.</p></section>
-  <section class="panel" style="margin-top:22px" aria-labelledby="h-needs">${cardHead('Needs you', '', 'h-needs')}<p class="empty">Nothing needs you right now.</p></section></div>`;
+  <section class="panel" style="margin-top:22px" aria-labelledby="h-needs">${cardHead('Needs you', '', 'h-needs')}${emptyLine(`Nothing needs you right now.`)}</section></div>`;
   const n = needs(), since = sinceItems(), before = builtBefore(), active = D.features.filter(f => !before.includes(f)), many = active.length > 6;
   const rank = f => badFeature(f) || counts(f).problem ? 0 : ({building:1, defining:2, agreed:3, planned:4, built:5})[f.status] ?? 9;
   const shown = many ? active.filter(f => rank(f) < 9).sort((a, b) => rank(a) - rank(b)).slice(0, 6) : active;
@@ -17,20 +17,20 @@ function vHome(){
     rest = [act && `${act} more in progress`, by('built') && `${by('built')} more built`, by('done') && `${by('done')} done`, by('idea') && plural(by('idea'), 'idea'), by('paused','dropped') && `${by('paused','dropped')} paused or dropped`].filter(Boolean).join(' · '); }
   return `<div class="page">
   <div class="head"><div><h1>${esc(D.project.name)}</h1><p class="lede">${rich(D.project.summary)}</p>${liveLine()}</div>
-    <span class="actions"><a class="btn" href="#/features/new">${icon('plus')}Add an idea</a><a class="btn" href="#/problem">${icon('alert')}Report a problem</a></span></div>
+    <span class="actions">${D.project.client ? `<a class="btn" href="#/report">${icon('note')}Update for ${esc(D.project.client)}</a>` : ''}<a class="btn" href="#/features/new">${icon('plus')}Add an idea</a><a class="btn" href="#/problem">${icon('alert')}Report a problem</a></span></div>
   <div class="grid2">
     <div class="stack">
-      <section class="panel" aria-labelledby="h-needs">${cardHead('Needs you', n.length > 4 ? '<a href="#/needs">See all</a>' : '', 'h-needs')}
-        <ul class="list">${n.slice(0,4).map(it => needRow(it)).join('') || '<li class="empty">Nothing needs you right now.</li>'}</ul></section>
+      <section class="panel" aria-labelledby="h-needs">${cardHead('Needs you', n.length > 4 ? iconLink('go', `See all ${n.length} in Needs you`, '#/needs') : '', 'h-needs')}
+        <ul class="list">${n.slice(0,4).map(it => needRow(it)).join('') || emptyLine(`Nothing needs you right now.`, 'li')}</ul></section>
     </div>
     <div class="stack">
-    <section class="panel" aria-labelledby="h-stand">${cardHead('Where things stand', `<span style="display:flex;gap:16px;flex-wrap:wrap">${D.project.client ? `<a href="#/report">Update for ${esc(D.project.client)}</a>` : ''}<a href="#/features">Features</a></span>`, 'h-stand')}
-      <ul class="list">${shown.map(f => `<li>${badFeature(f) ? errRow(f) : `<a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${rich(f.title)}</span>${fchip(f)}${seg(f)}<span class="small soft full">${standLine(f)}</span></div></a>`}</li>`).join('')}${before.length ? `<li><a class="rowlink" href="#/features"><div class="feat-row"><span class="t" style="font-weight:600">${plural(before.length, 'feature')} built before LAE</span><span class="small muted">not checked yet</span></div></a></li>` : ''}${rest ? `<li><a class="small quiet" href="#/features">${rest}</a></li>` : ''}</ul></section>
-      ${since.length ? `<section class="panel" aria-labelledby="h-since">${cardHead('Since you last looked', '<button class="btn quiet small" type="button" data-seen="1">Mark as seen</button>', 'h-since')}
-        <ul class="list since">${since.slice(0, 5).map(x => `<li><a class="rowlink" style="display:inline" href="${x.href}">${rich(x.title)}</a> <span class="small muted nowrap">· ${x.state} · ${esc(x.when)}</span></li>`).join('')}${since.length > 5 ? `<li><a class="small" href="#/history">and ${since.length - 5} more changes in History</a></li>` : ''}</ul></section>` : ''}
+    <section class="panel" aria-labelledby="h-stand">${cardHead('Where things stand', iconLink('go', 'All features', '#/features'), 'h-stand')}
+      <ul class="list">${shown.map(f => `<li>${badFeature(f) ? errRow(f) : `<a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${rich(f.title)}</span>${fchip(f)}${seg(f)}</div></a>`}</li>`).join('')}${before.length ? `<li><a class="rowlink" href="#/features"><div class="feat-row"><span class="t" style="font-weight:600">${plural(before.length, 'feature')} built before LAE</span>${chip('Not checked yet', 'warn')}</div></a></li>` : ''}${rest ? `<li><a class="small quiet" href="#/features">${rest}</a></li>` : ''}</ul></section>
+      ${since.length ? `<section class="panel" aria-labelledby="h-since">${cardHead('Since you last looked', action('Mark as seen', 'check', { attrs: 'data-seen="1"' }), 'h-since')}
+        <ul class="list since">${since.slice(0, 5).map(x => `<li><a class="rowlink" style="display:inline" href="${x.href}">${rich(x.title)}</a> <span class="small muted nowrap">· ${x.state} · ${esc(x.when)}</span></li>`).join('')}${since.length > 5 ? `<li>${action(`${since.length - 5} more changes in History`, 'go', { href: '#/history' })}</li>` : ''}</ul></section>` : ''}
     </div>
   </div>
-  <section class="panel" style="margin-top:22px" aria-labelledby="h-latest">${cardHead('Latest work', '<a href="#/history">History</a>', 'h-latest')}
+  <section class="panel" style="margin-top:22px" aria-labelledby="h-latest">${cardHead('Latest work', iconLink('go', 'All work in History', '#/history'), 'h-latest')}
     <div>${D.log.slice(0,3).map(l => entry(l, false, true)).join('')}</div></section>
 </div>`;
 }

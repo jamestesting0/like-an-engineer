@@ -74,7 +74,7 @@ document.addEventListener('click', e => {
   // "Show all" (the count is in the heading) opens the rest of a part's connections in place, "Show fewer" folds them; focus stays on the button.
   if (t.dataset.allconns) { e.preventDefault(); const open = t.getAttribute('aria-expanded') !== 'true', ul = t.previousElementSibling;
     UI.allConns = open ? t.dataset.allconns : null; [...ul.children].forEach((li, i) => { li.hidden = !open && i >= CONNS; });
-    t.setAttribute('aria-expanded', open); t.textContent = open ? 'Show fewer' : 'Show all'; fadePanel(document.getElementById('compdetail')); return; }
+    t.setAttribute('aria-expanded', open); t.innerHTML = icon(open ? 'less' : 'down') + (open ? 'Show fewer' : 'Show all'); fadePanel(document.getElementById('compdetail')); return; }
   // One area of the Files tab open at a time; its heading is the button.
   // While the filter shows matches in several areas, a heading opens or closes just its own.
   if (t.dataset.farea) { e.preventDefault(); const open = t.getAttribute('aria-expanded') !== 'true', q = document.getElementById('filefind');
@@ -167,6 +167,13 @@ document.addEventListener('keydown', e => {
 });
 // A note to the agent being written is kept as it's typed, so leaving the page, Back or a refresh doesn't lose it.
 document.addEventListener('input', e => { const f = e.target.closest?.('form[data-wf-form]'); if (f) { UI.wf.notes[f.dataset.wfForm] = e.target.value; wfKeep(); } });
+// A focused review: the arrow keys move between its items, an answer's key answers the one shown (never while typing).
+const reviewGo = (r, by) => { const k = r.dataset.review; UI.review[k] = Math.max(0, Math.min(+r.dataset.reviewN - 1, (UI.review[k] || 0) + by)); render(true); };
+document.addEventListener('keydown', e => {
+  const r = document.querySelector('[data-review]'); if (!r || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); reviewGo(r, e.key === 'ArrowRight' ? 1 : -1); return; }
+  const b = r.querySelector(`[data-review-key="${CSS.escape(e.key.toLowerCase())}"]`); if (b) { e.preventDefault(); b.click(); } });
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-review-go]'); if (b) reviewGo(b.closest('[data-review]'), +b.dataset.reviewGo); });
 document.addEventListener('keydown', e => { const g = e.target.closest?.('g.wstep, li[data-wstep]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); wfSelect(+g.dataset.wstep); } });
 document.addEventListener('keydown', e => {
   const arrow = e.key === 'ArrowDown' || e.key === 'ArrowUp', by = e.key === 'ArrowDown' ? 1 : -1;

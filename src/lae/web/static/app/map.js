@@ -51,7 +51,7 @@ function connRow(id, other, es){
   const out = es.some(e => e.from === id), inn = es.some(e => e.to === id), n = es.reduce((k, e) => k + e.under.length, 0);
   const each = es.flatMap(e => e.under.map(u => `<li><span class="cw" aria-hidden="true">${e.from === id ? '→' : '←'}</span> ${u.a === id ? '' : rich(D.comps[u.a].title) + ' '}${esc(said(u.label))} ${u.b === id ? 'it' : rich(D.comps[u.b].title)}</li>`)).join('');
   // The row only opens and closes; the way to the part is a link inside it.
-  return `<details class="crow"><summary><span class="cw" aria-hidden="true">${out && inn ? '⇄' : out ? '→' : '←'}</span> <strong class="cname">${rich(D.comps[other].title)}</strong> <span class="n">${plural(n, 'link').replace(' ', '\u00a0')}</span></summary><ul>${each}</ul><p class="copen"><a href="${partHref(other)}">Show ${rich(D.comps[other].title)} on the map</a></p></details>`;
+  return `<details class="crow"><summary><span class="cw" aria-hidden="true">${out && inn ? '⇄' : out ? '→' : '←'}</span> <strong class="cname">${rich(D.comps[other].title)}</strong> ${countBadge(n, 'link')}</summary><ul>${each}</ul></details>${iconLink('map', `Show ${esc(bare(D.comps[other].title))} on the map`, partHref(other))}`;
 }
 // A part's "What people can do here", one entry point a line: "- `/data reset` — what it does (senior staff)". The
 // trailing "(…)" is who can use it. Null when the section isn't such a list.
@@ -78,13 +78,13 @@ function entryTable(text){
 function entryChips(text, id){
   const rows = entryPoints(text);
   if (!rows) return `<section class="mcan"><h3>What people can do here</h3>${proseCap(text, id)}</section>`;
-  return `<section class="mcan"><h3>What people can do here <span class="n">${rows.length}</span></h3><ul class="cando">${rows.slice(0, 5).map(r => `<li>${rich(r.what)}</li>`).join('')}</ul>${rows.length > 5 ? `<a class="btn small quiet" href="${mapHref(id)}">See all →</a>` : ''}</section>`;
+  return `<section class="mcan"><h3>What people can do here ${countBadge(rows.length, ['thing people can do', 'things people can do'])}</h3><ul class="cando">${rows.slice(0, 5).map(r => `<li>${rich(r.what)}</li>`).join('')}</ul>${rows.length > 5 ? action('See all', 'go', { href: mapHref(id) }) : ''}</section>`;
 }
 // Authored text in the side panel: a list of more than five items keeps its first five and links to the part's level.
 function proseCap(text, id){
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
   if (lines.length > 5 && lines.every(l => /^([-*]|\d+[.)]) /.test(l)))
-    return `<div class="prose">${prose(lines.slice(0, 5).join('\n'))}</div><a class="btn small quiet" href="${mapHref(id)}">See all →</a>`;
+    return `<div class="prose">${prose(lines.slice(0, 5).join('\n'))}</div>${action('See all', 'go', { href: mapHref(id) })}`;
   return `<div class="prose">${prose(text)}</div>`;
 }
 // A part's own words on its level, above its files: what it does, what people can do there, how it works.
@@ -109,7 +109,8 @@ function prose(text){
 }
 // A part's key files in the details: each folder once, then its files' names under it, so a path breaks only after a
 // "/" and a name never at all (a name split as "orders.p|y" read as two words).
-const slashBreaks = p => esc(p).replace(/\//g, '/<wbr>');
+// A path breaks only after a "/": each name whole (a hyphen in "setup-python-deps" is not a place to break).
+const slashBreaks = p => esc(p).split('/').map(x => x ? `<span class="w">${x}</span>` : '').join('/<wbr>');
 // How many files the details list of the part's files, when that isn't all of them: "6 of 8 files shown". A folder's
 // line stands for files the list doesn't name, so then only the total is said.
 function listedOf(c, n){
@@ -129,9 +130,9 @@ function throughSection(id, G){
   const say = t => `${rich(D.comps[t.part].title)}${t.part !== t.via ? ` in ${rich(D.comps[t.via].title)}` : ''}`;
   // One row per part, "Ordering online · through 21 parts", that opens to what it goes through (a row per link said
   // the same words 21 times over).
-  const rows = (title, groups) => groups.size ? `<section><h3>${title} <span class="n">${groups.size}</span></h3><ul class="conns thru">${[...groups].map(([k, ts]) => {
+  const rows = (title, groups) => groups.size ? `<section><h3>${title} ${countBadge(groups.size, 'part')}</h3><ul class="conns thru">${[...groups].map(([k, ts]) => {
     const parts = [...new Set(ts.map(t => t.part))];
-    return `<li><details class="crow"><summary><strong class="cname">${rich(D.comps[k].title)}</strong><span class="soft thru-n">through ${plural(parts.length, 'part')}</span></summary><ul>${parts.map(x => `<li>${say(ts.find(t => t.part === x))}</li>`).join('')}</ul></details></li>`; }).join('')}</ul></section>` : '';
+    return `<li><details class="crow"><summary><strong class="cname">${rich(D.comps[k].title)}</strong><span class="soft thru-n">through ${countBadge(parts.length, 'part')}</span></summary><ul>${parts.map(x => `<li>${say(ts.find(t => t.part === x))}</li>`).join('')}</ul></details></li>`; }).join('')}</ul></section>` : '';
   const group = (ts, key) => ts.reduce((m, t) => m.set(t[key], [...m.get(t[key]) || [], t]), new Map());
   if (D.comps[id].role === 'service') return rows('Reached through other parts', group(G.through(id), 'by'));
   const ts = G.members.filter(m => D.comps[m].role === 'service').flatMap(m => G.through(m).filter(t => t.by === id).map(t => ({...t, svc: m})));
@@ -154,20 +155,20 @@ function compDetail(id, scope, here){
   const conns = [...byPart].map(([o, es]) => ({o, es, n: es.reduce((k, e) => k + e.under.length, 0)})).sort((a, b) => b.n - a.n), all = UI.allConns === id;
   const n = allFiles(id), opens = !here && canOpen(id);
   // In one column the details sit below the map, and selecting a part scrolls here: this is the way back.
-  return `<p class="narrow-only" style="margin:-6px 0 10px"><button class="linkbtn small" type="button" data-tomap="1" style="display:inline-flex;align-items:center;gap:4px">${icon('up')}Back to the ${UI.mapView === 'list' ? 'list' : 'map'}</button></p>
+  return `<p class="narrow-only" style="margin:-6px 0 10px">${action(`Back to the ${UI.mapView === 'list' ? 'list' : 'map'}`, 'up', { attrs: 'data-tomap="1"' })}</p>
     <div class="meta"><span>${esc(kindLine(id, true))}</span></div>
     <h2 id="ct">${rich(c.title)}</h2><p class="soft mdo">${rich(c.summary)}</p>
     ${c.canDo && !here ? entryChips(c.canDo, id) : ''}
     ${c.fresh ? '' : `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span><strong style="font-weight:600">May be out of date.</strong> ${esc(c.staleWhy)} Waiting for agent to review it.</span></p>`}
     ${opens ? `<div class="actions" style="margin-top:14px"><a class="btn" href="${mapHref(id)}" data-open="${id}">${icon('explore')}${openLabel(id)}</a></div>` : ''}
     ${here ? '' : authoredSections(c, id, true)}
-    ${conns.length ? `<section><h3>Connections <span class="n">${conns.length}</span></h3><ul class="conns">${conns.map((r, i) => `<li${i >= CONNS && !all && capConns(conns.length) ? ' hidden' : ''}>${connRow(id, r.o, r.es)}</li>`).join('')}</ul>${capConns(conns.length) ? `<button class="btn small quiet" type="button" data-allconns="${id}" aria-expanded="${all}">${all ? 'Show fewer' : 'Show all'}</button>` : ''}</section>` : ''}
+    ${conns.length ? `<section><h3>Connections ${countBadge(conns.length, 'connection')}</h3><ul class="conns">${conns.map((r, i) => `<li${i >= CONNS && !all && capConns(conns.length) ? ' hidden' : ''}>${connRow(id, r.o, r.es)}</li>`).join('')}</ul>${capConns(conns.length) ? action(all ? 'Show fewer' : 'Show all', all ? 'less' : 'down', { attrs: `data-allconns="${id}" aria-expanded="${all}"` }) : ''}</section>` : ''}
     ${throughSection(id, G)}
     ${c.features.length ? `<section><h3>Features that use it</h3><ul class="links">${c.features.slice(0, 8).map(s => `<li><a href="#/features/${s}">${esc(feat(s).title)}</a></li>`).join('')}</ul>${c.features.length > 8 ? `<p class="small soft">and ${c.features.length - 8} more</p>` : ''}</section>` : ''}
     ${decs.length ? `<section><h3>Decisions about it</h3><ul class="links">${decs.slice(0, 6).map(d => `<li><a href="#/decisions/${d.id}">${esc(d.title)}</a></li>`).join('')}</ul>${decs.length > 6 ? `<p class="small soft">and ${decs.length - 6} more</p>` : ''}</section>` : ''}
     ${plans.length ? `<section><h3>Plans that touch it</h3><ul class="links">${plans.slice(0, 6).map(p => `<li><a href="#/plans/${p.key}">${esc(p.title)}</a></li>`).join('')}</ul>${plans.length > 6 ? `<p class="small soft">and ${plans.length - 6} more</p>` : ''}</section>` : ''}
     ${flows.length ? `<section><h3>Flows through it</h3><ul class="links">${flows.slice(0, 6).map(fl => `<li><a href="#/map/flows/${fl.id}">${esc(fl.title)}</a></li>`).join('')}</ul>${flows.length > 6 ? `<p class="small soft">and ${flows.length - 6} more in Flows</p>` : ''}</section>` : ''}
-    ${here || c.role === 'service' || (!c.paths.length && !children(id).length) ? '' : `<section><h3>Files</h3>${keyFilesList(c)}<p class="small soft mfilesline">${n ? `${listedOf(c, n)}<a class="btn small quiet" href="#/map/files/${id}">Show in Files</a>` : 'No files yet'}</p>${c.paths.length ? `<details class="tech"><summary>Where its files are</summary><p class="mono" style="margin-top:8px">${esc(c.paths.join(', '))}</p></details>` : ''}</section>`}`;
+    ${here || c.role === 'service' || (!c.paths.length && !children(id).length) ? '' : `<section><h3>Files</h3>${keyFilesList(c)}<p class="small soft mfilesline">${n ? `${listedOf(c, n)}${action('Show in Files', 'go', { href: `#/map/files/${id}` })}` : 'No files yet'}</p></section>`}`;
 }
 const mapTabs = cur => tabBar('How it works', [['parts', '#/map/root', 'Parts'], ['flows', '#/map/flows', 'Flows'], ['files', '#/map/files', 'Files']], cur);
 // `part`: the address named a part's level (#/map/part/<id>), so "flows" and "files" there are parts, not the tabs.
@@ -176,7 +177,7 @@ function vMap(scope, sel, extra, part){
   if (scope === 'flows' && !part) return vFlows(sel, extra);
   if (scope === 'files' && !part) return vFiles();
   const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('parts')}`;
-  if (!Object.keys(D.comps).length) return head + `<section class="panel empty">The map appears once there’s code. Your agent draws it as the project takes shape.</section></div>`;
+  if (!Object.keys(D.comps).length) return head + `${emptyCard(`The map appears once there’s code. Your agent draws it as the project takes shape.`)}</div>`;
   scope = scope === 'root' || D.comps[scope] ? scope : 'root';
   if (scope !== 'root' && !children(scope).length) return head + partFiles(scope) + '</div>';
   const G = scopeGraph(scope), named = G.members.includes(sel);
@@ -206,18 +207,18 @@ function vMap(scope, sel, extra, part){
 }
 // Parts outside the level that it uses, or that use it, as chips with how many connections each: links to their place.
 function outsideChips(G){
-  const row = (title, list) => list.length ? `<div class="mchips"><span class="mchips-t">${title}</span>${list.map(c => `<a class="mchip" href="${partHref(c.id)}" data-chip="${esc(c.id)}">${esc(D.comps[c.id].title)}<span class="n">${c.n}</span></a>`).join('')}</div>` : '';
+  const row = (title, list) => list.length ? `<div class="mchips"><span class="mchips-t">${title}</span>${list.map(c => `<a class="mchip" href="${partHref(c.id)}" data-chip="${esc(c.id)}">${esc(D.comps[c.id].title)}${countBadge(c.n, 'link')}</a>`).join('')}</div>` : '';
   return row('Uses outside', G.outside.uses) + row('Used from outside by', G.outside.usedBy);
 }
 // The list alternative to the diagram, and the first view on a phone: the same parts with their connections in words,
 // in the same groups as the diagram.
 function partList(G, sel){
-  // A card names the parts it connects to, with how many connections when more than one; its details say them in full.
-  const names = list => list.sort((p, q) => q[1] - p[1]).map(([x, n]) => `<a href="${partHref(x)}">${esc(D.comps[x].title)}</a>${n > 1 ? ` (${n}\u00a0links)` : ''}`).join(', ');
+  // A card names the parts it connects to, with a count badge when more than one connection; its details say them in full.
+  const names = list => list.sort((p, q) => q[1] - p[1]).map(([x, n]) => `<a href="${partHref(x)}">${esc(D.comps[x].title)}</a>${n > 1 ? ` ${countBadge(n, 'link')}` : ''}`).join(', ');
   // A service some parts reach only through another part: how many more, as on its box ("· 5 more through it").
   const more = id => D.comps[id].role === 'service' ? new Set(G.through(id).map(t => t.by)).size : 0;
   const card = id => { const c = D.comps[id], uses = G.edges.filter(e => e.from === id).map(e => [e.to, e.under.length]), used = G.edges.filter(e => e.to === id).map(e => [e.from, e.under.length]);
-    return `<li class="mcard${id === sel ? ' sel' : ''}"><a class="mct" href="${mapHref(G.scope, id)}" ${id === sel ? 'aria-current="true"' : ''}>${rich(c.title)}</a><span class="mk">${esc(kindLine(id))}</span><p class="small soft">${rich(c.summary)}</p>${uses.length ? `<p class="small mcardc"><span class="muted">Uses</span> ${names(uses)}</p>` : ''}${used.length || more(id) ? `<p class="small mcardc"><span class="muted">Used by</span> ${used.length ? names(used) : 'no part directly'}${more(id) ? ` · ${more(id)} more through ${used.length === 1 ? 'it' : 'them'}` : ''}</p>` : ''}${canOpen(id) ? `<p style="margin-top:10px"><a class="btn small" href="#/map/${id}">${icon('explore')}${openLabel(id)}</a></p>` : ''}</li>`; };
+    return `<li class="mcard${id === sel ? ' sel' : ''}"><a class="mct" href="${canOpen(id) ? `#/map/${id}` : mapHref(G.scope, id)}" ${id === sel ? 'aria-current="true"' : ''}>${rich(c.title)}${canOpen(id) ? icon('chev', 'i chev') : ''}</a><span class="mk">${esc(kindLine(id))}</span><p class="small soft">${rich(c.summary)}</p>${uses.length ? `<p class="small mcardc"><span class="muted">Uses</span> ${names(uses)}</p>` : ''}${used.length || more(id) ? `<p class="small mcardc"><span class="muted">Used by</span> ${used.length ? names(used) : 'no part directly'}${more(id) ? ` · ${more(id)} more through ${used.length === 1 ? 'it' : 'them'}` : ''}</p>` : ''}</li>`; };
   const group = (title, ids) => ids.length ? `${title ? `<h3 class="mcards-h">${title}</h3>` : ''}<ul class="mcards">${ids.map(card).join('')}</ul>` : '';
   return group('', G.core) + group(BAND.shared, G.shared) + group(BAND.support, G.support);
 }
@@ -264,7 +265,7 @@ function highlight(cv, id, chosen){
     t[e.from === id ? 'out' : 'in'] = true; t.under.push(...e.under); tags.set(other, t); });
   tags.forEach((t, other) => { const box = cv.querySelector(`.mbox[data-part="${CSS.escape(other)}"]`);
     near.add(other);
-    if (box) { box.classList.add('tagged'); box.querySelector('.mk').insertAdjacentHTML('beforeend', `<span class="mtag" aria-hidden="true">${t.out && t.in ? '⇄' : t.out ? '→' : '←'} ${plural(t.under.length, 'link')}</span>`); } });
+    if (box) { box.classList.add('tagged'); box.querySelector('.mk').insertAdjacentHTML('beforeend', `<span class="mtag" aria-hidden="true" title="${plural(t.under.length, 'link')}">${t.out && t.in ? '⇄' : t.out ? '→' : '←'} ${t.under.length}</span>`); } });
   // A service reached only through a part in another area, and the parts reaching it that way, are tagged "via" that
   // area, and aren't faded: the picture shows them connected.
   if (chosen || focus) {
@@ -293,7 +294,7 @@ function foldChips(){
     if (past(right) < 0) return;
     const cut = Math.max(1, past(right - 100));  // room for "+n more" at the end of the line
     chips.slice(cut).forEach(c => { c.hidden = true; });
-    row.insertAdjacentHTML('beforeend', `<button class="mchipmore" type="button">+${chips.length - cut} more</button>`);
+    row.insertAdjacentHTML('beforeend', `<button class="mchipmore" type="button" aria-label="Show ${chips.length - cut} more (${esc(row.querySelector('.mchips-t')?.textContent || '')})">+${chips.length - cut} more</button>`);
     row.querySelector('.mchipmore').onclick = e => { e.stopPropagation(); chips.forEach(c => { c.hidden = false; }); e.target.remove(); };
   });
 }

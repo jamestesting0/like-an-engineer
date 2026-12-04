@@ -5,17 +5,18 @@
 function featRow(f, compact){
   if (badFeature(f)) return `<li>${errRow(f)}</li>`;
   if (compact) return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span><span class="t" style="font-weight:600">${rich(f.title)}</span></span>${fchip(f)}<span class="small soft full clamp1">${rich(f.summary)}</span></div></a></li>`;
-  return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row" style="gap:8px 16px"><span><span class="t" style="font-weight:650;font-size:16px">${rich(f.title)}</span></span>${fchip(f)}<p class="soft full">${rich(f.summary)}</p>${seg(f)}<span class="small soft full">${standLine(f)}</span></div></a></li>`;
+  return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row" style="gap:8px 16px"><span><span class="t" style="font-weight:650;font-size:16px">${rich(f.title)}</span></span>${fchip(f)}<p class="soft full">${rich(f.summary)}</p>${seg(f)}</div></a></li>`;
 }
+// A group of rows in a card, its count a badge (`count`: countBadge(n, unit)); a folded group opens from its heading.
 const groupBox = (key, title, count, body, collapsed) => collapsed
-  ? `<details class="panel group" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary class="panel-h"><h2>${title}</h2><span class="small muted" style="display:flex;align-items:center;gap:8px">${count}${icon('chev','i chev')}</span></summary>${body}</details>`
-  : `<section class="panel">${cardHead(title, `<span class="small muted">${count}</span>`)}${body}</section>`;
+  ? `<details class="panel group" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary class="panel-h"><h2>${title} ${count}</h2>${icon('chev','i chev')}</summary>${body}</details>`
+  : `<section class="panel">${cardHead(`${title} ${count}`)}${body}</section>`;
 const builtBefore = () => { const fs = D.features.filter(f => f.status === 'built' && f.learned && !f.draftChanges && !working(counts(f)) && !badFeature(f)); return fs.length > 1 ? fs : []; };
 function builtBeforeBox(fs){
   const when = fs[0].learnedSince ? ` when LAE started (${fmtShort(fs[0].learnedSince)})` : '';
-  return `<section class="panel" aria-labelledby="h-before">${cardHead('Built before LAE · not checked yet', `<span class="small muted">${plural(fs.length, 'feature')}</span>`, 'h-before')}
+  return `<section class="panel" aria-labelledby="h-before">${cardHead(`Built before LAE · not checked yet ${countBadge(fs.length, 'feature')}`, '', 'h-before')}
     <p class="small soft" style="padding:0 20px 12px">These were already working${when}. Your agent described them from the code; nothing has been checked yet.</p>
-    <ul class="list">${fs.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span><span class="t" style="font-weight:600">${rich(f.title)}</span></span><span class="small muted">${plural(f.reqs.length, 'requirement')}</span><span class="small soft full">${rich(f.summary)}</span></div></a></li>`).join('')}</ul></section>`;
+    <ul class="list">${fs.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span><span class="t" style="font-weight:600">${rich(f.title)}</span></span>${countBadge(f.reqs.length, 'requirement')}<span class="small soft full">${rich(f.summary)}</span></div></a></li>`).join('')}</ul></section>`;
 }
 // A client note nothing came from yet: no requirement cites it, and none of its quotes became one.
 const newFromClient = () => { const cited = new Set(allReqs().map(r => r.src.note).filter(Boolean)); return D.sources.filter(x => !cited.has(x.id) && !x.quotes.some(q => findReq(q.r))); };
@@ -23,21 +24,21 @@ const noteMeta = x => `${esc(x.type)} · ${esc(x.date)}${x.people ? ' · ' + esc
 function vFeatures(sub){
   const view = sub === 'all' ? 'all' : 'list';
   const before = builtBefore(), rest = D.features.filter(f => !before.includes(f)), fresh = newFromClient();
-  const notes = fresh.length ? `<section class="panel" aria-labelledby="h-fromclient">${cardHead('New from the client', `<span class="small muted">${fresh.length}</span>`, 'h-fromclient')}
+  const notes = fresh.length ? `<section class="panel" aria-labelledby="h-fromclient">${cardHead(`New from the client ${countBadge(fresh.length, 'note')}`, '', 'h-fromclient')}
     <p class="small soft" style="padding:0 20px 10px;margin-top:-4px">Your agent turns these into features.</p>
     <ul class="list">${fresh.map(x => `<li><a class="rowlink" href="#/notes/${x.id}"><span class="t" style="font-weight:600">${rich(x.title)}</span><p class="small soft">${noteMeta(x)}</p>${x.summary ? `<p class="small soft">${rich(x.summary)}</p>` : ''}</a></li>`).join('')}</ul></section>` : '';
   let list;
-  if (!D.features.length) list = `<section class="panel empty">No features yet. Tell your agent what you want to build, or add an idea.</section>`;
+  if (!D.features.length) list = `${emptyCard(`No features yet. Tell your agent what you want to build, or add an idea.`)}`;
   else if (!rest.length) list = '';
   else if (rest.length <= 8) list = `<section class="panel"><ul class="list">${rest.map(f => featRow(f)).join('')}</ul></section>`;
   else { const used = new Set();
     list = `<div class="stack">${[['attention','Needs attention', f => badFeature(f) || counts(f).problem > 0, false, false],['building','Being built', f => f.status === 'building', false, false],['agreeing','Agreeing and planned', f => ['defining','agreed','planned'].includes(f.status), false, true],['built','Built', f => f.status === 'built', false, true],
       ['ideas','Ideas', f => f.status === 'idea', true, true],['done','Done', f => f.status === 'done', true, true],['paused','Paused and dropped', f => ['paused','dropped'].includes(f.status), true, true]]
-      .map(([k, title, test, collapsed, compact]) => { const fs = rest.filter(f => !used.has(f) && test(f)); fs.forEach(f => used.add(f)); return fs.length ? groupBox('feat:' + k, title, fs.length, `<ul class="list">${fs.map(f => featRow(f, compact)).join('')}</ul>`, collapsed) : ''; }).join('')}</div>`; }
+      .map(([k, title, test, collapsed, compact]) => { const fs = rest.filter(f => !used.has(f) && test(f)); fs.forEach(f => used.add(f)); return fs.length ? groupBox('feat:' + k, title, countBadge(fs.length, 'feature'), `<ul class="list">${fs.map(f => featRow(f, compact)).join('')}</ul>`, collapsed) : ''; }).join('')}</div>`; }
   return `<div class="page">
-  <div class="head"><h1>Features</h1>${sub === 'new' ? '' : `<a class="btn primary" href="#/features/new">${icon('plus')}Add an idea</a>`}</div>
+  <div class="head"><h1>Features</h1>${sub === 'new' ? '' : `<a class="btn" href="#/features/new">${icon('plus')}Add an idea</a>`}</div>
   ${sub === 'new' ? `<form class="panel" style="padding:18px 20px;margin-bottom:22px" id="idea-form" novalidate><label class="lbl" for="idea">Your idea</label><textarea id="idea" rows="3" placeholder="e.g. Send people a text message an hour before class"></textarea>
-    <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save idea</button><a class="btn quiet" href="#/features">Cancel</a><span class="small muted">Your agent drafts requirements and questions from it.</span></div></form>` : ''}
+    <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save idea</button><a class="btn quiet" href="#/features">${icon('close')}Cancel</a><span class="small muted">Your agent drafts requirements and questions from it.</span></div></form>` : ''}
   ${tabBar('Feature views', [['list', '#/features', 'By feature'], ['all', '#/features/all', 'All requirements']], view)}
   ${view === 'all' ? reqTable() : `<div class="stack">${notes}${list}${before.length ? builtBeforeBox(before) : ''}</div>`}
 </div>`;
@@ -59,8 +60,8 @@ function reqList(f, focus, sub){
   const lim = Math.max(UI.reqLimit[sl] || 25, focus ? rs.findIndex(r => r.id === focus) + 1 : 0), shown = rs.slice(0, lim);
   const chips = big ? `<div class="chips" role="group" aria-label="Show requirements">${[['all','All'],['attention','Needs attention'],['try','Ready to try'],['confirmed','Confirmed'],['progress','Being built or planned'],['notstarted','Not started']]
     .map(([k, l]) => [k, l, k === 'all' ? f.reqs.length : f.reqs.filter(r => BUCKET[k](delivery(r))).length]).filter(([k,, n]) => k === 'all' || n)
-    .map(([k, l, n]) => `<button type="button" class="chipbtn" data-reqfilter="${sl}:${k}" aria-pressed="${cur === k}">${l}<span class="n">${n}</span></button>`).join('')}</div>` : '';
-  return `${chips}<section class="panel">${shown.map(r => reqItem(r, r.id === focus)).join('') || '<p class="empty">No requirements match.</p>'}</section>${moreRow('req:' + sl, shown.length, rs.length, 25)}${f.notIncluded.length ? `<p class="small soft" style="margin-top:14px"><strong>Not included:</strong> ${f.notIncluded.map(rich).join(' · ')}</p>` : ''}`;
+    .map(([k, l, n]) => `<button type="button" class="chipbtn" data-reqfilter="${sl}:${k}" aria-pressed="${cur === k}">${l}${countBadge(n, 'requirement')}</button>`).join('')}</div>` : '';
+  return `${chips}<section class="panel">${shown.map(r => reqItem(r, r.id === focus)).join('') || emptyLine(`No requirements match.`)}</section>${moreRow('req:' + sl, shown.length, rs.length, 25)}${f.notIncluded.length ? `<p class="small soft" style="margin-top:14px"><strong>Not included:</strong> ${f.notIncluded.map(rich).join(' · ')}</p>` : ''}`;
 }
 // What a client said, quote by quote, and the requirement each became.
 const quoteRow = q => { const r = findReq(q.r);
@@ -85,13 +86,13 @@ function vFeature(slug, tab, focus, vnum, sub){
     ['studies', 'Studies', sts.length, sts.length], ['versions', 'Versions', f.versions.length || '', f.versions.length || f.draftChanges]].filter(t => t[3]);
   tab = tabs.some(([k]) => k === tab) ? tab : 'reqs';
   let body = '';
-  if (tab === 'reqs') body = f.reqs.length ? reqList(f, focus, sub) : `<section class="panel empty">Waiting for agent: requirements and questions will appear here.</section>`;
+  if (tab === 'reqs') body = f.reqs.length ? reqList(f, focus, sub) : `${emptyCard(`Waiting for agent: requirements and questions will appear here.`)}`;
   if (tab === 'client') body = notes.length ? `<div class="stack">${notes.map(({x, quotes}) => `<section class="panel detail" aria-label="${esc(bare(x.title))}"><p class="meta">${icon('note', 'i')}<span>${noteMeta(x)}</span></p>
     <h2><a href="#/notes/${x.id}">${rich(x.title)}</a></h2><ul class="list flat">${quotes.map(quoteRow).join('')}</ul></section>`).join('')}</div>` : '';
   if (tab === 'questions') body = qs.map(x => qCard(x)).join('');
   if (tab === 'plan') body = planBody(plan);
   if (tab === 'activity') body = `<section class="panel">${logs.slice(0, 20).map(l => entry(l)).join('')}</section>${logs.length > 20 ? `<div class="morerow"><button class="btn small" type="button" data-act-feature="${slug}">See all ${logs.length} in History</button></div>` : ''}`;
-  if (tab === 'decisions') body = `<section class="panel"><ul class="list">${decs.slice(0, 30).map(d => `<li><a class="rowlink" href="#/decisions/${d.id}"><span class="t" style="font-weight:600">${rich(d.title)}</span><p class="small soft">${rich(d.forYou)}</p></a></li>`).join('')}</ul></section>${decs.length > 30 ? `<div class="morerow"><button class="btn small" type="button" data-dec-feature="${slug}">See all ${decs.length} in History</button></div>` : ''}`;
+  if (tab === 'decisions') body = `<section class="panel"><ul class="list">${decs.slice(0, 30).map(d => listRow({ href: `#/decisions/${d.id}`, title: rich(d.title), sub: `${esc(d.decided)} · ${esc(d.date)}${d.forYou ? ` · ${rich(d.forYou)}` : ''}` })).join('')}</ul></section>${decs.length > 30 ? `<div class="morerow"><button class="btn small" type="button" data-dec-feature="${slug}">See all ${decs.length} in History</button></div>` : ''}`;
   if (tab === 'studies') body = `<section class="panel"><ul class="list">${sts.map(st => studyRow(st)).join('')}</ul></section>`;
   if (tab === 'versions') body = vnum ? versionView(f, vnum) : versionsBody(f);
   return `<div class="page">
@@ -112,17 +113,17 @@ function agreeRow(f){
     <form class="actions" data-agree="${f.slug}"><label class="sr" for="agree-${f.slug}">Who agreed, and how</label><select id="agree-${f.slug}" name="how"><option value="">Who agreed, and how?</option>${D.project.client ? `<option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · in-person">${esc(D.project.client)}, in person</option>` : ''}<option value="you">I agreed it myself</option></select><button class="btn primary" type="submit">${icon('check')}Agree version ${n}</button></form></div>`;
 }
 function versionsBody(f){
-  const row = v => `<div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${rich(v.note)}</span></span><span class="actions">${v === f.versions[0] ? '<span class="small muted">Current</span>' : ''}<a class="btn small" href="#/features/${f.slug}/versions/${v.v}">View</a><button class="btn small quiet" type="button" data-export-version="${f.slug}:${v.v}">Export for ${esc(D.project.client)}</button>${f.justAgreed === v.v ? `<button class="btn small" type="button" data-withdraw-agree="${f.slug}" data-v="${v.v}">${icon('undo')}Withdraw</button>` : ''}</span></div>
+  const row = v => `<div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${rich(v.note)}</span></span><span class="actions">${v === f.versions[0] ? '<span class="small muted">Current</span>' : ''}<a class="btn small" href="#/features/${f.slug}/versions/${v.v}">View</a>${action(`Export for ${esc(D.project.client)}`, 'download', { attrs: `data-export-version="${f.slug}:${v.v}"` })}${f.justAgreed === v.v ? `<button class="btn small" type="button" data-withdraw-agree="${f.slug}" data-v="${v.v}">${icon('undo')}Withdraw</button>` : ''}</span></div>
     ${v.changes && v.changes.length ? `<div style="padding:14px 20px" class="diff"><h3 style="font-size:13.5px;color:var(--ink3);margin-bottom:8px">Changes from version ${v.v - 1}</h3>${v.changes.map(c => `<p style="margin-top:8px"><span class="id">${c.id}</span> <del>${rich(c.from)}</del> <ins>${rich(c.to)}</ins></p>${c.src || c.srcText ? `<p class="small soft" style="margin-top:4px">From ${c.src ? `<a href="#/notes/${c.src}">${rich(D.sources.find(s => s.id === c.src).title)}</a>` : rich(c.srcText)}</p>` : ''}`).join('')}</div>` : ''}`;
   const older = f.versions.slice(3), key = 'ver:' + f.slug;
-  const rows = f.versions.slice(0, 3).map(row).join('') + (older.length ? `<details class="group" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary class="panel-h"><span>Older versions <span class="small muted">${older.length}</span></span>${icon('chev','i chev')}</summary>${older.map(row).join('')}</details>` : '');
-  return `<section class="panel">${agreeRow(f)}${rows || (agreeRow(f) ? '' : '<p class="empty">Nothing agreed yet.</p>')}</section>`;
+  const rows = f.versions.slice(0, 3).map(row).join('') + (older.length ? `<details class="group" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary class="panel-h"><span>Older versions ${countBadge(older.length, 'version')}</span>${icon('chev','i chev')}</summary>${older.map(row).join('')}</details>` : '');
+  return `<section class="panel">${agreeRow(f)}${rows || (agreeRow(f) ? '' : emptyLine(`Nothing agreed yet.`))}</section>`;
 }
 function versionView(f, n){
-  const v = f.versions.find(x => x.v === +n); if (!v) return `<section class="panel empty">There is no version ${esc(n)}.</section>`;
+  const v = f.versions.find(x => x.v === +n); if (!v) return `${emptyCard(`There is no version ${esc(n)}.`)}`;
   const later = f.versions.filter(x => x.v > v.v);
   const textAt = r => later.reduce((t, x) => { const c = (x.changes||[]).find(c => c.id === r.id); return c ? c.from : t; }, r.text);
-  return `<section class="panel"><div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${v === f.versions[0] ? 'the current version' : 'an older version, as it was agreed'}</span></span><span class="actions"><a class="btn small quiet" href="#/features/${f.slug}/versions">All versions</a><button class="btn small" type="button" data-export-version="${f.slug}:${v.v}">Export for ${esc(D.project.client)}</button></span></div>
+  return `<section class="panel"><div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${v === f.versions[0] ? 'the current version' : 'an older version, as it was agreed'}</span></span><span class="actions"><a class="btn small quiet" href="#/features/${f.slug}/versions">${icon('activity')}All versions</a>${action(`Export for ${esc(D.project.client)}`, 'download', { attrs: `data-export-version="${f.slug}:${v.v}"` })}</span></div>
     <ul class="list">${f.reqs.filter(r => r.agreement !== 'draft').map(r => `<li><span class="id">${r.id}</span> ${rich(textAt(r))}</li>`).join('')}</ul></section>`;
 }
 function liveText(r){ const ls = D.log.filter(l => l.checkpoint && l.delivers.includes(r.id)).sort(byDate); if (!ls.length) return 'Not built yet'; return ls[0].date <= D.live.since ? `Live since version ${esc(D.live.version)}` : '<span class="t-warn">Not live yet</span> · in the next release'; }
@@ -170,7 +171,7 @@ function reqItem(r, open){
   (r.inParts?.length ? r.inParts.filter(id => D.comps[id]).slice(0, 3) : Object.entries(D.comps).filter(([id,c]) => !c.parent && c.features.includes(r.feature.slug)).slice(0,2).map(([id]) => id))
     .forEach(id => trail.push(`<a href="${partHref(id)}">Part: ${rich(D.comps[id].title)}</a>`));
   // A feature nothing was agreed for yet says so once, in its header; a row says it only beside agreed ones.
-  const sub = [proposal(r) && r.feature.versions.length ? agreeChip(r) : '', r.changed ? `<span>Changed ${fmtShort(r.changed)}, agreed again</span>` : '', r.src.agent ? '<span>Agent assumption</span>' : ''].join('');
+  const sub = [proposal(r) && r.feature.versions.length ? agreeChip(r) : '', r.changed ? `<span>Changed ${fmtShort(r.changed)}, agreed again</span>` : '', r.src.agent ? chip('Agent assumption', 'warn') : ''].join('');
   return `<div class="req ${open ? 'open' : ''}" id="req-${r.id}">
     <button type="button" aria-expanded="${open}" aria-controls="rb-${r.id}" data-toggle-req="${r.id}">
       <span class="id-col"><span class="id">${r.id}</span></span>

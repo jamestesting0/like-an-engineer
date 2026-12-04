@@ -180,8 +180,9 @@ if (allRight) { await click(...allRight); await settle(); }
 const still = await run('D.acks.map(a => a.id)');
 check('"All correct" confirms exactly the ones shown', !!allRight && still.length === recorded.length - 3 && !still.some(id => listed.includes(id)), `${recorded} → ${still}`);
 // Earlier suites may have used up the sample's "Not now" items, so measure the same button as the page renders it.
-check('"Not now" looks like a link', await run(`(() => { const b = document.querySelector('[data-defer]') || Object.assign(document.createElement('button'), {className: 'linkbtn small', textContent: 'Not now'});
-  if (!b.isConnected) document.querySelector('#main').append(b); const u = getComputedStyle(b).textDecorationLine; if (!b.dataset.defer) b.remove(); return u; })()`) === 'underline');
+// An action standing on its own is the one quiet button with an icon (DESIGN.md, Links and buttons), never underlined text.
+check('"Not now" is the quiet button with its icon', await run(`(() => { const b = document.querySelector('[data-defer]'); if (!b) return 'no Not now';
+  return b.matches('.btn.quiet.small') && b.querySelector('svg') && getComputedStyle(b).textDecorationLine === 'none' ? 'ok' : b.outerHTML.slice(0, 160); })()`) === 'ok');
 
 // --- other pages ---
 await go('#/studies/should-the-bakery-take-card-payments');

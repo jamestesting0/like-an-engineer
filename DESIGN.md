@@ -18,6 +18,8 @@ colors:
   ink-3: "#5d6963"
   line: "#dadfd5"
   line-2: "#e8eae3"
+  selection: "#d8ddd2"
+  neutral-soft: "#e6e8e1"
   ok: "#1c6a45"
   ok-mid: "#5fa781"
   ok-low: "#a9d2b9"
@@ -37,6 +39,8 @@ colors:
   dark-accent-hover: "#ffffff"
   dark-focus: "#86cfb1"
   dark-brand: "#86cfb1"
+  dark-selection: "#2c3631"
+  dark-neutral-soft: "#222925"
 typography:
   page-title:
     fontFamily: "ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
@@ -121,10 +125,20 @@ components:
     rounded: "{rounded.control}"
     padding: "7px 13px"
   chip:
-    backgroundColor: "{colors.sunk}"
+    backgroundColor: "{colors.neutral-soft}"
     textColor: "{colors.ink-2}"
     rounded: "{rounded.pill}"
     padding: "2px 10px"
+  count-badge:
+    backgroundColor: "{colors.neutral-soft}"
+    textColor: "{colors.ink-2}"
+    rounded: "{rounded.pill}"
+    padding: "0 6px"
+  tab-pill-current:
+    backgroundColor: "{colors.selection}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.pill}"
+    padding: "4px 14px"
   panel:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.panel}"
@@ -134,8 +148,8 @@ components:
     rounded: "{rounded.control}"
     padding: "8px 11px"
   nav-item-current:
-    backgroundColor: "{colors.accent-soft}"
-    textColor: "{colors.accent-ink}"
+    backgroundColor: "{colors.selection}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.control}"
     padding: "8px 10px"
 ---
@@ -163,13 +177,14 @@ The world comes from the earlier LAE demo the owner pointed to, refined for non-
 ## Colors
 
 ### Actions
-- **Ink** (`#1f2924`; dark theme `#e5ebe7`): primary buttons, links, the current navigation item and selection (with the neutral **Accent Soft** `#e7e9e3`). Actions are dark, not coloured, so that colour is free to mean something.
+- **Ink** (`#1f2924`; dark theme `#e5ebe7`): primary buttons and links. Actions are dark, not coloured, so that colour is free to mean something.
+- **Selection** (`#d8ddd2`; dark theme `#2c3631`): the one fill for whatever is selected (see Selection below), with Ink text. **Neutral Soft** (`#e6e8e1`; dark `#222925`) fills a state chip without a tone and a count badge; it is never used for a selection.
 - **Focus** (`#1a6155`; dark theme `#86cfb1`): keyboard focus rings only, in the palette's own green (at least 3:1 against every surface in both themes; a ring is an outline, never a fill, so it never reads as a status).
 - **Brand green** (`#1a6155`; dark theme `#86cfb1`): the logo mark only.
 
 ### Neutral
 - **Paper** (`#f3f3ee`), **Surface** (`#fbfbf8`), **Sidebar** (`#ecede6`), **Raise** (`#ffffff`) and **Sunk** (`#eff0ea`): every surface is lightly tinted toward the green.
-- **Ink** (`#16201c`), **Ink 2** (`#46524d`) and **Ink 3** (`#5d6963`): body text, secondary text, metadata. All at least 4.5:1 on Surface, and on the Accent Soft tint of a selected row or chip.
+- **Ink** (`#16201c`), **Ink 2** (`#46524d`) and **Ink 3** (`#5d6963`): body text, secondary text, metadata. All at least 4.5:1 on Surface, on Neutral Soft, and on the Selection fill of a selected row (where muted words step up to Ink 2).
 - **Lines** (`#dadfd5`, `#e8eae3`): hairline borders and dividers.
 
 ### Status tones
@@ -243,29 +258,61 @@ Nothing else casts a shadow.
 
 ## Components
 
-### Buttons
-- **Primary:** Ink fill, white text (dark theme: near-white fill, ink text). One per view.
-- **Secondary:** Raise fill with a hairline border.
-- **Quiet:** text only, for low-emphasis actions such as "Keep open" and "Not now".
+Every page builds from one shared set of components (`src/lae/web/static/app/components.js`) and one stylesheet (`app.css`); a page never writes its own markup or inline style for a pattern that has a component. The scripts are split by area (`core.js`, `components.js`, then one file per page or area), served as static files the page lists.
 
-All buttons have hover, focus and disabled states. Labels are direct verbs ("Save answer", "Approve version 1").
+| Component | Function | Used for |
+|---|---|---|
+| Status chip | `chip(label, tone)` | a state: one shape, always filled |
+| Tab bar | `tabBar(label, items, current)` | the views of one place, as pills |
+| Card heading row | `cardHead(title, end, id)` | a card's title and what sits at the row's end |
+| Disclosure | `disclosure(summary, body)` | detail one click away |
+| Count badge | `countBadge(n, unit)` | a number beside a heading, tab or row |
+| Action | `action(label, icon, {href \| attrs})` | an action standing on its own |
+| Heading-row navigation | `iconLink(icon, label, href)` | going somewhere from a card's heading row |
+| Segmented control | `segc(…)` | a choice of two to four |
+| List row | `listRow({href, id, title, sub})` | a row that opens its record: an ID chip, the title at weight 600, one quiet line |
+| Empty state | `emptyCard(text, action)`, `emptyLine(text)` | what will appear and how, when there is nothing to show |
+| Focused review | `focusReview({key, label, items, body, answers})` | a long list of one question, asked one item at a time |
+| Date | `fmtAt(iso)` | "Today, 10:04", "4 Dec, 10:04"; a bare time only under a heading naming the day |
 
-### Chips
-Pills only for states (a soft tone background). Kinds and categories ("Bug fix", "Feature plan") are muted text, optionally with an icon, never pills.
+### Selection
+There is one selected look: the **Selection** fill, Ink text, weight 600. It is used wherever a place or a choice is selected: the sidebar's current page, the current tab, a segmented control's choice, a filter that is on, a pressed toggle, a selected row, card or step, a highlighted suggestion. A selection is never shown only by an underline or a border. (A selected row of running text, such as a flow's step, keeps its weight: the fill marks it, so its words don't reflow under the pointer.) Tabs are a **pill bar**: quiet pills, the current one filled; a label keeps the width of its bold self, so selecting one moves nothing. A box on a diagram (a map part of any kind, a workflow's step) is selected the same way: the fill, no outline. An outline is keyboard focus only.
+
+### Links and buttons
+- **Underlined text links appear only inside sentences.** A link that is a list row's title is a row (Ink, not underlined; underlined under the mouse).
+- **An action standing on its own** ("Show on the map", "Back to the map", "Open", "See all", "Show in Files", "Not now", "Show 6 more") is the one quiet button: an icon and words, one size. Its icon says the kind of action: an arrow to go somewhere, the map to show on the map, a chevron down or up to show more or fewer.
+- **Navigation on a card's heading row** is an icon button whose tooltip and accessible name say where it goes ("All work in History"); it is not a line of its own.
+- **Jumps within a page** (the guide's sections) are a row of pills.
+- **Every quiet action has its icon** (Not now and Keep open a clock, Cancel and Decline a cross, Take back and Undo the undo arrow, Set aside and Retire a minus, a download for Export), and **a label has one style everywhere**: Approve is primary wherever it is, Add an idea is the bordered button, an optional chore ("Add 4 reasons") is quiet.
+- **A row that opens is itself the link** (a map card's title opens its part; never a row of identical "Open" buttons).
+- **A record opens one way:** as its own page, with a crumb back to the list it came from (a decision, a piece of work, a client note, a plan).
+- **Filters:** search, then one **Filter** button that says how many are on, at every width; the sort and filters open under it.
+- **Primary:** Ink fill, white text (dark theme: near-white fill, ink text). One per view. **Secondary:** Raise fill with a hairline border. Labels are direct verbs ("Save answer", "Approve version 1"); every button has hover, focus and disabled states.
+
+### Chips and counts
+- **Status chips:** one shape (a pill) and one fill style. Each state has a soft tone fill; a state without a tone (Idea, Planned, Adopted) has the Neutral Soft fill. None is outline-only. Kinds and categories ("Bug fix", "Feature plan") are muted text, never pills.
+- **Count badges:** a small number in a quiet pill beside a heading, a tab or a row, with no unit word where the heading or row already names what it counts ("Connections" with a badge "2"; a connection's row with a badge "1"). The unit is in the badge's tooltip and, for screen readers, in hidden words ("2 links").
+- **Inside a sentence a count keeps its unit**, and a line on a diagram ("35 links") keeps it too, as nothing beside it names it. "All described" is said only when it isn't true ("2 not described").
+- **The sidebar's Needs you count and the phone's "3 need you"** are quiet badges, not the loudest thing on the page.
+- **A progress bar's sentence** ("2 reported working · 1 being built") is the feature's own; lists show the bar.
+- **A status is a chip wherever it shows** (a requirement's glyph and word too), never coloured or grey text alone; ID chips, a step's part and who can use a command are filled tags, never outlines.
+
+### Remove what the page already says
+No line repeats what the same screen already shows: a disclosure listing the paths of files listed just above it, a "Show X on the map" line under every heading (the heading row carries a map button), a legend explaining what is obvious.
 
 ### Cards / Containers
 Panels have a 1px line and a 12px radius. **Never nest a bordered panel inside another**; inside a panel, use dividers.
 
 ### Inputs / Fields
-Persistent labels, realistic placeholders and a focus outline. Question options are large radio cards. The selected one fills with Accent Soft, and the recommended one carries a "Recommended" chip.
+Persistent labels, realistic placeholders and a focus outline. Question options are large radio cards. The selected one has the Selection fill, and the recommended one carries a "Recommended" chip.
 
 ### Navigation
 - Icon plus label, a distinct icon per destination.
-- The current item is shown with Accent Soft and Ink.
-- The "Needs you" count is a solid ink pill, the only count in the sidebar.
+- The current item has the selected look (Selection fill, Ink, weight 600).
+- The "Needs you" count is a quiet badge, the only count in the sidebar.
 
 ### Status label (signature)
-A 13px glyph (filled, outlined, dashed, half, dot, triangle, arrow) plus a word, in the tone's colour.
+A 13px glyph (filled, outlined, dashed, half, dot, triangle, arrow) plus a word, in the tone's colour, on the tone's soft fill: a chip like every other state.
 
 ### Map canvas (signature)
 - A dot grid on `canvas`, with typed, labelled connectors.
@@ -344,6 +391,15 @@ The owner judged an earlier build "not up to standard" on details no review had 
 - **Alignment:** within a panel, every left edge sits on the panel's 20px padding line; labels and their controls share a baseline.
 - **Rows breathe:** list rows have at least 12px vertical padding; chips in a row have 6px gaps and wrap as whole chips.
 - **A diagram can fill the screen:** every map and flow has a Full screen control (Esc to leave) that keeps the selection and camera.
+
+### The component system, checked
+- **No underlined link outside a sentence** (`underlined-link`), and no text link on a card's heading row (`heading-link`).
+- **Every selected state has the selected look** (`selection`): the Selection fill, Ink text, weight 600.
+- **Every status chip is filled** (`outline-chip`): a fill of its own, no outline.
+- **No unit word in a count badge** (`count-unit`): "1 link" beside a row is the badge "1".
+- **No two actions with the same words in one card or row** (`same-action`): rows and table columns are separate subjects.
+- **No page wider than the screen** (`page-wide`): a long path or name breaks after a "/" or ".", or anywhere, rather than push the page sideways.
+- **No block that is only punctuation** (`punct-only`): a guide row whose sentence was all in brackets leads with what the brackets say, never with a bare ":".
 
 ### Review that can't miss these
 - `app_lint.mjs` fails on any breach of the measurable rules above, with the route, the element and the numbers.

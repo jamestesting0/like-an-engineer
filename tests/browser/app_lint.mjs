@@ -36,8 +36,9 @@ const INSET = String.raw`function insetFindings(root, ok, add) {
     return sides || (bg(x) && bg(x) !== back(x.parentElement)); };
   for (const c of root.querySelectorAll('a, button')) { if (!ok(c) || c.closest('.mchip, .mbox, .chip, .fl-part, .whotag, .seg-switch, .segc, .sortgrp, .tabs')) continue;  // a chip, or a segment of a switch
     let box = null; for (let x = c.parentElement; x && x !== root.parentElement; x = x.parentElement) { if (boxed(x)) { box = x; break; } if (x.matches('.panel, td, th, li.list-row')) break; }
-    // A control as wide as its box is the row itself (a list row that opens its record), not something in it.
-    if (!box) continue; const r = c.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.width >= b.width * 0.9) continue;
+    // A control as wide as its box is the row itself (a list row that opens its record), not something in it; so is a
+    // heading that is a button (the Files tab's, with its map button beside it).
+    if (!box || c.matches('.fsec-t, .fpart-t, .rowlink')) continue; const r = c.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.width >= b.width * 0.9) continue;
     const gap = Math.min(r.left - b.left, b.right - r.right); if (gap < 7.5) (add ? add('edge-inset', c, gap.toFixed(0) + 'px from the edge of its box') : out.push(gap)); }
   return out; }`;
 
@@ -85,17 +86,17 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS}
 
   // A chip inside brackets sits against them: "(x)", never "( x )".
   const glyphAt = (node, i) => { const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + 1); return r.getClientRects()[0]; };
-  for (const c of main.querySelectorAll('code')) { if (!vis(c) || !shown(c) || diagram(c)) continue; const inner = walker(c)[0]; if (!inner) continue;
-    const prev = c.previousSibling, next = c.nextSibling, first = glyphAt(inner, 0), last = glyphAt(inner, inner.textContent.length - 1);
+  for (const c of main.querySelectorAll('code')) { if (!vis(c) || !shown(c) || diagram(c)) continue; const pieces = walker(c), inner = pieces[0], end = pieces.at(-1); if (!inner) continue;  // a long code is in pieces: its end is the last
+    const prev = c.previousSibling, next = c.nextSibling, first = glyphAt(inner, 0), last = glyphAt(end, end.textContent.length - 1);
     if (prev && prev.nodeType === 3 && prev.textContent.endsWith('(')) { const p = glyphAt(prev, prev.textContent.length - 1); if (p && first && Math.abs(first.top - p.top) < 8 && first.left - p.right > 3.5) add('paren-gap', c, (first.left - p.right).toFixed(1) + 'px between "(" and the code'); }
     if (next && next.nodeType === 3 && next.textContent.startsWith(')')) { const p = glyphAt(next, 0); if (p && last && Math.abs(last.top - p.top) < 8 && p.left - last.right > 3.5) add('paren-gap', c, (p.left - last.right).toFixed(1) + 'px between the code and ")"'); } }
 
   // A number is said once per view: a count beside a heading, in a tab, in a list's count or in a "Show all 13" link
   // isn't said again by another of these in the same card (or page).
   const nums = el => (el?.textContent.match(/\d+/g) || []).map(Number);
-  const counted = [...main.querySelectorAll('.tabs [aria-current=page] .n, h2 .n, h3 .n, .panel-h > .small.muted, .count, a, button')].filter(el => vis(el) && shown(el) && !diagram(el))
+  const counted = [...main.querySelectorAll('.tabs [aria-current=page] .cnt, h2 .cnt, h3 .cnt, .panel-h > .small.muted, .count, a, button')].filter(el => vis(el) && shown(el) && !diagram(el))
     .map(el => [el, el.matches('a, button') ? (el.textContent.trim().match(/^(?:Show all|See all|All|Open)\b\D{0,12}(\d+)/) || [])[1] : nums(el).length === 1 ? nums(el)[0] : null])
-    .filter(([, n]) => n != null && +n > 1).map(([el, n]) => [el, +n, el.closest('li, section, .panel, .page')]);  // rows of a list are separate subjects
+    .filter(([, n]) => n != null && +n > 1).map(([el, n]) => [el, +n, el.closest('li, .fpart, .fgrp, section, .panel, .page')]);  // rows of a list (and the Files tab's parts) are separate subjects
   for (let i = 0; i < counted.length; i++) for (let j = i + 1; j < counted.length; j++) { const [a, n, sa] = counted[i], [b, m, sb] = counted[j];
     if (n === m && (sa === sb || sa.contains(b) || sb.contains(a)) && !a.contains(b) && !b.contains(a)) add('count-twice', b, n + ' is said by ' + name(a).slice(0, 50) + ' and again here'); }
 
@@ -156,8 +157,8 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS}
   for (const n of allTexts) { const p = n.parentElement; if (seen.has(p) || diagram(p) || p.closest('button:disabled')) continue; seen.add(p); contrast(p, getComputedStyle(p).color, getComputedStyle(p), ''); }
   for (const f of main.querySelectorAll('input[placeholder], textarea[placeholder]')) if (!f.value && vis(f) && shown(f)) { const s = getComputedStyle(f, '::placeholder'); contrast(f, s.color, s, 'placeholder '); }
 
-  // 3. One height per row, centres in line.
-  const isControl = el => el.matches('input:not([type=radio]):not([type=checkbox]):not([type=file]):not([type=hidden]), select, button:not(.linkbtn), a.btn, .segc, .chipbtn') && !el.closest('.segc > *, .canvas, svg, .flowwrap') && vis(el) && shown(el);
+  // 3. One height per row, centres in line. (A heading or row that is itself a button, the Files tab's, is a row.)
+  const isControl = el => el.matches('input:not([type=radio]):not([type=checkbox]):not([type=file]):not([type=hidden]), select, button:not(.linkbtn):not(.fpart-t):not(.fsec-t):not(.rowlink), a.btn, .segc, .chipbtn') && !el.closest('.segc > *, .canvas, svg, .flowwrap') && vis(el) && shown(el);
   const unit = el => isControl(el) ? el : (() => { const cs = [...el.querySelectorAll('*')].filter(isControl); return cs.length && getComputedStyle(el).display.includes('flex') && el.matches('.sortgrp, .segc') ? el : null; })();
   for (const box of main.querySelectorAll('*')) { const d = getComputedStyle(box).display; if (!/flex|grid/.test(d) || !vis(box) || diagram(box)) continue;
     const kids = [...box.children].map(unit).filter(Boolean); if (kids.length < 2) continue;
@@ -259,20 +260,23 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS}
   for (const c of main.querySelectorAll('a.btn, button, a')) { if (!vis(c) || !shown(c) || diagram(c)) continue;
     const m = (c.textContent || '').trim().match(/^(?:Show all|All|Open)\b\D*(\d+)/); if (!m) continue;
     const box = c.closest('section, article, .panel'); if (!box) continue;
-    const said = [...box.querySelectorAll('h1, h2, h3, .meta, h1 .n, h2 .n, h3 .n')].find(h => !h.contains(c) && new RegExp('(^|\\D)' + m[1] + '(\\D|$)').test(h.textContent));
+    const said = [...box.querySelectorAll('h1, h2, h3, .meta, h1 .cnt, h2 .cnt, h3 .cnt')].find(h => !h.contains(c) && new RegExp('(^|\\D)' + m[1] + '(\\D|$)').test(h.textContent));
     if (said) add('repeated-number', c, '"' + m[1] + '" is said in ' + name(said).slice(0, 60) + ' too'); }
   // 13. A control keeps 8 px inside a highlighted or bordered box it sits in ("Show on map" once touched the edge of
   // the selected step, and its focus ring).
   out.push(...insetFindings(main, el => !diagram(el) && vis(el) && shown(el), add));
 
-  // 14. A lone control under a block of text lines up with it (2 px or less): its words, when it has no box of its own.
+  // 14. A lone control under a block of text lines up with it (2 px or less): its icon or words, when it has no box of
+  // its own (a quiet button's icon is its left edge).
   for (const c of main.querySelectorAll('a.btn, button.btn')) { if (diagram(c) || !vis(c) || !shown(c)) continue;
     const prev = c.previousElementSibling, par = getComputedStyle(c.parentElement);
     if (!prev || !prev.matches('p, ul, ol, dl, .prose') || !vis(prev) || /flex|grid/.test(par.display) || c.nextElementSibling?.matches('a.btn, button.btn')) continue;
     // A box of its own: a border or a background you can see (a quiet button's border is transparent).
     const s = getComputedStyle(c), boxed = (parseFloat(s.borderLeftWidth) > 0 && (rgba(s.borderLeftColor) || [0, 0, 0, 0])[3] > 0) || (rgba(s.backgroundColor) || [0, 0, 0, 0])[3] > 0;
     let left = c.getBoundingClientRect().left;
-    if (!boxed) { const r = document.createRange(), t = walker(c)[0]; if (!t) continue; r.selectNodeContents(t); const g = r.getClientRects()[0]; if (!g) continue; left = g.left; }
+    const lead = c.firstElementChild?.matches('svg') ? c.firstElementChild : null;
+    if (!boxed && lead) left = lead.getBoundingClientRect().left;
+    else if (!boxed) { const r = document.createRange(), t = walker(c)[0]; if (!t) continue; r.selectNodeContents(t); const g = r.getClientRects()[0]; if (!g) continue; left = g.left; }
     const ps = getComputedStyle(prev), col = prev.getBoundingClientRect().left + parseFloat(ps.paddingLeft) + parseFloat(ps.borderLeftWidth);
     if (Math.abs(left - col) > 2) add('align', c, (left - col).toFixed(0) + 'px off the left of ' + name(prev).slice(0, 50)); }
   // 15. A disclosure's marker (the chevron before its words) sits on the centre of its words' first line, 2 px or less
@@ -297,6 +301,55 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS}
       const bt = lines(items[j]).filter(x => a.some(y => y.bottom > x.top + 2 && y.top < x.bottom - 2)).map(x => x.left);
       const gaps = a.filter(x => bt.length).map(x => Math.min(...bt) - x.right).filter(d => d > -1);
       if (near.length && gaps.length && Math.min(...gaps) < 12) { add('tight', items[j], Math.min(...gaps).toFixed(0) + 'px from ' + name(items[i]).slice(0, 50)); } } }
+  // 18. The component system (DESIGN.md, Components). Underlined text links only inside sentences: a link alone in its
+  // block, or among other links and buttons, is an action (the quiet button) or a row, never underlined text.
+  const app = document.querySelector('.app');
+  const prose = el => { const block = el.closest('p, li, dd, td, blockquote, label, h1, h2, h3, h4, .callout'); if (!block) return false;
+    const own = (el.innerText || '').trim(), all = (block.innerText || '').replace(own, ' ');
+    return /[a-z]{3,}/i.test(all.replace(/[·|•]/g, ' ')) && [...block.querySelectorAll('a, button')].filter(x => x !== el && vis(x)).every(x => !all.includes((x.innerText || '').trim()) || (x.innerText || '').trim().length < 2); };
+  for (const a of app.querySelectorAll('a, button')) { if (!vis(a) || !shown(a) || diagram(a) || a.closest('.sr')) continue;
+    if (getComputedStyle(a).textDecorationLine.includes('underline') && !prose(a)) add('underlined-link', a, 'an underlined link outside a sentence: a quiet button or a row'); }
+  // Navigation on a heading row is an icon button with a tooltip, not a text link.
+  for (const a of main.querySelectorAll('.panel-h > a:not(.btn), .panel-h > span > a:not(.btn), .head > a:not(.btn), .fpart-h a:not(.btn)')) if (vis(a) && shown(a)) add('heading-link', a, 'a text link on a heading row: an icon button with a tooltip');
+
+  // 19. One selected look: the selection token's fill, ink text, weight 600, for every selected place or choice.
+  const probe = document.createElement('span'); probe.style.cssText = 'background:var(--sel);color:var(--ink);position:absolute'; app.appendChild(probe);
+  const SEL = getComputedStyle(probe).backgroundColor, INK = getComputedStyle(probe).color; probe.remove();
+  const selected = [...app.querySelectorAll('a[aria-current=page], a[aria-current=true], [aria-current=step], [aria-pressed=true], [aria-selected=true], .segc label:has(:checked)')]
+    .filter(el => vis(el) && shown(el) && !diagram(el) && !el.closest('.crumbs, .crumb'));
+  for (const el of selected) { const s = getComputedStyle(el);
+    if (SEL === 'rgba(0, 0, 0, 0)' || s.backgroundColor !== SEL || s.color !== INK || (+s.fontWeight < 600 && !el.matches('.fl-step, .wfsteps li'))) add('selection', el, 'selected as ' + s.backgroundColor + ' / ' + s.color + ' / ' + s.fontWeight + ', not the selection token (' + SEL + ')'); }
+
+  // A selected box on a diagram (a map part of any kind, a workflow's step) has the same fill.
+  for (const b of document.querySelectorAll('.mbox.sel')) if (vis(b) && getComputedStyle(b).backgroundColor !== SEL) add('selection', b, 'a selected map box as ' + getComputedStyle(b).backgroundColor + ', not the selection token');
+  for (const r of document.querySelectorAll('.wstep.sel rect')) if (getComputedStyle(r).fill !== SEL) add('selection', r.parentElement, 'a selected step as ' + getComputedStyle(r).fill + ', not the selection token');
+
+  // 19b. No page wider than the screen: nothing makes the whole page scroll sideways (a long path once did, on a phone).
+  // (Against the width the check emulates: on a phone the browser widens its layout viewport, innerWidth too, to fit a
+  // page that's too wide.)
+  { const W = window.__laeWidth || window.innerWidth; if (document.documentElement.scrollWidth > W + 1) add('page-wide', main, 'the page is ' + document.documentElement.scrollWidth + 'px wide on a ' + W + 'px screen'); }
+
+  // 20. Every status chip is filled: a soft tone behind its words, no outline of its own.
+  for (const c of main.querySelectorAll('.chip')) { if (!vis(c) || !shown(c) || diagram(c)) continue; const s = getComputedStyle(c);
+    const a = backOf(c)[0], b = backOf(c.parentElement)[0], filled = (rgba(s.backgroundColor) || [0, 0, 0, 0])[3] > 0 && a.slice(0, 3).reduce((d, v, i) => d + Math.abs(v - b[i]), 0) > 8, outlined = parseFloat(s.borderTopWidth) > 0 && s.borderTopColor !== 'rgba(0, 0, 0, 0)' && s.borderTopColor !== s.backgroundColor;
+    if (!filled || outlined) add('outline-chip', c, (filled ? '' : 'no fill of its own') + (outlined ? ' an outline ' + s.borderTopColor : '')); }
+
+  // 21. A count beside a heading, tab or row is a number alone: its unit is in its tooltip and for screen readers.
+  const visibleText = el => [...el.childNodes].map(n => n.nodeType === 3 ? n.textContent : n.nodeType === 1 && !n.matches('.sr') ? visibleText(n) : '').join('');
+  for (const el of main.querySelectorAll('.n, .cnt, .panel-h > span, h2 > span, h3 > span, summary span, .tabs a > span')) { if (!vis(el) || !shown(el) || diagram(el)) continue;
+    const t = visibleText(el).trim(); if (/^[\d,]+\s+(?!(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*$)[a-z]+$/i.test(t) && el.children.length === [...el.querySelectorAll('.sr')].length) add('count-unit', el, JSON.stringify(t) + ': the number alone, the unit in its tooltip'); }
+
+  // 22. Actions in one card are told apart: no two buttons there share an accessible name. A row's own button ("Right",
+  // "Not now", "Copy") names its row for screen readers; two that do the same thing to the same subject are one too many.
+  const acts = [...main.querySelectorAll('button, a.btn')].filter(a => vis(a) && shown(a) && !diagram(a) && !a.closest('nav, .tabs, .crumbs, summary'));
+  const accName = a => (a.getAttribute('aria-label') || a.innerText || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const cardOf = a => a.closest('section, .panel, .page');
+  for (let i = 0; i < acts.length; i++) for (let j = i + 1; j < acts.length; j++) { const a = acts[i], b = acts[j];
+    if (accName(a) && cardOf(a) === cardOf(b) && accName(a) === accName(b)) { add('same-action', b, 'the same action as ' + name(a).slice(0, 60) + ', and nothing tells them apart'); break; } }
+
+  // 23. No block of text that is only punctuation (a guide row once showed ":" alone).
+  for (const el of main.querySelectorAll('p, dd, td, li, div, span')) { if (!vis(el) || !shown(el) || diagram(el) || el.children.length || el.closest('pre, code, .mono, .diff, .wfdiff')) continue;
+    if (/^[\s:;,.·—–-]+$/.test(el.textContent) && el.textContent.trim()) add('punct-only', el, JSON.stringify(el.textContent.trim()) + ' alone'); }
   closed.forEach(d => { d.open = false; });
   return out;
 })()`;
@@ -418,6 +471,7 @@ for (const w of [1440, 390]) {
     for (const route of routes) {
       await visit(route);
       const mode = `${w} ${t}`;
+      await run(`window.__laeWidth = ${w}`);
       report(route, mode, await run(LINT));
       if (t === 'light') report(route, mode, await focusChecks(tested));
       if (t === 'light') report(route, mode, await selectChecks(tested));

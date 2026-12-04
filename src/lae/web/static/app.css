@@ -7,7 +7,7 @@
   --bad:#a2342a; --bad-soft:#f6e0db;
   --info:#2b5885; --info-mid:#6f9acb; --info-soft:#e0e9f3;
   --track:#e2e5dd; --canvas:#f6f6f2; --dot:#d9ddd3; --scrim:rgb(16 20 18 / .32);
-  --nav-on:#d5dacf; --code-bg:#e9ebe4; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6963' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+  --sel:#d8ddd2; --neutral-soft:#e6e8e1; --code-bg:#e9ebe4; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6963' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
   --ctl:36px; --ctl-sm:30px;
   --radius:12px;
   --font:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
@@ -23,7 +23,7 @@
   --bad:#f19b8d; --bad-soft:#3a1c18;
   --info:#94b9e1; --info-mid:#4f76a3; --info-soft:#172535;
   --track:#262e2a; --canvas:#131815; --dot:#232a26; --scrim:rgb(0 0 0 / .55); color-scheme:dark;
-  --nav-on:#262d29; --code-bg:#262d29; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e9993' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+  --sel:#2c3631; --neutral-soft:#222925; --code-bg:#262d29; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e9993' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
 }}
 :root[data-theme=dark]{
   --bg:#101412; --surface:#161b18; --side:#121714; --raise:#1b211e; --sunk:#131815;
@@ -34,7 +34,7 @@
   --bad:#f19b8d; --bad-soft:#3a1c18;
   --info:#94b9e1; --info-mid:#4f76a3; --info-soft:#172535;
   --track:#262e2a; --canvas:#131815; --dot:#232a26; --scrim:rgb(0 0 0 / .55); color-scheme:dark;
-  --nav-on:#262d29; --code-bg:#262d29; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e9993' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+  --sel:#2c3631; --neutral-soft:#222925; --code-bg:#262d29; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e9993' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -51,14 +51,10 @@ a:hover{color:var(--accent-hover);text-decoration-color:currentColor}
 .links{list-style:none;margin:0;padding:0}
 .links a{display:block;padding:4px 0;color:var(--ink);text-decoration:none;font-weight:500}
 .links a:hover{text-decoration:underline;text-decoration-color:var(--ink3)}
-.panel-h a{text-decoration:none;font-size:14px;font-weight:550}
-.panel-h a::after{content:' →';color:var(--ink3)}
-.panel-h .seg-switch a::after{content:none}
-.reqs td a,.meta a,.kv a,a.id{text-decoration:none}
-.reqs td a:hover,.meta a:hover,.kv a:hover{text-decoration:underline}
+.reqs td a,.meta a,.kv a,.kind a,a.id{text-decoration:none}
+.reqs td a:hover,.meta a:hover,.kv a:hover,.kind a:hover{text-decoration:underline}
 a.quiet{color:var(--ink2);text-decoration:none}
 a.quiet:hover{color:var(--ink);text-decoration:underline}
-.panel-h a:hover{text-decoration:underline}
 /* Focus is for keyboards. After a press of the mouse or a finger nothing shows a ring, even where the browser decides a
    control focused again after a redraw "came from the keyboard" (Firefox does); the next key brings rings back. */
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -81,7 +77,7 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 /* Inline code: a tinted chip that never breaks inside a word or after a leading "/" (rich() keeps each word of a long
    command whole, so it wraps only at its spaces). */
 code{font:0.9em/1.3 var(--mono);color:var(--ink);background:var(--code-bg);border-radius:4px;padding:1px 3px;white-space:nowrap;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-code.long{white-space:normal}
+code.long{white-space:normal;overflow-wrap:anywhere}  /* a piece with no "/", "." or space to break at breaks anywhere rather than run off the screen */
 code.po{padding-left:1px}
 code.pc{padding-right:1px}
 /* The code's own names, said quietly after an owner's sentence. */
@@ -106,8 +102,7 @@ nav li+li{margin-top:2px}
 nav .sep{height:1px;background:var(--line);margin:10px 8px}
 .nav{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:9px;color:var(--ink2);text-decoration:none;font-size:14.5px}
 .nav:hover{background:var(--sunk);color:var(--ink)}
-.nav[aria-current=page]{background:var(--nav-on);color:var(--accent-ink);font-weight:600}
-.nav .count{margin-left:auto;font-size:12px;font-weight:650;min-width:22px;text-align:center;padding:1px 7px;border-radius:999px;background:var(--accent);color:var(--on-accent)}
+.nav .count{margin-left:auto;font-size:12px;font-weight:650;min-width:22px;text-align:center;padding:1px 7px;border-radius:999px;background:var(--raise);color:var(--ink)}  /* quiet, and visible on the sidebar and on its selected item */
 .side-foot{margin-top:auto;padding-top:14px}
 .scrim{display:none}
 /* A laptop screen (900 px or less) holds the whole sidebar, "Waiting for agent" included, without scrolling it. */
@@ -138,6 +133,7 @@ nav .sep{height:1px;background:var(--line);margin:10px 8px}
 .list>li:first-child{border-top:0}
 .list.flat>li{padding-left:0;padding-right:0}
 .rowlink{display:block;color:inherit;text-decoration:none}
+.rowlink .t{font-weight:600}
 .rowlink:hover .t{color:var(--accent-ink)}
 
 /* controls: one height per row (--ctl), so a search, its selects and its buttons line up */
@@ -166,11 +162,14 @@ textarea:focus,input[type=text]:focus,input[type=search]:focus,select:focus-visi
 label.lbl{display:block;font-size:13.5px;font-weight:600;margin-bottom:6px}
 
 /* chips and status */
-.id{font-family:var(--mono);font-size:12px;color:var(--ink2);background:var(--sunk);border:1px solid var(--line);border-radius:6px;padding:0 6px;white-space:nowrap}
-a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(--accent)}
-.chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:550;border-radius:999px;padding:2px 10px;background:var(--sunk);color:var(--ink2);border:1px solid var(--line);white-space:nowrap}
+.id{font-family:var(--mono);font-size:12px;color:var(--ink2);background:var(--neutral-soft);border:1px solid transparent;border-radius:6px;padding:0 6px;white-space:nowrap}
+a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(--ink3)}
+/* A status chip: one shape, always filled. A state without a tone (Idea, Planned, Adopted) gets the neutral fill. */
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:550;border-radius:999px;padding:2px 10px;background:var(--neutral-soft);color:var(--ink2);border:1px solid transparent;white-space:nowrap}
 .chip svg.i{width:14px;height:14px}
-.st{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap}
+/* A status: its glyph and word in the tone's colour on the tone's soft fill, a chip like every other state. */
+.st{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap;padding:2px 10px 2px 8px;border-radius:999px;background:var(--neutral-soft)}
+.st.t-ok{background:var(--ok-soft)} .st.t-warn{background:var(--warn-soft)} .st.t-bad{background:var(--bad-soft)} .st.t-info{background:var(--info-soft)} .st.t-muted{color:var(--ink2)}
 .st svg{width:13px;height:13px;flex:none}
 .t-ok{color:var(--ok)} .t-warn{color:var(--warn)} .t-bad{color:var(--bad)} .t-info{color:var(--info)} .t-muted{color:var(--ink3)}
 .chip.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
@@ -215,12 +214,18 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .qhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
 .done-note{display:flex;align-items:flex-start;gap:8px;font-size:14px;margin-top:8px}
 
-/* tabs */
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 22px;overflow-x:auto;overflow-y:hidden}
-.tabs a{padding:9px 12px;color:var(--ink2);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;font-size:14.5px}
-.tabs a:hover{color:var(--ink)}
-.tabs a[aria-current=page]{color:var(--accent-ink);border-bottom-color:var(--accent);font-weight:600}
-.tabs .n{font-size:12px;color:var(--ink3);margin-left:4px}
+/* Tabs: a pill bar. The current view has the selected look; the others are quiet pills. A label keeps the width of
+   its bold self (.bs), so selecting one moves nothing. */
+.tabs{display:flex;gap:4px;margin:0 0 22px;overflow-x:auto;overflow-y:hidden}
+.tabs.wrap{flex-wrap:wrap;overflow:visible}
+.bs{display:inline-grid}
+.bs::after{content:attr(data-t);grid-area:1/1;font-weight:600;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
+.tabs a{display:inline-flex;align-items:center;gap:6px;min-height:var(--ctl-sm);padding:4px 12px;border-radius:999px;color:var(--ink2);text-decoration:none;white-space:nowrap;font-size:14.5px}
+.tabs a:hover{color:var(--ink);background:var(--neutral-soft)}
+:is(h2, h3, summary, .tabs a, .chipbtn) .cnt{margin-left:6px}
+/* A count badge: a number in a quiet pill beside a heading, tab or row; its unit is in its tooltip and, for screen
+   readers, in hidden words. */
+.cnt{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--neutral-soft);color:var(--ink2);font-size:12px;font-weight:600;line-height:1;vertical-align:middle;white-space:nowrap}
 
 /* collections */
 .coll{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
@@ -233,8 +238,11 @@ a.id{text-decoration:none;color:var(--accent-ink)} a.id:hover{border-color:var(-
 .coll .collend{margin-left:auto;display:inline-flex;align-items:center;gap:8px}
 .coll .collend .count{margin:0}
 .coll .collend .btn{white-space:nowrap}
-.coll .collbtn{display:none}
-.collfilters{display:contents}
+/* The sort and filters sit behind one Filter button at every width (it says how many are on); open, they take a row
+   of their own under the search. */
+.coll .collbtn{display:inline-flex;flex:none}
+.collfilters{display:none}
+.collfilters.open{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:1 1 100%;order:5}
 /* The sort and its direction are one control: one border, one height. */
 .sortgrp{display:inline-flex;align-items:stretch}
 .sortgrp select,.sortgrp .segc{border-top-right-radius:0;border-bottom-right-radius:0}
@@ -289,18 +297,16 @@ details.more[open] summary{margin-bottom:8px}
 .cp{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2)}
 
 /* list + detail */
-.ld{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);gap:22px;align-items:start}
+.ld{max-width:900px}
 .ld .list>li{padding:0}
 .ld .list a{display:block;padding:14px 18px;color:inherit;text-decoration:none}
 .ld .detail .list a{display:inline;padding:0;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 30%,transparent)}
 .ld .detail .list>li{padding:12px 0}
 .ld .detail .list>li:first-child{padding-top:2px}
 .ld .list a:hover .t{color:var(--accent-ink)}
-.ld .list a[aria-current=true]{background:var(--accent-soft)}
 /* The selected row's tint follows the panel's rounded corners. */
 .ld>.panel:first-child{overflow:hidden}
 /* On the selected row's tint the quietest grey falls below 4.5:1, so its quieter text steps up one shade. */
-.ld .list a[aria-current=true] :is(.muted,.t-muted){color:var(--ink2)}
 .ld .list .t{font-weight:600;display:block}
 .ldfoot{padding:12px 18px 14px;border-top:1px solid var(--line2)}
 .detail h2 a{color:inherit;text-decoration:none}
@@ -363,7 +369,6 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .mbox{position:absolute;display:flex;flex-direction:column;gap:3px;text-align:left;padding:10px 14px 12px;border:1px solid var(--line);border-radius:11px;background:var(--raise);color:var(--ink);font:inherit;cursor:pointer;box-shadow:0 1px 2px rgb(16 20 18 / .05);transition:opacity .15s,border-color .15s}
 .mbox:hover{border-color:var(--ink3)}
 .mbox:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
-.mbox.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:var(--accent-soft)}
 .mbox.planned{border-style:dashed;background:var(--surface)}
 .mbox.dim{background:var(--surface);border-color:var(--line2);box-shadow:none}
 .mbox.sel .mk{color:var(--ink2)}
@@ -378,7 +383,7 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .mbox .mtl .mused{flex:none}
 .mbox.support{background:var(--surface);border-color:var(--line2);box-shadow:none}
 .mbox.support .mt{color:var(--ink2)}
-.mtag{display:inline-block;max-width:100%;box-sizing:border-box;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink2);font:600 13px/15px var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.mtag{display:inline-block;max-width:100%;box-sizing:border-box;padding:0 6px;border:1px solid transparent;border-radius:6px;background:var(--neutral-soft);color:var(--ink2);font:600 13px/15px var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .mbox.tagged .mkt{display:none}
 .mband-t{position:absolute;margin:0;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3);white-space:nowrap}
 .canvas.focus .mlabel{display:none}
@@ -388,16 +393,16 @@ details.tech summary{cursor:pointer;color:var(--ink2);font-size:14px}
 .mchipband{padding-top:8px;background:var(--canvas);border-top:1px solid var(--line2)}
 .mchipband .mchips{padding:0 14px 8px}
 .mappanel .mchip,.mappanel .mchips-t{flex:none}
-.mchipmore{flex:none;display:inline-flex;align-items:center;border:1px solid var(--line2);border-radius:999px;background:none;padding:2px 10px;color:var(--ink2);font:inherit;font-size:13px;line-height:20px;cursor:pointer}
-.mchipmore:hover{border-color:var(--ink3);color:var(--ink)}
+.mchipmore{flex:none;display:inline-flex;align-items:center;border:1px solid transparent;border-radius:999px;background:var(--neutral-soft);padding:2px 10px;color:var(--ink2);font:inherit;font-size:13px;line-height:20px;cursor:pointer}
+.mchipmore:hover{color:var(--ink)}
 .mfilesline{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
 .mbox.shared .ms,.mbox.support .ms,.mbox.compact .ms{display:none}
 .mchips-t{color:var(--ink3);font-weight:600;margin-right:4px}
-.mchip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border:1px solid var(--line);border-radius:999px;background:var(--raise);color:var(--ink);text-decoration:none;font-size:13px;line-height:20px}
-.mchip .n{color:var(--ink3);font-size:12px}
+.mchip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border:1px solid transparent;border-radius:999px;background:var(--neutral-soft);color:var(--ink);text-decoration:none;font-size:13px;line-height:20px}
+.mchip .cnt{min-width:18px;height:18px;padding:0 5px;font-size:11.5px}
 .mchip:hover{border-color:var(--ink3)}
-.mchip.on{border-color:var(--accent);background:var(--accent-soft);font-weight:600}
-.mchip.dim{color:var(--ink2);border-color:var(--line2);background:none}
+.mchip.on{background:var(--sel);color:var(--ink);font-weight:600}
+.mchip.dim{color:var(--ink2);background:none;border-color:var(--line2)}
 /* The map's controls: one height per row (36 px, 44 on a phone), centres lined up (DESIGN.md, Detail standard). */
 .maptool .btn,.maptool .search,.zoomctl .btn,.flowhead .btn{height:36px;box-sizing:border-box}
 .zoomctl .btn.icon,.maptool .btn.icon,.flowhead .btn.icon{width:36px;justify-content:center;padding:0}
@@ -437,6 +442,10 @@ body.fullmap .mapgrid>#compdetail.more{-webkit-mask-image:linear-gradient(#000 c
 .mcards-h{font-size:13.5px;color:var(--ink3);font-weight:600;padding:16px 16px 4px;border-top:1px solid var(--line2)}
 .conns{list-style:none;margin:0;padding:0}
 .conns>li{padding:5px 0;line-height:1.4}
+/* A connection's row: the row that opens to its links, and its map button beside it. */
+.conns>li:has(>.btn.icon){display:flex;align-items:flex-start;gap:4px}
+.conns>li>details.crow{flex:1 1 auto;min-width:0}
+.conns>li>.btn.icon{flex:none;margin:-4px -6px -4px 0}
 .conns .cw{color:var(--ink3);margin-right:2px}
 .conns a{font-weight:550;text-decoration:none}
 .conns a:hover{text-decoration:underline}
@@ -446,7 +455,7 @@ details.under summary{cursor:pointer;color:var(--ink3)}
    links at the right, kept whole; it opens to each link in words and a link to the part. */
 .conns details.crow{margin:0;font-size:inherit;color:inherit}
 .conns details.crow>summary{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:baseline;column-gap:4px;cursor:pointer;color:inherit}
-.conns details.crow>summary>.n{margin-left:8px}
+.conns details.crow>summary>.cnt{margin-left:8px;align-self:center}
 .conns details.crow>summary::before{align-self:baseline;margin-top:0}
 .conns .cname{font-weight:550}
 /* A "through" row: chevron and the part, with "through N parts" as a quiet line under the name (beside it, long
@@ -455,12 +464,10 @@ details.under summary{cursor:pointer;color:var(--ink3)}
 .conns.thru .thru-n{grid-column:2;font-size:13px}
 /* A lone quiet button under a list starts its words on the list's edge (its padding and border hang outside it). */
 #compdetail .conns + .btn.quiet,#compdetail .mcan > .btn.quiet{margin-left:-7px}
-.conns .n{white-space:nowrap;color:var(--ink3);text-align:right}
 /* A link's arrow stays with its last word. */
 #compdetail .links a::after{content:'\a0→'}
 .conns details.crow ul{list-style:none;margin:4px 0 4px 17px;padding:0;font-size:13px;color:var(--ink2)}
 .conns details.crow li{padding:2px 0 2px 1.1em;text-indent:-1.1em}
-.conns .copen{margin:2px 0 6px 17px;font-size:13px}
 .authored .prose p,.authored .prose ul,.authored .prose ol{margin:8px 0 0}
 .authored .prose ul,.authored .prose ol{padding-left:20px}
 details.under ul{margin:4px 0 0;padding-left:18px}
@@ -469,6 +476,7 @@ details.under ul{margin:4px 0 0;padding-left:18px}
 /* A folder breaks only after its "/"s (each is followed by a <wbr>); a file's name never breaks. */
 .kfiles .mono{font-size:12.5px;overflow-wrap:normal;word-break:normal}
 .kfiles .kdir{color:var(--ink2)}
+.kdir .w{white-space:nowrap}
 .kfnames{list-style:none;margin:2px 0 0;padding:0 0 0 12px;border-left:1px solid var(--line2)}
 .kfnames li{padding:3px 0}
 /* a part's files, and the Files tab */
@@ -483,10 +491,9 @@ table.ctable{width:100%;border-collapse:collapse;font-size:14px;line-height:1.5}
 table.ctable td{padding:12px 16px 12px 0;border-top:1px solid var(--line2);vertical-align:baseline}
 table.ctable td.cwhat{width:32%}
 table.ctable td.cwho{width:11em;text-align:right;padding-right:0;vertical-align:top}
-.whotag{display:inline-block;max-width:100%;box-sizing:border-box;padding:1px 9px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink2);font-size:13px;line-height:20px;text-align:left}
+.whotag{display:inline-block;max-width:100%;box-sizing:border-box;padding:1px 9px;border:1px solid transparent;border-radius:999px;background:var(--neutral-soft);color:var(--ink2);font-size:13px;line-height:20px;text-align:left}
 @media (max-width:599px){table.ctable,table.ctable tbody,table.ctable tr,table.ctable td{display:block;width:auto}
   table.ctable tr{padding:12px 0;border-top:1px solid var(--line2)}table.ctable td,table.ctable td.cwhat,table.ctable td.cwho{border:0;padding:2px 0;width:auto;text-align:left;white-space:normal}}
-.mcan h3 .n{color:var(--ink2);font-weight:500;margin-left:4px}
 ul.cando{list-style:none;margin:4px 0 8px;padding:0;font-size:14px;line-height:1.45}
 ul.cando>li{padding:3px 0 3px 12px;text-indent:-12px}
 ul.cando>li::before{content:'·';display:inline-block;width:12px;text-indent:0;color:var(--ink3)}
@@ -507,7 +514,7 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .fbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 16px}
 .fbar .search{flex:1 1 260px;max-width:420px;font:inherit;font-size:14.5px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--raise);color:var(--ink)}
 .fsecs{display:grid;gap:18px}
-.fsec .panel-h{padding:0}
+.fsec .panel-h{padding:0;flex-wrap:nowrap}
 .fsec .panel-h h2{margin:0;flex:1 1 auto;min-width:0}
 .fsec-t{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;gap:2px 0;width:100%;padding:14px 20px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:var(--radius)}
 .fsec-t:hover{background:var(--sunk)}
@@ -528,7 +535,6 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .fsec-c{margin-left:12px}
 .fsec-sum{grid-column:2 / -1;font-weight:400}
 .fsec:not(.open)>.panel-h{border-bottom:0;border-radius:var(--radius)}
-.fsec-map{margin:12px 0 0}
 .fbody{padding:0 20px 18px}
 .fpart{margin-top:6px}
 /* A part with parts inside: its name and count, then its parts one indent further in, under a rule line. */
@@ -541,14 +547,15 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .frow{padding:12px 0}
 .fsecs mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px}
 .fpath{color:var(--ink)}
-.fpart-h{font-size:15px;margin:0 0 2px}
-.fpart-h a{text-decoration:none}
-.fpart-h a:hover{text-decoration:underline}
+.fpart-h{display:flex;align-items:flex-start;gap:8px;font-size:15px;margin:0 0 2px}
+.fpart-h>.fpart-t{flex:1 1 auto;min-width:0}
+.fpart-h>.btn.icon{flex:none;margin-top:4px}
+.fsec .panel-h>.btn.icon{flex:none;margin-right:14px}
 .mcards{list-style:none;margin:0;padding:0;border-top:1px solid var(--line2)}
 .mcards>li{padding:14px 16px;border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:3px}
 .mcards>li:first-child{border-top:0}
-.mcards>li.sel{background:var(--accent-soft)}
-.mcards .mct{font-weight:650;font-size:15.5px;text-decoration:none;color:var(--ink)}
+.mcards .mct{display:inline-flex;align-items:center;gap:4px;font-weight:650;font-size:15.5px;text-decoration:none;color:var(--ink)}
+.mcards .mct .chev{width:16px;height:16px;color:var(--ink3)}
 .mcards .mct:hover{text-decoration:underline}
 .mcards .mk{font-size:12.5px;color:var(--ink3)}
 .mcards .mcardc{margin-top:4px;line-height:1.5}
@@ -577,7 +584,6 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 .steps li::before{counter-increment:s;content:counter(s);width:24px;height:24px;border-radius:50%;background:var(--sunk);border:1px solid var(--line);display:grid;place-items:center;font-size:12.5px;font-weight:650;color:var(--ink2)}
 .seg-switch{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .seg-switch a{padding:5px 12px;font-size:13.5px;text-decoration:none;color:var(--ink2)}
-.seg-switch a[aria-current=page]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
 /* a flow as a numbered list (flowList) */
 .flowlist{border-top:1px solid var(--line2);padding:6px 20px 14px}
 .flowlist ol{list-style:none;margin:0;padding:0}
@@ -588,16 +594,16 @@ details.fmore summary{cursor:pointer;padding:7px 0;font-size:13.5px;color:var(--
 /* A step's words use the card's width (a column of 72 characters left a third of it empty). */
 .fl-text{max-width:none}
 .fl-act{float:right;min-width:128px;height:22px;margin:0 0 0 12px;padding-right:12px;text-align:right}
-.fl-part{display:inline-flex;align-items:center;margin-right:4px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--sunk);color:var(--ink);font-size:13px;font-weight:600;line-height:20px;text-decoration:none;white-space:nowrap;vertical-align:1px}
+.fl-part{display:inline-flex;align-items:center;margin-right:4px;padding:0 9px;border:1px solid transparent;border-radius:999px;background:var(--neutral-soft);color:var(--ink);font-size:13px;font-weight:600;line-height:20px;text-decoration:none;white-space:nowrap;vertical-align:1px}
 a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
 .fl-body details.more p{margin-top:2px}
-.fl-show{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:550}
+.fl-show{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:550;text-decoration:none}  /* a quiet action: its icon and words, never underlined */
 .fl-show svg.i{width:16px;height:16px}
 .fl-step[tabindex]{cursor:pointer;outline:none}
 /* The mouse on a step shows it can be chosen; it never hides that a step is chosen. */
 .fl-step[tabindex]:not(.sel):not(.hi):hover{background:var(--sunk)}
 .fl-step[tabindex]:focus-visible{box-shadow:inset 0 0 0 2px var(--focus)}
-.fl-step.sel,.fl-step.hi{background:var(--accent-soft)}
+.fl-step.hi{background:var(--accent-soft)}
 .fl-step.dim .fl-say{color:var(--ink2)}
 .fl-summary{padding:16px 20px 2px;color:var(--ink2);max-width:76ch}
 /* A branch: a quiet box, its "If" in the warning colour; never a coloured side stripe (DESIGN.md). */
@@ -628,11 +634,10 @@ table.reqs th{text-align:left;font-size:12.5px;color:var(--ink3);font-weight:600
 table.reqs td{padding:11px 14px;border-top:1px solid var(--line2);vertical-align:top}
 table.reqs tr:hover td{background:var(--sunk)}
 /* A choice of two to four: a segmented control. Its radios are real (arrow keys move the choice, forms read them) and
-   hidden; the chosen segment is a raised tile with a border, visible in both themes. */
+   hidden; the chosen segment has the selected look. */
 .segc{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:2px;min-height:var(--ctl);border:1px solid var(--field);border-radius:9px;background:var(--sunk);vertical-align:middle}
 .segc label{position:relative;display:flex;align-items:center;justify-content:center;text-align:center;padding:2px 12px;border:1px solid transparent;border-radius:7px;font-size:14px;font-weight:550;line-height:1.25;color:var(--ink2);cursor:pointer;-webkit-user-select:none;user-select:none}
 .segc label:hover{color:var(--ink)}
-.segc label:has(:checked){background:var(--raise);border-color:var(--field);color:var(--ink);font-weight:650}
 .segc label:has(:disabled){color:var(--ink3);cursor:not-allowed}
 .segc input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
 .segc label:has(:focus-visible){outline:2px solid var(--focus);outline-offset:1px}
@@ -653,15 +658,16 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
 .setting.info{display:block}
 .setting.info p{margin-top:4px}
 @media (max-width:760px){.setting{grid-template-columns:minmax(0,1fr);gap:8px}.setting .hint{margin-top:0}
-  /* On a phone a setting's choices stack, one full-width row each, so no label wraps and every row is one height. */
-  .setting>.segc{grid-column:1;grid-row:auto;grid-auto-flow:row}.setting>.segc label{min-height:40px}}
+  /* On a phone a setting's choices stay side by side (a label may take two lines; the segments keep one height), and
+     what the chosen one means follows them. */
+  .setting>.segc{grid-column:1;grid-row:auto}.setting>.segc label{min-height:44px;padding-inline:8px}.setting .hint{grid-row:auto}}
 /* A message under a field, in words, instead of the browser's bubble. */
 .ferr{display:flex;align-items:flex-start;gap:6px;margin-top:6px;font-size:13.5px;color:var(--bad)}
 .ferr svg.i{width:16px;height:16px;margin-top:calc((1lh - 16px) / 2)}
 .findwrap{position:relative;display:inline-flex}
 .findlist{position:absolute;top:calc(100% + 4px);right:0;z-index:6;width:max-content;min-width:100%;max-width:320px;max-height:340px;overflow:auto;margin:0;padding:4px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
 .findlist [role=option]{padding:7px 10px;border-radius:7px;cursor:pointer;font-size:14px;line-height:1.35}
-.findlist [role=option][aria-selected=true],.findlist [role=option]:hover{background:var(--sunk)}
+.findlist [role=option]:hover{background:var(--sunk)}
 .findin{display:block;font-size:12.5px;color:var(--ink2)}
 .findmsg{position:absolute;top:calc(100% + 4px);left:0;z-index:5;margin:0;padding:4px 8px;white-space:nowrap;background:var(--surface);border:1px solid var(--line);border-radius:8px}
 [aria-invalid=true]{border-color:var(--bad)!important}
@@ -669,8 +675,6 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
 .dropzone{position:relative;border-radius:9px}
 .dropzone.over textarea{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:var(--accent-soft)}
 .dropzone .attach{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:8px;font-size:13px;color:var(--ink2)}
-.attach .linkbtn{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
-.attach .linkbtn svg.i{width:16px;height:16px}
 .shotprev{display:inline-flex;align-items:center;gap:10px}
 .shotprev img{display:block;max-width:160px;max-height:96px;border:1px solid var(--line);border-radius:6px;background:var(--sunk)}
 /* An icon beside text: on the first line's centre however the text wraps. */
@@ -704,13 +708,14 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
   .top{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:30;height:64px;background:var(--bg);border-bottom:1px solid var(--line);padding:0 16px}
   .top button{border:1px solid var(--line);background:var(--surface);border-radius:9px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
   .top strong{font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .top .count{margin-left:auto;flex:none;font-size:12.5px;font-weight:650;background:var(--accent);color:var(--on-accent);border-radius:999px;padding:7px 12px;text-decoration:none}
+  .top .count{margin-left:auto;flex:none;font-size:12.5px;font-weight:650;background:var(--neutral-soft);color:var(--ink);border-radius:999px;padding:7px 12px;text-decoration:none}
   /* Tap targets: 44 px for actions, at least 24 px for every link and disclosure (WCAG 2.2 target size). A link in a
      line of text gets the room from padding, which leaves the line where it is; one laid out as a box gets what it lacks. */
   :root{--ctl:44px;--ctl-sm:44px}
   textarea{min-height:44px}
   .nav{min-height:44px}
   :where(#main a),.ld .detail .list a{padding-block:5px}
+  a.id{padding-block:4px}  /* an ID chip that links ("ORD-1") is a 24 px target too */
   :where(#main :is(.crumb,.panel-h a,.trail>a,.meta>a,.kind>a,.scope>a,a.rowlink:not(.since a),summary)){padding-block:max(0px,(24px - 1lh) / 2)}
   .main{padding:20px 16px 72px}
   h1{font-size:24px}
@@ -725,17 +730,14 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
   #compdetail,.mappanel{scroll-margin-top:76px}
   .canvas{height:380px}
   .coll .count,.coll .collend{margin-left:0;width:100%}
-  /* On a phone the sort and filters sit behind one Filter button, stacked the full width when it's open. */
+  /* On a phone the open filters stack the full width. */
   .coll .search{flex:1 1 0;min-width:0;max-width:none}
-  .coll .collbtn{display:inline-flex;flex:none}
-  .collfilters{display:none}
-  .collfilters.open{display:grid;gap:8px;flex:1 1 100%}
+  .collfilters.open{display:grid}
   .collfilters :is(.sortgrp, select){width:100%;max-width:none}
   .collfilters .sortgrp select{flex:1}
 }
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
 .chipbtn{font:inherit;font-size:13.5px;border:1px solid var(--line);background:var(--surface);color:var(--ink2);border-radius:999px;padding:4px 12px;cursor:pointer}
-.chipbtn[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink);border-color:transparent;font-weight:600}
 .chipbtn .n{color:var(--ink3);font-weight:500;margin-left:4px}
 .chipbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .morerow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
@@ -749,11 +751,27 @@ details.group>summary:focus-visible{outline:2px solid var(--focus);outline-offse
 .qtoggle{all:unset;box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr) auto 18px;gap:12px;align-items:center;width:100%;padding:12px 20px;cursor:pointer}
 .qtoggle .t{font-weight:600}
 .qtoggle:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:10px}
-button.linkbtn{all:unset;cursor:pointer;color:var(--accent-ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 30%,transparent)}
-button.linkbtn:hover{text-decoration-color:currentColor}
-button.linkbtn.small,.jump button.linkbtn{color:var(--ink2)}
-button.linkbtn.small:hover,.jump button.linkbtn:hover{color:var(--ink);text-decoration-color:currentColor}
-button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+/* A focused review: one item at a time, its answers with their keys, how far along, and the arrows to move. */
+.review .review-bar{height:4px;margin:0 20px;border-radius:999px;background:var(--neutral-soft);overflow:hidden}
+.review .review-bar>span{display:block;height:100%;background:var(--ok-mid)}
+.review .review-item{padding:18px 20px 6px}
+.review .review-act{padding:8px 20px 18px}
+.review .review-nav{margin-left:auto;display:inline-flex;gap:4px}
+.review kbd{font:600 11px/1 var(--mono);margin-left:4px;padding:2px 5px;border-radius:4px;background:var(--neutral-soft);color:var(--ink2)}
+.btn.primary kbd{background:color-mix(in srgb,var(--on-accent) 20%,transparent);color:var(--on-accent)}
+/* Jumps within a page (the guide's sections): pills in the tab pills' shape, none of them selected. */
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.pill{font:inherit;font-size:14px;border:0;background:var(--neutral-soft);color:var(--ink2);border-radius:999px;min-height:var(--ctl-sm);padding:4px 14px;cursor:pointer}
+.pill:hover{color:var(--ink)}
+.pill:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+/* A row that is a button (a month in History) looks like a row link; a record's title in a list is ink, not
+   underlined until the mouse is on it. Underlined links are for sentences only (DESIGN.md, Links and buttons). */
+button.rowlink{all:unset;display:block;box-sizing:border-box;width:100%;cursor:pointer}
+button.rowlink .t{font-weight:600}
+button.rowlink:hover .t{text-decoration:underline}
+button.rowlink:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
+a.tl{color:var(--ink);text-decoration:none;font-weight:550}
+a.tl:hover{text-decoration:underline}
 .edge.dim{opacity:.28}
 .clamp1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gsearch{margin:0 0 12px}
@@ -761,8 +779,7 @@ button.linkbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;b
 .flowsel{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:16px}
 .flowsel select{min-width:min(100%,360px)}
 .maptool .search{max-width:180px;min-width:120px;box-sizing:border-box;font:inherit;font-size:13.5px;padding:5px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}
-@media (min-width:1081px){.ld>.detail{position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto}}
-@media (max-width:760px){.qtoggle{grid-template-columns:auto minmax(0,1fr) 18px}.qtoggle .muted{display:none}button.linkbtn{display:inline-block;padding:3px 0}}
+@media (max-width:760px){.qtoggle{grid-template-columns:auto minmax(0,1fr) 18px}.qtoggle .muted{display:none}}
 .ackrow{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line2)}
 .ackrow:first-child{border-top:0}
 .ackgroup{padding:10px 0 2px;border-top:1px solid var(--line2)}
@@ -852,10 +869,6 @@ h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
 .errrow p{margin:0}
 .undo-panel{flex-basis:100%;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);font-size:14px;max-width:640px}
 .undo-panel p+p{margin-top:6px}
-.flowpick{display:flex;flex-wrap:wrap;gap:8px;padding:12px 20px 14px}
-.flowpick a{display:block;padding:8px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink)}
-.flowpick a[aria-current=page]{border-color:var(--accent);background:var(--accent-soft)}
-.flowpick a span{display:block;font-size:12.5px;color:var(--ink3);margin-top:2px}
 .since li{padding-top:12px;padding-bottom:12px}
 .report section+section{margin-top:18px}
 .report h3{font-size:13.5px;color:var(--ink3);font-weight:600;margin-bottom:6px}
@@ -864,7 +877,7 @@ h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
 .wstep{cursor:pointer;outline:none}
 .wstep:hover rect{stroke:var(--ink3)}
 .wstep.leaves rect{stroke:var(--ink3);stroke-width:1.6}
-.wstep.sel rect{stroke:var(--accent);stroke-width:2.2;fill:var(--accent-soft)}
+.wstep.sel rect{stroke:var(--sel);fill:var(--sel)}
 .wstep:focus-visible rect{stroke:var(--focus);stroke-width:2.4}
 .wstep text.cond{fill:var(--ink2);font:italic 500 12.5px var(--font)}
 .wstep text.tag{fill:var(--ink2);font:600 12px var(--font)}
@@ -895,9 +908,8 @@ h4.rb{font-size:13.5px;font-weight:600;color:var(--ink2);margin:0}
 .wfsteps .who{font-size:13px;color:var(--ink3);white-space:nowrap}
 .wfsteps li{margin:0 -10px;padding:11px 10px;cursor:pointer}
 /* Selected like the map's box, by its outline: a tinted fill would hide the "Changed" chip, which uses that tint. */
-.wfsteps li.sel{background:var(--raise);box-shadow:inset 0 0 0 2px var(--accent);border-top-color:transparent;border-radius:8px}
+.wfsteps li.sel{border-top-color:transparent;border-radius:8px}
 .wfsteps li.sel+li{border-top-color:transparent}
-.wfsteps li.sel::before{background:var(--accent);border-color:var(--accent);color:var(--surface)}
 .wfsteps li:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .wftop{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:12px}
 .wftop .crumb{margin:0}
@@ -961,7 +973,7 @@ table.cmp thead th,table.cmp thead td{border-top:0;padding-top:0;font-size:15px;
 table.cmp thead td:first-child{width:170px}
 table.cmp tbody th{color:var(--ink3);font-size:13px;font-weight:550;padding-top:11px}
 table.cmp tfoot td{padding-top:12px;padding-bottom:14px}
-table.cmp .sel{background:var(--accent-soft)}
+table.cmp .sel{background:var(--sel)}
 .pick{padding:14px 20px 16px;border-top:1px solid var(--line2);font-size:14px}
 .pick .actions{margin-top:10px}
 .ruled{padding:12px 20px 16px;border-top:1px solid var(--line2)}
@@ -969,7 +981,6 @@ table.cmp .sel{background:var(--accent-soft)}
 .steplist{list-style:none;margin:0;padding:12px;border-right:1px solid var(--line2)}
 .steplist button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;align-items:start;width:100%;padding:8px 10px;border-radius:9px;cursor:pointer;font-size:14px;color:var(--ink2)}
 .steplist button:hover{background:var(--sunk);color:var(--ink)}
-.steplist button[aria-current=step]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
 .steplist button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .stepn{width:22px;height:22px;border-radius:50%;background:var(--sunk);border:1px solid var(--line);display:grid;place-items:center;font-size:12px;font-weight:650;color:var(--ink2)}
 .stepbody{padding:20px 24px 22px;min-width:0}
@@ -1008,3 +1019,19 @@ table.cmp .sel{background:var(--accent-soft)}
   .pick,.ruled,.evfoot{padding-left:16px;padding-right:16px}
   .study-sec,.study-sec li[id]{scroll-margin-top:76px}
 }
+
+/* One selected look (DESIGN.md, Selection), last so nothing overrides it: the selection fill, ink text and weight 600
+   wherever a place or choice is selected: the sidebar, tab pills, segmented controls, filters, a pressed toggle, a
+   selected row, card or step, a highlighted suggestion. Never only an underline or a border. */
+.nav[aria-current=page],.tabs a[aria-current=page],.segc label:has(:checked),.chipbtn[aria-pressed=true],.btn[aria-pressed=true],
+.ld .list a[aria-current=true],.mcards>li.sel,.mcards .mct[aria-current=true],.seg-switch a[aria-current=page],
+.steplist button[aria-current=step],.findlist [role=option][aria-selected=true],.fl-step.sel,.wfsteps li.sel{background:var(--sel);color:var(--ink);font-weight:600;border-color:transparent}
+:is(.ld .list a[aria-current=true],.mcards>li.sel,.segc label:has(:checked),.opt:has(input:checked),.wfsteps li.sel,.fl-step.sel,.steplist button[aria-current=step],.chipbtn[aria-pressed=true]) :is(.muted,.t-muted,.mk,.rec,.who,.soft){color:var(--ink2)}
+/* A selected row of running text (a flow's step) keeps its weight: the fill marks it, and its words don't reflow. */
+.fl-step.sel,.wfsteps li.sel{font-weight:inherit}
+.opt:has(input:checked){background:var(--sel)}
+/* A selected box on the map, of any kind (a support part's or a planned one's too): the same fill, no outline (an
+   outline is keyboard focus). */
+.mbox.sel{background:var(--sel);border-color:var(--sel);box-shadow:none}
+.mbox.sel.planned{border-color:var(--ink3)}
+.mbox.sel .mt{color:var(--ink)}
