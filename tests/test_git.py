@@ -549,7 +549,7 @@ def test_a_check_up_survey_leaves_what_adoption_read_as_it_was(repo):
     repo.lae("checkpoint", log, "--adopt")
     read = build(repo.store())["adoption"]["read"]
     # Saved changes before LAE joined, merges not counted: the "start" commit (the order page came after `lae init`).
-    assert read.startswith("4 files and 1 saved change before LAE joined, not counting merges")
+    assert read.startswith("4 files and 1 saved change (not counting merges)")
     repo.write("shop/invoices.py", "def total():\n    return 0\n")
     commit_all(repo, "Invoices")
     assert repo.lae("survey").startswith("5 files ·"), "the check-up still sees the project as it is today"

@@ -634,7 +634,7 @@ def test_the_project_guide_reads_what_adoption_read_and_the_accounts_as_written(
         # accounts joined by a semicolon shown as one name with the other as its description.
         ["Card payments account", "`PAY_KEY`, `PAY_SECRET`"], ["Web host for the shop", ""], ["A domain name if it moves", ""]]
     assert state["guide"]["accountsNote"] == "All logins live in `.env`, kept out of git."
-    assert state["adoption"]["read"] == "1 file and 1 saved change before LAE joined, not counting merges"
+    assert state["adoption"]["read"] == "1 file and 1 saved change (not counting merges)"
 
 
 def test_a_flow_reads_as_whole_steps_and_every_branch(repo):

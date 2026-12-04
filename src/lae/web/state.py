@@ -968,11 +968,10 @@ def adoption_state(store: Store) -> dict | None:
 
 
 def said_read(read: dict) -> str:
-    """What adoption read, in the owner's words ("832 files and 216 saved changes before LAE joined, not counting
-    merges"): a commit is a saved change."""
+    """What adoption read, in the owner's words ("832 files and 216 saved changes (not counting merges)"): a commit is
+    a saved change. The page says it under "LAE joined the project", so it doesn't say "before LAE joined" again."""
     # The survey's count (adopt.survey): commits before LAE joined, merges not counted.
-    words = {"commits": ("saved change before LAE joined, not counting merges",
-                         "saved changes before LAE joined, not counting merges")}
+    words = {"commits": ("saved change (not counting merges)", "saved changes (not counting merges)")}
     parts = [f"{v:,} {words.get(k, (k.removesuffix('s'), k))[0 if v == 1 else 1]}" for k, v in read.items()]
     return ", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else "".join(parts)
 

@@ -19,7 +19,7 @@
   // have one preposition at most ("saves orders in"); for several with the same words, the words and how many
   // ("checks · 3"). Words that wouldn't read along the line ("builds record shapes on rules from") give way to "uses",
   // and several different ones to how many links ("35 links"). The details say every connection in full.
-  const PREPOSITION = /^(from|in|on|to|into|onto|through|with|for|by|at|of|about|via)$/i;
+  const PREPOSITION = /^(from|in|on|to|into|onto|through|with|for|by|at|of|about|via|between|across|over|under|after|before|around|inside|within|against|among)$/i;
   const reads = w => { const ws = w.split(/\s+/); return ws.length <= 5 && ws.filter(x => PREPOSITION.test(x)).length <= 1; };
   function label(under) {
     const words = [...new Set(under.map(u => u.label || 'uses'))], n = under.length;

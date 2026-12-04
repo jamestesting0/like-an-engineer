@@ -603,6 +603,11 @@ try {
     const via = await run(`(() => { const s = [...document.querySelectorAll('#compdetail h3')].find(h => /^Reached through/.test(h.textContent))?.closest('section'); if (!s) return null;
       const rows = [...s.querySelectorAll(':scope > ul > li')], lead = rows.map(li => [...(li.querySelector('summary') || li).children].map(x => x.textContent.trim()).join(' · '));
       return {n: +s.querySelector('h3 .n')?.textContent, rows: rows.length, lead, opens: rows.every(li => li.querySelector('details > summary') && li.querySelector('details ul li'))}; })()`);
+    // An owner's review found "/match helper reset-chat" in file descriptions shown as a chip for "/match" and plain
+    // words after it. A command the project's pages name whole is one chip wherever text mentions it.
+    const slash = await run(`rich('Handles /class join for students and /self host live, not /opt/data or a bare /class.')`);
+    check('large map: a command of several words that the project names is one code chip in any text', slash.includes('<code>/class join</code> for')
+      && slash.includes('<code>/self host live</code>,') && !slash.includes('<code>/opt') && slash.includes('<code>/class</code>.'), slash);
     check('large map: an outside service reached through other parts lists each such part once, a row that opens to what it goes through', !!via && via.rows === who.by && via.n === who.by && via.opens
       && via.lead.every(t => /^.+ · through \d+ parts?$/.test(t.replace(/ /g, ' '))) && new Set(via.lead.map(t => t.split(' · ')[0])).size === via.rows, JSON.stringify([via, who]));
     const usedLine = who.by ? `Used by ${who.direct} · ${who.by} more through ${who.direct === 1 ? 'it' : 'them'}` : `Used by ${who.direct}`;
@@ -645,10 +650,11 @@ try {
     // A line's label is its words in full, the words and how many when they're all the same, or how many links.
     await go('#/map/part/classes');
     // A phrase reads from one part to the other when it's short and has one preposition at most ("saves orders in");
-    // one that doesn't ("builds record shapes on rules from") gives way to "uses", or to how many links.
-    const reads = `(w => w.split(/\\s+/).length <= 5 && w.split(/\\s+/).filter(x => /^(from|in|on|to|into|onto|through|with|for|by|at|of|about|via)$/i.test(x)).length <= 1)`;
+    // one that doesn't ("moves seats between classes in", which an owner's review found dangling) gives way to "uses",
+    // or to how many links.
+    const reads = `(w => w.split(/\\s+/).length <= 5 && w.split(/\\s+/).filter(x => /^(from|in|on|to|into|onto|through|with|for|by|at|of|about|via|between|across|over|under|after|before|around|inside|within|against|among)$/i.test(x)).length <= 1)`;
     const odd = await run(`(() => { const G = scopeGraph('classes'), e = G.lines[0];
-      e.under.forEach(u => { D.comps[u.a].deps = D.comps[u.a].deps.map(([b, t]) => b === u.b ? [b, 'builds record shapes on rules from'] : [b, t]); }); return e.id; })()`);
+      e.under.forEach(u => { D.comps[u.a].deps = D.comps[u.a].deps.map(([b, t]) => b === u.b ? [b, 'moves seats between classes in'] : [b, t]); }); return e.id; })()`);
     await go('#/map/root'); await go('#/map/part/classes');
     const labels = await run(`(() => { const G = scopeGraph('classes'), reads = ${reads}; return [...document.querySelectorAll('#canvas .mlabel')].map(l => { const e = G.lines[+l.dataset.edge], words = [...new Set(e.under.map(u => u.label || 'uses'))];
       const n = e.under.length, want = words.length > 1 ? n + ' links' : reads(words[0]) ? (n === 1 ? words[0] : words[0] + ' · ' + n) : (n === 1 ? 'uses' : n + ' links');
