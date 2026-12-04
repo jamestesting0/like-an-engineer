@@ -1,0 +1,124 @@
+// The project guide, How your agent works, problems and reports.
+// Loaded by app.html as a classic script, in order; top-level names are shared across the files.
+'use strict';
+
+const ORIGIN = {'Read in the code':'muted','Said in a past session':'info','From git history':'muted','Agent assumption':'warn'};
+function vGuide(sub){
+  const A = D.adoption, G = D.guide;
+  const topParts = Object.entries(D.comps).filter(([,c]) => !c.parent);
+  // Work from the project's history happened before LAE joined, though adoption wrote it up after; LAE's own work after.
+  const tl = [...D.log].filter(l => l.status === 'done').sort(byDate), timeline = tl.filter(l => l.origin);
+  tl.filter(l => !l.origin).forEach(l => { if (A && l.date >= (A.joinedIso || '') && !timeline.some(x => x.lae)) timeline.push({lae:true}); timeline.push(l); });
+  if (A && !timeline.some(x => x.lae)) timeline.push({lae:true});
+  const milestones = timeline.length > 15 ? timeline.filter(x => x.lae || x.release || x.origin) : timeline, earlier = milestones.slice(0, Math.max(0, milestones.length - 10)), recent = milestones.slice(-10);
+  // The server says "not recorded on this computer" when it has no count of what adoption read; that isn't worth a line.
+  const read = A && A.read !== 'not recorded on this computer' ? A.read : '', left = A ? A.steps.filter(s => !s[1]).map(s => s[0].toLowerCase()) : [];
+  const tlItem = x => x.lae ? `<li><span><strong>LAE joined the project</strong><br><span class="small soft">${A.joined}${read ? ` · LAE read ${esc(read)}` : ''}</span></span></li>` : `<li><span><a href="#/activity/${x.id}">${rich(x.title)}</a><br><span class="small soft">${fmtShort(x.date)}${x.origin ? ' · ' + esc(x.origin) : ''}</span></span>${x.release ? '<span class="kind">Live</span>' : ''}</li>`;
+  const openL = A ? A.learned.filter(l => l.state === 'open') : [], learnedShown = A ? (UI.learnedAll ? A.learned : [...openL, ...A.learned.filter(l => l.state !== 'open')].slice(0, 8)) : [];
+  // Preferences and house rules the playbook lists under Always or Never aren't listed again under Things to know.
+  const inPlaybook = new Set(D.playbook && D.playbook.exists ? [...D.playbook.always, ...D.playbook.never].map(([t]) => t) : []);
+  const adoptedP = D.prefs.filter(p => p.status === 'adopted' && !inPlaybook.has(p.text));
+  const done = A ? A.steps.filter(s => s[1]).length : 0;
+  const learned = A ? `<section class="panel" id="learned" aria-labelledby="g-learned">${cardHead('What LAE learned', `<span class="small muted">${A.joined}</span>`, 'g-learned')}
+        ${read || left.length ? `<div style="padding:0 20px 6px">${left.length ? `<p class="small soft">Still learning: ${done} of ${A.steps.length} steps done</p>` : ''}${disclosure('How LAE learned this project', `<p class="small soft">${[read && 'When it joined, it read the project’s files and its history of saved changes.', left.length && `Still to do: ${left.join(', ')}.`].filter(Boolean).join(' ')}</p>`)}</div>` : ''}
+        <ul class="list">${learnedShown.map(l => `<li id="${l.id}"><p class="meta">${l.kind === 'Other' ? '' : `<span class="kind">${esc(l.kind)}</span>`}<span class="t-${ORIGIN[l.origin] || 'muted'}">${esc(l.origin)}</span></p>${l.plain ? `<p style="font-weight:600;margin-top:6px">${rich(l.plain)}</p>${disclosure('Technical detail', `<p>${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>`)}` : `<p style="font-weight:600;margin-top:6px">${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>`}
+          ${l.state === 'open' ? `<div class="actions" style="margin-top:10px">${l.rule ? `<button class="btn small" type="button" data-learn="${l.id}" data-to="adopted">Adopt rule</button><button class="btn small" type="button" data-learn="${l.id}" data-to="rejected">Not a rule</button>` : `<button class="btn small" type="button" data-learn="${l.id}" data-to="right">Right</button><button class="btn small" type="button" data-learn="${l.id}" data-to="wrong">Not quite</button>`}</div>` : `<p class="done-note small">${icon('check')}<span>${l.state === 'wrong' ? 'Marked not quite · waiting for agent' : l.state === 'rejected' ? 'Not a rule · waiting for agent' : 'You confirmed'}</span></p>`}</li>`).join('')}</ul>${A.learned.length > learnedShown.length ? `<div class="morerow" style="padding:0 20px 16px"><button class="btn small" type="button" data-more="learned">Show all ${A.learned.length}</button><span class="small muted">${openL.length} still to check</span></div>` : ''}</section>` : '';
+  // The guide reads as a document of cards; the status cards sit beside its start and the document takes the full
+  // width once they end, so neither column runs on beside an empty one.
+  const card = (id, title, body, extra = '') => `<section class="panel gsec"${id ? ` id="${id}"` : ''} aria-label="${title}">${cardHead(title, extra)}<div class="gbody">${body}</div></section>`;
+  const noCost = G.accounts.every(a => !a[3]);
+  // "No backup" said by LAE and again by the agent's own health note is one finding.
+  const health = G.health.filter(([, text], i, all) => !(/^No backup off this computer/.test(text) && all.some(([, t], j) => j !== i && /backup/i.test(t))));
+  const all = [
+    G.needs && card('g-needs', 'What it needs to run', guideBlock(asGuide(envCode(G.needs)))),
+    card('g-run', 'How to run it', G.run ? guideBlock(asGuide(G.run)) : '<p class="soft">Your agent fills this in once there’s something to run.</p>'),
+    G.live && card('g-live', 'Going live', guideBlock(asGuide(G.live))),
+    G.breaks && card('g-breaks', 'If something breaks', guideBlock(asGuide(G.breaks))),
+    G.accounts.length && card('g-accounts', noCost ? 'Accounts' : 'Accounts and costs', `<ul class="list flat">${G.accounts.map(([svc, what, whose, cost, renew]) => `<li><p><strong>${rich(svc)}</strong></p>${what || whose || cost || renew ? `<p class="small soft" style="margin-top:2px">${[what && rich(what), whose && rich(whose), cost && rich(cost), renew && `<span class="${Date.parse(renew) - NOW < 30 * 864e5 ? 't-warn' : ''}">renews ${fmtShort(renew)}</span>`].filter(Boolean).join(' · ')}</p>` : ''}</li>`).join('')}</ul>${G.accountsNote ? `<p class="small soft">${rich(G.accountsNote)}</p>` : ''}`),
+    topParts.length && card('', 'How it fits together', `<ul class="list flat gparts">${topParts.map(([id,c]) => `<li><a class="rowlink" href="#/map/root/${id}"><span class="t" style="font-weight:600">${rich(c.title)}</span>${c.planned || c.kind.startsWith('Outside') ? ` <span class="small muted">${esc(c.kind.split(' · ').filter(k => k.toLowerCase() !== plain(c.title).toLowerCase()).join(' · '))}</span>` : ''}<p class="small soft">${rich(c.summary)}</p></a></li>`).join('')}</ul>`),
+    D.features.length && card('', 'Features', `<ul class="list flat">${D.features.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t" style="font-weight:600">${rich(f.title)}</span>${fchip(f)}</div></a></li>`).join('')}</ul>`),
+    G.branch && card('', `This branch compared with ${esc(G.branch.base.split('/').pop())}`, `<p class="small soft">You’re working on <span class="mono">${esc(G.branch.name)}</span>.</p>
+      ${G.branch.hereN ? `<p style="margin-top:8px">${plural(G.branch.hereN, 'change')} here that ${esc(G.branch.base.split('/').pop())} doesn’t have yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.here.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.hereN > G.branch.here.length ? `<li class="soft">and ${G.branch.hereN - G.branch.here.length} more</li>` : ''}</ul>` : ''}
+      ${G.branch.thereN ? `<p style="margin-top:8px">${plural(G.branch.thereN, 'change')} on ${esc(G.branch.base.split('/').pop())} that aren’t here yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.there.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.thereN > G.branch.there.length ? `<li class="soft">and ${G.branch.thereN - G.branch.there.length} more</li>` : ''}</ul>` : ''}`),
+    milestones.length && card('', 'How it got here', `${earlier.length ? `<details class="more" data-keep="guide:tl" ${UI.openGroups['guide:tl'] ? 'open' : ''}><summary>Earlier milestones (${earlier.length})</summary><ol class="steps" style="margin-top:8px">${earlier.map(tlItem).join('')}</ol></details>` : ''}<ol class="steps">${recent.map(tlItem).join('')}</ol>`),
+    D.playbook && (D.playbook.exists || D.playbook.proposals.length) && card('g-play', 'How your agent works here', `${D.playbook.exists ? '' : '<p class="small soft">No playbook yet.</p>'}<div class="pbgroup">${[['Where things go', D.playbook.where],['Always', D.playbook.always],['Never', D.playbook.never],['Checks before saving', D.playbook.checks]].filter(([, xs]) => xs.length).map(([h, xs]) => `<h4>${h}</h4><ul>${xs.map(([t, w]) => `<li>${rich(t)} <span class="small muted">· ${h === 'Where things go' ? w.split(', ').map(x => codeHtml(esc(x))).join(' ') : esc(w)}</span></li>`).join('')}</ul>`).join('')}</div>${D.playbook.proposals.some(p => p.state === 'open') ? `<p class="small" style="margin-top:8px"><a href="#/guide/playbook">${plural(D.playbook.proposals.filter(p => p.state === 'open').length, 'suggested change')} · Review</a></p>` : ''}`),
+    (D.decisions.length || D.prefs.length) && card('', 'Things to know', `<ul style="margin:0;padding-left:18px">${D.decisions.filter(d => d.status === 'accepted').slice(0,3).map(d => `<li><a href="#/decisions/${d.id}">${rich(d.title)}</a></li>`).join('')}${adoptedP.slice(0, 6).map(p => `<li>${rich(p.plain || p.text)} <span class="small muted">(${p.rule ? 'house rule' : 'preference'})</span></li>`).join('')}</ul>${adoptedP.length > 6 ? `<p class="small" style="margin-top:6px"><a href="#/decisions/preferences">All ${adoptedP.length} preferences and house rules</a></p>` : ''}`),
+    G.words.length && card('', 'Words we use', `<dl class="kv words">${G.words.slice(0, 8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl>${G.words.length > 8 ? `<details class="more" data-keep="guide:words" ${UI.openGroups['guide:words'] ? 'open' : ''}><summary>All ${G.words.length} words</summary><dl class="kv words" style="margin-top:8px">${G.words.slice(8).map(([w, m]) => `<dt>${esc(w)}</dt><dd>${rich(m)}</dd>`).join('')}</dl></details>` : ''}`)];
+  // Running it (what it needs, how, going live, if it breaks, accounts) sits beside the status cards; the rest is
+  // reference, two cards to a row below, so every card keeps one measure and no column runs on beside an empty one.
+  const sections = all.slice(0, 5).filter(Boolean), refs = all.slice(5).filter(Boolean);
+  const jumps = [['g-needs','What it needs', G.needs],['g-run','How to run it', true],['g-live','Going live', G.live],['g-breaks','If something breaks', G.breaks],['g-play','How your agent works', D.playbook && (D.playbook.exists || D.playbook.proposals.length)],['g-health','Risks', true]].filter(([, , shown]) => shown);
+  return `<div class="page"><div class="head"><h1>Project guide</h1><button class="btn" type="button" data-export-guide="1">${icon('copy')}Export guide</button></div>
+  <div class="grid2 gpage">
+    <div class="stack gmain">
+    <section class="panel detail gsec gtop" aria-labelledby="g-what"><h2 id="g-what" style="margin-top:0">${esc(D.project.name)}</h2>${D.project.summary ? `<p class="soft" style="font-size:16px">${rich(D.project.summary)}${D.project.clientFull ? ` Built for ${esc(D.project.clientFull)}${D.project.org ? `, ${esc(D.project.org)}` : ''}.` : ''}</p>` : '<p class="soft">Your agent writes this once you’ve said what you’re building.</p>'}${liveLine()}<p class="small jump" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 18px">${jumps.map(([id, l]) => `<button class="linkbtn" type="button" data-jump="${id}">${l}</button>`).join('')}</p></section>
+    ${sections.join('\n    ')}
+    </div>
+    <div class="gside stack">
+      ${learned}
+      ${coveragePanel()}
+      ${qualityPanel()}
+      <section class="panel" id="g-health" aria-labelledby="g-health-h">${cardHead('Risks and safeguards', '', 'g-health-h')}${health.length ? `<ul class="list">${health.map(([tone,text,next,detail]) => `<li><p class="proofline" style="margin:0"><span class="t-${tone === 'ok' ? 'ok' : 'warn'}">${icon(tone === 'ok' ? 'check' : 'alert')}</span><span>${rich(text)}${healthNext(next)}${detail ? `${disclosure('Technical detail', `<p>${rich(detail)}</p>`)}` : ''}</span></p></li>`).join('')}</ul>` : '<p class="empty">Nothing to report yet.</p>'}</section>
+    </div>
+  </div>
+  ${refs.length ? `<div class="gref">${refs.join('\n    ')}</div>` : ''}</div>`;
+}
+/* What LAE has accounted for: every conversation, change, file and piece of work since it joined, counted from git
+   and the agents' own session files rather than from what an agent chose to write down (harness.md §8). */
+function coveragePanel(){
+  const C = D.coverage; if (!C) return '';
+  const S = C.sessions, all = S.recorded + S.talk + S.running + S.open;
+  const row = (ok, label, text, which, note) => `<li><div class="proofline" style="margin:0"><span class="${ok ? 't-ok' : 't-warn'}">${icon(ok ? 'check' : 'alert')}</span><div><strong style="font-weight:600">${label}</strong> · ${text}${note ? `<p class="small soft" style="margin-top:2px">${note}</p>` : ''}${which ? `${disclosure('Which', which)}` : ''}</div></div></li>`;
+  // "Conversations · all 5 with your agents not written up yet": the word and the number said once.
+  const parts = [S.recorded && `${S.recorded} written up`, S.talk && `${S.talk} with nothing to write up`, S.running && `${S.running} in progress`, S.open && `${S.open} not written up yet`].filter(Boolean);
+  const nr = C.noRequirement.length, catchUp = {assisted:'at its next natural pause', 'on-request':'when you ask it to', paused:'once you turn recording back on'}[D.settings.recording];
+  return `<section class="panel" aria-labelledby="g-cov-h">${cardHead('What LAE has covered', `${C.since ? `<span class="small muted">since ${fmtShort(C.since)}</span>` : ''}`, 'g-cov-h')}
+    <ul class="list">
+      ${row(!S.open, 'Conversations', !all ? 'none yet' : parts.length === 1 ? `${all === 1 ? 'the one' : 'all ' + all} with your agents ${parts[0].replace(/^\d+ /, '')}` : `${all} with your agents: ${parts.join(', ')}`)}
+      ${row(!C.outsideOpen, 'Saved changes', C.outsideOpen ? `${C.outsideOpen} made without LAE ${C.outsideOpen > 1 ? 'aren’t' : 'isn’t'} written up yet` : `${C.commits === 1 ? 'the only one is' : `all ${C.commits} are`} written up`)}
+      ${row(!C.unsaved, 'Unsaved work', C.unsaved ? `${plural(C.unsaved, 'file')} in the code changed and not saved yet` : 'none in the code', '',
+        C.unsavedRecords && `${plural(C.unsavedRecords, 'LAE record')} not saved yet`)}
+      ${row(!C.unmappedN, 'Code', C.unmappedN ? `${plural(C.unmappedN, 'file')} ${C.unmappedN > 1 ? 'aren’t' : 'isn’t'} on the map yet` : `all ${plural(C.files, 'file')} are on the map today`,
+        C.unmappedN && `<p class="mono" style="margin-top:4px">${C.unmapped.map(esc).join(', ')}${C.unmappedN > C.unmapped.length ? `, and ${C.unmappedN - C.unmapped.length} more` : ''}</p>`,
+        C.filesOffMap > 0 && `${C.filesOffMap} more ${C.filesOffMap === 1 ? 'file is' : 'files are'} about the whole project (the README, settings and the like) and belong to no part, by design`)}
+      ${row(!nr, 'Work', nr ? `${plural(nr, 'piece')} of work changed the code without a requirement behind ${nr > 1 ? 'them' : 'it'}` : 'every code change has a requirement behind it',
+        nr && `<ul class="small" style="margin:4px 0 0;padding-left:18px">${C.noRequirement.map(x => `<li><a href="#/activity/${esc(x.id)}">${rich(x.title)}</a></li>`).join('')}</ul>`)}
+    </ul>
+    <p class="small soft" style="padding:0 20px 14px">Counted from the project’s history and your agents’ conversations on this computer, not from what an agent chose to write down. Your agent catches up on anything listed here ${catchUp}.</p></section>`;
+}
+// A health finding's next step: a page in the app, a plan's key (shown as that plan), or a plain instruction.
+const healthNext = next => { if (!next) return ''; if (next.startsWith('#')) return ` <a href="${next}">Open</a>`;
+  const p = D.plans.find(x => x.key === next); return p ? `<br><a class="small" href="#/plans/${p.key}">Plan: ${rich(p.title)}</a>` : `<br><span class="small soft">${esc(next)}</span>`; };
+/* Code health: the project's own formatter, linter, type and architecture checks, as last run by `lae quality`. */
+function qualityPanel(){
+  const Q = D.guide.quality; if (!Q) return '';
+  const word = {ok:['t-ok','check','passes'], problems:['t-warn','alert','found problems'], unavailable:['t-warn','alert','set up, but not installed on this computer']};
+  return `<section class="panel" aria-labelledby="g-q-h">${cardHead('Code health', `<span class="small muted">checked ${fmtShort(Q.at)}</span>`, 'g-q-h')}
+    <ul class="list">${Q.checks.map(c => { const [tone, ic, w] = word[c.state]; return `<li><p class="proofline" style="margin:0"><span class="${tone}">${icon(ic)}</span><span><strong style="font-weight:600">${rich(c.what)}</strong> · ${w}${c.state === 'problems' && c.summary ? `<br><span class="small soft">${rich(c.summary)}</span>` : ''}</span></p></li>`; }).join('')}
+      ${Q.notSetUp.map(k => `<li><p class="proofline" style="margin:0"><span class="t-warn">${icon('alert')}</span><span><strong style="font-weight:600">${esc(k)}</strong> · nothing checks this automatically yet</span></p></li>`).join('')}</ul>
+    <p class="small soft" style="padding:0 20px 14px">Your agent runs the project’s own checking tools and fixes what they find. Ask it: “How healthy is the code?”</p></section>`;
+}
+function vPlaybook(){
+  const ps = D.playbook ? D.playbook.proposals : [];
+  return `<div class="page"><a class="crumb" href="#/guide">${icon('back')}Project guide</a><div class="head"><div><h1>Suggested changes to how your agent works</h1></div></div>
+  <section class="panel">${ps.length ? ps.map(p => { const draft = /^Edit this line/.test(p.text || ''); return `<div class="verrow" style="display:block"><p style="font-weight:600">${draft ? 'Your agent hasn’t described this suggestion yet' : rich(p.text)}</p><p class="small soft" style="margin-top:4px">Why: ${esc(String(p.why || '').replace(/\.$/, ''))} · suggested ${when(p.when)}</p>
+    ${disclosure('Exact change', `<pre>${esc(p.diff)}</pre>`)}
+    <div class="actions" style="margin-top:10px">${p.state === 'open' && draft ? '<span class="small soft">Waiting for agent</span>' : p.state === 'open' ? `<button class="btn small" type="button" data-pb="${esc(p.id)}" data-to="approved">${icon('check')}Approve</button><button class="btn quiet small" type="button" data-pb="${esc(p.id)}" data-to="declined">Not now</button>` : `${chip(p.state === 'approved' ? 'Approved · waiting for agent' : 'Not now', p.state === 'approved' ? 'ok' : '')}`}</div></div>`; }).join('') : '<p class="empty">No suggested changes.</p>'}</section></div>`;
+}
+function vProblem(){
+  return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Report a problem</h1></div></div>
+  <form class="panel" id="problem-form" novalidate style="padding:18px 20px;max-width:760px"><label class="lbl" for="pr-text">What happened?</label>${shotBox('id:problem-form', 'pr-text', `e.g. ${D.project.client ? esc(D.project.client) + ' says' : 'Someone says'} it has been down since this morning`)}
+    <div class="actions" style="margin-top:18px;gap:8px 12px"><span class="lbl" id="pr-where" style="margin:0">Where?</span>${segc('where', 'unsure', [['unsure', 'Not sure'], ['live', 'On the live version'], ['local', 'On my computer']], 'pr-where')}</div>
+    <div class="actions" style="margin-top:20px"><button class="btn primary" type="submit">Report problem</button><a class="btn quiet" href="#/home">Cancel</a></div></form></div>`;
+}
+function vReport(){
+  if (!D.report) return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><h1>Progress report</h1></div><section class="panel empty">No client is set for this project.</section></div>`;
+  const R = D.report, last = (D.reports || [])[0];
+  return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Update for ${esc(D.project.client)}</h1><p class="lede">${last ? `What changed since your last update, ${fmtShort(last.date)}. ` : ''}Nothing is sent from here.</p></div>
+    <span class="actions"><button class="btn primary" type="button" data-copy-report="1">${icon('copy')}Copy as a message</button><button class="btn" type="button" data-save-report="1">Save as a file</button></span></div>
+  <section class="panel detail report" style="max-width:760px">${R.live ? `<section><h3>Live now</h3><p>${esc(R.live)}.</p></section>` : ''}
+    ${R.sections.map(s => `<section><h3>${esc(s.title === 'Waiting for you' ? `Waiting for you, ${D.project.client}` : s.title)}</h3><ul>${s.items.map(x => `<li>${rich(x)}</li>`).join('')}</ul></section>`).join('') || '<p class="soft">Nothing new since the last update.</p>'}</section>
+  ${UI.sent && UI.sent.text !== R.text ? `<p class="small soft" style="margin-top:14px;max-width:760px">The update changed after you ${UI.sent.how} it. Mark as sent keeps the text you ${UI.sent.how}; copy or save it again to send the new one.</p>` : ''}
+  <form class="actions" id="sent-form" novalidate style="margin-top:14px;gap:8px 12px"><span class="lbl" id="sent-via" style="margin:0">Sent it?</span>${segc('via', 'email', [['email', 'By email'], ['message', 'By message'], ['in person', 'In person']], 'sent-via')}<button class="btn" type="submit">Mark as sent</button></form>
+  ${(D.reports || []).length ? `<section class="panel" style="margin-top:22px;max-width:760px">${cardHead('Earlier updates')}<ul class="list">${D.reports.map(x => `<li>${fmtShort(x.date)} · to ${esc(x.to)} by ${esc(x.via)}${x.version !== '—' ? ` · version ${esc(x.version)} was live` : ''}</li>`).join('')}</ul></section>` : ''}</div>`;
+}

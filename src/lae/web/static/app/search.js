@@ -1,0 +1,78 @@
+// Search.
+// Loaded by app.html as a classic script, in order; top-level names are shared across the files.
+'use strict';
+
+function monthName(k){ return new Date(k + '-15T12:00').toLocaleDateString('en-GB', {month:'long', year:'numeric'}); }
+// Find a part: the parts whose names match what was typed: the same name first, then those that start with it, then
+// those that contain it, the shortest name first in each ("order" finds "Order pages").
+function partMatches(text){
+  const v = text.trim().toLowerCase(), name = id => plain(D.comps[id].title).toLowerCase();
+  if (!v) return [];
+  const all = Object.keys(D.comps).sort((a, b) => name(a).length - name(b).length);
+  return [...new Set([...all.filter(id => name(id) === v), ...all.filter(id => name(id).startsWith(v)), ...all.filter(id => name(id).includes(v))])];
+}
+// Enter goes to the suggestion chosen with the arrow keys, else to the best match.
+function findPartGo(el){
+  const v = el.value.trim().toLowerCase(), active = el.getAttribute('aria-activedescendant');
+  const chosen = active && document.getElementById(active)?.dataset.part;
+  if (!v || (!chosen && el.dataset.went === v)) return;
+  el.dataset.went = v;
+  const hit = chosen || partMatches(v)[0];
+  // No match stays said beside the box until what's typed changes; the toast alone was gone before anyone read it.
+  const msg = document.getElementById('findpart-msg');
+  suggestParts(el, false);
+  if (hit) { location.hash = partHref(hit); return; }
+  // Said under the box in the app's own words (DESIGN.md, Detail standard: never the browser's bubble), until the text changes.
+  if (msg) { msg.textContent = `No part called “${el.value.trim()}”`; msg.hidden = false; }
+}
+// The suggestions are the app's own list under the box (a combobox), never the browser's: up to 8 parts, each with
+// where it sits. The arrow keys move through them, Enter or a click goes, Esc closes them.
+function suggestParts(el, open = true){
+  const list = document.getElementById('partsug'); if (!list) return;
+  const ids = open ? partMatches(el.value).slice(0, 8) : [];
+  list.innerHTML = ids.map((id, i) => { const c = D.comps[id];
+    return `<li role="option" id="partsug-${i}" data-part="${esc(id)}" aria-selected="false">${rich(c.title)}<span class="findin">${c.parent && D.comps[c.parent] ? 'In ' + rich(D.comps[c.parent].title) : 'Whole system'}</span></li>`; }).join('');
+  list.hidden = !ids.length; el.setAttribute('aria-expanded', !!ids.length); el.removeAttribute('aria-activedescendant');
+}
+function movePartSuggestion(el, by){
+  const opts = [...document.querySelectorAll('#partsug [role=option]')]; if (!opts.length) return;
+  const now = opts.findIndex(o => o.id === el.getAttribute('aria-activedescendant')), next = (now + by + opts.length + (now < 0 && by < 0 ? 1 : 0)) % opts.length;
+  opts.forEach((o, i) => o.setAttribute('aria-selected', i === next)); el.setAttribute('aria-activedescendant', opts[next].id);
+  opts[next].scrollIntoView({block: 'nearest'});
+}
+document.addEventListener('keydown', e => { if (e.target.id !== 'findpart') return;
+  if (e.key === 'Enter') { e.preventDefault(); findPartGo(e.target); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (document.getElementById('partsug').hidden) suggestParts(e.target); movePartSuggestion(e.target, e.key === 'ArrowDown' ? 1 : -1); }
+  else if (e.key === 'Escape' && !document.getElementById('partsug').hidden) { e.preventDefault(); e.stopPropagation(); suggestParts(e.target, false); } });
+document.addEventListener('input', e => { if (e.target.id === 'findpart') { delete e.target.dataset.went; const m = document.getElementById('findpart-msg'); if (m) m.hidden = true; suggestParts(e.target); } });
+document.addEventListener('focusout', e => { if (e.target.id === 'findpart') setTimeout(() => { if (document.activeElement !== e.target) suggestParts(e.target, false); }, 150); });
+// A press on a suggestion keeps the focus in the box (so the list stays) and goes to that part.
+document.addEventListener('mousedown', e => { const o = e.target.closest?.('#partsug [role=option]'); if (!o) return; e.preventDefault();
+  const el = document.getElementById('findpart'); suggestParts(el, false); location.hash = partHref(o.dataset.part); });
+function findPart(){ return `<label class="sr" for="findpart">Find a part</label><span class="findwrap"><input class="search" id="findpart" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="partsug" placeholder="Find a part" autocomplete="off" spellcheck="false" aria-describedby="findpart-msg"><ul class="findlist" id="partsug" role="listbox" aria-label="Parts" hidden></ul><span class="ferr findmsg" id="findpart-msg" role="status" hidden></span></span>`; }
+function flowSelect(fl, flows){ return `<div class="flowsel"><label class="lbl" for="flowsel" style="margin:0">Flow</label><select id="flowsel">${flows.map(x => `<option value="${x.id}" ${x.id === fl.id ? 'selected' : ''}>${esc(bare(x.title))}${x.draft ? ' · waiting for approval' : ''}</option>`).join('')}</select><span class="small muted">${flows.length} flows · ${flows.filter(x => x.draft).length} waiting for approval</span></div>`; }
+const slugify = x => x.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+function searchAll(q){
+  const t = q.toLowerCase(), has = (...xs) => xs.some(x => String(x || '').toLowerCase().includes(t));
+  return [
+    ['Features', D.features.filter(f => has(f.title, f.summary, f.key)).map(f => ({href:`#/features/${f.slug}`, title:f.title, sub:f.summary}))],
+    ['Requirements', allReqs().filter(r => has(r.id, r.text)).map(r => ({href:`#/features/${r.feature.slug}/req/${r.id}`, title:`${r.id} · ${r.text}`, sub:`${r.feature.title} · ${ST[delivery(r)].label}`}))],
+    ['Questions', D.features.flatMap(f => (f.questions || []).filter(x => has(x.id, x.text)).map(x => ({href:x.status === 'open' ? `#/needs/${x.id}` : `#/features/${f.slug}/questions`, title:`${x.id} · ${x.text}`, sub:`${f.title} · ${x.status === 'open' ? 'open' : x.status}`})))],
+    ['Plans', D.plans.filter(p => has(p.key, p.title, p.summary)).map(p => ({href:`#/plans/${p.key}`, title:p.title, sub:p.status === 'waiting' ? 'Waiting for you' : p.status === 'drafting' && !p.changedSince ? 'Being written' : `Approved ${p.approved}${p.changedSince ? ' · being changed' : ''}`}))],
+    ['Decisions', D.decisions.filter(d => has(d.id, d.title, d.summary)).map(d => ({href:`#/decisions/${d.id}`, title:d.title, sub:`${REASON[d.reason][0]} · ${d.date}`}))],
+    ['Work', D.log.filter(l => has(l.id, l.title, l.summary)).map(l => ({href:`#/activity/${l.id}`, title:l.title, sub:`${l.type} · ${fmtShort(l.date)}`}))],
+    ['From the client', D.sources.filter(x => has(x.title, x.summary, ...x.quotes.map(y => y.q))).map(x => ({href:`#/notes/${x.id}`, title:x.title, sub:`${x.type} · ${x.date}`}))],
+    ['Parts of the system', Object.entries(D.comps).filter(([, c]) => has(c.title, c.summary)).map(([id, c]) => ({href:partHref(id), title:c.title, sub:c.kind}))],
+    ['Flows', systemFlows().filter(fl => has(fl.title)).map(fl => ({href:`#/map/flows/${fl.id}`, title:fl.title, sub:fl.kind}))],
+    ['Workflows', [...WFS().filter(w => has(w.title, w.when)).map(w => ({href:`#/workflows/${w.id}`, title:w.title, sub:w.statusWords})),
+      ...procedures().filter(fl => has(fl.title)).map(fl => ({href:`#/workflows/${fl.id}`, title:fl.title, sub:'Documented procedure'}))]]
+  ].filter(([, a]) => a.length);
+}
+function vSearch(raw, kind){
+  const q = decodeURIComponent(raw || ''), groups = q ? searchAll(q) : [], total = groups.reduce((n, [, a]) => n + a.length, 0);
+  const one = kind && groups.find(([k]) => slugify(k) === kind), list = one ? [one] : groups, cap = one ? 50 : 5;
+  return `<div class="page">${one ? `<a class="crumb" href="#/search/${encodeURIComponent(q)}">${icon('back')}All results</a>` : ''}<div class="head"><div><h1>Search</h1><p class="lede">${q ? `${plural(total,'result')} for “${esc(q)}”` : 'Type in the search box to find anything in the project.'}</p></div></div>
+  <div class="stack">${list.map(([k, a]) => `<section class="panel" aria-label="${k}">${cardHead(k, `<span class="small muted">${a.length}</span>`)}<ul class="list">${a.slice(0, cap).map(x => `<li><a class="rowlink" href="${x.href}"><span class="t">${rich(x.title)}</span><p class="small soft">${rich(x.sub)}</p></a></li>`).join('')}</ul>
+    ${!one && a.length > cap ? `<p class="small" style="padding:0 20px 14px"><a href="#/search/${encodeURIComponent(q)}/${slugify(k)}">Show all</a></p>` : one && a.length > cap ? `<p class="small soft" style="padding:0 20px 14px">Showing the first ${cap}. Add words to narrow it down.</p>` : ''}</section>`).join('') || (q ? '<section class="panel empty">Nothing matches. Try fewer or different words.</section>' : '')}</div></div>`;
+}
+function resetLimits(k){ if (k === 'activity') UI.actLimit = 20; if (k === 'history') UI.histLimit = 30; if (k === 'reqs') UI.allLimit = 50; if (k === 'decisions') UI.decLimit = 30; }

@@ -1270,13 +1270,21 @@ def test_the_page_only_runs_its_own_script(server):
     csp = headers["Content-Security-Policy"]
     nonce = csp.split("'nonce-")[1].split("'")[0]
     assert "unsafe-inline" not in csp.split("script-src")[1].split(";")[0]
-    assert f'<script nonce="{nonce}">'.encode() in body
-    # The map's layout scripts run with the same nonce, and only for the signed-in owner.
-    for path in ("static/vendor/dagre.min.js", "static/maplayout.js"):
-        assert f'<script nonce="{nonce}" src="{path}">'.encode() in body
+    # Every script the page loads (its own, one per area, and the map's layout scripts) runs with the same nonce, and
+    # only for the signed-in owner; so does its stylesheet. A script file the page doesn't load would be dead code.
+    import re
+    from importlib import resources
+    scripts = re.findall(rb'<script nonce="' + nonce.encode() + rb'" src="([^"]+)">', body)
+    own = {f"static/app/{f.name}" for f in (resources.files("lae") / "web" / "static" / "app").iterdir() if f.name.endswith(".js")}
+    assert {"static/vendor/dagre.min.js", "static/maplayout.js", "static/app/core.js"} <= {s.decode() for s in scripts}
+    assert own == {s.decode() for s in scripts if s.startswith(b"static/app/")}
+    assert body.count(b"<script") == len(scripts), "no script without the nonce and a file"
+    assert b'<link rel="stylesheet" href="static/app.css">' in body
+    for path, kind in [(s.decode(), "text/javascript") for s in scripts] + [("static/app.css", "text/css")]:
         status, script, headers = request(port, "GET", "/" + path, headers=auth(port, token))
-        assert status == 200 and headers["Content-Type"].startswith("text/javascript") and script
+        assert status == 200 and headers["Content-Type"].startswith(kind) and script, path
         assert request(port, "GET", "/" + path)[0] == 401
+    assert request(port, "GET", "/static/app/nothing.js", headers=auth(port, token))[0] == 404
 
 
 def test_ids_that_could_carry_markup_never_reach_the_page(server):

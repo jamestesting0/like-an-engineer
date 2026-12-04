@@ -1,0 +1,92 @@
+// Needs you.
+// Loaded by app.html as a classic script, in order; top-level names are shared across the files.
+'use strict';
+
+/* `grouped`: the row sits under a heading that already says what to do ("Try these"). */
+function needRow(it, grouped){
+  const blk = blocks(it), defer = it.kind === 'workflow' ? ` <button class="linkbtn small" type="button" data-wf-notnow="${it.wf.id}">Not now</button>`
+    : !blk && ['try','trygroup','learned','reasons','flow','flows','proc','procs','read','playbook'].includes(it.kind) ? ` <button class="linkbtn small" type="button" data-defer="${needKey(it)}">Not now</button>` : '';
+  // A "·" stays at the end of the line before it, so a wrapped line never starts with one.
+  const row = (ic, href, title, why) => { const note = [why, waitText(needSince(it)).replace(/^ · /, '')].filter(Boolean).join(' · ').replace(/ · /g, '\u00a0· ');
+    return `<li data-need="${it.kind}" data-card="${esc(needKey(it))}"><div class="need">${icon(ic)}<div><a class="rowlink" href="${href}"><span class="t">${title}</span></a><p class="why">${note}${defer ? `${note ? ' ' : ''}<span class="nowrap">${note ? '· ' : ''}${defer.trim()}</span>` : ''}</p></div></div></li>`; };
+  if (it.kind === 'question') { const q = it.q; return row('q', `#/needs/${q.id}`, rich(q.text), rich(it.f.title)); }
+  if (it.kind === 'plan') return row('plan', `#/plans/${it.p.key}`, `Approve: ${rich(it.p.title)}`, it.p.costShort ? `Cost: ${rich(it.p.costShort)}` : esc(feat(it.p.feature)?.title || it.p.scope || ''));
+  if (it.kind === 'workflow') return row('workflow', `#/workflows/${it.wf.id}`, `${it.wf.installed ? 'Your agent suggests a change to a workflow' : 'Your agent suggests a workflow'}: ${rich(it.wf.title)}`, wfNeedWhy(it.wf));
+  if (it.kind === 'study') { const rec = it.st.options.find(o => o.rec); return row('study', `#/studies/${it.st.slug}`, `Review: ${rich(it.st.question)}`, it.st.blockers.length ? 'Can’t be adopted yet' : rec ? `Recommends: ${rich(rec.name)}` : 'No recommendation yet'); }
+  if (it.kind === 'read') return row('study', `#/studies/${it.st.slug}`, `Read: ${rich(it.st.question)}`, '');
+  if (it.kind === 'decision') return row('decision', `#/decisions/${it.d.id}`, `Your agent recommends: ${rich(it.d.title)}`, rich(it.d.forYou || it.d.summary));
+  if (it.kind === 'flows') return row('map', `#/map/flows/${it.list[0].id}`, `Check ${it.list.length} step-by-step diagrams`, it.list.map(fl => rich(fl.title)).join(' · '));
+  if (it.kind === 'flow') return row('map', `#/map/flows/${it.fl.id}`, `Approve the steps: ${rich(it.fl.title)}`, `How it works step by step (version ${it.fl.draft.v}), separate from the plan${it.fl.draft.note ? ' · ' + rich(it.fl.draft.note) : ''}`);
+  if (it.kind === 'procs') return row('workflow', '#/workflows', `Check ${it.list.length} documented procedures`, it.list.map(fl => rich(fl.title)).join(' · '));
+  if (it.kind === 'proc') return row('workflow', `#/workflows/${it.fl.id}`, `Approve the steps: ${rich(it.fl.title)}`, `Documented procedure, version ${it.fl.draft.v}${it.fl.draft.note ? ' · ' + rich(it.fl.draft.note) : ''}`);
+  if (it.kind === 'agree') return row('feature', `#/features/${it.f.slug}/versions`, `Agree: ${rich(it.f.title)}, draft version ${it.f.nextVersion}`, rich(it.f.draftChanges));
+  if (it.kind === 'retry') return row('try', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Try again: ${rich(it.r.text)}`, 'Fixed after your report');
+  if (it.kind === 'try') return row('try', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `${grouped ? '' : 'Try it: '}${rich(it.r.text)}`, `${ST[delivery(it.r)].label} · nobody has tried it yet`);
+  if (it.kind === 'trygroup') return row('try', `#/features/${it.f.slug}/reqs/try`, `Try ${it.n} things in ${rich(it.f.title)}`, 'Checked by your agent');
+  if (it.kind === 'blocked') return row('alert', `#/features/${it.r.feature.slug}/req/${it.r.id}`, `Only you can unblock: ${rich(it.r.text)}`, rich(it.r.blockedBy));
+  if (it.kind === 'client') return row('note', '#/needs/client', `${plural(it.qs.length,'question')} for ${esc(D.project.client)}`, `Copy ${it.qs.length > 1 ? 'them' : 'it'} into a message to ${esc(D.project.client)}, then record the ${it.qs.length > 1 ? 'answers' : 'answer'} here`);
+  if (it.kind === 'ack') { const all = UI.acksAll || it.list.length <= 3, shown = all ? it.list : it.list.slice(0, 3);
+    const more = [shown.length > 1 && `<button class="btn small" type="button" data-ackall="${shown.map(x => esc(x.id)).join(' ')}">${icon('check')}${all ? 'All correct' : `All ${shown.length} correct`}</button>`,
+      !all && `<button class="linkbtn" type="button" data-ackmore="1">Show ${it.list.length - shown.length} more</button>`].filter(Boolean).join('');
+    const answer = x => `<span class="actions">${UI.ackConfirm === x.id
+      ? `<span class="small">${rich(withdrawQuestion(x))}</span><button class="btn small" type="button" data-ackno-sure="${esc(x.id)}">${x.kind === 'workflow-approve' ? 'Take back' : 'Withdraw'}</button><button class="btn quiet small" type="button" data-ackno-cancel="1">Cancel</button>`
+      : `<button class="btn small" type="button" data-ackyes="${esc(x.id)}">Right</button><button class="btn quiet small" type="button" data-ackno="${esc(x.id)}">That’s not right</button>`}</span>`;
+    // One reply often settles several things at once: its words show once, with what it settled under them.
+    const groups = []; shown.forEach(x => { const k = x.quote ? [x.who, x.quote, x.how].join('\n') : x.id, g = groups.find(y => y.k === k); if (g) g.xs.push(x); else groups.push({k, xs:[x]}); });
+    const said = x => `in ${x.who === 'You' ? 'your' : x.who + '’s'} words`;
+    // One reply that settled several things of one kind ("You confirmed what LAE learned: …") says the kind once,
+    // above its items, so each row names only what it settled.
+    const ackGroup = (x, rest) => { const all = [x, ...rest], lead = y => `${y.who} ${y.text.split(': ')[0]}`;
+      const same = all.every(y => y.text.includes(': ') && lead(y) === lead(x)), row = y => same ? y.text.slice(y.text.indexOf(': ') + 2) : `${y.who} ${y.text}`;
+      return `<div class="ackgroup"><p>${cap(said(x))} <span class="small muted">(${esc(x.how)})</span>: “${rich(x.quote)}”</p>${same ? `<p class="small soft">${esc(lead(x))}:</p>` : ''}${all.map(y => `<div class="ackrow"><span>${rich(row(y))}</span>${answer(y)}</div>`).join('')}</div>`; };
+    return `<li data-need="ack" data-card="ack:"><div class="need">${icon('check')}<div><span class="t">Check what your agent recorded for you</span>
+    ${groups.map(({xs:[x, ...rest]}) => !rest.length
+      ? `<div class="ackrow"><span>${esc(x.who)} ${rich(x.text)}${x.quote ? `, ${said(x)}: “${rich(x.quote)}”` : ''} <span class="small muted">(${esc(x.how)})</span></span>${answer(x)}</div>`
+      : ackGroup(x, rest)).join('')}
+    ${more ? `<div class="actions" style="margin-top:10px;gap:8px 16px">${more}</div>` : ''}</div></div></li>`; }
+  if (it.kind === 'playbook') return row('guide', '#/guide/playbook', `${plural(it.n, 'suggested change')} to how your agent works`, '');
+  if (it.kind === 'learned') return row('guide', '#/guide/learned', `Check ${plural(it.n,'thing')} LAE learned about your project`, '');
+  return row('decision', '#/decisions/review', `${plural(it.n,'decision')} without a reason`, '');
+}
+// Saying a recorded agreement or approval wasn't given withdraws that version, so the page asks first.
+function withdrawQuestion(x){
+  if (x.kind === 'workflow-approve') { const [id, v] = x.ref.split('@v'); return `Take back your approval of ${wfOf(id)?.title || id}, version ${v}? Your agent stops using that version.`; }
+  const [key, kind, n] = (x.ref || '').split(':'), f = D.features.find(y => y.key === key), p = D.plans.find(y => y.key === key), fl = D.flows.find(y => y.id === key);
+  if (kind === 'spec') return `Withdraw the agreement to ${f ? f.title : key}, version ${n}?`;
+  return `Withdraw the approval of ${kind === 'plan' ? (p && p.feature ? `the plan for ${feat(p.feature).title}` : p ? p.title : key) : fl ? fl.title : key}, version ${n}?`;
+}
+/* `grouped`: the card sits under "Questions for you" or "Questions for Dana", which already say who it's for. */
+function qCard({q, f}, need, compact, grouped){
+  if (compact && q.status === 'open' && !UI.openQ.has(q.id)) return `<article class="qcard qrow" id="${q.id}" ${need ? `data-need="question" data-card="question:${q.id}"` : ''}><button type="button" class="qtoggle" data-openq="${q.id}" aria-expanded="false"><span class="id">${esc(q.id)}</span><span class="t">${rich(q.text)}</span><span class="small muted">${rich(f.title)}</span>${icon('chev','i chev')}</button></article>`;
+  const head = `<div class="qhead"><span class="id">${esc(q.id)}</span>${grouped ? '' : `<span class="kind">${q.for==='client' ? 'For ' + esc(D.project.client) : 'For you'}</span>`}<span class="small muted">${rich(f.title)}${q.affects.length ? ` · affects ${q.affects.map(reqLink).join(', ')}` : ''}</span></div><h3 style="font-size:16px">${rich(q.text)}</h3>`;
+  if (q.status !== 'open') {
+    const label = q.status === 'kept-open' ? 'Kept open on purpose' : q.for === 'client' ? (q.via === 'self' ? `You answered for ${esc(D.project.client)}` : `${esc(D.project.client)}’s answer (${esc(q.via)})`) : 'Your answer';
+    return `<article class="qcard" id="${q.id}">${head}<p class="done-note">${icon(q.status==='kept-open' ? 'q' : 'check')}<span><strong>${label}</strong>${q.answer ? `: ${rich(q.answer)}` : ''}<br><span class="small soft">Waiting for agent</span></span></p></article>`;
+  }
+  return `<article class="qcard" id="${q.id}" ${need ? `data-need="question" data-card="question:${q.id}"` : ''}>${head}
+    ${q.conflictShown ? `<p class="note-amber" style="display:block;margin:10px 0" role="status">This changed since you opened it: ${rich(q.latest)}. Your answer is kept below; save again to use it.</p>` : ''}
+    <form data-q="${q.id}"><fieldset style="border:0;padding:0;margin:0"><legend class="sr">${q.for==='client' ? `${esc(D.project.client)}’s answer` : 'Your answer'}</legend>
+      <div class="opts">${q.options.map(o => `<label class="opt"><input type="radio" name="a-${q.id}" value="${esc(o.v)}" ${o.rec && q.for !== 'client' ? 'checked' : ''}><span><b>${rich(o.v)}</b>${o.rec ? '<span class="small muted rec">· recommended</span>' : ''}<span class="c">${rich(o.c)}</span></span></label>`).join('')}
+        <label class="opt"><input type="radio" name="a-${q.id}" value="__own"><span><b>Something else</b></span></label></div>
+      <div class="own"><label class="lbl" for="own-${q.id}">Answer in your own words</label><input type="text" id="own-${q.id}" placeholder="e.g. 90 minutes, but never after 9 pm"></div></fieldset>
+      ${q.for === 'client' ? `<div class="actions" style="margin-top:4px"><label class="lbl" for="via-${q.id}" style="margin:0">How did ${esc(D.project.client)} answer?</label><select id="via-${q.id}" name="via"><option value="">Choose…</option><option value="email">Email</option><option value="call">Call</option><option value="message">Message</option><option value="in-person">In person</option><option value="self">I’m answering for ${esc(D.project.client)}</option></select></div>` : ''}
+      <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">${icon('check')}${q.for==='client' ? `Save ${esc(D.project.client)}’s answer` : (q.options.find(o => o.rec) ? `Save: ${rich(q.options.find(o => o.rec).v)}` : 'Save answer')}</button>
+      ${q.for==='client' ? `<button class="btn" type="button" data-copy-q="${q.id}">${icon('copy')}Copy as a message to ${esc(D.project.client)}</button>` : ''}
+      <button class="btn quiet" type="button" data-keep-open="${q.id}">Keep open</button></div>
+    </form></article>`;
+}
+function vNeeds(){
+  const n = needs(), answered = D.features.flatMap(f => (f.questions||[]).filter(q => q.status !== 'open').map(q => ({q, f})));
+  const of = (...k) => n.filter(i => k.includes(i.kind));
+  const own = of('question'), appr = of('plan','agree','study','workflow','decision'), tries = of('retry','try','trygroup','blocked'), client = of('client')[0], review = of('flow','flows','proc','procs','ack','playbook','learned','reasons','read');
+  const panel = (id, title, items) => items.length ? `<section class="panel" aria-labelledby="${id}">${cardHead(title, '', id)}<ul class="list">${items.map(it => needRow(it, true)).join('')}</ul></section>` : '';
+  return `<div class="page"><div class="head"><h1>Needs you</h1></div>
+  ${UI.deferred.size ? `<p class="small soft" style="margin:-8px 0 16px">${plural(UI.deferred.size, 'thing')} put off until the next release · <button class="linkbtn" type="button" data-undefer="1">Show again</button></p>` : ''}<div class="stack">
+    ${own.length ? `<section aria-labelledby="h-q"><h2 id="h-q" style="margin-bottom:12px">Questions for you</h2>${own.map((x, i) => qCard(x, true, own.length > 3 && i >= 3, true)).join('')}</section>` : ''}
+    ${client ? `<section aria-labelledby="h-c" id="client" data-need="client" data-card="client:"><div class="panel-h" style="padding:0 0 12px"><h2 id="h-c">Questions for ${esc(D.project.client)}</h2><span class="small soft" style="margin-right:auto">Ask them, then record their answers here</span>${client.qs.length > 1 ? `<button class="btn small" type="button" data-copy-client="1">${icon('copy')}Copy all as one message</button>` : ''}</div>${client.qs.map((x, i) => qCard(x, false, client.qs.length > 3 && i >= 3, true)).join('')}</section>` : ''}
+    ${panel('h-p', 'Waiting for your go-ahead', appr)}
+    ${panel('h-t', 'Try these', tries)}
+    ${panel('h-r', 'To review', review)}
+    ${answered.length ? `<section aria-labelledby="h-a"><h2 id="h-a" style="margin-bottom:12px">Answered · waiting for agent</h2>${answered.map(x => qCard(x)).join('')}</section>` : ''}
+  </div></div>`;
+}

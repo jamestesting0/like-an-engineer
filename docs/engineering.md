@@ -25,7 +25,10 @@ like-an-engineer/
     setup.py  init.py       # host install, receipts, backups, allow rule, doctor; lae init and the block
     adopt.py  mapping.py    # survey, history episodes, adoption progress; map freshness and coverage
     playbook.py  studies.py # the project playbook; studies
-    web/       server.py  state.py  actions.py  static/app.html
+    web/       server.py  state.py  actions.py
+               static/app.html  app.css     # the page's markup and its one stylesheet
+               static/app/core.js  components.js  home.js … actions.js   # its scripts: shared state and text,
+                                            # the components every page uses, then one file per area of the app
     skills/    lae-init/  lae-draft/  lae-record/    (SKILL.md + references/)
   tests/       test_*.py (pytest), sample_project.py (a realistic project built the way an agent would),
                browser/ (headless-Chrome checks of every page and every owner action)

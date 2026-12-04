@@ -55,13 +55,15 @@ def port_for(root: Path) -> int:
 
 
 def app_html() -> bytes:
-    return (resources.files("lae") / "web" / "static" / "app.html").read_bytes()
+    return (STATIC / "app.html").read_bytes()
 
 
-# The page's scripts besides its own: what a map level shows, how it is laid out, and the layout library
-# (vendor/dagre.min.js.LEGAL.txt).
-SCRIPTS = {"/static/maplayout.js": ("maplayout.js",), "/static/mapscope.js": ("mapscope.js",),
-           "/static/vendor/dagre.min.js": ("vendor", "dagre.min.js")}
+# The page's own files (app.html loads them): its stylesheet, its scripts (static/app/, one per area of the app), what a
+# map level shows, how it is laid out, and the layout library (vendor/dagre.min.js.LEGAL.txt). Nothing else is served.
+STATIC = resources.files("lae") / "web" / "static"
+SCRIPTS = {"/static/app.css": ("app.css",), "/static/maplayout.js": ("maplayout.js",), "/static/mapscope.js": ("mapscope.js",),
+           "/static/vendor/dagre.min.js": ("vendor", "dagre.min.js"),
+           **{f"/static/app/{f.name}": ("app", f.name) for f in (STATIC / "app").iterdir() if f.name.endswith(".js")}}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -133,8 +135,8 @@ class Handler(BaseHTTPRequestHandler):
             page = app_html().replace(b"<script", f'<script nonce="{nonce}"'.encode())
             self._send(200, page, "text/html; charset=utf-8", {"Content-Security-Policy": APP_CSP.format(nonce=nonce)})
         elif url.path in SCRIPTS:
-            body = (resources.files("lae") / "web" / "static").joinpath(*SCRIPTS[url.path]).read_bytes()
-            self._send(200, body, "text/javascript; charset=utf-8")
+            body = STATIC.joinpath(*SCRIPTS[url.path]).read_bytes()
+            self._send(200, body, "text/css; charset=utf-8" if url.path.endswith(".css") else "text/javascript; charset=utf-8")
         elif url.path == "/api/state":
             from .state import safe_build
             self._json(200, safe_build(store))

@@ -283,7 +283,7 @@ def test_quality_help_says_its_tools_run_project_code():
 def test_the_plans_list_in_the_spec_has_the_apps_groups():
     """The app grouped plans as Waiting for you · Being written · In progress · Done; web-app.md left out Being written."""
     root = Path(__file__).parents[1]
-    app = (root / "src" / "lae" / "web" / "static" / "app.html").read_text(encoding="utf-8")
+    app = (root / "src" / "lae" / "web" / "static" / "app" / "plans.js").read_text(encoding="utf-8")
     in_app = re.findall(r"\['\w+','([^']+)', p =>", next(line for line in app.splitlines() if "const groups = [['waiting'" in line))
     plans = (root / "docs" / "web-app.md").read_text(encoding="utf-8").split("\n### Plans\n", 1)[1]
     assert re.search(r"\*\*List,\*\* grouped into (.+?)\. ", plans).group(1).split(" · ") == in_app

@@ -1,0 +1,194 @@
+// Features, a feature's page and its requirements.
+// Loaded by app.html as a classic script, in order; top-level names are shared across the files.
+'use strict';
+
+function featRow(f, compact){
+  if (badFeature(f)) return `<li>${errRow(f)}</li>`;
+  if (compact) return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span><span class="t" style="font-weight:600">${rich(f.title)}</span></span>${fchip(f)}<span class="small soft full clamp1">${rich(f.summary)}</span></div></a></li>`;
+  return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row" style="gap:8px 16px"><span><span class="t" style="font-weight:650;font-size:16px">${rich(f.title)}</span></span>${fchip(f)}<p class="soft full">${rich(f.summary)}</p>${seg(f)}<span class="small soft full">${standLine(f)}</span></div></a></li>`;
+}
+const groupBox = (key, title, count, body, collapsed) => collapsed
+  ? `<details class="panel group" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary class="panel-h"><h2>${title}</h2><span class="small muted" style="display:flex;align-items:center;gap:8px">${count}${icon('chev','i chev')}</span></summary>${body}</details>`
+  : `<section class="panel">${cardHead(title, `<span class="small muted">${count}</span>`)}${body}</section>`;
+const builtBefore = () => { const fs = D.features.filter(f => f.status === 'built' && f.learned && !f.draftChanges && !working(counts(f)) && !badFeature(f)); return fs.length > 1 ? fs : []; };
+function builtBeforeBox(fs){
+  const when = fs[0].learnedSince ? ` when LAE started (${fmtShort(fs[0].learnedSince)})` : '';
+  return `<section class="panel" aria-labelledby="h-before">${cardHead('Built before LAE · not checked yet', `<span class="small muted">${plural(fs.length, 'feature')}</span>`, 'h-before')}
+    <p class="small soft" style="padding:0 20px 12px">These were already working${when}. Your agent described them from the code; nothing has been checked yet.</p>
+    <ul class="list">${fs.map(f => `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span><span class="t" style="font-weight:600">${rich(f.title)}</span></span><span class="small muted">${plural(f.reqs.length, 'requirement')}</span><span class="small soft full">${rich(f.summary)}</span></div></a></li>`).join('')}</ul></section>`;
+}
+// A client note nothing came from yet: no requirement cites it, and none of its quotes became one.
+const newFromClient = () => { const cited = new Set(allReqs().map(r => r.src.note).filter(Boolean)); return D.sources.filter(x => !cited.has(x.id) && !x.quotes.some(q => findReq(q.r))); };
+const noteMeta = x => `${esc(x.type)} · ${esc(x.date)}${x.people ? ' · ' + esc(x.people) : ''}`;
+function vFeatures(sub){
+  const view = sub === 'all' ? 'all' : 'list';
+  const before = builtBefore(), rest = D.features.filter(f => !before.includes(f)), fresh = newFromClient();
+  const notes = fresh.length ? `<section class="panel" aria-labelledby="h-fromclient">${cardHead('New from the client', `<span class="small muted">${fresh.length}</span>`, 'h-fromclient')}
+    <p class="small soft" style="padding:0 20px 10px;margin-top:-4px">Your agent turns these into features.</p>
+    <ul class="list">${fresh.map(x => `<li><a class="rowlink" href="#/notes/${x.id}"><span class="t" style="font-weight:600">${rich(x.title)}</span><p class="small soft">${noteMeta(x)}</p>${x.summary ? `<p class="small soft">${rich(x.summary)}</p>` : ''}</a></li>`).join('')}</ul></section>` : '';
+  let list;
+  if (!D.features.length) list = `<section class="panel empty">No features yet. Tell your agent what you want to build, or add an idea.</section>`;
+  else if (!rest.length) list = '';
+  else if (rest.length <= 8) list = `<section class="panel"><ul class="list">${rest.map(f => featRow(f)).join('')}</ul></section>`;
+  else { const used = new Set();
+    list = `<div class="stack">${[['attention','Needs attention', f => badFeature(f) || counts(f).problem > 0, false, false],['building','Being built', f => f.status === 'building', false, false],['agreeing','Agreeing and planned', f => ['defining','agreed','planned'].includes(f.status), false, true],['built','Built', f => f.status === 'built', false, true],
+      ['ideas','Ideas', f => f.status === 'idea', true, true],['done','Done', f => f.status === 'done', true, true],['paused','Paused and dropped', f => ['paused','dropped'].includes(f.status), true, true]]
+      .map(([k, title, test, collapsed, compact]) => { const fs = rest.filter(f => !used.has(f) && test(f)); fs.forEach(f => used.add(f)); return fs.length ? groupBox('feat:' + k, title, fs.length, `<ul class="list">${fs.map(f => featRow(f, compact)).join('')}</ul>`, collapsed) : ''; }).join('')}</div>`; }
+  return `<div class="page">
+  <div class="head"><h1>Features</h1>${sub === 'new' ? '' : `<a class="btn primary" href="#/features/new">${icon('plus')}Add an idea</a>`}</div>
+  ${sub === 'new' ? `<form class="panel" style="padding:18px 20px;margin-bottom:22px" id="idea-form" novalidate><label class="lbl" for="idea">Your idea</label><textarea id="idea" rows="3" placeholder="e.g. Send people a text message an hour before class"></textarea>
+    <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save idea</button><a class="btn quiet" href="#/features">Cancel</a><span class="small muted">Your agent drafts requirements and questions from it.</span></div></form>` : ''}
+  ${tabBar('Feature views', [['list', '#/features', 'By feature'], ['all', '#/features/all', 'All requirements']], view)}
+  ${view === 'all' ? reqTable() : `<div class="stack">${notes}${list}${before.length ? builtBeforeBox(before) : ''}</div>`}
+</div>`;
+}
+function reqTable(){
+  const items = collApply('reqs', allReqs(), {text:r => r.id + ' ' + r.text, status:delivery, feature:r => r.feature.slug, agreement:r => r.agreement,
+    sortKey:{id:r => r.feature.key + String(r.id.split('-')[1]).padStart(3,'0'), status:r => ORDER.indexOf(delivery(r)), feature:r => r.feature.title + r.id}});
+  const shown = items.slice(0, UI.allLimit);
+  return `${collBar('reqs', items.length, allReqs().length)}<section class="panel" style="overflow:hidden">${items.length ? `<table class="reqs allreqs"><thead><tr><th>ID</th><th>What it should do</th><th>Feature</th><th>Status</th><th>Came from</th></tr></thead><tbody>
+  ${shown.map(r => `<tr data-href="#/features/${r.feature.slug}/req/${r.id}"><td><span class="id">${r.id}</span></td><td><a href="#/features/${r.feature.slug}/req/${r.id}">${rich(r.text)}</a>${proposal(r) ? ' ' + agreeChip(r) : ''}</td><td>${rich(r.feature.title)}</td><td>${status(delivery(r))}</td>${(src => `<td class="small soft nowrap"${/^(Read|From|Said|Agent)\b/.test(src) ? '' : ' data-label="Came from"'}>${esc(src)}</td>`)(r.src.agent ? 'Agent assumption' : r.src.chat || r.src.who)}</tr>`).join('')}</tbody></table>` : noResults()}</section>${moreRow('all', shown.length, items.length, 50)}`;
+}
+// The chips split the requirements without overlap: "Ready to try" holds what works but nobody has tried yet.
+const BUCKET = {attention:k => ['failing','problem','recheck','stale','unsaved','built'].includes(k), try:k => ['evidence','reported'].includes(k), confirmed:k => ['confirmed','stillpassing'].includes(k), progress:k => ['building','planned'].includes(k), notstarted:k => ['notstarted','undone'].includes(k)};
+function reqList(f, focus, sub){
+  const sl = f.slug, big = f.reqs.length > 12;
+  if (sub && BUCKET[sub]) UI.reqFilter[sl] = sub;
+  let cur = big ? (UI.reqFilter[sl] || 'all') : 'all', rs = cur === 'all' ? f.reqs : f.reqs.filter(r => BUCKET[cur](delivery(r)));
+  if (focus && !rs.some(r => r.id === focus)) { cur = UI.reqFilter[sl] = 'all'; rs = f.reqs; }
+  const lim = Math.max(UI.reqLimit[sl] || 25, focus ? rs.findIndex(r => r.id === focus) + 1 : 0), shown = rs.slice(0, lim);
+  const chips = big ? `<div class="chips" role="group" aria-label="Show requirements">${[['all','All'],['attention','Needs attention'],['try','Ready to try'],['confirmed','Confirmed'],['progress','Being built or planned'],['notstarted','Not started']]
+    .map(([k, l]) => [k, l, k === 'all' ? f.reqs.length : f.reqs.filter(r => BUCKET[k](delivery(r))).length]).filter(([k,, n]) => k === 'all' || n)
+    .map(([k, l, n]) => `<button type="button" class="chipbtn" data-reqfilter="${sl}:${k}" aria-pressed="${cur === k}">${l}<span class="n">${n}</span></button>`).join('')}</div>` : '';
+  return `${chips}<section class="panel">${shown.map(r => reqItem(r, r.id === focus)).join('') || '<p class="empty">No requirements match.</p>'}</section>${moreRow('req:' + sl, shown.length, rs.length, 25)}${f.notIncluded.length ? `<p class="small soft" style="margin-top:14px"><strong>Not included:</strong> ${f.notIncluded.map(rich).join(' · ')}</p>` : ''}`;
+}
+// What a client said, quote by quote, and the requirement each became.
+const quoteRow = q => { const r = findReq(q.r);
+  return `<li><p class="quote">“${rich(q.q)}”</p><p class="small" style="margin-top:6px">${r ? `<a href="#/features/${r.feature.slug}/req/${r.id}">${rich(r.text)}</a> <span class="small muted">${r.id}</span><br>${status(delivery(r))}` : `<span class="muted">${q.r ? esc(q.r) : 'Not a requirement yet'}</span>`}</p></li>`; };
+// The client notes behind a feature's requirements, each with the quotes that became one of them.
+function notesOf(f){
+  const ids = new Set(f.reqs.map(r => r.id));
+  return D.sources.map(x => { const quotes = x.quotes.filter(q => ids.has(q.r));
+    f.reqs.filter(r => r.src.note === x.id && r.src.quote && !quotes.some(q => q.r === r.id)).forEach(r => quotes.push({q:r.src.quote, r:r.id}));
+    return {x, quotes}; }).filter(n => n.quotes.length);
+}
+function vFeature(slug, tab, focus, vnum, sub){
+  const f = feat(slug); if (!f) return notFound();
+  if (badFeature(f)) return `<div class="page"><a class="crumb" href="#/features">${icon('back')}Features</a><div class="head"><h1>${rich(f.title)}</h1></div><section class="panel detail">${errRow(f)}</section></div>`;
+  const plan = D.plans.find(p => p.key === f.key), qs = (f.questions||[]).map(q => ({q, f}));
+  const logs = D.log.filter(l => l.feature === slug), decs = D.decisions.filter(d => d.feature === slug), sts = (D.studies || []).filter(st => st.feature === slug);
+  const openN = qs.filter(x => x.q.status === 'open').length, notes = notesOf(f);
+  // A tab that would only say there's nothing is left out (UI-CLARITY); What it does is always there, and a link to a
+  // tab that isn't lands on it. Versions stays while a draft waits to be agreed there.
+  const tabs = [['reqs', f.learned && !f.draftChanges ? 'What it does' : 'What it should do', f.reqs.length || '', true], ['client', 'From the client', notes.length, notes.length],
+    ['questions', 'Questions', openN || '', qs.length], ['plan', 'Plan', '', plan], ['activity', 'Activity', logs.length || '', logs.length], ['decisions', 'Decisions', decs.length || '', decs.length],
+    ['studies', 'Studies', sts.length, sts.length], ['versions', 'Versions', f.versions.length || '', f.versions.length || f.draftChanges]].filter(t => t[3]);
+  tab = tabs.some(([k]) => k === tab) ? tab : 'reqs';
+  let body = '';
+  if (tab === 'reqs') body = f.reqs.length ? reqList(f, focus, sub) : `<section class="panel empty">Waiting for agent: requirements and questions will appear here.</section>`;
+  if (tab === 'client') body = notes.length ? `<div class="stack">${notes.map(({x, quotes}) => `<section class="panel detail" aria-label="${esc(bare(x.title))}"><p class="meta">${icon('note', 'i')}<span>${noteMeta(x)}</span></p>
+    <h2><a href="#/notes/${x.id}">${rich(x.title)}</a></h2><ul class="list flat">${quotes.map(quoteRow).join('')}</ul></section>`).join('')}</div>` : '';
+  if (tab === 'questions') body = qs.map(x => qCard(x)).join('');
+  if (tab === 'plan') body = planBody(plan);
+  if (tab === 'activity') body = `<section class="panel">${logs.slice(0, 20).map(l => entry(l)).join('')}</section>${logs.length > 20 ? `<div class="morerow"><button class="btn small" type="button" data-act-feature="${slug}">See all ${logs.length} in History</button></div>` : ''}`;
+  if (tab === 'decisions') body = `<section class="panel"><ul class="list">${decs.slice(0, 30).map(d => `<li><a class="rowlink" href="#/decisions/${d.id}"><span class="t" style="font-weight:600">${rich(d.title)}</span><p class="small soft">${rich(d.forYou)}</p></a></li>`).join('')}</ul></section>${decs.length > 30 ? `<div class="morerow"><button class="btn small" type="button" data-dec-feature="${slug}">See all ${decs.length} in History</button></div>` : ''}`;
+  if (tab === 'studies') body = `<section class="panel"><ul class="list">${sts.map(st => studyRow(st)).join('')}</ul></section>`;
+  if (tab === 'versions') body = vnum ? versionView(f, vnum) : versionsBody(f);
+  return `<div class="page">
+  <a class="crumb" href="#/features">${icon('back')}Features</a>
+  <div class="head"><div><h1>${rich(f.title)}</h1><p class="lede">${rich(f.summary)}</p>
+    <div class="meta" style="margin-top:12px">${fchip(f)}<span>${f.versions.length ? `Agreed version ${f.versions[0].v} (${f.versions[0].date}, ${esc(f.versions[0].by)})` : f.learned && !f.draftChanges ? `Already built when LAE started${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''} · described by your agent` : 'Not agreed yet'}${f.draftChanges ? ` · <a href="#/features/${f.slug}/versions">draft waiting for agreement</a>` : ''}</span>${tab === 'plan' ? '' : plan ? `<span>${plan.status==='approved' ? `Plan approved ${esc(plan.approved)}` : plan.status === 'drafting' ? (plan.changedSince ? `Plan approved ${esc(plan.approved)} · being changed` : 'Plan being written') : 'Plan waiting for you'}</span>` : ['built','done'].includes(f.status) ? '' : '<span>No plan yet</span>'}</div>
+    ${disclosure('Why and how people will use it', `<p>${rich(f.why)}</p>${f.usage.length ? `<ul style="margin:8px 0 0;padding-left:18px">${f.usage.map(u => `<li>${rich(u)}</li>`).join('')}</ul>` : ''}`)}</div></div>
+  ${Object.values(counts(f)).filter(Boolean).length > 1 ? `<div style="margin:-4px 0 22px">${seg(f)}<p class="small soft" style="margin-top:6px">${standLine(f)}</p></div>` : ''}
+  ${tabs.length > 1 ? tabBar(esc(bare(f.title)), tabs.map(([k, l]) => [k, `#/features/${slug}/${k}`, l]), tab) : ''}
+  ${body}</div>`;
+}
+function agreeRow(f){
+  if (!f.draftChanges && !f.learned) return '';
+  const n = f.nextVersion;
+  if (!f.draftChanges) return `<div class="verrow"><span class="soft">Built before LAE${f.learnedSince ? ` (${fmtShort(f.learnedSince)})` : ''}. Nothing has been agreed or changed since.</span></div>`;
+  const what = `<strong>Draft version ${n}</strong> <span class="soft">· not agreed yet · ${rich(f.draftChanges)}</span>`;
+  return `<div class="verrow"><span>${what}</span>
+    <form class="actions" data-agree="${f.slug}"><label class="sr" for="agree-${f.slug}">Who agreed, and how</label><select id="agree-${f.slug}" name="how"><option value="">Who agreed, and how?</option>${D.project.client ? `<option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · in-person">${esc(D.project.client)}, in person</option>` : ''}<option value="you">I agreed it myself</option></select><button class="btn primary" type="submit">${icon('check')}Agree version ${n}</button></form></div>`;
+}
+function versionsBody(f){
+  const row = v => `<div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${rich(v.note)}</span></span><span class="actions">${v === f.versions[0] ? '<span class="small muted">Current</span>' : ''}<a class="btn small" href="#/features/${f.slug}/versions/${v.v}">View</a><button class="btn small quiet" type="button" data-export-version="${f.slug}:${v.v}">Export for ${esc(D.project.client)}</button>${f.justAgreed === v.v ? `<button class="btn small" type="button" data-withdraw-agree="${f.slug}" data-v="${v.v}">${icon('undo')}Withdraw</button>` : ''}</span></div>
+    ${v.changes && v.changes.length ? `<div style="padding:14px 20px" class="diff"><h3 style="font-size:13.5px;color:var(--ink3);margin-bottom:8px">Changes from version ${v.v - 1}</h3>${v.changes.map(c => `<p style="margin-top:8px"><span class="id">${c.id}</span> <del>${rich(c.from)}</del> <ins>${rich(c.to)}</ins></p>${c.src || c.srcText ? `<p class="small soft" style="margin-top:4px">From ${c.src ? `<a href="#/notes/${c.src}">${rich(D.sources.find(s => s.id === c.src).title)}</a>` : rich(c.srcText)}</p>` : ''}`).join('')}</div>` : ''}`;
+  const older = f.versions.slice(3), key = 'ver:' + f.slug;
+  const rows = f.versions.slice(0, 3).map(row).join('') + (older.length ? `<details class="group" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary class="panel-h"><span>Older versions <span class="small muted">${older.length}</span></span>${icon('chev','i chev')}</summary>${older.map(row).join('')}</details>` : '');
+  return `<section class="panel">${agreeRow(f)}${rows || (agreeRow(f) ? '' : '<p class="empty">Nothing agreed yet.</p>')}</section>`;
+}
+function versionView(f, n){
+  const v = f.versions.find(x => x.v === +n); if (!v) return `<section class="panel empty">There is no version ${esc(n)}.</section>`;
+  const later = f.versions.filter(x => x.v > v.v);
+  const textAt = r => later.reduce((t, x) => { const c = (x.changes||[]).find(c => c.id === r.id); return c ? c.from : t; }, r.text);
+  return `<section class="panel"><div class="verrow"><span><strong>Version ${v.v}</strong> <span class="soft">· agreed ${esc(v.date)} by ${esc(v.by)} · ${v === f.versions[0] ? 'the current version' : 'an older version, as it was agreed'}</span></span><span class="actions"><a class="btn small quiet" href="#/features/${f.slug}/versions">All versions</a><button class="btn small" type="button" data-export-version="${f.slug}:${v.v}">Export for ${esc(D.project.client)}</button></span></div>
+    <ul class="list">${f.reqs.filter(r => r.agreement !== 'draft').map(r => `<li><span class="id">${r.id}</span> ${rich(textAt(r))}</li>`).join('')}</ul></section>`;
+}
+function liveText(r){ const ls = D.log.filter(l => l.checkpoint && l.delivers.includes(r.id)).sort(byDate); if (!ls.length) return 'Not built yet'; return ls[0].date <= D.live.since ? `Live since version ${esc(D.live.version)}` : '<span class="t-warn">Not live yet</span> · in the next release'; }
+/* Your "it works" that your agent recorded from a chat and you haven't checked yet: it doesn't count until you do
+   (a client's counts at once, model.md §16), but it is what Take back takes back, so the proof always shows it. */
+const pendingSaid = r => { const c = r.confirmed; return c && !c.problem && !c.seen && c.by === 'you' ? `You said it works, in a chat, ${fmtShort(c.date)}: your agent wrote this down${c.quote ? ` (“${rich(c.quote)}”)` : ''}. It counts as confirmed once you check it in Needs you.` : ''; };
+// Whether the proof shows the standing confirmation, which is what Take back takes back.
+const showsConfirmation = (r, k) => !!r.confirmed && !r.confirmed.problem && (['confirmed','stillpassing'].includes(k) || (k === 'stale' && r.basis === 'person') || !!pendingSaid(r));
+function proofText(r, k){
+  const said = pendingSaid(r), words = proofWords(r, k);
+  return said && !['confirmed','stillpassing','reported'].includes(k) && !(k === 'stale' && r.basis === 'person') ? `${words}<p class="small soft" style="margin-top:6px">${said}</p>` : words;
+}
+function proofWords(r, k){
+  // The status and its proof come from the server's engine (model.md §6.2); this only words them.
+  const c = r.confirmed, L = lastCheckLog(r.id), P = r.proof, who = x => esc(x);
+  const evBox = e => e ? `${disclosure('Evidence', `<pre><span class="cmd">${esc(e.command)}</span>\n${e.out ? esc(e.out) : '(output not on this computer)'}\nexit ${e.exit} · receipt ${esc(e.id)}${L && L.checkpoint ? ` · checkpoint ${esc(L.checkpoint)}` : ''}</pre>`)}` : '';
+  const changes = () => (r.later || []).map(x => `${rich(x.subject)} (${fmtShort(x.date)})`).join(', ');
+  const where = e => !e || !e.on ? '' : e.on === 'live' ? ' · on the live version' : e.on.startsWith('local:') ? ` · on ${esc(e.on.slice(6))}’s computer` : ` · on ${esc(e.on)}`;
+  const rec = c && c.recorded && !c.problem ? `<br><span class="small soft">Recorded by your agent from a conversation: “${rich(c.quote)}”${c.seen ? '' : ' · check it’s what you said, in Needs you'}</span>` : '';
+  const steps = e => e && e.steps && e.steps.length ? `<br><span class="small soft">The tests cover check step${e.steps.length > 1 ? 's' : ''} ${e.steps.join(', ')}${r.check.length > e.steps.length ? `; step ${r.check.map((_, i) => i + 1).filter(i => !e.steps.includes(i)).join(', ')} wasn’t checked automatically` : ''}.</span>` : '';
+  const fixed = fixedAfterProblem(r) ? ` You reported a problem on ${fmtShort(c.date)}; it was fixed.` : '';
+  if (k === 'confirmed') return `Confirmed by ${who(c.by)} · ${when(c.date)}${onText(c.on)}.${rec}`;
+  if (k === 'failing') return `The automated check failed · ${when(P.date)}: ${rich(P.plain)}. Waiting for agent to fix it.${evBox(P)}`;
+  if (k === 'stillpassing') return `Confirmed by ${who(c.by)} · ${when(c.date)}${onText(c.on)}. Later changed by ${changes()}; re-checked ${when(P.date)}: ${rich(P.plain)}.${rec}${evBox(P)}`;
+  if (k === 'evidence') {
+    if (P && P.recheck && L) return `Checked on ${fmtShort(L.date)}; re-checked after later changes ${when(P.date)}: ${rich(P.plain)}.${steps(P)}${evBox(P)}`;
+    return `${rich(P.plain)} · ${when(P.date)}${where(P)}${P.out ? '' : ' · output not on this computer'}.${steps(P)}${fixed}${evBox(P)}`; }
+  if (k === 'reported' && pendingSaid(r)) return pendingSaid(r);
+  if (k === 'reported') return `Reported by the agent on ${fmtShort(L ? L.date : r.checkedAt)}${L && L.how ? `: “${rich(L.how)}”` : ''}. No test output was captured.${fixed}`;
+  if (k === 'stale') { const base = r.basis === 'person' ? `Confirmed by ${who(c.by)} on ${fmtShort(c.date)}` : P ? `${rich(P.plain)} on ${fmtShort(P.date)}` : `Reported working by the agent${L ? ` on ${fmtShort(L.date)}` : ''}`;
+    return `${base}. Later changes touched the files behind it: ${changes()}. It hasn’t been checked since. Ask your agent to re-check it.`; }
+  if (k === 'unsaved') { const U = unsavedCheck(r.id); return `Checked${U ? ` on ${fmtShort(U.date)}` : ''}, but not saved as a checkpoint yet. Your agent asks you in the chat before saving.`; }
+  if (k === 'recheck') return `The requirement changed${r.changed ? ` on ${fmtShort(r.changed)}` : ''}, after its last check${L ? ` on ${fmtShort(L.date)}` : ''}. Waiting for agent to check it again.`;
+  if (k === 'built') return `None yet: nobody has run its checks. ${rich(r.blockedBy || '')}`;
+  if (k === 'problem') return `${c.by === 'you' ? 'You' : who(c.by)} reported on ${fmtShort(c.date)}: “${rich(c.problem)}”${c.image ? `<br><a class="small" href="/api/attachment/${encodeURIComponent(c.image)}" target="_blank" rel="noopener">Screenshot</a>` : ''}<br><span class="small soft">Waiting for agent to fix it.</span>`;
+  if (k === 'undone') return 'The change that built this was undone. Its records are kept in History.';
+  return 'Nothing to check yet.';
+}
+function reqItem(r, open){
+  open = open || UI.openReqs.has(r.id);
+  const k = delivery(r), trail = [];
+  D.plans.forEach(p => p.steps.forEach(s => { if (s.covers.includes(r.id)) trail.push(`<a href="#/plans/${p.key}">Plan step: ${rich(s.title)}</a>`); }));
+  D.log.filter(l => l.delivers.includes(r.id)).forEach(l => trail.push(`<a href="#/activity/${l.id}">Work: ${l.origin || (r.agreement === 'learned' && !l.checked.length) ? 'built before LAE' : `${l.checked.includes(r.id) ? 'checked' : 'built'} ${fmtShort(l.date)}`}</a>`));
+  // The parts that implement it, most specific first; without them, the areas its feature belongs to.
+  (r.inParts?.length ? r.inParts.filter(id => D.comps[id]).slice(0, 3) : Object.entries(D.comps).filter(([id,c]) => !c.parent && c.features.includes(r.feature.slug)).slice(0,2).map(([id]) => id))
+    .forEach(id => trail.push(`<a href="${partHref(id)}">Part: ${rich(D.comps[id].title)}</a>`));
+  // A feature nothing was agreed for yet says so once, in its header; a row says it only beside agreed ones.
+  const sub = [proposal(r) && r.feature.versions.length ? agreeChip(r) : '', r.changed ? `<span>Changed ${fmtShort(r.changed)}, agreed again</span>` : '', r.src.agent ? '<span>Agent assumption</span>' : ''].join('');
+  return `<div class="req ${open ? 'open' : ''}" id="req-${r.id}">
+    <button type="button" aria-expanded="${open}" aria-controls="rb-${r.id}" data-toggle-req="${r.id}">
+      <span class="id-col"><span class="id">${r.id}</span></span>
+      <span class="txt-col"><span class="rt">${rich(r.text)}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span>
+      <span class="st-col">${status(k)}${untried(k, r)}</span>${icon('chev','i chev')}
+    </button>
+    <div class="body" id="rb-${r.id}">
+      <dl class="kv">
+        ${r.agreement === 'learned' ? '' : `<dt>Agreed?</dt><dd>${r.agreement === 'agreed' ? `Yes, in version ${r.feature.versions[0]?.v ?? 1}` : agreeChip(r)}${r.changed ? ` · changed ${fmtShort(r.changed)} (<a href="#/features/${r.feature.slug}/versions">see versions</a>)` : ''}</dd>`}
+        <dt>How to check</dt><dd><ol>${r.check.map(s => `<li>${rich(s)}</li>`).join('')}</ol></dd>
+        <dt>Came from</dt><dd>${r.src.quote ? `<p class="quote">“${rich(r.src.quote)}”</p><p class="small soft" style="margin-top:4px">${sourceText(r.src)}</p>` : sourceText(r.src)}</dd>
+        <dt>Proof</dt><dd>${proofText(r, k)}${showsConfirmation(r, k) ? `<div class="actions" style="margin-top:8px"><button class="btn small quiet" type="button" data-takeback="${r.id}">${icon('undo')}Take back</button></div>` : ''}</dd>
+        ${D.live ? `<dt>Live</dt><dd>${liveText(r)}</dd>` : ''}
+        ${trail.length ? `<dt>Linked</dt><dd><div class="trail">${trail.join('')}</div></dd>` : ''}
+      </dl>
+      ${['evidence','reported','built','recheck','stale','unsaved'].includes(k) ? `<div class="actions" style="margin-top:16px"><button class="btn primary small" type="button" data-works="${r.id}" aria-expanded="false">${icon('check')}It works</button><button class="btn small" type="button" data-wrong="${r.id}">${icon('alert')}Something’s wrong</button></div>
+      <form data-works-form="${r.id}" hidden novalidate class="actions" style="margin-top:12px;gap:10px 12px">${D.project.client ? `<label class="lbl" for="ww-${r.id}" style="margin:0">Who tried it?</label><select id="ww-${r.id}" name="who"><option value="you">I did</option><option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · message">${esc(D.project.client)}, by message</option><option value="client · in-person">${esc(D.project.client)}, in person</option></select>` : '<input type="hidden" name="who" value="you">'}
+        <span class="lbl" id="wo-${r.id}" style="margin:0">Where?</span>${segc('on', D.live ? 'live' : 'local', [['live', 'On the live version'], ['local', 'On my computer']], 'wo-' + r.id)}<button class="btn primary" type="submit">Save</button></form>
+      <form data-problem="${r.id}" hidden novalidate style="margin-top:12px;max-width:640px"><label class="lbl" for="p-${r.id}">What happened?</label>${shotBox('p:' + r.id, 'p-' + r.id, 'e.g. I pressed Cancel but the booking is still there')}<div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Report problem</button></div></form>` : ''}
+    </div></div>`;
+}
