@@ -1133,7 +1133,9 @@ const knownCommands = () => {
 // A chip right inside brackets gets no extra room on that side, so "(`x`)" reads as one thing, not "( x )".
 const rich = s => esc(s).split(/(`[^`\n]+`)/).map((part, i) => i % 2 ? codeHtml(part.slice(1, -1)) : part.replace(/\*\*(\S(?:[^*\n]*?\S)?)\*\*/g, '<strong>$1</strong>')).join('')
   .replace(/(^|[\s(“"])(\/[a-z][\w-]*(?: [a-z][\w-]*)*)(?=$|[\s),.;:”"])/g, (m, pre, run) => {
-    const cmd = knownCommands().find(k => run === k || run.startsWith(k + ' ')) || run.split(' ')[0];
+    // The longest run of words that is a command, or the group of one ("/orders admin" for "/orders admin refund").
+    const ws = run.split(' '), known = knownCommands(), cmd = ws.map((_, i) => ws.slice(0, ws.length - i).join(' '))
+      .find(c => known.some(k => k === c || k.startsWith(c + ' '))) || ws[0];
     return `${pre}<code>${cmd}</code>${run.slice(cmd.length)}`; })
   .replace(/(\(?)<code( class="long")?>(.*?)<\/code>(\)?)/g, (m, open, long, inner, close) => { const cls = [long && 'long', open && 'po', close && 'pc'].filter(Boolean).join(' ');
     return `${open}<code${cls ? ` class="${cls}"` : ''}>${inner}</code>${close}`; });
@@ -1528,7 +1530,8 @@ function standLine(f){
 function needRow(it, grouped){
   const blk = blocks(it), defer = it.kind === 'workflow' ? ` <button class="linkbtn small" type="button" data-wf-notnow="${it.wf.id}">Not now</button>`
     : !blk && ['try','trygroup','learned','reasons','flow','flows','proc','procs','read','playbook'].includes(it.kind) ? ` <button class="linkbtn small" type="button" data-defer="${needKey(it)}">Not now</button>` : '';
-  const row = (ic, href, title, why) => { const note = [why, waitText(needSince(it)).replace(/^ · /, '')].filter(Boolean).join(' · ');
+  // A "·" stays at the end of the line before it, so a wrapped line never starts with one.
+  const row = (ic, href, title, why) => { const note = [why, waitText(needSince(it)).replace(/^ · /, '')].filter(Boolean).join(' · ').replace(/ · /g, '\u00a0· ');
     return `<li data-need="${it.kind}" data-card="${esc(needKey(it))}"><div class="need">${icon(ic)}<div><a class="rowlink" href="${href}"><span class="t">${title}</span></a><p class="why">${note}${defer ? `${note ? ' ' : ''}<span class="nowrap">${note ? '· ' : ''}${defer.trim()}</span>` : ''}</p></div></div></li>`; };
   if (it.kind === 'question') { const q = it.q; return row('q', `#/needs/${q.id}`, rich(q.text), rich(it.f.title)); }
   if (it.kind === 'plan') return row('plan', `#/plans/${it.p.key}`, `Approve: ${rich(it.p.title)}`, it.p.costShort ? `Cost: ${rich(it.p.costShort)}` : esc(feat(it.p.feature)?.title || it.p.scope || ''));
@@ -2800,7 +2803,7 @@ function vGuide(sub){
   const adoptedP = D.prefs.filter(p => p.status === 'adopted' && !inPlaybook.has(p.text));
   const done = A ? A.steps.filter(s => s[1]).length : 0;
   const learned = A ? `<section class="panel" id="learned" aria-labelledby="g-learned"><div class="panel-h"><h2 id="g-learned">What LAE learned</h2><span class="small muted">${A.joined}</span></div>
-        ${read || left.length ? `<div style="padding:0 20px 6px">${left.length ? `<p class="small soft">Still learning: ${done} of ${A.steps.length} steps done</p>` : ''}<details class="more"><summary>How LAE learned this project</summary><p class="small soft">${[read && 'When it joined, it read every file and every saved change.', left.length && `Still to do: ${left.join(', ')}.`].filter(Boolean).join(' ')}</p></details></div>` : ''}
+        ${read || left.length ? `<div style="padding:0 20px 6px">${left.length ? `<p class="small soft">Still learning: ${done} of ${A.steps.length} steps done</p>` : ''}<details class="more"><summary>How LAE learned this project</summary><p class="small soft">${[read && 'When it joined, it read the project’s files and its history of saved changes.', left.length && `Still to do: ${left.join(', ')}.`].filter(Boolean).join(' ')}</p></details></div>` : ''}
         <ul class="list">${learnedShown.map(l => `<li id="${l.id}"><p class="meta">${l.kind === 'Other' ? '' : `<span class="kind">${esc(l.kind)}</span>`}<span class="t-${ORIGIN[l.origin] || 'muted'}">${esc(l.origin)}</span></p>${l.plain ? `<p style="font-weight:600;margin-top:6px">${rich(l.plain)}</p><details class="more"><summary>Technical detail</summary><p>${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p></details>` : `<p style="font-weight:600;margin-top:6px">${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>`}
           ${l.state === 'open' ? `<div class="actions" style="margin-top:10px">${l.rule ? `<button class="btn small" type="button" data-learn="${l.id}" data-to="adopted">Adopt rule</button><button class="btn small" type="button" data-learn="${l.id}" data-to="rejected">Not a rule</button>` : `<button class="btn small" type="button" data-learn="${l.id}" data-to="right">Right</button><button class="btn small" type="button" data-learn="${l.id}" data-to="wrong">Not quite</button>`}</div>` : `<p class="done-note small">${icon('check')}<span>${l.state === 'wrong' ? 'Marked not quite · waiting for agent' : l.state === 'rejected' ? 'Not a rule · waiting for agent' : 'You confirmed'}</span></p>`}</li>`).join('')}</ul>${A.learned.length > learnedShown.length ? `<div class="morerow" style="padding:0 20px 16px"><button class="btn small" type="button" data-more="learned">Show all ${A.learned.length}</button><span class="small muted">${openL.length} still to check</span></div>` : ''}</section>` : '';
   // The guide reads as a document of cards; the status cards sit beside its start and the document takes the full

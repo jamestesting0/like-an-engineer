@@ -605,9 +605,10 @@ try {
       return {n: +s.querySelector('h3 .n')?.textContent, rows: rows.length, lead, opens: rows.every(li => li.querySelector('details > summary') && li.querySelector('details ul li'))}; })()`);
     // An owner's review found "/orders list today" in file descriptions shown as a chip for "/orders" and plain
     // words after it. A command the project's pages name whole is one chip wherever text mentions it.
-    const slash = await run(`rich('Handles /class join for students and /self host live, not /opt/data or a bare /class.')`);
-    check('large map: a command of several words that the project names is one code chip in any text', slash.includes('<code>/class join</code> for')
-      && slash.includes('<code>/self host live</code>,') && !slash.includes('<code>/opt') && slash.includes('<code>/class</code>.'), slash);
+    const slash = await run(`rich('Handles /class join for students and /self host live, not /opt/data or a bare /class. /self host picks a room.')`);
+    check('large map: a command of several words that the project names, or its group, is one code chip in any text', slash.includes('<code>/class join</code> for')
+      && slash.includes('<code>/self host live</code>,') && !slash.includes('<code>/opt') && slash.includes('<code>/class</code>.')
+      && slash.includes('<code>/self host</code> picks'), slash);
     check('large map: an outside service reached through other parts lists each such part once, a row that opens to what it goes through', !!via && via.rows === who.by && via.n === who.by && via.opens
       && via.lead.every(t => /^.+ · through \d+ parts?$/.test(t.replace(/ /g, ' '))) && new Set(via.lead.map(t => t.split(' · ')[0])).size === via.rows, JSON.stringify([via, who]));
     const usedLine = who.by ? `Used by ${who.direct} · ${who.by} more through ${who.direct === 1 ? 'it' : 'them'}` : `Used by ${who.direct}`;
