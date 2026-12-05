@@ -32,7 +32,8 @@ Follow **Going live** in `project.md`, with the owner's yes for this release. Ch
 ## Incidents ("the site is down", "a customer got a strange email")
 1. `lae incident new "<what happened>" --by <slug> --via chat --on live --session <host:id> --quote "<their words>"`.
 2. Tell the owner plainly what you know. Stabilise first; roll back the live site only with their yes.
-3. Fix, check on the live site, and finish the entry with **How we'll stop it happening again**, proposing a playbook rule when one would have prevented it.
+3. Keep the report in **What happened**. Use **Who was affected and for how long** for known impact and `began` for a known onset. Follow the error to the failed step and last confirmed state. Use **Why it happened** for the diagnosis and **Evidence for the cause** for the shortest useful source or sanitized excerpt. Set `diagnosis: supported` once that evidence supports the cause. Say where each observation or check came from.
+4. Record the response and what was checked, including any live check still outstanding. Link related requirements with `affected_requirements` and the flow with `affected_flow`, including its `@vN` if known. Finish with **How we'll stop it happening again**. Link the regression check or propose a playbook rule when it would have prevented the failure.
 
 ## Catching up: everything accounted for
 When the digest says something isn't written up, `lae coverage` lists each item with the command that closes it: a session that changed files (`lae session show <id> --condensed`, then `lae session mark <id> recorded --records <LOG-ID>`, or a new entry), a change made outside LAE (`lae history outside`, then one batch of entries with `origin: history` naming the commits or range in **Technical details**), unsaved files, files on no part of the map, code work tied to no requirement. Before a hand-over or a release, `lae coverage --strict` should pass.

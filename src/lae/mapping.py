@@ -44,6 +44,30 @@ def flow_steps(text: str) -> tuple[list[dict], list[dict], list[str]]:
     return steps, branches, unread
 
 
+def flow_recovery(doc: Doc, step_count: int) -> tuple[list[dict], list[str]]:
+    cases, problems, keys = [], [], set()
+    try:
+        blocks = doc.blocks("Recovery")
+    except LaeError as error:
+        return cases, [str(error)]
+    for block in blocks:
+        step = str(block.get("step") or "")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", block.id) or block.id in keys:
+            problems.append(f"Recovery case `{block.id}` needs a unique lowercase key.")
+            continue
+        keys.add(block.id)
+        if not (re.fullmatch(r"[0-9]{1,5}", step) and 1 <= int(step) <= step_count):
+            problems.append(f"Recovery case `{block.id}` needs a `step:` number from the flow.")
+            continue
+        fields = {key: block.get(key) if isinstance(block.get(key), str) else ""
+                  for key in ("signal", "state", "next", "source", "test")}
+        if not (fields["signal"] and fields["state"] and fields["next"] and (fields["source"] or fields["test"])):
+            problems.append(f"Recovery case `{block.id}` needs `signal:`, `state:`, `next:` and a `source:` or `test:`.")
+            continue
+        cases.append({"key": block.id, "title": block.title, "step": int(step), **fields})
+    return cases, problems
+
+
 def connections(part: Doc) -> list[tuple[str, str | None]]:
     """A part's `depends_on` (model.md §11): `{id: database, label: saves bookings in}` entries, or a bare id, which
     has no label yet (`lae check` asks for one)."""

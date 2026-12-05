@@ -474,6 +474,8 @@ def work_date(text: str, dates: dict[str, str]) -> str | None:
 
 def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str], dates: dict[str, str] | None = None) -> dict:
     m = doc.meta
+    types = listed(m.get("type")) or ["feature"]
+    is_incident = "incident" in types
     commit = engine.log_commit(doc) if m.get("outcome") != "in-progress" else None
     evidence, recheck = [], None
     from ..verify import output_of
@@ -483,7 +485,7 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str], dates: di
             continue
         shaped = {"id": r["id"], "covers": list(r.get("covers") or {}), "command": r.get("command"), "exit": r.get("exit"),
                   "plain": r.get("summary"), "tests": r.get("tests") or 0, "steps": next(iter((r.get("covers") or {}).values()), {}).get("steps") or [],
-                  "out": (output_of(store, r["id"]) or None), "on": r.get("on"), "runner": r.get("runner")}
+                  "out": None if is_incident else (output_of(store, r["id"]) or None), "on": r.get("on"), "runner": r.get("runner")}
         if r.get("recheck"):
             recheck = shaped
         else:
@@ -499,7 +501,7 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str], dates: di
             dates = gitops.commit_dates(store.p.root, named_commits(history_text(doc)))
         started = work_date(history_text(doc), dates) or started
     out = {"id": m["id"], "date": local(started), "at": exact(started), "title": m.get("title"),
-           "type": ", ".join(TYPE_LABELS.get(t, t.removeprefix("x-").replace("-", " ").capitalize()) for t in (m.get("type") or ["feature"])),
+           "type": ", ".join(TYPE_LABELS.get(t, t.removeprefix("x-").replace("-", " ").capitalize()) for t in types),
            "status": m.get("outcome"), "feature": known_feature(m, slugs) if len(listed(m.get("features"))) < 2 else None,
            "delivers": m.get("delivers") or [],
            "checked": m.get("checked") or [], "steps": m.get("steps") or [], "evidence": evidence,
@@ -511,6 +513,8 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str], dates: di
            "followUps": doc.section("Problems and follow-ups").strip() or None,
            "checkpoint": commit.sha[:7] if commit else None, "files": [f for f in (commit.files if commit else []) if not f.startswith(".lae/")],
            "stamped": bool(m.get("stamp")), "flow": m.get("flow"), "image": m.get("image")}
+    if is_incident:
+        out["incident"] = incident_state(store, doc)
     if recheck:
         out["recheck"] = recheck
     if m.get("origin") == "history":
@@ -525,6 +529,28 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str], dates: di
     if m["id"] in engine.reverted:
         out["undone"] = True
     return out
+
+
+def incident_state(store: Store, doc: Doc) -> dict:
+    m = doc.meta
+    image = str(m.get("image") or "")
+    report = doc.section("What happened").strip() or str(m.get("summary") or "")
+    if image:
+        report = report.removesuffix(f"\n\nScreenshot: .lae/attachments/{image}").rstrip()
+    cause = doc.section("Why it happened").strip()
+    source = doc.section("Evidence for the cause").strip()
+    diagnosis = "unknown"
+    if cause:
+        diagnosis = "supported" if m.get("diagnosis") == "supported" and source else "suspected"
+    return {"report": report, "on": m.get("on"), "by": m.get("reported_by"), "began": local(m.get("began")),
+            "closed": m.get("outcome") in {"done", "no-code-change", "partial", "abandoned", "inconclusive"},
+            "impact": doc.section("Who was affected and for how long").strip(), "cause": cause, "diagnosis": diagnosis,
+            "source": source, "response": doc.section("What we did").strip(),
+            "prevention": doc.section("How we'll stop it happening again").strip(),
+            "affectedFlow": str(m.get("affected_flow") or ""), "recoveryCase": m.get("recovery_case"),
+            "requirements": listed(m.get("affected_requirements")), "followUp": listed(m.get("follow_up")),
+            "hasImage": bool(image and not any(c in image for c in "/\\") and ".." not in image
+                             and (store.lae / "attachments" / image).is_file())}
 
 
 def source_state(doc: Doc, people: People) -> dict:
@@ -680,7 +706,7 @@ def flow_drawing(doc: Doc) -> dict:
     A step's `text` is the whole step with its inline code, less a file path in brackets, which is its `tech`. A branch
     that goes "back to 3" is a loop (`back`). The lanes are the flow's `parts:` plus any tag it leaves out, so every
     step has its column."""
-    from ..mapping import flow_steps
+    from ..mapping import flow_recovery, flow_steps
     raw, branches, _ = flow_steps(doc.section("Steps"))
     steps = [{"c": x["c"], "t": x["t"], "text": " ".join(TECH_ASIDE.sub("", x["t"]).split()) or x["t"], "tech": TECH_ASIDE.findall(x["t"])}
              for x in raw]
@@ -688,7 +714,8 @@ def flow_drawing(doc: Doc) -> dict:
     lanes = list(dict.fromkeys(listed(doc.meta.get("parts")) + tags))
     if "" in lanes:  # steps without a tag share one lane, the last
         lanes = [c for c in lanes if c] + [""]
-    return {"steps": steps, "branches": branches, "lanes": lanes}
+    recovery, _ = flow_recovery(doc, len(steps))
+    return {"steps": steps, "branches": branches, "lanes": lanes, "recovery": recovery, "notes": doc.section("Notes").strip()}
 
 
 def flow_state(store: Store, doc: Doc, baseline: Baseline) -> dict:
@@ -712,6 +739,7 @@ def flow_state(store: Store, doc: Doc, baseline: Baseline) -> dict:
                 step["added"] = draft["v"] if draft else current.meta["version"]
     used = [d.meta["id"] for d in store.log if str(d.meta.get("flow") or "").startswith(m["id"] + "@")]
     return {"id": m["id"], "title": m.get("title"), "summary": m.get("summary") or "", "rev": rev(doc.path),
+            "group": str(m.get("group") or "").strip(),
             "kind": "Work procedure" if m.get("type") == "procedure" else "System flow",
             "versions": [{"v": v.meta["version"], **flow_drawing(v),
                           "approved": f"{short(v.meta.get('frozen_at'))} by {'you' if v.meta.get('frozen_by') == 'owner' else v.meta.get('frozen_by')}"}
@@ -800,7 +828,8 @@ def study_state(store: Store, doc: Doc, flows: dict) -> dict:
     if decision and decision.meta.get("status") == "accepted":
         adopted = str(decision.meta.get("study_option") or "") or (study.recommended.id if study.recommended else None)
     return {"id": m["id"], "slug": doc.path.parent.name, "fp": review.fingerprint, "question": m.get("title"), "status": review.status,
-            "explain": study.shape == "explain", "legacy": legacy, "written": local(m.get("written")), "feature": m.get("feature"),
+            "explain": study.shape == "explain", "practice": study.shape == "explain" and m.get("practice") is True,
+            "legacy": legacy, "written": local(m.get("written")), "feature": m.get("feature"),
             "dependsOn": listed(m.get("depends_on")), "short": str(m.get("short") or ""), "strength": m.get("strength"),
             "turnsOn": m.get("turns_on"), "confidence": m.get("confidence"), "confidenceWhy": m.get("confidence_why"),
             "giveUp": m.get("give_up"), "undo": studies.UNDO.get(str(m.get("undo"))), "undoHow": m.get("undo_how"),

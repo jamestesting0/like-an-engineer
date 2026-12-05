@@ -24,5 +24,7 @@ Assume every outside call can be slow, fail, or succeed twice, and every input c
 - Logs carry no passwords, keys, card numbers or more personal data than needed.
 
 ## Running it
+
+For a reported failure, follow the error through the caller, dependency and last confirmed saved state. Record what the owner saw, what the evidence establishes, who was affected, and what can be repeated safely. If the save is uncertain, check the stored state before repeating an operation that could apply it twice. Check other paths that share the same cause and use a regression check that covers both the saved data and the visible outcome. For slow paths, say where timing was measured and what was outside that measurement.
 - A deployed service has a health check, and its logs say what failed in a way someone can act on.
 - Every change that reaches users can be rolled back (`lae undo`, or the host's rollback); know how before releasing.

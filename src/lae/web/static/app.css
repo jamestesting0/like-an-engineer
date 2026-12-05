@@ -50,16 +50,14 @@ body{accent-color:var(--accent);margin:0;background:var(--bg);color:var(--ink);f
 ::selection{background:color-mix(in srgb,var(--focus) 38%,transparent);color:var(--ink)}
 a{color:var(--accent-ink);text-underline-offset:3px;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,currentColor 30%,transparent)}
 a:hover{color:var(--accent-hover);text-decoration-color:currentColor}
-.trail{display:flex;flex-wrap:wrap;gap:6px 20px}
-.trail a{text-decoration:none;color:var(--ink)}
-.trail a::after,.links a::after{content:' →';color:var(--ink3)}
-
-.trail a:hover{text-decoration:underline}
+.trail{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--gap)}
+.trail .btn{max-width:100%;white-space:normal;overflow-wrap:anywhere;justify-content:flex-start;text-align:start}
+.links a::after{content:' →';color:var(--ink3)}
 .links{list-style:none;margin:0;padding:0}
 .links a{display:block;padding:4px 0;color:var(--ink);text-decoration:none;font-weight:500}
 .links a:hover{text-decoration:underline;text-decoration-color:var(--ink3)}
-.reqs td a,.meta a,.kv a,.kind a,a.id{text-decoration:none}
-.meta a:hover,.kv a:hover,.kind a:hover{text-decoration:underline}
+.reqs td a,.meta a,.kind a,a.id{text-decoration:none}
+.meta a:hover,.kind a:hover{text-decoration:underline}
 a.quiet{color:var(--ink2);text-decoration:none}
 a.quiet:hover{color:var(--ink);text-decoration:underline}
 /* Focus is for keyboards. After a press of the mouse or a finger nothing shows a ring, even where the browser decides a
@@ -156,12 +154,12 @@ nav .sep{height:1px;background:var(--line);margin:10px 8px}
 .list:has(.rowlink)>li::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:8px}
 .list:has(.rowlink)>li:first-child{border-top-color:transparent}
 .list:has(.rowlink)>li:not(:has(.rowlink)){padding-right:var(--row-x)}
-.list:has(.rowlink)>li:has(.rowlink):hover::before{background:var(--neutral-soft)}
+.list:has(.rowlink)>li:not(.sel):has(.rowlink):hover::before{background:var(--neutral-soft)}
 .list:has(.rowlink)>li:hover,.list:has(.rowlink)>li:hover+li{border-top-color:transparent}
-.list:has(.rowlink):not(:has(>li:nth-child(7))){gap:var(--gap);padding:4px var(--row-x) var(--row-x)}
-.list:has(.rowlink):not(:has(>li:nth-child(7)))>li{border:1px solid var(--line);border-radius:10px;padding-left:var(--row-x);background:var(--surface)}
-.list:has(.rowlink):not(:has(>li:nth-child(7)))>li:not(:has(.rowlink)){padding-right:var(--row-x)}
-.list:has(.rowlink):not(:has(>li:nth-child(7)))>li:has(.rowlink):hover{border-color:var(--ink3)}
+.list:has(.rowlink):not(.joined, :has(>li:nth-child(7))){gap:var(--gap);padding:4px var(--row-x) var(--row-x)}
+.list:has(.rowlink):not(.joined, :has(>li:nth-child(7)))>li{border:1px solid var(--line);border-radius:10px;padding-left:var(--row-x);background:var(--surface)}
+.list:has(.rowlink):not(.joined, :has(>li:nth-child(7)))>li:not(:has(.rowlink)){padding-right:var(--row-x)}
+.list:has(.rowlink):not(.joined, :has(>li:nth-child(7)))>li:has(.rowlink):hover{border-color:var(--ink3)}
 .list.flat:has(.rowlink){padding:0}
 .list:has(.rowlink)>li:has(.rowlink)::after{content:"";position:absolute;right:18px;top:calc(var(--row-y) + var(--lh) / 2);width:7px;height:7px;margin-top:-4.5px;border-right:1.6px solid var(--ink3);border-bottom:1.6px solid var(--ink3);transform:rotate(-45deg);pointer-events:none}
 .list .rowlink{display:block;color:inherit;text-decoration:none}
@@ -180,14 +178,8 @@ table.reqs tr[data-href] td:last-child::after{content:"";position:absolute;right
 table.reqs tr[data-href]:hover{background:var(--neutral-soft)}
 table.reqs tr[data-href]:hover td,table.reqs tr[data-href]:hover+tr td{border-top-color:transparent}
 table.reqs tr[data-href] a{color:inherit;text-decoration:none}
-/* Linked items (a trail of links under a record) are small hover cards too. */
-.trail{gap:var(--gap)}
-.trail a{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;padding:3px 10px;font-size:13px;color:var(--ink);text-decoration:none}
-.trail a:hover{background:var(--neutral-soft);border-color:var(--ink3);text-decoration:none}
-.trail a::after{content:none}
-
 /* At most two framed surfaces nested (a section, an item in it): a third frame inside them drops its line. */
-:is(.panel, details:is(.more, .tech, .risk, .card), .req, .qcard, .list:has(.rowlink):not(:has(>li:nth-child(7)))>li) :is(.panel, details:is(.more, .tech, .risk, .card), .req, .qcard, .list:has(.rowlink):not(:has(>li:nth-child(7)))>li) :is(.panel, details:is(.more, .tech, .risk, .card), .req, .qcard, .list:has(.rowlink):not(:has(>li:nth-child(7)))>li, .trail a, pre, .cmdwrap){border-color:transparent!important}
+:is(.panel, details:is(.more, .tech, .risk, .card), .req, .qcard, .list:has(.rowlink):not(:has(>li:nth-child(7)))>li) :is(.panel, details:is(.more, .tech, .risk, .card), .req, .qcard, .list:has(.rowlink):not(:has(>li:nth-child(7)))>li) :is(.panel, details:is(.more, .tech, .risk, .card), .req, .qcard, .list:has(.rowlink):not(:has(>li:nth-child(7)))>li, pre, .cmdwrap){border-color:transparent!important}
 details pre{border-color:transparent}
 /* A row that opens in place is a hover card too (DESIGN.md, Disclosures): the whole row toggles, its chevron at the
    right turns as it opens, and what it opens follows inside the same card. */
@@ -198,8 +190,11 @@ details:is(.more, .tech, .risk, .card)>summary::before{content:none!important}
 details:is(.more, .tech, .risk, .card)>summary::after{content:"";flex:none;width:7px;height:7px;margin:calc(.5lh - 6px) 4px 0 auto;border-right:1.6px solid var(--ink3);border-bottom:1.6px solid var(--ink3);transform:rotate(45deg);transition:transform .15s}
 details:is(.more, .tech, .risk, .card)[open]>summary::after{transform:rotate(-135deg);margin-top:calc(.5lh - 2px)}
 details:is(.more, .tech, .risk, .card):has(>summary:hover){background:var(--neutral-soft);border-color:var(--ink3)}
-details:is(.more, .tech, .risk, .card)>:not(summary){margin-inline:14px}
-details:is(.more, .tech, .risk, .card)>:last-child:not(summary){margin-bottom:12px}
+details:is(.more, .tech, .risk, .card)>:not(summary,.disclosure-body){margin-inline:14px}
+details:is(.more, .tech, .risk, .card)>:last-child:not(summary,.disclosure-body){margin-bottom:12px}
+.disclosure-body{padding:0 14px 12px;overflow-wrap:anywhere}
+.disclosure-body>:is(ul,ol){margin:0;padding-inline-start:20px}
+.disclosure-body>*+:is(p,ul,ol){margin-block-start:8px}
 :root{interpolate-size:allow-keywords}
 details:is(.more, .tech, .risk, .card)::details-content{height:0;overflow:clip;transition:height .2s ease}
 details:is(.more, .tech, .risk, .card)[open]::details-content{height:auto}
@@ -245,7 +240,7 @@ select{width:auto;max-width:100%;appearance:none;padding-right:32px;background:v
 textarea{min-height:72px;resize:vertical}
 /* A field shows focus by its border, on click as on Tab: that's where the typing goes. */
 textarea:focus,input[type=text]:focus,input[type=search]:focus,select:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-label.lbl{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+label.lbl,#pr-where{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
 
 /* chips and status */
 /* An ID (ORD-1) is plain grey text, never a box. */
@@ -323,10 +318,16 @@ a.id{text-decoration:none;color:var(--ink3)} a.id:hover{color:var(--ink)}
 /* Search: one list, each group's label a row of it. */
 .sresults .sgroup+.sgroup{border-top:1px solid var(--line)}
 .sresults .sgroup h2{padding:16px 20px 2px;font-size:13px;font-weight:600;color:var(--ink2)}
+.flow-catalog .sgroup h2{padding:16px calc(8px + var(--row-x)) 0;overflow-wrap:anywhere}
+.flow-catalog .list.joined{padding-block:0 4px}
+.flow-catalog .list.joined:first-child{padding-top:4px}
+.flow-catalog .rowlink p,.flow-system .flowhead h2{overflow-wrap:anywhere}
 .sresults .smore{padding:0 20px 14px}
 /* A feature's "Not included", every item its own line. */
 .notincl ul{margin:4px 0 0;padding-left:18px}
 .notincl p{margin-top:2px}
+.feature-purpose{margin-top:18px}
+.feature-purpose .disclosure-body{max-width:76ch}
 .qhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
 .done-note{display:flex;align-items:flex-start;gap:8px;font-size:15px;margin-top:8px}
 
@@ -357,6 +358,7 @@ a.id{text-decoration:none;color:var(--ink3)} a.id:hover{color:var(--ink)}
 /* Narrow enough that "3 of 19 · Clear filters" stays on the row's end beside every filter. */
 .coll .search{flex:1 1 160px;min-width:min(100%,190px);max-width:300px}
 .coll select{max-width:11rem;text-overflow:ellipsis}
+.coll select[data-coll="flows"]{max-width:min(100%,24rem)}
 .coll label.inl{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
 .coll .count{font-size:13px;color:var(--ink3);margin-left:auto}
 /* While filtered, "3 of 19" and Clear filters stay together at the row's end. */
@@ -394,11 +396,12 @@ a.id{text-decoration:none;color:var(--ink3)} a.id:hover{color:var(--ink)}
 .panel.req-focus{display:block;padding:var(--row-x)}
 .req-focus>.req{border:0}
 .req-focus .req>.body{padding:0}
-.kv{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px 18px;font-size:15px}
-.kv dt{color:var(--ink3);font-size:13px;padding-top:1px}
+.kv{display:grid;grid-template-columns:140px minmax(0,1fr);align-items:baseline;gap:10px 18px;font-size:15px}
+.kv dt{color:var(--ink3);font-size:13px}
 .kv dd{margin:0}
 .kv ol{margin:0;padding-left:18px}
 .quote{border-left:2px solid var(--line);padding:2px 0 2px 12px;color:var(--ink2);font-style:italic}
+.quote-result{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-top:8px}
 
 .note-amber{font-size:13px;color:var(--warn);background:var(--warn-soft);border-radius:8px;padding:6px 10px;display:inline-block}
 details.more{margin-top:10px}
@@ -407,36 +410,72 @@ details.more{margin-top:10px}
 .day{font-size:13px;font-weight:600;color:var(--ink2);margin:24px 0 10px}
 /* A piece of work, a decision or an event in a list is the same row as every other list's: the same padding, title,
    hover box and chevron; its time trails the title on its first line. Days are quiet labels inside the one list. */
-.entry{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;position:relative;isolation:isolate;margin-inline:8px;padding:var(--row-y) 44px var(--row-y) var(--row-x);border-top:1px solid var(--line2)}
+.entry{--entry-gap:16px;margin-inline:8px;border-top:1px solid var(--line2)}
+details.entry{display:flow-root}
+.entry,.entry>summary{position:relative;isolation:isolate}
+.entry:not(details),.entry>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--entry-gap);padding:var(--row-y) 44px var(--row-y) var(--row-x)}
+.entry>summary{cursor:pointer;list-style:none}
+.entry>summary::-webkit-details-marker{display:none}
+.entry>summary>.proof{grid-column:1/-1}
 .entry>div{grid-column:1;grid-row:1;min-width:0}
-.entry>time{grid-column:2;grid-row:1;line-height:var(--lh)}
-.entry:not(:has(.t a)){padding-right:var(--row-x)}
+.entry>time,.entry>summary>time{grid-column:2;grid-row:1;align-self:start;line-height:var(--lh)}
+.entry:not(details, :has(.t a)){padding-right:var(--row-x)}
 .entry:first-child,.day+.entry,:is(.entry:hover, .entry:has(:focus-visible))+.entry,.entry:hover{border-top-color:transparent}
-.entry::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:8px}
-.entry:has(.t a):hover::before{background:var(--neutral-soft)}
-.entry:has(.t a)::after{content:"";position:absolute;right:18px;top:calc(var(--row-y) + var(--lh) / 2);width:7px;height:7px;margin-top:-4.5px;border-right:1.6px solid var(--ink3);border-bottom:1.6px solid var(--ink3);transform:rotate(-45deg);pointer-events:none}
+.entry::before,.entry>summary::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:8px}
+.entry:has(.t a):hover::before,.entry>summary:hover::before{background:var(--neutral-soft)}
+.entry:has(.t a)::after,.entry>summary::after{content:"";position:absolute;right:18px;top:calc(var(--row-y) + var(--lh) / 2);width:7px;height:7px;margin-top:-4.5px;border-right:1.6px solid var(--ink3);border-bottom:1.6px solid var(--ink3);transform:rotate(-45deg);pointer-events:none}
+.entry[open]>summary::after{transform:rotate(45deg)}
 .entry .t a::after{content:"";position:absolute;inset:0;border-radius:8px}
 .entry .t a:focus-visible{outline:none}
-.entry:has(.t a:focus-visible){outline:2px solid var(--focus);outline-offset:-2px;border-radius:8px}
+.entry:has(.t a:focus-visible),.entry>summary:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:8px}
 .entry :is(button, details, .proof a, .why a, .actions){position:relative;z-index:1}
 .panel:has(>.entry:first-child){padding-block:4px}
 .elist{padding-bottom:4px}
 .elist>.day{margin:0;padding:16px 20px 4px}
 .entry time{font-size:13px;color:var(--ink3)}
+.incident-record,.work-record,#problem-form,.practice-stack{max-width:760px}
+.head.history-head{flex-direction:row;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.record-header{margin-bottom:22px}
+.record-header .meta{margin-top:8px}
+.incident-next{margin-bottom:14px;padding:14px 20px;background:var(--sunk);border-radius:var(--radius)}
+.incident-next h2{margin-bottom:4px}
+.incident-section{padding:14px 20px;overflow-wrap:anywhere}
+.incident-section+.incident-section{border-top:1px solid var(--line2)}
+.incident-section-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.incident-body{margin-top:8px}
+.incident-body>:is(p,ul,ol),.incident-next>.rb{max-width:70ch}
+.incident-body>*+*,.incident-save-note{margin-top:8px}
+.incident-quote{white-space:pre-wrap}
+.incident-body img{display:block;max-width:min(100%,420px);height:auto;border-radius:8px}
+#problem-form{padding:20px}
+#problem-form .problem-field{margin-top:14px}
+#problem-form .segc{max-width:100%;grid-auto-columns:auto}
+.flow-recovery{border-top:1px solid var(--line2);padding:14px 20px}
+.flow-reading{max-width:760px}
+.flow-recovery h3{margin-bottom:4px}
+.flow-case{scroll-margin-top:70px}
+.flow-case .disclosure-body{max-width:70ch;overflow-wrap:anywhere}
+.flow-case .disclosure-body>*+*,.flow-recovery-links{margin-top:8px}
+.flow-case .recovery-facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 14px;margin:0}
+.flow-case .recovery-facts dt{font-weight:600;color:var(--ink)}
+.flow-case .recovery-facts dd{margin:0}
+.practice-card :is(.panel-h,.rec-act){padding-inline:20px}
+.practice-card .rec-act>[data-study-aside]{margin-left:0}
+.practice-card .rec-act>.btn.primary{width:auto}
+@media (max-width:599px){
+  #problem-form .segc label{padding-inline:6px}
+  .flow-case .recovery-facts{grid-template-columns:minmax(0,1fr);row-gap:4px}
+  .flow-case .recovery-facts dd+dt{margin-top:4px}
+}
 .entry .t{font-weight:500}
-.entry .sum{color:var(--ink2);margin-top:3px;max-width:75ch}
 .entry .why{margin-top:4px;font-size:15px;color:var(--ink2)}
-/* A piece of work's own page: its date and time on one line. */
-.entry.solo{grid-template-columns:max-content minmax(0,1fr);margin:0;padding:16px 20px}
-.entry.solo>time{grid-column:1}.entry.solo>div{grid-column:2}
-.entry.solo::before,.entry.solo::after{content:none}
-/* One measure for every paragraph of a piece of work's page. */
-.entry.solo :is(.sum, .proofline, p){max-width:75ch}
+.work-record :is(.sum,.proofline){max-width:70ch;overflow-wrap:anywhere}
+.work-history-note{margin-top:12px}
 .attachment{text-decoration:none}
 /* On a phone a branch's part heads its line, as a step's does, so its words wrap evenly. */
 @media (max-width:599px){.fl-if .fl-part{display:flex;width:max-content;max-width:100%;margin:0 0 4px}}
 .entry time{white-space:nowrap}
-.entry .shot{display:block;max-width:min(100%,420px);margin-top:10px;border:1px solid var(--line);border-radius:8px}
+:is(.entry,.work-record) .shot{display:block;max-width:min(100%,420px);margin-top:10px;border:1px solid var(--line);border-radius:8px}
 .proofline{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px}
 .proofline>span:first-child:has(>svg){display:flex;align-items:center;height:1lh;flex:none}
 .proofline>span{min-width:0}
@@ -457,9 +496,9 @@ details.more{margin-top:10px}
 /* On the selected row's tint the quietest grey falls below 4.5:1, so its quieter text steps up one shade. */
 .ld .list .t{font-weight:500;display:block}
 .ldnote{padding:14px 20px 2px}
-.dgroup{list-style:none;margin:2px 0 0;padding:0}
-.dgroup li{padding:4px 0}
-.dgroup a{color:var(--ink);text-decoration:none}
+.dgroup{list-style:none;margin:0 var(--row-x) var(--row-y);padding:0 0 0 12px;border-left:1px solid var(--line2)}
+.dgroup a{display:block;padding:5px 8px;border-radius:8px;color:var(--ink);text-decoration:none}
+.dgroup a:hover{background:var(--neutral-soft)}
 .ldfoot{padding:12px 18px 14px;border-top:1px solid var(--line2)}
 .detail h2 a{color:inherit;text-decoration:none}
 .detail h2 a:hover{text-decoration:underline}
@@ -541,8 +580,9 @@ details.tech{margin-top:20px}
 .crumbs a:hover{color:var(--ink);text-decoration:underline}
 .crumbs strong{font-weight:600}
 /* The key to the map, in its popover. */
-.keylist{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px}
-.keylist li{display:flex;align-items:center;gap:10px}
+.keylist{list-style:none;margin:0 0 12px;padding:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 10px}
+.keylist li{grid-column:1/-1;display:grid;grid-template-columns:subgrid}
+.key-sample{display:flex;align-items:center;justify-self:start;height:1lh}
 .keylist svg,.keyarr{flex:none;min-width:30px;color:var(--ink3);font-weight:600;white-space:nowrap}
 .pop .hint-mouse,.pop .hint-touch{margin:0}
 /* The stage is drawn at 100 % and moved and scaled as one; boxes and labels are HTML so text wraps and is measured. */
@@ -585,7 +625,7 @@ details.tech{margin-top:20px}
 /* With no part chosen in focus mode, every line of the graph, faint, so the gaps kept for lines aren't blank. */
 .medge.fan.idle{opacity:.35}
 /* The list: a part's connections behind a tap. */
-.mcconn{margin-top:6px}
+.mcconn{margin-top:6px;position:relative;z-index:1}
 .mcconn>summary{cursor:pointer;color:var(--ink2);font-size:var(--fs-meta);min-height:24px}
 /* The Key's samples of the map's signs. */
 .keybox{flex:none;width:30px;height:16px;box-sizing:border-box;border:1px solid var(--line);border-radius:5px;background:var(--raise)}
@@ -596,8 +636,6 @@ details.tech{margin-top:20px}
 .keyused{flex:none;padding:0 6px;border-radius:9px;background:var(--sunk);color:var(--ink2);font-size:var(--fs-meta);white-space:nowrap}
 .mband-t{position:absolute;margin:0;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3);white-space:nowrap}
 .canvas.focus .mlabel{display:none}
-.keylist .mfocus-note{display:none}
-.mappanel:has(.canvas.focus) .keylist .mfocus-note{display:flex}
 .mchips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 14px 10px;font-size:13px}
 .mchipband{padding-top:8px;background:var(--canvas);border-top:1px solid var(--line2)}
 .mchipband .mchips{padding:0 14px 8px}
@@ -622,7 +660,11 @@ details.tech{margin-top:20px}
 .flowhead-t{flex:1 1 auto;min-width:0}
 .flowhead h2{margin:0;font-size:16px;line-height:1.3}
 .flowhead .actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
-@media (max-width:599px){.flowhead{flex-wrap:wrap}.flowhead .actions{width:100%;justify-content:space-between}}
+@media (max-width:599px){
+  .flowhead{flex-wrap:wrap}.flowhead .actions{width:100%;justify-content:space-between}
+  .flow-system .flowhead-t{flex-basis:0}
+  .flow-system .flowhead .actions:has(> :only-child){width:auto}
+}
 /* Full screen makes a flow bigger: its text larger, in a wide column across the middle of the screen. */
 body.fullmap .flowcard.fullable{padding:20px max(24px, calc((100vw - 1160px) / 2))}
 body.fullmap .flowcard .fl-text{font-size:18px;max-width:none}
@@ -739,20 +781,16 @@ ul.cando>li::before{content:'·';display:inline-block;width:12px;text-indent:0;c
 .fdir .fr{font-weight:400;color:var(--ink2)}
 .flist{list-style:none;margin:0;padding:0}
 .flist>li{border-top:1px solid var(--line2)}
-.frow{display:grid;grid-template-columns:minmax(170px,300px) minmax(0,1fr);align-items:baseline;gap:4px 18px;padding:7px 0;color:inherit;text-decoration:none;font-size:15px}
-/* A file that opens its part is a row target (1B): it fills under the mouse, nothing underlined. */
-/* A file's row opens in place (1B: it fills under the mouse, nothing underlined) to its whole path, Copy path and
-   Show map. */
-.fdet>summary.frow{border-radius:8px;margin-inline:-8px;padding-inline:8px;cursor:pointer;list-style:none}
-.fdet>summary.frow::-webkit-details-marker{display:none}
-.fdet>summary.frow:hover,.fdet[open]>summary.frow{background:var(--neutral-soft)}
-.fopen{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 0 12px}
-.fopen .fwhole{flex:1 1 100%;color:var(--ink)}
-.fwhole>span{display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.fline{display:flex;align-items:center;gap:8px}
+.frow{position:relative;display:grid;flex:1;min-width:0;min-height:var(--ctl);grid-template-columns:minmax(170px,300px) minmax(0,1fr);align-content:center;align-items:baseline;gap:4px 18px;padding:12px 30px 12px 0;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.frow:hover{background:var(--neutral-soft)}
+.frow .fcopy{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);color:var(--ink2)}
+.frow.done .fcopy{color:var(--ok)}
+.file-map.btn{border-color:var(--field)}
 .fhits{list-style:none;margin:0;padding:4px var(--row-x) 8px}
 .fhits>li{border-top:1px solid var(--line2)}
 .fhits>li:first-child{border-top:0}
-.fhits summary.frow{display:flex;flex-direction:column;gap:2px;padding-block:var(--row-y)}
+.fhits .frow{grid-template-columns:minmax(0,1fr);gap:2px}
 /* A search's matches: one row each, its path whole. */
 .fresults .fhit{font-size:var(--fs-meta);overflow-wrap:anywhere}
 .sresults .t{overflow-wrap:anywhere}
@@ -796,7 +834,6 @@ details.fmore>summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--in
 .fsec>.panel-h{position:sticky;top:0;z-index:3;background:var(--surface);border-radius:var(--radius) var(--radius) 0 0;border-bottom:1px solid var(--line2)}
 .fsecs .flist{margin-left:6px;padding-left:16px;border-left:1px solid var(--line2)}
 .fsecs .flist .frow{grid-template-columns:calc(320px - var(--ind,0px) - 23px) minmax(0,1fr)}
-.frow{padding:12px 0}
 .fsecs mark,.fresults mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px}
 .fpath{color:var(--ink)}
 .fpart-h{display:flex;align-items:flex-start;gap:8px;font-size:15px;margin:0 0 2px}
@@ -806,13 +843,9 @@ details.fmore>summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--in
 .fsec .panel-h{align-items:flex-start;gap:0}
 .fsec .panel-h>.btn.icon{flex:none;margin:calc(14px + 12px - max(32px, var(--ctl-sm)) / 2) 20px 0 0}
 .fsec-t{padding-right:8px!important}
-.mcards{list-style:none;margin:0;padding:0;border-top:1px solid var(--line2)}
-.mcards>li{padding:14px 16px;border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:3px}
-.mcards>li:first-child{border-top:0}
-.mcards .mct{display:inline-flex;align-items:center;gap:4px;font-weight:600;font-size:15px;text-decoration:none;color:var(--ink)}
-.mcards .mct .chev{width:16px;height:16px;color:var(--ink3)}
-.mcards .mct:hover{text-decoration:underline}
-.mcards .mk{font-size:13px;color:var(--ink3)}
+.mcards{border-top:1px solid var(--line2)}
+.list.mcards:has(.rowlink)>li{padding-bottom:14px}
+.mcards .mk{display:block;font-size:13px;color:var(--ink3)}
 .mcards .mcardc{margin-top:4px;line-height:1.5}
 .mcards .mcardc a{font-weight:500;text-decoration:none}
 .mouts{padding:12px 16px;border-top:1px solid var(--line2)}
@@ -993,7 +1026,7 @@ html[data-pointer] :is(.segc label, .opt){outline:none}
   .req .body{padding:0 16px 16px}
   .kv{grid-template-columns:minmax(0,1fr);gap:4px 0}
   .kv dd{margin-bottom:10px}
-  .entry{column-gap:10px}
+  .entry{--entry-gap:10px}
   .detail{padding:20px 18px}
   #compdetail,.mappanel{scroll-margin-top:76px}
   .canvas{height:380px}
@@ -1046,8 +1079,13 @@ a.tl:hover{text-decoration:underline}
 .clamp1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gsearch{margin:0 0 12px}
 .gsearch input{width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}
-.flowsel{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:16px}
-.flowsel select{min-width:min(100%,360px)}
+.flow-catalog :is(h2,.rowlink),.flow-system h2{overflow-wrap:anywhere}
+.flow-system .flowhead-t>p{margin-top:4px}
+.flow-system .fl-summary{padding-top:0;padding-bottom:14px}
+@media (max-width:599px){
+  .flow-system .flowhead .actions:has(> :only-child){width:auto}
+  .flow-system .flowhead .actions{justify-content:flex-end}
+}
 .maptool .search{max-width:180px;min-width:120px;box-sizing:border-box;font:inherit;font-size:13px;padding:5px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}
 @media (max-width:760px){.qtoggle{grid-template-columns:auto minmax(0,1fr) 18px}.qtoggle .muted{display:none}}
 .ackrow{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line2)}
@@ -1059,7 +1097,6 @@ a.tl:hover{text-decoration:underline}
 .pbgroup li{margin:3px 0}
 .blocklist{margin:0;padding-left:18px}
 .blocklist li+li{margin-top:3px}
-/* Commands: wrapped only at spaces (never inside a flag), their "$" not part of the text; on a phone, scrolled sideways. */
 /* The "$" belongs to the first word (a word never wraps), so a long first word never leaves it alone on a line. */
 .cmd>.w:first-child::before{content:"$ ";color:var(--ink3);-webkit-user-select:none;user-select:none}
 pre .cmd{overflow-wrap:anywhere;word-break:normal}  /* breaks inside a word only when the word is longer than the line */
@@ -1070,13 +1107,11 @@ pre.cmds{overflow-wrap:normal;word-break:normal;overflow-x:auto}
 code.long .w{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-indent:0}
 .cmds>.cmd{padding-left:2ch;text-indent:-2ch}
 .cmds>.cont{padding-left:4ch;text-indent:0}
-/* One framed block, Copy in its corner as people expect of a code block (not a row of its own under each one). On a
-   phone the commands scroll sideways, so Copy takes a row at the top of the frame instead of covering them. */
-.cmdwrap{position:relative;background:var(--sunk);border-radius:8px}
-.cmdwrap>pre{border:0;background:none;padding-right:88px}
-.cmdwrap>[data-copy-cmds]{position:absolute;top:calc(10px + 12.5px * 1.55 / 2 - max(32px, var(--ctl-sm)) / 2);right:8px}
-@media (max-width:760px){.cmdwrap>pre{padding-right:56px}}
-@media (max-width:760px){pre.cmds{white-space:pre}}
+.cmdwrap{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px;padding-inline-end:8px;background:var(--sunk);border-radius:8px}
+.cmdwrap>pre{border:0;background:none;padding-block-start:max(10px,calc((max(32px,var(--ctl-sm)) - 1lh) / 2));mask-image:linear-gradient(to right,#000 calc(100% - 12px),transparent)}
+.cmdwrap>pre::-webkit-scrollbar{height:6px}
+.cmdwrap>pre::-webkit-scrollbar-thumb{background:var(--field);border-radius:8px}
+.cmdwrap>[data-copy-cmds]{margin-block-start:max(0px,calc(10px + 12.5px * 1.55 / 2 - max(32px,var(--ctl-sm)) / 2))}
 /* One disclosure marker everywhere: a small chevron before the words that turns when open. */
 details:not(.group):not(.whole)>summary{list-style:none}
 details:not(.group):not(.whole)>summary::-webkit-details-marker{display:none}
@@ -1084,7 +1119,12 @@ details:not(.group):not(.whole)>summary::before{content:"";display:inline-block;
 details[open]:not(.group):not(.whole)>summary::before{transform:rotate(45deg);margin-bottom:4px}
 /* The requirement table: a whole row opens its requirement; its columns don't move while you type in the search. */
 table.reqs tr[data-href]{cursor:pointer}
-@media (min-width:1081px){table.reqs.allreqs{table-layout:fixed}table.reqs.allreqs th:nth-child(1){width:84px}table.reqs.allreqs th:nth-child(3){width:24%}table.reqs.allreqs th:nth-child(4){width:190px}table.reqs.allreqs th:nth-child(5){width:150px}}
+@media (min-width:1081px){table.reqs.allreqs{table-layout:fixed}table.reqs.allreqs th:nth-child(1){width:84px}table.reqs.allreqs th:nth-child(3){width:20%}table.reqs.allreqs th:nth-child(4){width:240px}table.reqs.allreqs th:nth-child(5){width:150px}}
+@media (max-width:359px){
+  table.reqs.allreqs tr{grid-template-columns:minmax(0,1fr)}
+  table.reqs.allreqs td:nth-child(n+2){grid-column:1}
+}
+.allreqs td:last-child{overflow-wrap:anywhere}
 .kindline{display:block;margin-top:2px}
 @media (min-width:1081px){table.reqs .srccol{white-space:nowrap}}
 /* A picture added to a report: shown small, larger on a click; a drag over the box says where it goes. */
@@ -1095,6 +1135,7 @@ table.reqs tr[data-href]{cursor:pointer}
 .shotprev.big img{max-width:100%;max-height:70vh}
 .dropzone.over::after{content:"Drop the picture to add it";position:absolute;inset:-4px;display:grid;place-items:center;border:2px dashed var(--accent);border-radius:12px;background:color-mix(in srgb,var(--surface) 88%,transparent);color:var(--ink);font-weight:600;pointer-events:none}
 .rb+.rb{margin-top:8px}
+.cmdwrap.rb+p.rb{margin-top:16px}
 /* A guide section in labelled rows: the label in a narrow column, stacked above on a phone. */
 .lrows{margin:0}
 .lrow{display:grid;grid-template-columns:15rem minmax(0,1fr);gap:4px 20px;padding:12px 0;border-top:1px solid var(--line2)}
@@ -1354,15 +1395,9 @@ table.cmp .sel{background:var(--sel)}
 .ld .list>li{border-top-color:var(--line2)}
 .ld .list a{border-radius:8px;padding:12px 12px}
 .ld .list a:hover{background:var(--neutral-soft)}
-/* A group of decisions in a list is a row like the others: its summary is the title line, no card of its own. */
-.entry>div>details.more{border:0;background:none;margin:0}
-.entry>div>details.more:has(>summary:hover){background:none}
-.entry>div>details.more>summary{padding:0;font-size:15px;line-height:var(--lh)}
-.entry>div>details.more>summary::after{margin-top:calc(var(--lh) / 2 - 6px)}
-.entry>div>details.more>:not(summary){margin-inline:0}
-.entry:has(>div>details.more):hover::before{background:var(--neutral-soft)}
 /* The map list: a name, its count and its comma stay together on one line. */
 .mcardc .nowrap{white-space:nowrap}
+.mcard:hover .mcardc .cnt{background:var(--surface)}
 
 /* ----- The visual gate (4 Dec): shared fixes ----- */
 /* A panel clips what it holds to its rounded corners (a square band or canvas never paints over them). */
@@ -1373,7 +1408,8 @@ table.cmp .sel{background:var(--sel)}
 .panel details:is(.more, .tech, .card):not(.crow):has(>summary:hover){background:none}
 .panel details:is(.more, .tech, .card):not(.crow)>summary{margin-inline:-8px;padding:8px}
 .panel details:is(.more, .tech, .card):not(.crow)>summary:hover{background:var(--neutral-soft)}
-.panel details:is(.more, .tech, .card):not(.crow)>:not(summary){margin-inline:0}
+.panel details:is(.more, .tech, .card):not(.crow)>:not(summary,.disclosure-body){margin-inline:0}
+.panel details:is(.more, .tech, .card):not(.crow)>.disclosure-body{padding-inline:0}
 /* A list that opens a card without a heading starts as far from the card's top as from its sides. */
 .panel>.list:first-child:has(.rowlink){padding-top:var(--row-x)}
 /* One width per page: no list or review card narrower than the toolbar and cards around it. */
@@ -1382,15 +1418,19 @@ table.cmp .sel{background:var(--sel)}
 .wfbar{align-items:center}
 /* A toolbar's count stays on the search's line on a phone. */
 @media (max-width:599px){.coll .search{flex:1 1 0;min-width:0}}
-/* On a phone a long command scrolls sideways, its right edge faded so it shows there is more. */
-@media (max-width:760px){pre.cmds{mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}}
 /* Lines end with more than one word. */
 :is(p, li, dd, summary, .t, .why, .lede, .hint, .fl-text){text-wrap:balance}
 /* A table's cells start on one line; a reference in a cell reads as a link in the line, not a button box. */
 table :is(td, th){vertical-align:top}
-td .btn.ref{display:inline;min-height:0;padding:0 4px;line-height:var(--lh);margin-left:-4px}
+td .btn.ref{display:inline;min-height:0;padding:0 4px;line-height:var(--lh);margin-left:-4px;text-align:start;white-space:normal;overflow-wrap:anywhere}
 /* A disclosure inside a card's body keeps its words on the card's text edge at every width. */
-.panel details:is(.more, .tech, .card):not(.crow)>summary{margin-inline:-8px!important;padding-inline:8px}
+.panel details:is(.more, .tech, .card):not(.crow)>summary{margin-inline:-8px 0!important;padding-inline:8px}
+.keylist li{text-wrap:wrap}
+details.more.technical-toggle:not(.crow)>summary{width:fit-content!important;margin-inline:0!important;min-height:var(--ctl-sm);align-items:center;gap:8px;padding:3px 10px;border:1px solid var(--field);background:var(--raise);font-size:13px}
+details.more.technical-toggle:not(.crow)>summary:hover{border-color:var(--ink3);background:var(--neutral-soft)}
+details.more.technical-toggle>summary::after{margin:0 2px 3px 1px}
+details.more.technical-toggle[open]>summary::after{margin:3px 2px 0 1px}
+details.more.technical-toggle>.disclosure-body{padding-block:8px 0}
 /* Labels keep to one line: a key-value list's label column is as wide as its longest label (up to 260 px), an option
    table's row labels don't wrap. */
 @media (min-width:761px){.kv{grid-template-columns:fit-content(260px) minmax(0,1fr)}}

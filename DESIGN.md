@@ -245,7 +245,7 @@ The surface is flat. Hierarchy comes from borders, tint and spacing.
 ### Shadow Vocabulary
 - **Toast:** `0 8px 24px rgb(0 0 0 / .18)`.
 - **Mobile menu:** `8px 0 32px rgb(0 0 0 / .18)`.
-- **Map controls and popovers:** the map's own controls on its corner (zoom, full screen, More parts) `0 1px 3px rgb(16 20 18 / .14)`, as they sit over the canvas; a popover (the map's Key) `0 10px 30px rgb(16 20 18 / .22)`.
+- **Map controls and popovers:** the map's own controls on its corner (zoom and full screen) `0 1px 3px rgb(16 20 18 / .14)`, as they sit over the canvas; a popover (the map's Key) `0 10px 30px rgb(16 20 18 / .22)`.
 
 Nothing else casts a shadow.
 
@@ -282,11 +282,12 @@ There is one selected look: the **Selection** fill, Ink text, weight 600. It is 
 
 ### Links and buttons
 - **Underlined text links appear only inside sentences.** A row that opens something is the link itself (see Rows and cards), never underlined.
+- **Related record links** use the secondary outline in their resting state, including inside expanded requirements. Align the label with the first line of the linked text.
 - **A button's label is a verb of at most two words** ("Adopt", "Approve", "Save", "Copy", "Not now", "Set aside", "Show all", "Request changes"). What it acts on is in the heading or text around it and in the button's accessible name, which starts with the words it shows ("Adopt Email each order", "Approve version 2", "Copy as a message to Lena"). The same action has the same word everywhere: **Copy** for a message to paste, **See all** to go to the full list, **Show more** / **Show all** to open more in place, **Ask agent** to queue a request for your agent, **Approve** / **Request changes** for a version. `app_lint.mjs` fails a longer label; an exception needs a reason in its allow-list.
 - **An action standing on its own** ("Open", "See all", "Show files", "Not now", "Show more") is the quiet button: its words alone, Ink 2, a soft fill under the mouse.
 - **Navigation on a card's heading row** is an icon button whose tooltip and accessible name say where it goes ("All work in History"); it is not a line of its own.
 - **Jumps within a page** (the guide's sections) are a row of pills.
-- **A universal action is its icon:** Copy, Download and Export, Close, Back, Search, Filter, Undo, Edit, Remove, Add, Settings, Show on the map, Show files, More. One icon per meaning across the app; the button is quiet, 32 px (44 on touch), with its name in its tooltip and accessible name; Copy shows a check for a moment once it has copied. A decision keeps its words (Adopt, Approve, Agree, Save, Not now, Report problem, Check, Answer). A button with words has no icon.
+- **A universal action is its icon:** Copy, Download and Export, Close, Back, Search, Filter, Undo, Edit, Remove, Add, Settings, Show on the map, Show files, More. One icon per meaning across the app; the button is quiet, 32 px (44 on touch), with its name in its tooltip and accessible name; Copy shows a check for a moment once it has copied. A decision keeps its words (Adopt, Approve, Agree, Save, Not now, Report problem, Check, Answer). The report form uses a labelled Add picture button so the attachment picker is discoverable before a picture has been added. A button with words has no icon.
 - **A set of actions is one set:** beside a main button every button has its height, radius and type; the other is a secondary button (an outline on a raised face, ink words at 7:1 or more), never bare grey text. A quiet text button stands alone. **A label has one style everywhere**: Approve is primary wherever it is, Add idea is the outlined button, an optional chore ("Add reasons") is quiet.
 - **A confirm/deny pair is one joined control** ("Right · Not right"): two halves of one outline.
 - **A row that opens is itself the link** (a map card's title opens its part; never a row of identical "Open" buttons).
@@ -367,7 +368,7 @@ Every UI change is checked against these conventions as well as `docs/UI-CLARITY
 
 ### Do:
 - **Do** lead every screen with what needs the owner, or with the selected record.
-- **Do** keep technical detail behind named disclosures ("Files", "Evidence", "Exact command"), and only where there is real detail to show.
+- **Do** keep optional technical detail behind clearly marked disclosures such as “Files” or “Evidence”. Put commands that the reader needs to run directly under their instructions, with a Copy control.
 - **Do** show every status as word + shape + tone.
 - **Do** keep selection, filters, the map camera and typed text when anything re-renders.
 

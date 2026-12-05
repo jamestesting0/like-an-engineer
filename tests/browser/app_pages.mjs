@@ -91,7 +91,7 @@ try {
     await go(`#/activity/${entry}`);
     check('a piece of work keeps its address; its crumb says History', (await text('#main .crumb'))?.trim() === 'History' && await navCurrent() === 'History');
     check('…and it links to the workflow version it used', await run(`[...document.querySelectorAll('#main a')].some(a => a.getAttribute('href') === '#/workflows/add-a-cake/versions/1' && a.textContent.includes('Add a cake to the order page'))`),
-      await text('#main .entry'));
+      await text('#main article'));
     await go('#/home');
     check('Home\'s latest work leads to History', await run(`document.querySelector('[aria-labelledby="h-latest"] .panel-h a')?.getAttribute('href')`) === '#/history');
     await go('#/search/order');
@@ -112,6 +112,21 @@ try {
     await go('#/features/order-a-cake/client');
     check('a feature\'s requirements quote each note and say what each quote became', await tabCurrent() === 'Requirements'
       && (await text('#main .quote')).includes('People should pick a cake') && await run(`!!document.querySelector('#main a[href="#/features/order-a-cake/req/ORD-1"]') && !!document.querySelector('#main a[href="#/notes/${kickoff}"]')`));
+    await press('.feature-purpose summary');
+    const purposeInsets = await run(`(() => {
+      const card = document.querySelector('.feature-purpose details');
+      const item = card.querySelector('li');
+      const panel = card.getBoundingClientRect(), last = item.getBoundingClientRect();
+      return {open:card.open, right:panel.right - last.right, bottom:panel.bottom - last.bottom};
+    })()`);
+    check('the expanded purpose keeps its list inside the card with room at the right and bottom',
+      purposeInsets.open && purposeInsets.right >= 12 && purposeInsets.bottom >= 12, JSON.stringify(purposeInsets));
+    await go('#/features/all');
+    check('status labels stay clear of the source column in All requirements', await run(`
+      [...document.querySelectorAll('.allreqs tr')].filter(row => row.querySelector('.st')).every(row => {
+        const label = row.querySelector('.st').getBoundingClientRect();
+        return row.lastElementChild.getBoundingClientRect().left - label.right >= 4;
+      })`));
     await go(`#/notes/${kickoff}`);
     check('a note keeps its address; its crumb says Features', (await text('#main .crumb'))?.trim() === 'Features' && await navCurrent() === 'Features'
       && await text('#main h1') === 'Kick-off call with Lena');
@@ -139,12 +154,10 @@ try {
     // dots beside the steps couldn't be read either (owner-project review, item 6): each step names its part in a chip.
     check('…each step naming its part in a chip, with no rail of dots and no sideways header', !list?.rail && !list.header
       && JSON.stringify(list.chips) === JSON.stringify(['Order pages', 'Order server', 'Order server', 'Email sender']), JSON.stringify(list));
-    // The flow's summary ran on in the version row (final review, item 14). The picker above names the flow; the card's
-    // heading, which repeated it, is for screen readers (an audit), its header row the version, Approve and full screen.
     const head = await run(`(() => { const title = 'Lena changes a cake’s price', seen = [], w = document.createTreeWalker(document.getElementById('main'), NodeFilter.SHOW_TEXT);
       while (w.nextNode()) if (w.currentNode.nodeValue.trim() === title && w.currentNode.parentElement.getBoundingClientRect().width > 2) seen.push(w.currentNode.parentElement.tagName);
-      return { seen, h2: document.querySelector('#main .flowhead h2.sr')?.textContent, rows: [...document.querySelectorAll('#main .verrow')].map(r => r.textContent).join(' | '), summary: document.querySelector('#main .fl-summary')?.textContent }; })()`);
-    check('…its name said once, on the chosen pill above (its card\'s heading for screen readers), its summary on its own line, not in the version row', head.seen.length === 1 && head.h2 === 'Lena changes a cake’s price'
+      return { seen, h2: document.querySelector('#main .flowhead h2')?.textContent, rows: [...document.querySelectorAll('#main .verrow')].map(r => r.textContent).join(' | '), summary: document.querySelector('#main .fl-summary')?.textContent }; })()`);
+    check('…its name shown once as the heading and its summary separate from the version', head.seen.length === 1 && head.h2 === 'Lena changes a cake’s price'
       && head.summary === 'How a new price reaches the order page and the bakery.' && !head.rows.includes('How a new price'), JSON.stringify(head));
     await press('#main .fl-step[data-fstep="3"] .fl-say');
     check('clicking a step marks it and puts it in the address, with Show on map leading to its part', (await run('location.hash')) === `${fhash}/3`
@@ -390,8 +403,12 @@ try {
   await section('a piece of work says its sentences without the tools and code names; they are in an aside', async () => {
     const id = await run(`D.log.find(l => (l.summary || '').includes('save_order')).id`);
     await go(`#/activity/${id}`);
-    const sum = await run(`[document.querySelector('#main .entry .sum').childNodes[0].textContent, document.querySelector('#main .entry .sum .incode')?.textContent || '']`);
+    const sum = await run(`[document.querySelector('#main article .sum').childNodes[0].textContent, document.querySelector('#main article .sum .incode')?.textContent || '']`);
     check('“LAE reports nothing, and the code keeps each order”, the names in “In the code”', /LAE reports nothing, and the code keeps each order\./.test(sum[0]) && sum[1].includes('lae check') && sum[1].includes('save_order'), JSON.stringify(sum));
+    const [titleX] = await rect('#main h1');
+    const [dateX] = await rect('#main article time');
+    const [summaryX] = await rect('#main article .sum');
+    check('the work title, date and summary follow one left edge', Math.abs(titleX - dateX) <= 1 && Math.abs(titleX - summaryX) <= 1);
   });
 
   await section('on a phone the filters sit behind one Filter button', async () => {
@@ -407,9 +424,9 @@ try {
   await wide();
   await section('exact commands copy as they run', async () => {
     await go('#/guide');
-    const block = await run(`(() => { const pre = [...document.querySelectorAll('#g-run pre.cmds')].find(p => p.textContent.includes('docker run')); if (!pre) return null; pre.closest('details').open = true;
-      return { cmd: pre.querySelectorAll('.cmd').length, cont: pre.querySelectorAll('.cont').length, text: pre.innerText, copy: !!pre.parentElement.querySelector('[data-copy-cmds]') }; })()`);
-    check('one “$” per command (drawn, not text), continuations indented, a Copy button', block && block.cmd === 2 && block.cont === 2 && !block.text.includes('$') && block.text.startsWith('docker run --detach') && block.copy, JSON.stringify(block));
+    const block = await run(`(() => { const pre = [...document.querySelectorAll('#g-run pre.cmds')].find(p => p.textContent.includes('docker run')); if (!pre) return null;
+      return { shown: pre.checkVisibility({contentVisibilityAuto:true}) && !pre.closest('details'), cmd: pre.querySelectorAll('.cmd').length, cont: pre.querySelectorAll('.cont').length, text: pre.innerText, copy: !!pre.parentElement.querySelector('[data-copy-cmds]') }; })()`);
+    check('commands start visible with a Copy button and the original command and continuation lines', block && block.shown && block.cmd === 2 && block.cont === 2 && !block.text.includes('$') && block.text.startsWith('docker run --detach') && block.copy, JSON.stringify(block));
   });
 
   await section('filters offer what the records have', async () => {
@@ -430,6 +447,22 @@ try {
     await go('#/guide');
     const conv = await run(`[...document.querySelectorAll('#main .proofline')].map(p => p.textContent.trim()).find(t => t.startsWith('Conversations'))`);
     check('“Conversations” is said once in its row', !!conv && !/·.*conversation/i.test(conv), conv);
+  });
+
+  await section('incident controls align on narrow screens', async () => {
+    await phone();
+    await go('#/history/incidents');
+    const [, titleY, , titleHeight] = await rect('#main h1');
+    const [, reportY, , reportHeight] = await rect('#main a[href="#/problem/incidents"]');
+    check('History and Report problem share a row on a phone', Math.abs(titleY + titleHeight / 2 - reportY - reportHeight / 2) <= 1);
+
+    await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: false });
+    await go('#/problem/incidents');
+    const [labelX, labelY, , labelHeight] = await rect('#pr-where');
+    const [choicesX, choicesY] = await rect('#problem-form [role="radiogroup"]');
+    const [inputX] = await rect('#pr-text');
+    check('the location label and controls share the description field’s left edge in landscape',
+      Math.abs(labelX - inputX) <= 1 && Math.abs(choicesX - inputX) <= 1 && labelY + labelHeight <= choicesY);
   });
 
   await section('Take back lines up with the text above it', async () => {
@@ -528,19 +561,30 @@ try {
     // decision is made to share one minute, and three found ones lose their reason.
     const grouped = await run(`(() => { const keep = JSON.parse(JSON.stringify(D.decisions)), found = D.decisions.filter(d => d.by === 'found' && d.status !== 'proposed' && d.id !== '${id}').slice(0, 3);
       D.decisions.forEach(d => { if (d.at) d.at = D.decisions.find(x => x.at).at; }); found.forEach(d => { d.reason = 'unknown'; });
-      render(true); const g = document.querySelector('#main article[data-kind=decisions]');
-      const out = { found: found.length, inGroup: g ? [...g.querySelectorAll('.dgroup li')].map(li => li.id) : [], own: !!document.querySelector('#main article#${id} .why'), open: g?.querySelector('details').open };
+      render(true); const g = document.querySelector('#main [data-kind=decisions]'), own = document.getElementById('${id}');
+      const summary = g?.querySelector('summary'), firstLine = el => {
+        const range = document.createRange(); range.selectNodeContents(el); return range.getClientRects()[0];
+      };
+      const aligned = (title, time, otherTime) => {
+        const t = firstLine(title), tm = firstLine(time), other = firstLine(otherTime);
+        return Math.abs(tm.right - other.right) <= 2 && Math.abs(tm.top + tm.height / 2 - t.top - t.height / 2) <= 2;
+      };
+      const title = summary?.querySelector('.t') || summary, time = g?.querySelector('time'), otherTime = own?.querySelector('time');
+      const arrow = summary && getComputedStyle(summary, '::after');
+      const out = { found: found.length, inGroup: g ? [...g.querySelectorAll('.dgroup li')].map(li => li.id) : [], own: !!own?.querySelector('.why'), open: summary?.parentElement.open,
+        aligned: !!(title && time && otherTime && aligned(title, time, otherTime) && arrow.position === 'absolute' && arrow.right === getComputedStyle(own, '::after').right) };
       location.hash = '#/history/' + found[1]?.id; return new Promise(r => setTimeout(() => { const li = document.getElementById(found[1]?.id), d = li?.closest('details');
         out.opened = !!d?.open && li.getBoundingClientRect().top >= 0 && li.getBoundingClientRect().bottom <= innerHeight; D.decisions.splice(0, D.decisions.length, ...keep); render(true); r(out); }, 400)); })()`);
     check('…decisions found at adoption without a reason are one entry, whatever their times; one with a reason keeps its row', grouped.found === 3 && grouped.inGroup.length === 3 && grouped.own && !grouped.open, JSON.stringify(grouped));
+    check('…the group’s timestamp and trailing chevron align with the decision rows', grouped.aligned, JSON.stringify(grouped));
     check('…and #/history/<id> opens the entry at that decision', grouped.opened, JSON.stringify(grouped));
     // Pages count entries, a group of decisions as one: Show more always adds entries, and "n of m" counts entries.
     const pages = await run(`(() => { const keep = JSON.parse(JSON.stringify(D.decisions)), lim = UI.histLimit;
       D.decisions.filter(d => d.by === 'found' && d.status !== 'proposed' && d.id !== '${id}').slice(0, 3).forEach(d => { d.reason = 'unknown'; d.at = D.decisions.find(x => x.at).at; });
       location.hash = '#/history'; UI.histLimit = 2; render(true);
       const n = () => document.querySelectorAll('#main .entry').length, said = () => document.querySelector('#main [data-more="hist"]')?.nextElementSibling?.textContent || '';
-      const out = { before: n(), said: said(), group: !!document.querySelector('#main article[data-kind=decisions]') };
-      document.querySelector('#main [data-more="hist"]').click(); out.after = n(); UI.histLimit = 999; render(true); out.all = n(); out.group = !!document.querySelector('#main article[data-kind=decisions]');
+      const out = { before: n(), said: said(), group: !!document.querySelector('#main [data-kind=decisions]') };
+      document.querySelector('#main [data-more="hist"]').click(); out.after = n(); UI.histLimit = 999; render(true); out.all = n(); out.group = !!document.querySelector('#main [data-kind=decisions]');
       D.decisions.splice(0, D.decisions.length, ...keep); UI.histLimit = lim; render(true); return out; })()`);
     check('History’s Show more adds entries, and its count counts entries (a group of decisions is one)', pages.group && pages.before === 2 && pages.after > 2 && pages.said === `2 of ${pages.all}`, JSON.stringify(pages));
     await phone(); await go('#/guide');

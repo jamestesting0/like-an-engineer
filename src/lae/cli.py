@@ -649,14 +649,14 @@ def cmd_push(args):
 def cmd_incident(args):
     from . import ids
     from .statements import inbox_add, register
-    from .store import LOG_SECTIONS, create_dated
+    from .store import INCIDENT_SECTIONS, create_dated
     store = store_here()
     s = said(args)
     s.check(store)
     doc = create_dated(store, "LOG", "log", args.what[:80],
                        {"kind": "log", "type": ["incident"], "outcome": "in-progress", "origin": "work",
                         "summary": args.what, "features": [], "delivers": [], "checked": [], "evidence": [],
-                        "reported_by": s.by, "on": args.on, "started": ids.now_iso()}, LOG_SECTIONS, monthly=True)
+                        "reported_by": s.by, "on": args.on, "started": ids.now_iso()}, INCIDENT_SECTIONS, monthly=True)
     doc.set_section("What happened", args.what)
     doc.save()
     inbox_add(store, "problem", args.what, s.by, doc.meta["id"])

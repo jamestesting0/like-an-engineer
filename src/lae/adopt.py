@@ -18,7 +18,7 @@ STEP_HELP = {
     "map": "Read the code and map it as a hierarchy (lae-init, references/adopt.md step 2): 3–7 areas at the top named by "
            "what they do for people, 2–8 parts inside each, at most 3 levels, created top-down (`lae new part \"<name>\" "
            "--parent <area-id>`), every file in exactly one part, every entry point on one page's What people can do "
-           "here (`lae map entrypoints`), labelled connections; plus flows for the 3–5 main actions; then the brief's "
+           "here (`lae map entrypoints`), labelled connections; start the flow catalog with the 3–5 main actions; then the brief's "
            "What it needs to run (`lae survey --environment`); `lae map stamp --all`.",
     "history": "`lae history git`: one history log entry per meaningful episode (origin: history). Then past sessions, newest first, in batches (`lae session list`, `lae session show <id> --condensed`), skipping this conversation and every session `lae coverage --json` lists: those went on after LAE joined.",
     "features": "Write features and requirements from what the code does and what the owner asked for; inferred ones have `source: agent`, agreement draft.",

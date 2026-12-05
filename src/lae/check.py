@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from . import gitops, ids
-from .mapping import flow_steps
+from .mapping import flow_recovery, flow_steps
 from .paths import LaeError, git
 from .records import load
 from .statements import body_hash
@@ -140,6 +140,8 @@ def run(store: Store, full: bool = False) -> tuple[list[str], list[str]]:
         procedure = flow.meta.get("type") == "procedure"
         tag, example = ("person or tool", "Sam") if procedure else ("part", "part-id")
         steps, branches, unread = flow_steps(flow.section("Steps"))
+        if not procedure:
+            warnings.extend(f"{where}: {problem}" for problem in flow_recovery(flow, len(steps))[1])
         if not steps:
             warnings.append(f"{where}: has no steps yet, so its diagram is empty; write `1. [{example}] what happens`.")
         untagged = [str(i + 1) for i, x in enumerate(steps) if not x["c"]]

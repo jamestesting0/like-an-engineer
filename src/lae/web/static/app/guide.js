@@ -87,7 +87,7 @@ function featuresLine(){
 // What LAE learned, checked one at a time (the focused review); what's already checked under it.
 function vLearned(){
   const A = D.adoption, open = A ? A.learned.filter(l => l.state === 'open') : [], rest = A ? A.learned.filter(l => l.state !== 'open') : [];
-  const said = l => `${l.plain ? `<p style="font-weight:600">${rich(l.plain)}</p>${disclosure('Technical detail', `<p>${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>`)}` : `<p style="font-weight:600">${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>`}`;
+  const said = l => `${l.plain ? `<p style="font-weight:600">${rich(l.plain)}</p>${technicalDetail(`<p>${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>`)}` : `<p style="font-weight:600">${rich(l.text)}</p><p class="small soft" style="margin-top:2px">${rich(l.detail)}</p>`}`;
   const meta = l => `<p class="meta" style="margin-bottom:6px">${l.kind === 'Other' ? '' : `<span class="kind">${esc(l.kind)}</span>`}<span class="soft">${esc(l.origin)}</span></p>`;
   const state = l => ['corrected', 'wrong'].includes(l.state) ? chip('Not quite · waiting for agent', 'warn') : l.state === 'rejected' ? chip('Not a rule · waiting for agent') : chip(l.state === 'adopted' ? 'Adopted as a rule' : 'You confirmed', 'ok');
   return `<div class="page"><a class="crumb" href="#/guide">${icon('back')}Project guide</a><div class="head"><h1>What LAE learned</h1></div>
@@ -141,11 +141,13 @@ function vPlaybook(){
     ${disclosure('Exact change', `<pre>${esc(p.diff)}</pre>`)}
     <div class="actions" style="margin-top:10px">${p.state === 'open' && draft ? '<span class="small soft">Waiting for agent</span>' : p.state === 'open' ? `<button class="btn primary small" type="button" data-pb="${esc(p.id)}" data-to="approved">Approve</button><button class="btn quiet small" type="button" data-pb="${esc(p.id)}" data-to="declined">Not now</button>` : `${chip(p.state === 'approved' ? 'Approved · waiting for agent' : 'Not now', p.state === 'approved' ? 'ok' : '')}`}</div></div>`; }).join('') : emptyLine(`No suggested changes.`)}</section></div>`;
 }
-function vProblem(){
-  return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><div><h1>Report a problem</h1></div></div>
-  <form class="panel" id="problem-form" novalidate style="padding:18px 20px;max-width:760px"><label class="lbl" for="pr-text">What happened?</label>${shotBox('id:problem-form', 'pr-text', `e.g. ${D.project.client ? esc(D.project.client) + ' says' : 'Someone says'} it has been down since this morning`)}
-    <div class="actions" style="margin-top:18px;gap:8px 12px"><span class="lbl" id="pr-where" style="margin:0">Where?</span>${segc('where', 'unsure', [['unsure', 'Not sure'], ['live', 'On the live version'], ['local', 'On my computer']], 'pr-where')}</div>
-    <div class="actions" style="margin-top:20px"><button class="btn primary" type="submit">Report problem</button><a class="btn quiet" href="#/home">Cancel</a></div></form></div>`;
+function vProblem(fromIncidents){
+  const back = fromIncidents ? '#/history/incidents' : '#/home';
+  return `<div class="page"><a class="crumb" href="${back}">${icon('back')}${fromIncidents ? 'Incidents' : 'Home'}</a><div class="head"><div><h1>Report a problem</h1></div></div>
+  <form class="panel" id="problem-form" novalidate><label class="lbl" for="pr-text">What happened?</label>${shotBox('id:problem-form', 'pr-text', 'Describe what you saw', 'Add picture')}
+    <div class="problem-field"><span class="lbl" id="pr-where">Where?</span>${segc('where', 'unsure', [['unsure', 'Not sure'], ['live', 'Live version'], ['local', 'My computer']], 'pr-where')}</div>
+    <div class="actions problem-field"><button class="btn primary" type="submit" ${UI.savingIncident ? 'disabled' : ''}>${UI.savingIncident ? 'Saving…' : 'Report problem'}</button><a class="btn quiet" href="${back}">Cancel</a></div>
+    ${UI.incidentUncertain ? '<p class="soft incident-save-note" role="status">Couldn’t confirm the save. <a href="#/history/incidents" data-check-incident="1">Check History</a> before trying again.</p>' : ''}</form></div>`;
 }
 function vReport(){
   if (!D.report) return `<div class="page"><a class="crumb" href="#/home">${icon('back')}Home</a><div class="head"><h1>Progress report</h1></div>${emptyCard(`No client is set for this project.`)}</div>`;

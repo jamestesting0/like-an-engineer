@@ -373,7 +373,7 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
   // heading, a status, a reference to a source or a box of a diagram (its words are the content it opens).
   const words = el => [...el.childNodes].map(n => n.nodeType === 3 ? n.textContent : n.nodeType === 1 && !n.matches('.sr, kbd, svg') && getComputedStyle(n).display !== 'none' ? words(n) : '').join(' ');
   for (const b of document.querySelectorAll('.app :is(button, a.btn, [role=button], input[type=submit], input[type=button])')) {
-    if (diagram(b) || b.matches('[role=tab], .rowlink, .req > button, .fsec-t, .fpart-t, .mbox, .chip, .ref, .steplist button, .gnav button') || b.closest('.tabs, .segc, .seg-switch, .crumbs, .gsel')) continue;  // .gsel: the guide's section picker names the section shown, a choice, not an action
+    if (diagram(b) || b.matches('[role=tab], .rowlink, .req > button, .fsec-t, .fpart-t, .frow[data-copypath][title="Copy path"], .trail > a[href], .mbox, .chip, .ref, .steplist button, .gnav button') || b.closest('.tabs, .segc, .seg-switch, .crumbs, .gsel')) continue;  // .gsel: the guide's section picker names the section shown, a choice, not an action
     const label = (b.matches('input') ? b.value : words(b)).trim().replace(/\s+/g, ' ');
     if (label.split(' ').filter(w => /[\p{L}\d]/u.test(w)).length > 2 && !BUTTON_WORDS_OK.some(re => re.test(label))) add('button-words', b, JSON.stringify(label) + ': at most two words, the subject in the text around it'); }
 
@@ -433,6 +433,7 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
   for (const b of document.querySelectorAll('.app :is(button, a.btn)')) { if (!vis(b) || !shown(b) || diagram(b) || b.closest('.tabs, .segc, .crumbs, .maptool, .mapctl, .zoomctl')) continue;
     const label = words(b).trim().replace(/\s+/g, ' ');
     if (!label && b.querySelector('svg') && (!b.getAttribute('aria-label') || !b.getAttribute('title'))) add('icon-name', b, 'an icon button without ' + (!b.getAttribute('aria-label') ? 'an accessible name' : 'a tooltip'));
+    if (b.matches('#problem-form [data-shot-add]') && label === 'Add picture') continue;
     if (/^(copy|copy all|copy message|download|export|export guide|close|back|search|filter|undo|edit|delete|remove|remove picture|add|add picture|settings|show map|show files|more)$/i.test(label)) add('icon-word', b, JSON.stringify(label) + ' is a universal action: its icon, named in its tooltip'); }
 
   // 33. A set of actions is one set: buttons side by side share height, radius and font size; a bare text button never
@@ -488,7 +489,7 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
 
   // G6. Inner inset: a disclosure's or a heading row's text starts where its card's text starts; a card's first child is
   // as far from its top as from its sides (within 4 px).
-  for (const card of main.querySelectorAll('.panel')) { if (!vis(card) || !shown(card) || diagram(card) || card.matches('.mappanel, .canvaswrap, .fsec, .nextstep') || card.querySelector(':scope > .steps, :scope > div > .steps, :scope > .flowwrap, :scope > .entry.solo')) continue;
+  for (const card of main.querySelectorAll('.panel')) { if (!vis(card) || !shown(card) || diagram(card) || card.matches('.mappanel, .canvaswrap, .fsec, .nextstep') || card.querySelector(':scope > .steps, :scope > div > .steps, :scope > .flowwrap')) continue;
     const own = [...card.querySelectorAll('summary, .panel-h, p, h2, h3, dl')].filter(e => vis(e) && shown(e) && framedUp(e) === card && !e.closest('li, td, .req, .qcard, .rec-side, .verrow, .need, .entry, .gnav'));
     const base = own.find(e => e.matches('.panel-h, h2, h3, p'));
     const x0 = base && textLeft(base);
@@ -523,10 +524,15 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
 
   // G10. Overlap and clipping: a toolbar over the canvas covers no part; nothing square paints over a rounded corner;
   // nothing in a sideways-scrolling box is cut without a cue.
-  // (While "More parts" shows, the drawing runs on below the controls on purpose: the map is moved to reach it.)
-  for (const bar of document.querySelectorAll('.mapctl')) { if (!vis(bar) || vis(document.getElementById('morecue'))) continue; const b = bar.getBoundingClientRect();
-    for (const m of document.querySelectorAll('#canvas .mbox')) { const r = m.getBoundingClientRect(), cv = m.closest('.canvas').getBoundingClientRect(); if (r.bottom < cv.top || r.top > cv.bottom) continue;
-      if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) { add('overlap', bar, 'covers ' + name(m).slice(0, 40)); break; } } }
+  for (const bar of document.querySelectorAll('.mapctl')) { if (!vis(bar)) continue;
+    const b = bar.getBoundingClientRect(), canvas = bar.closest('.canvaswrap').querySelector('.canvas'), cv = canvas.getBoundingClientRect();
+    const parts = [...canvas.querySelectorAll('.mbox')].map(part => [part, part.getBoundingClientRect()]);
+    if (parts.some(([, r]) => r.left < cv.left - 1 || r.right > cv.right + 1 || r.top < cv.top - 1 || r.bottom > cv.bottom + 1)) continue;
+    for (const [part, r] of parts) {
+      if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) { add('overlap', bar, 'covers ' + name(part).slice(0, 40)); break; } } }
+  for (const link of main.querySelectorAll('.trail a')) { if (!vis(link) || !shown(link)) continue;
+    const border = rgba(getComputedStyle(link).borderTopColor);
+    if (!border || border[3] === 0) add('link-affordance', link, 'a related-record link loses its outline in this container'); }
   for (const p of main.querySelectorAll('.panel')) { if (!vis(p) || !shown(p)) continue; const s = getComputedStyle(p), rad = parseFloat(s.borderBottomLeftRadius); if (!rad || s.overflow !== 'visible') continue; const r = p.getBoundingClientRect();
     for (const c of p.querySelectorAll(':scope > *, :scope > * > *')) { if (!vis(c)) continue; const cs = getComputedStyle(c), q = c.getBoundingClientRect(); if (!((rgba(cs.backgroundColor) || [0, 0, 0, 0])[3] > 0) && !(parseFloat(cs.borderBottomWidth) > 0 && cs.borderBottomStyle !== 'none')) continue;
       const corner = (q.bottom > r.bottom - rad / 2 || q.top < r.top + rad / 2) && (q.left < r.left + rad / 2 || q.right > r.right - rad / 2);

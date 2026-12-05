@@ -279,7 +279,21 @@ await step('report a project problem with a screenshot pasted into the box, sayi
   await key('ArrowRight'); await key('ArrowRight');
   if (await run(`document.querySelector('#problem-form [name=where]:checked').value`) !== 'local') throw new Error('the arrow keys did not move the choice');
   await submit('#problem-form');
-}, s => s.log.some(l => l.type === 'Incident' && l.summary === 'The order page is blank on my phone' && l.image));
+}, async s => {
+  const l = s.log.find(l => l.type === 'Incident' && l.summary === 'The order page is blank on my phone');
+  return l?.image && l.incident.on === 'local' && await run('location.hash') === `#/activity/${l.id}`
+    && (await text('.incident-quote')) === l.summary;
+});
+
+await step('the incident journal searches the owner’s report and restores the selected row on Back', async () => {
+  await go('#/history/incidents');
+  await fill('#q-incidents', 'blank on my phone');
+  await waitFor('#main .entry .t a');
+  await run(`document.querySelector('#main .entry .t a').focus(); document.activeElement.click()`);
+  await waitFor('.incident-record');
+  await run('history.back()');
+  await waitFor('#q-incidents');
+}, async () => await run(`document.querySelector('#q-incidents').value === 'blank on my phone' && document.activeElement.matches('.entry .t a')`));
 
 let shots;
 await step('a picture is dropped onto the problem box, removed, then added with “Add a picture”', async () => {

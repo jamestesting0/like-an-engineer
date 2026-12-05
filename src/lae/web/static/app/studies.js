@@ -25,17 +25,19 @@ function vStudy(slug){
   const f = st.feature && feat(st.feature), dec = st.decision && D.decisions.find(d => d.id === st.decision);
   // The state is said once: by the action while the study waits for you, otherwise in this line (a draft by its chip).
   // A study set aside keeps its link to the decision it was adopted as, which may still stand.
-  const meta = [f && `<a href="#/features/${f.slug}">${rich(f.title)}</a>`, st.written && `${st.status === 'draft' ? 'Started' : 'Written'} ${when(st.written)}`,
+  const meta = [st.practice && 'Practice example', f && `<a href="#/features/${f.slug}">${rich(f.title)}</a>`, st.written && `${st.status === 'draft' ? 'Started' : 'Written'} ${when(st.written)}`,
     dec ? `${dec.status === 'withdrawn' ? 'Decision withdrawn:' : 'Adopted as'} <a href="#/decisions/${dec.id}">${rich(dec.title)}</a>` : st.status === 'adopted' && 'Adopted',
     st.status === 'aside' && `Set aside${st.asideAt ? ' ' + fmtShort(st.asideAt) : ''}${st.aside ? ': ' + rich(st.aside) : ''}`,
     st.status === 'read' && `Read${st.readAt ? ' ' + fmtShort(st.readAt) : ''}`].filter(Boolean);
-  const parts = [recPanel(st), optionsPanel(st), criteriaPanel(st), walkPanel(st), evidencePanel(st),
-    st.demo && `<section class="panel study-sec" id="study-try" aria-labelledby="h-try">${cardHead('Try it', '', 'h-try')}<iframe class="demo-frame" title="Try it: ${esc(bare(st.question))}" sandbox="allow-scripts" referrerpolicy="no-referrer" src="/api/demo/${encodeURIComponent(st.slug)}"></iframe></section>`,
+  const practice = st.practice && st.demo;
+  const practiceActions = practice ? studyActions(st) : '';
+  const demo = st.demo && `<section class="panel study-sec${practice ? ' practice-card' : ''}" id="study-try" aria-labelledby="h-try">${cardHead('Try it', '', 'h-try')}<iframe class="demo-frame" title="Try it: ${esc(bare(st.question))}" sandbox="allow-scripts" referrerpolicy="no-referrer" src="/api/demo/${encodeURIComponent(st.slug)}"></iframe>${practiceActions ? `<div class="rec-act">${practiceActions}</div>` : ''}</section>`;
+  const parts = [practice && demo, !practice && recPanel(st), optionsPanel(st), criteriaPanel(st), walkPanel(st), evidencePanel(st), !practice && demo,
     st.changes.length && `<section class="panel study-sec" id="study-changes" aria-labelledby="h-chg">${cardHead('What changes', '', 'h-chg')}<ul class="list">${st.changes.map(([k, part, what]) => `<li><span class="kind">${k}</span> <strong>${rich(part)}</strong><p class="small soft">${rich(what)}</p></li>`).join('')}</ul></section>`].filter(Boolean);
   // Setting aside an adopted study is rare, so it sits quietly by the title; a ready one's sits beside Adopt.
   const side = st.status === 'draft' ? studyChip(st) : st.status === 'adopted' && UI.studyAside !== st.slug ? `<button class="btn quiet" type="button" data-study-aside="${st.slug}">Set aside</button>` : '';
   return `<div class="page"><a class="crumb" href="#/studies">${icon('back')}Studies</a><div class="head"><div><h1>${rich(st.question)}</h1>${meta.length ? `<p class="meta" id="study-state" tabindex="-1" style="margin-top:8px">${meta.map(x => `<span>${x}</span>`).join('')}</p>` : ''}</div>${side}</div>
-  ${parts.length ? `<div class="stack">${parts.join('')}</div>` : st.status === 'draft' ? '' : emptyCard(`Nothing in this study yet.`)}</div>`;
+  ${parts.length ? `<div class="stack${practice ? ' practice-stack' : ''}">${parts.join('')}</div>` : st.status === 'draft' ? '' : emptyCard(`Nothing in this study yet.`)}</div>`;
 }
 /* The top of the page, always shown: the recommendation and how sure, what it costs you, how to undo it, what would
    change it; beside it what decided it and the strongest point against; then the one action. */
@@ -143,7 +145,7 @@ function walkPanel(st){
     return hi != null ? `<p class="small soft flowline">Step ${hi + 1} of <a class="tl" href="#/map/flows/${fl.id}">“${rich(fl.title)}”</a> · in ${esc(laneName(fl, fl.steps[hi].c))}</p>` : ''; };
   const body = (n, ask = true) => { const s = st.steps[n], qa = st.qa.filter(x => x.step === n + 1);
     return `<div class="stepbody"><h3><span class="stepn">${n + 1}</span>${rich(s.title)}</h3>${s.image ? `<img class="stepfig" src="${esc(s.image)}" alt="${esc(bare(s.title))}">` : ''}<p>${rich(s.text)}</p>
-      ${s.tech ? `${disclosure('Technical detail', `<p class="soft">${rich(s.tech)}</p>`)}` : ''}
+      ${s.tech ? technicalDetail(`<p class="soft">${rich(s.tech)}</p>`) : ''}
       ${qa.map(x => `<div class="qa"><p class="small"><strong>You asked:</strong> ${rich(x.q)}</p><p class="small soft">${x.a ? rich(x.a) : 'Waiting for agent'}</p></div>`).join('')}
       ${ask ? `<form id="study-ask-${n + 1}" data-study-ask="${slug}" data-step="${n + 1}" class="actions"><label class="sr" for="sq-${n + 1}">Ask about step ${n + 1}</label><input type="text" id="sq-${n + 1}" placeholder="Ask about this step"><button class="btn" type="submit">Ask</button></form>` : ''}</div>`; };
   return `<section class="panel study-sec" id="study-walkthrough" aria-labelledby="h-walk"><div class="panel-h"><h2 id="h-walk">${title}</h2>

@@ -246,24 +246,23 @@ function vMap(scope, sel, extra, part){
   // The key to the picture: what a line means, and how to move the map. The arrows' meaning only where tags show (on
   // the rows below the graph, and on any part in focus mode).
   const key = popover('keypop', `${icon('key')}<span class="bt">Key</span>`, `<p class="pop-h">Key</p><ul class="keylist">${[
-    '<li><svg width="30" height="10" aria-hidden="true"><path d="M1 5h20" stroke="var(--ink3)" stroke-width="1.5"/><path d="M20 1.6 28 5 20 8.4z" fill="var(--ink3)"/></svg>A connection: the thicker, the more links</li>',
-    G.lines.some(e => e.planned) && '<li><svg width="30" height="10" aria-hidden="true"><path d="M1 5h26" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="5 4"/></svg>Planned</li>',
-    '<li><svg width="30" height="10" aria-hidden="true"><path d="M1 5h26" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="2 4" opacity=".7"/></svg>Quiet dashes: the chosen part\u2019s connections into the rows below</li>',
-    '<li><span class="keybox sel" aria-hidden="true"></span>The part chosen; its own lines stand out, the rest step back</li>',
-    '<li><span class="keybox linked" aria-hidden="true"></span>Connected to the chosen part (what links them is in its tooltip)</li>',
-    '<li><span class="keybox planned" aria-hidden="true"></span>A planned part, not built yet</li>',
-    G.outside.uses.length || G.outside.usedBy.length ? '<li><span class="keychip" aria-hidden="true">2</span>A part outside this level; lit when it connects to the chosen part, its number how many links</li>' : '',
-    G.shared.length ? '<li><span class="keyused" aria-hidden="true">Used by 5</span>How many parts here use it</li>' : ''].filter(Boolean).join('')}</ul>
-    <p class="small soft hint-mouse">Drag to move · Ctrl/⌘ + scroll to zoom · Double-click opens a part</p><p class="small soft hint-touch">Drag to move · + and − to zoom · Open is in the details</p>`,
+    ['<svg width="30" height="10"><path d="M1 5h20" stroke="var(--ink3)" stroke-width="1.5"/><path d="M20 1.6 28 5 20 8.4z" fill="var(--ink3)"/></svg>', 'Thicker arrows show more links'],
+    G.lines.some(e => e.planned) && ['<svg width="30" height="10"><path d="M1 5h26" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="5 4"/></svg>', 'Planned connection'],
+    ['<svg width="30" height="10"><path d="M1 5h26" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="2 4" opacity=".7"/></svg>', 'Quiet dashes: the chosen part’s connections to rows below the map'],
+    ['<span class="keybox sel"></span>', 'The part chosen, with its connections highlighted'],
+    ['<span class="keybox linked"></span>', 'Connected to the chosen part. See the tooltip for the link.'],
+    ['<span class="keybox planned"></span>', 'A planned part, not built yet'],
+    (G.outside.uses.length || G.outside.usedBy.length) && ['<span class="keychip">2</span>', 'Part outside this level, highlighted when linked to the chosen part. The number counts its links.'],
+    G.shared.length && ['<span class="keyused">Used by 5</span>', 'How many parts here use it']
+  ].filter(Boolean).map(([sample, label]) => `<li><span class="key-sample" aria-hidden="true">${sample}</span><span>${label}</span></li>`).join('')}</ul>
+    <p class="small soft hint-mouse">Drag to move · Ctrl/⌘ + scroll to zoom · Double-click opens a part</p><p class="small soft hint-touch">Drag to move · + or − to zoom · Open in details</p>`,
     {label: 'Key to the map'});
   const list = UI.mapView === 'list';
   // One row on every size: where you are, then what's out of date, Find, the list or the diagram, and the key. On a
   // phone the buttons are icons and the breadcrumb is the level's own name (Up goes back).
   const tool = `<div class="maptool"><span class="scope">${scope === 'root' ? '' : `<a class="btn small upbtn" href="${partHref(scope)}" aria-label="Up one level" title="Up one level">${icon('up')}<span class="bt">Up</span></a>`}${crumbs(scope)}</span>${staleChip}${Object.keys(D.comps).length > 12 ? findTool() : ''}
     ${UI.fs ? `<button class="btn small" type="button" data-fsdetail="${UI.fsDetail ? 0 : 1}" aria-pressed="${!!UI.fsDetail}">Details</button>` : `<button class="btn small" type="button" data-mapview="${list ? 'canvas' : 'list'}" aria-label="${list ? 'Show map' : 'Show list'}">${icon(list ? 'map' : 'list')}<span class="bt">${list ? 'Show map' : 'Show list'}</span></button>`}${list ? '' : key}</div>`;
-  // The map's own controls sit on its lower right corner, as on any map: zoom (its percentage fits the map) and full
-  // screen, and "More parts" while some part is out of view. On a phone, their icons alone.
-  const mapctl = `<div class="mapctl"><button class="btn small more-cue" id="morecue" type="button" aria-label="More parts" title="More parts" hidden>${icon('down')}<span class="bt">More parts</span></button><span class="zoomctl" role="group" aria-label="Zoom"><button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out" title="Zoom out">${icon('minus')}</button><button class="btn small zoom" type="button" data-fit="1" title="Fit the map" aria-label="Fit the map"><span id="zoomlbl">100%</span></button><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in" title="Zoom in">${icon('plus')}</button></span>${fullButton()}</div>`;
+  const mapctl = `<div class="mapctl"><span class="zoomctl" role="group" aria-label="Zoom"><button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out" title="Zoom out">${icon('minus')}</button><button class="btn small zoom" type="button" data-fit="1" title="Fit the map" aria-label="Fit the map"><span id="zoomlbl">100%</span></button><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in" title="Zoom in">${icon('plus')}</button></span>${fullButton()}</div>`;
   const box = id => { const c = D.comps[id], band = G.band(id), open = canOpen(id), kind = kindLine(id), used = band === 'shared' && G.usedBy(id) >= 3 ? usedWords(G, id) : '';
     return `<button type="button" class="mbox ${band}${id === sel ? ' sel' : ''}${c.planned ? ' planned' : ''}" data-part="${esc(id)}"${band === 'core' ? '' : ` title="${esc(c.summary)}"`} aria-pressed="${id === sel}" aria-label="${esc(plain(c.title))}. ${esc(kind)}${used ? `. ${used}` : ''}${open ? '. Enter opens it' : ''}"><span class="mk"><span class="mkt">${esc(kind)}</span></span>${open ? icon('chev', 'i mchev') : ''}${used ? `<span class="mtl"><span class="mt">${rich(c.title)}</span><span class="mused">${used}</span></span>` : `<span class="mt">${rich(c.title)}</span>`}<span class="ms">${rich(c.summary)}</span></button>`; };
   // The chips of parts outside the level sit in a band above the canvas, so they never cover a box.
@@ -286,8 +285,8 @@ function partList(G, sel){
   // A service some parts reach only through another part: how many more, as on its box ("· 5 more through it").
   const more = id => D.comps[id].role === 'service' ? new Set(G.through(id).map(t => t.by)).size : 0;
   const card = id => { const c = D.comps[id], uses = G.edges.filter(e => e.from === id).map(e => [e.to, e.under.length]), used = G.edges.filter(e => e.to === id).map(e => [e.from, e.under.length]);
-    return `<li class="mcard${id === sel ? ' sel' : ''}"><a class="mct" href="${canOpen(id) ? `#/map/${id}` : mapHref(G.scope, id)}" ${id === sel ? 'aria-current="true"' : ''}>${rich(c.title)}${canOpen(id) ? icon('chev', 'i chev') : ''}</a><span class="mk">${esc(kindLine(id))}</span><p class="small soft">${rich(c.summary)}</p>${uses.length || used.length || more(id) ? `<details class="mcconn"><summary>Connections</summary>${uses.length ? `<p class="small mcardc"><span class="muted">Uses</span> ${names(uses)}</p>` : ''}${used.length || more(id) ? `<p class="small mcardc"><span class="muted">Used by</span> ${used.length ? names(used) : 'no part directly'}${more(id) ? ` · ${more(id)} more through ${used.length === 1 ? 'it' : 'them'}` : ''}</p>` : ''}</details>` : ''}</li>`; };
-  const group = (title, ids) => ids.length ? `${title ? `<h3 class="mcards-h">${title}</h3>` : ''}<ul class="mcards">${ids.map(card).join('')}</ul>` : '';
+    return `<li class="mcard${id === sel ? ' sel' : ''}"><a class="rowlink mct" href="${canOpen(id) ? `#/map/${id}` : mapHref(G.scope, id)}" ${id === sel ? 'aria-current="true"' : ''}><span class="t">${rich(c.title)}</span></a><span class="mk">${esc(kindLine(id))}</span><p class="small soft">${rich(c.summary)}</p>${uses.length || used.length || more(id) ? `<details class="mcconn"><summary>Connections</summary>${uses.length ? `<p class="small mcardc"><span class="muted">Uses</span> ${names(uses)}</p>` : ''}${used.length || more(id) ? `<p class="small mcardc"><span class="muted">Used by</span> ${used.length ? names(used) : 'no part directly'}${more(id) ? ` · ${more(id)} more through ${used.length === 1 ? 'it' : 'them'}` : ''}</p>` : ''}</details>` : ''}</li>`; };
+  const group = (title, ids) => ids.length ? `${title ? `<h3 class="mcards-h">${title}</h3>` : ''}<ul class="list mcards">${ids.map(card).join('')}</ul>` : '';
   return group('', G.core) + group(BAND.shared, G.shared) + group(BAND.support, G.support);
 }
 const BAND = {shared: 'Used across', support: 'Support: tests, checks and guides'};
@@ -464,7 +463,7 @@ function initCanvas(){
   highlight(cv, UI.mapSel[scope], !!cv.dataset.named);
   stage.classList.add('placed');
 
-  const cue = document.getElementById('morecue'), zl = document.getElementById('zoomlbl'), fitBtn = document.querySelector('[data-fit]');
+  const zl = document.getElementById('zoomlbl'), fitBtn = document.querySelector('[data-fit]');
   // A level whose drawing shows whole at 85 % or more in less than the canvas's height gets a canvas as tall as the
   // drawing (two parts had a 640 px canvas, mostly empty); full screen keeps the whole window.
   if (!UI.fs && !L.tall) { const k1 = Math.min(1, (cv.clientWidth - 2 * PADF) / W), need = Math.ceil(PADF + H * k1 + foot());
@@ -472,20 +471,13 @@ function initCanvas(){
   const seen = (b, k, c) => k.x + (b.x + P) * k.k >= -1 && k.y + (b.y + P) * k.k >= -1 && k.x + (b.x + P + b.w) * k.k <= c.width + 1 && k.y + (b.y + P + b.h) * k.k <= c.height + 1;
   const apply = () => { const k = UI.cam[scope], c = cv.getBoundingClientRect(), pct = Math.round(k.k * 100) + '%';
     stage.style.transform = `translate(${k.x}px, ${k.y}px) scale(${k.k})`; zl.textContent = pct; fitBtn.setAttribute('aria-label', `Fit the map (now ${pct})`);
-    k.cw = c.width; k.ch = c.height;
-    cue.hidden = Object.values(L.boxes).every(b => seen(b, k, c)); };
+    k.cw = c.width; k.ch = c.height; };
   // When the canvas changes size (a resize, or a view kept from a wider window), what was in its middle stays there.
   const keepCentre = () => { const k = UI.cam[scope], c = cv.getBoundingClientRect();
     if (k.cw && (k.cw !== c.width || k.ch !== c.height)) { k.x += (c.width - k.cw) / 2; k.y += (c.height - k.ch) / 2; } };
-  // More parts pans to the nearest box that isn't wholly in view.
-  cue.onclick = () => { const k = UI.cam[scope], c = cv.getBoundingClientRect(), mid = b => [k.x + (b.x + P + b.w / 2) * k.k, k.y + (b.y + P + b.h / 2) * k.k];
-    const next = Object.values(L.boxes).filter(b => !seen(b, k, c)).sort((a, b) => Math.hypot(...mid(a).map((v, i) => v - [c.width, c.height][i] / 2)) - Math.hypot(...mid(b).map((v, i) => v - [c.width, c.height][i] / 2)))[0];
-    if (next) { k.x = c.width / 2 - (next.x + P + next.w / 2) * k.k; k.y = c.height / 2 - (next.y + P + next.h / 2) * k.k; apply(); } };
   UI.mapActive = false;
   // A press on the map lets the wheel move it; nothing marks the map for it (a box after a click reads as focus).
   cv.addEventListener('pointerdown', e => { UI.mapActive = true; UI.pointer = e.pointerType; });
-  // Fit shows everything when it's readable (85 % or more); otherwise the top of the level at 85 %, with More parts
-  // to reach the rest. The drawing fits between the canvas's top and the map's controls (`room`).
   // A graph whose rows don't fit under it (`tall`) is shown whole, at the top; the rows are reached by moving the map.
   // `overview`: the Fit button, which shows the level from its top; the first view keeps the selected part in sight,
   // moving the map as little as brings it whole into view (on a phone it was out of sight below the graph's top).
@@ -493,10 +485,6 @@ function initCanvas(){
     const k = Math.min(1, (c.width - 2 * pad) / W, (room - pad) / (L.tall ? L.head + 2 * P : H));
     if (k >= 0.85) UI.cam[scope] = {k, x: (c.width - W * k) / 2, y: L.tall ? top + pad : top + pad + (room - pad - H * k) / 2};
     else if (cv.classList.contains('focus')) {
-      // Focus mode at 85 %: its columns all fit across (maplayout.js keeps them to the width), so the camera starts
-      // at the top with whole boxes at both sides; when the selected part doesn't show whole there, its top goes just
-      // under the canvas's top edge, in the gap above it, so no box is cut there either. The rest is reached by
-      // moving down (More parts →).
       const kf = 0.85, b = L.boxes[UI.mapSel[scope]], x = (c.width - W * kf) / 2;
       let y = top + pad;
       if (b && overview !== true && y + (b.y + P + b.h) * kf > room - 2) {

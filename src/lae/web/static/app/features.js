@@ -52,7 +52,7 @@ function reqTable(){
   // A status two in three rows share is said once, above the table; only the others show theirs.
   const [most, k] = Object.entries(n).sort((a, b) => b[1] - a[1])[0] || [], quiet = shown.length > 5 && k >= shown.length * 2 / 3 ? most : '';
   return `${collBar('reqs', items.length, allReqs().length)}<section class="panel" style="overflow:hidden">${quiet ? `<p class="small soft ldnote">${k === shown.length ? 'All' : `${k} of ${shown.length}`}: ${lc(ST[quiet].label)}${k === shown.length ? '' : '. The others show their status.'}</p>` : ''}${items.length ? `<table class="reqs allreqs"><thead><tr><th>ID</th><th>What it should do</th><th>Feature</th><th>Status</th><th>Came from</th></tr></thead><tbody>
-  ${shown.map(r => `<tr data-href="#/features/${r.feature.slug}/req/${r.id}"><td><span class="id">${r.id}</span></td><td><a href="#/features/${r.feature.slug}/req/${r.id}">${rich(r.text)}</a>${proposal(r) ? ' ' + agreeChip(r) : ''}</td><td>${rich(r.feature.title)}</td><td>${delivery(r) === quiet ? '' : status(delivery(r))}</td>${(src => `<td class="small soft nowrap"${/^(Read|From|Said|Agent)\b/.test(src) ? '' : ' data-label="Came from"'}>${esc(src)}</td>`)(r.src.agent ? 'Agent assumption' : r.src.chat || r.src.who)}</tr>`).join('')}</tbody></table>` : noResults()}</section>${moreRow('all', shown.length, items.length, 50)}`;
+  ${shown.map(r => `<tr data-href="#/features/${r.feature.slug}/req/${r.id}"><td><span class="id">${r.id}</span></td><td><a href="#/features/${r.feature.slug}/req/${r.id}">${rich(r.text)}</a>${proposal(r) ? ' ' + agreeChip(r) : ''}</td><td>${rich(r.feature.title)}</td><td>${delivery(r) === quiet ? '' : status(delivery(r))}</td>${(src => `<td class="small soft"${/^(Read|From|Said|Agent)\b/.test(src) ? '' : ' data-label="Came from"'}>${esc(src)}</td>`)(r.src.agent ? 'Agent assumption' : r.src.chat || r.src.who)}</tr>`).join('')}</tbody></table>` : noResults()}</section>${moreRow('all', shown.length, items.length, 50)}`;
 }
 // The chips split the requirements without overlap: "Ready to try" holds what works but nobody has tried yet.
 const BUCKET = {attention:k => ['failing','problem','recheck','stale','unsaved','built'].includes(k), try:k => ['evidence','reported'].includes(k), confirmed:k => ['confirmed','stillpassing'].includes(k), progress:k => ['building','planned'].includes(k), notstarted:k => ['notstarted','undone'].includes(k)};
@@ -69,7 +69,7 @@ function reqList(f, sub){
 }
 // What a client said, quote by quote, and the requirement each became.
 const quoteRow = q => { const r = findReq(q.r);
-  return `<li><p class="quote">“${rich(q.q)}”</p><p class="small" style="margin-top:6px">${r ? `<a href="#/features/${r.feature.slug}/req/${r.id}">${rich(r.text)}</a> <span class="small muted">${r.id}</span><br>${status(delivery(r))}` : `<span class="muted">${q.r ? esc(q.r) : 'Not a requirement yet'}</span>`}</p></li>`; };
+  return `<li><p class="quote">“${rich(q.q)}”</p><p class="small quote-result">${r ? `<span><a href="#/features/${r.feature.slug}/req/${r.id}">${rich(r.text)}</a> <span class="muted">${r.id}</span></span>${status(delivery(r))}` : `<span class="muted">${q.r ? esc(q.r) : 'Not a requirement yet'}</span>`}</p></li>`; };
 // The client notes behind a feature's requirements, each with the quotes that became one of them.
 function notesOf(f){
   const ids = new Set(f.reqs.map(r => r.id));
@@ -120,7 +120,7 @@ function featureReqs(f, qs, notes, sub){
   const open = qs.filter(x => x.q.status === 'open'), answered = qs.filter(x => x.q.status !== 'open');
   const stand = Object.values(counts(f)).filter(Boolean).length > 1 ? `<div style="margin:0 0 18px">${seg(f)}<p class="small soft" style="margin-top:6px">${standLine(f)}</p></div>` : '';
   const said = notes.length ? `<section class="panel" style="margin-top:22px" aria-labelledby="h-said-${f.slug}">${cardHead(notesHeading(notes.map(n => n.x)), '', `h-said-${f.slug}`)}<ul class="list">${notes.map(({x, quotes}) => `<li><p class="meta">${icon('note', 'i')}<span><a href="#/notes/${x.id}">${rich(x.title)}</a> · ${noteMeta(x)}</span></p><ul class="list flat">${quotes.map(quoteRow).join('')}</ul></li>`).join('')}</ul></section>` : '';
-  const why = f.why || f.usage.length ? `<div style="margin-top:18px">${disclosure('Why and how people will use it', `<p>${rich(f.why)}</p>${f.usage.length ? `<ul style="margin:8px 0 0;padding-left:18px">${f.usage.map(u => `<li>${rich(u)}</li>`).join('')}</ul>` : ''}`)}</div>` : '';
+  const why = f.why || f.usage.length ? `<div class="feature-purpose">${disclosure('Why and how people will use it', `${f.why ? `<p>${rich(f.why)}</p>` : ''}${f.usage.length ? `<ul>${f.usage.map(u => `<li>${rich(u)}</li>`).join('')}</ul>` : ''}`)}</div>` : '';
   return `${open.length ? `<div class="stack" style="margin-bottom:22px">${open.map(x => qCard(x, false, false, false, true)).join('')}</div>` : ''}
     ${stand}${f.draftChanges ? `<section class="panel" style="margin-bottom:18px">${agreeRow(f)}</section>` : ''}
     ${f.reqs.length ? reqList(f, sub) : emptyCard('Waiting for agent: requirements and questions will appear here.')}
@@ -208,11 +208,11 @@ function proofWords(r, k){
 function reqItem(r, same, standalone = false){
   const open = standalone || UI.openReqs.has(r.id);
   const k = delivery(r), trail = [];
-  D.plans.forEach(p => p.steps.forEach(s => { if (s.covers.includes(r.id)) trail.push(`<a href="#/plans/${p.key}">Plan step: ${rich(s.title)}</a>`); }));
-  D.log.filter(l => l.delivers.includes(r.id)).forEach(l => trail.push(`<a href="#/activity/${l.id}">Work: ${l.origin || (r.agreement === 'learned' && !l.checked.length) ? 'built before LAE' : `${l.checked.includes(r.id) ? 'checked' : 'built'} ${fmtShort(l.date)}`}</a>`));
+  D.plans.forEach(p => p.steps.forEach(s => { if (s.covers.includes(r.id)) trail.push(`<a class="btn small" href="#/plans/${p.key}">Plan step: ${rich(s.title)}</a>`); }));
+  D.log.filter(l => l.delivers.includes(r.id)).forEach(l => trail.push(`<a class="btn small" href="#/activity/${l.id}">Work: ${l.origin || (r.agreement === 'learned' && !l.checked.length) ? 'built before LAE' : `${l.checked.includes(r.id) ? 'checked' : 'built'} ${fmtShort(l.date)}`}</a>`));
   // The parts that implement it, most specific first; without them, the areas its feature belongs to.
   (r.inParts?.length ? r.inParts.filter(id => D.comps[id]).slice(0, 3) : Object.entries(D.comps).filter(([id,c]) => !c.parent && c.features.includes(r.feature.slug)).slice(0,2).map(([id]) => id))
-    .forEach(id => trail.push(`<a href="${partHref(id)}">Part: ${rich(D.comps[id].title)}</a>`));
+    .forEach(id => trail.push(`<a class="btn small" href="${partHref(id)}">Part: ${rich(D.comps[id].title)}</a>`));
   // A feature nothing was agreed for yet says so once, in its header; a row says it only beside agreed ones.
   const sub = [proposal(r) && r.feature.versions.length ? agreeChip(r) : '', r.changed ? `<span>Changed ${fmtShort(r.changed)}, agreed again</span>` : '', r.src.agent ? chip('Agent assumption', 'warn') : ''].join('');
   return `<div class="req ${open ? 'open' : ''}" id="req-${r.id}">

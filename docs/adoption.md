@@ -52,7 +52,7 @@ Each learned fact is also listed as a `LEARN-n` item, and each risk as a `HEALTH
    | **Deep** | Everything |
 
    The owner picks one; it can be extended later.
-2. **Map.** The agent reads the code and writes parts (top level first, deeper on demand for large repositories), their connections, and flows for the 3–5 most important actions. Pages are stamped for freshness.
+2. **Map.** The agent reads the code and writes parts (top level first, deeper on demand for large repositories) and their connections. Start the flow catalog with the 3–5 most important actions and add distinct journeys as they are understood. Pages are stamped for freshness.
 3. **History.**
    - **Git:** the agent writes one log entry per meaningful episode (`origin: history`, `type` inferred, the commit range as `source`). Not one per commit.
    - **Sessions** from before LAE joined, newest first, in batches. Neither the conversation doing the adoption nor any other session that went on after LAE joined is history: `lae coverage` accounts for those. From each session:

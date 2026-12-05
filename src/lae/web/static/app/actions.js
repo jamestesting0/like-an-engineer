@@ -21,6 +21,7 @@ async function act(payload, okMsg, btn, quiet, undo){
   // the button that saves it says "Saving…" at once and takes no second click. `quiet`: the caller shows a refusal
   // beside the button instead of in a toast, so it shows once.
   const main = document.getElementById('main'); main.setAttribute('aria-busy', 'true');
+  const isIncident = payload.action === 'incident';
   const label = btn && btn.innerHTML;
   // The row the button acts on steps back at once, before the save returns; a refusal brings it back.
   const row = (btn && !btn.form && btn.closest('li, tr')) || null;
@@ -28,15 +29,33 @@ async function act(payload, okMsg, btn, quiet, undo){
   if (btn) { dismissToast(); btn.disabled = true; btn.textContent = 'Saving…'; } else toast('Saving…');
   try {
     const res = await fetch('/api/act', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
-    const out = await res.json().catch(() => ({error:'LAE sent something unexpected. Reload the page.'}));
-    if (!res.ok || out.error) { row?.classList.remove('saving'); UI.lastError = out.error || 'Couldn’t save. Try again.'; if (res.status === 409) await reload().catch(() => {}); if (!quiet) toast(UI.lastError); return false; }
-    const form = btn && btn.form, k = form && formKey(form);
-    if (k) { delete UI.drafts[k]; delete UI.shots[k]; form.dataset.saved = '1'; }
+    const out = await res.json().catch(() => null);
+    if (isIncident && (!out || res.status >= 500 || (res.ok && !out.record))) throw new Error('Unconfirmed incident save');
+    if (!out) { row?.classList.remove('saving'); UI.lastError = 'LAE sent something unexpected. Reload the page.'; if (!quiet) toast(UI.lastError); return false; }
+    if (!res.ok || out.error) { row?.classList.remove('saving'); UI.lastError = out.error || 'Couldn’t save. Try again.'; if (res.status === 409 && !isIncident) await reload().catch(() => {}); if (!quiet) toast(UI.lastError); return false; }
+    const form = isIncident ? document.getElementById('problem-form') : btn && btn.form;
+    const k = isIncident ? 'id:problem-form' : form && formKey(form);
+    if (k) { delete UI.drafts[k]; delete UI.shots[k]; if (form) form.dataset.saved = '1'; }
     toast(okMsg || out.message || 'Saved', undo); if (btn) btn.textContent = 'Saved';
+    if (isIncident) {
+      UI.incidentUncertain = false;
+      UI.savedIncident = out.record;
+      UI.loadingSavedIncident = true;
+      if (location.hash.startsWith('#/problem')) location.hash = `#/activity/${encodeURIComponent(out.record)}`;
+      await reload(true).catch(() => toast('Saved. The page couldn’t refresh.'));
+      UI.loadingSavedIncident = false;
+      if (!D.log.some(l => l.id === out.record) && location.hash === `#/activity/${out.record}`) render(true);
+      return true;
+    }
     try { await reload(); }
     catch { row?.classList.remove('saving'); toast('Saved. The page couldn’t refresh.', undo); }
     return true;
-  } catch { row?.classList.remove('saving'); UI.lastError = 'LAE isn’t running, so nothing was saved. Ask your agent to run “lae open”.'; if (!quiet) toast(UI.lastError); return false; }
+  } catch {
+    row?.classList.remove('saving');
+    if (isIncident) { UI.incidentUncertain = true; render(true); return false; }
+    UI.lastError = 'LAE isn’t running, so nothing was saved. Ask your agent to run “lae open”.';
+    if (!quiet) toast(UI.lastError); return false;
+  }
   finally { main.removeAttribute('aria-busy'); if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; } }
 }
 // "All correct" on what your agent recorded: each statement is checked on its own, as the server records them, and
@@ -57,11 +76,12 @@ const download = url => { location.href = url; };
 
 // The button that asked to copy shows a check for a moment once it has.
 let copyBtn = null;
-const copied = b => { const u = b?.isConnected && b.querySelector('use'); if (!u) return; const was = u.getAttribute('href'); u.setAttribute('href', '#i-check'); b.classList.add('done'); setTimeout(() => { u.setAttribute('href', was); b.classList.remove('done'); }, 1600); };
-async function copy(text, msg){ try { await navigator.clipboard.writeText(text); toast(msg); copied(copyBtn); return true; } catch { toast('Couldn’t copy. Your browser blocked the clipboard.'); return false; } }
+const copied = b => { const u = b?.isConnected && b.querySelector('use'); if (!u || b.classList.contains('done')) return; const was = u.getAttribute('href'); u.setAttribute('href', '#i-check'); b.classList.add('done'); setTimeout(() => { u.setAttribute('href', was); b.classList.remove('done'); }, 1600); };
+async function copy(text, msg, button = copyBtn){ try { await navigator.clipboard.writeText(text); toast(msg); copied(button); return true; } catch { toast('Couldn’t copy. Your browser blocked the clipboard.'); return false; } }
 // A file built from text the page already holds, so what's saved is exactly what's shown.
 function saveFile(text, name){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/html'})); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-check-incident]')) reload(true).catch(() => toast('Couldn’t refresh History.'));
   const t = e.target.closest('button, g.wstep, li[data-wstep], [data-fstep][tabindex], [data-flowview], [data-mapview]'); if (!t) return;
   // A flow's step is selected by a click anywhere on it but its links and its technical detail.
   if (t.dataset.fstep) { if (!e.target.closest('a, details')) pickFlowStep(t); return; }
@@ -111,7 +131,14 @@ document.addEventListener('click', e => {
   if (t.dataset.wfNotnow) { act({action:'workflow-not-now', id:t.dataset.wfNotnow}, null, t); return; }
   if (t.dataset.openq) { const id = t.dataset.openq; UI.openQ.add(id); render(true); document.querySelector(`form[data-q="${id}"] input`)?.focus(); return; }
   if (t.dataset.reqfilter) { const [sl, k] = t.dataset.reqfilter.split(':'); UI.reqFilter[sl] = k; UI.reqLimit[sl] = 25; render(true); document.querySelector(`[data-reqfilter="${sl}:${k}"]`)?.focus(); return; }
-  if (t.dataset.more) { const m = t.dataset.more; if (m === 'act') UI.actLimit += 20; else if (m === 'hist') UI.histLimit += 30; else if (m === 'all') UI.allLimit += 50; else if (m === 'dec') UI.decLimit += 30; else if (m === 'learned') UI.learnedAll = true; else if (m.startsWith('req:')) { const sl = m.slice(4); UI.reqLimit[sl] = (UI.reqLimit[sl] || 25) + 25; }
+  if (t.dataset.more === 'flows') {
+    const firstNew = UI.flowLimit;
+    UI.flowLimit += FLOWS_PER_PAGE;
+    render(true);
+    document.querySelectorAll('.flow-catalog .rowlink')[firstNew]?.focus();
+    return;
+  }
+  if (t.dataset.more) { const m = t.dataset.more; if (m === 'act') UI.actLimit += 20; else if (m === 'hist') UI.histLimit += 30; else if (m === 'incidents') UI.incidentLimit += 20; else if (m === 'all') UI.allLimit += 50; else if (m === 'dec') UI.decLimit += 30; else if (m === 'learned') UI.learnedAll = true; else if (m.startsWith('req:')) { const sl = m.slice(4); UI.reqLimit[sl] = (UI.reqLimit[sl] || 25) + 25; }
     render(true); (document.querySelector(`[data-more="${m}"]`) || document.getElementById('main')).focus({preventScroll:true}); return; }
   if (t.dataset.month) { UI.coll.activity.month = t.dataset.month; resetLimits('activity'); render(true); window.scrollTo(0, 0); document.getElementById('f-activity-month')?.focus(); return; }
   if (t.dataset.actFeature) { UI.coll.activity.feature = t.dataset.actFeature; resetLimits('activity'); location.hash = '#/activity'; return; }
@@ -132,6 +159,7 @@ document.addEventListener('click', e => {
   if (t.dataset.pb) { act({action:'playbook', id:t.dataset.pb, to:t.dataset.to, rev:D.playbook.proposals.find(p => p.id === t.dataset.pb)?.rev}, null, t); return; }
   if (t.matches('[data-copy-cmds], [data-copy-client], [data-copy-report], [data-copy-q], #copy-ai')) copyBtn = t;
   if (t.dataset.copyCmds) { copy(t.closest('.cmdwrap').querySelector('pre').innerText.trim(), 'Copied. Paste it into a terminal.'); return; }
+  if (t.dataset.copypath) { copy(t.dataset.copypath, 'Path copied', t); return; }
   if (t.dataset.shotZoom) { const big = t.parentElement.classList.toggle('big'); t.setAttribute('aria-expanded', big); t.setAttribute('aria-label', big ? 'Show the picture smaller' : 'Show the picture larger'); return; }
   if (t.dataset.shotAdd) { document.querySelector(`[data-shot-file="${CSS.escape(t.dataset.shotAdd)}"]`).click(); return; }
   if (t.dataset.shotRemove) { const k = t.dataset.shotRemove; delete UI.shots[k]; render(true); document.querySelector(`[data-shot-add="${CSS.escape(k)}"]`)?.focus(); return; }
@@ -151,6 +179,7 @@ document.addEventListener('click', e => {
   if (t.dataset.copyReport) { const r = D.report; copy(r.text, `Copied. Paste it into a message to ${D.project.client}.`).then(ok => { if (ok) UI.sent = {text:r.text, how:'copied'}; }); return; }
   if (t.dataset.saveReport) { const r = D.report; saveFile(r.html, 'progress-report.html'); UI.sent = {text:r.text, how:'saved'}; return; }
   if (t.dataset.refresh) { reload().then(() => toast('Up to date')); return; }
+  if (t.dataset.incidentRefresh) { reload(true).catch(() => toast('The report is saved. Try refreshing again.')); return; }
   if (t.dataset.changes) { const f = document.querySelector(`[data-changes-form="${t.dataset.changes}"]`); f.hidden = false; f.querySelector('textarea').focus(); return; }
   if (t.dataset.keepOpen) { act({action:'keep-open', id:t.dataset.keepOpen}, 'Kept open', t); return; }
   if (t.dataset.copyQ) { const q = openQs().find(x => x.q.id === t.dataset.copyQ).q; copy(`Hi ${D.project.client},\n\nA quick question about ${D.project.name}: ${q.text}\n\n${q.options.map(o => `- ${o.v}: ${o.c}`).join('\n')}\n\nMy suggestion: ${q.options.find(o => o.rec).v}.\n\nThanks!`, `Copied. Paste it into a message to ${D.project.client}.`); return; }
@@ -210,12 +239,10 @@ document.addEventListener('keydown', e => {
     e.preventDefault(); if (next) pickFlowStep(next); } });
 document.addEventListener('input', e => {
   const el = e.target; if (!el.dataset.coll || el.dataset.key !== 'q') return;
-  UI.coll[el.dataset.coll].q = el.value; resetLimits(el.dataset.coll); const pos = el.selectionStart; render(true);
-  const again = document.getElementById(el.id); again.focus(); again.setSelectionRange(pos, pos);
+  UI.coll[el.dataset.coll].q = el.value; resetLimits(el.dataset.coll); render(true);
 });
 document.addEventListener('change', e => {
   const el = e.target;
-  if (el.id === 'flowsel') { location.hash = '#/map/flows/' + el.value; return; }
   if (el.type === 'radio' && el.name.startsWith('a-')) { const f = el.form, b = f.querySelector('button[type=submit]'), q = D.features.flatMap(x => x.questions || []).find(x => x.id === f.dataset.q); if (q && q.for !== 'client') b.setAttribute('aria-label', `Save: ${bare(el.value === '__own' ? 'my own answer' : el.value)}`); return; }
   if (el.dataset.coll && el.dataset.key !== 'q') { UI.coll[el.dataset.coll][el.dataset.key] = el.value; resetLimits(el.dataset.coll); render(true);
     (el.type === 'radio' ? document.querySelector(`input[name="${el.name}"]:checked`) : document.getElementById(el.id))?.focus(); return; }
@@ -258,8 +285,18 @@ document.addEventListener('submit', async e => {
     act({action:'agree', key:feat(f.dataset.agree).key, rev:feat(f.dataset.agree).rev, ...who(how)}, null, by); return; }
   if (f.dataset.worksForm) { const how = f.querySelector('[name=who]').value, on = f.querySelector('[name=on]:checked').value;
     act({action:'confirm', id:f.dataset.worksForm, on, ...who(how)}, null, by); return; }
-  if (f.id === 'problem-form') { const text = said('textarea', 'Say what happened.'); if (!text) return;
-    if (await act({action:'incident', text, image:UI.shots['id:problem-form'] || null, on:f.querySelector('[name=where]:checked').value}, null, by)) location.hash = '#/activity'; return; }
+  if (f.id === 'problem-form') {
+    if (UI.savingIncident) return;
+    const text = said('textarea', 'Say what happened.'); if (!text) return;
+    UI.savingIncident = true;
+    try { await act({action:'incident', text, image:UI.shots['id:problem-form'] || null, on:f.querySelector('[name=where]:checked').value}, null, by); }
+    finally {
+      UI.savingIncident = false;
+      const liveButton = document.querySelector('#problem-form [type=submit]');
+      if (liveButton && liveButton !== by) { liveButton.disabled = false; liveButton.textContent = 'Report problem'; }
+    }
+    return;
+  }
   if (f.dataset.wfForm) { const k = f.dataset.wfForm, [kind, id] = k.split(':'), text = said('textarea', kind === 'retire' ? 'Say why you’re retiring it.' : 'Say what should change.'); if (!text) return;
     if (await wfAct(id, kind === 'retire' ? 'inuse' : 'waiting', kind === 'retire' ? {action:'workflow-retire', id, why:text} : {action:'workflow-changes', id, text}, by, kind === 'retire' ? 'Retired' : null)) { delete UI.wf.notes[k]; delete UI.wf.open[k]; wfKeep(); render(true); }
     return; }
@@ -310,13 +347,14 @@ window.addEventListener('hashchange', () => { if (FATAL) fatal(FATAL); else if (
 function hydrate(){ NOW = Date.now(); D.errors = D.errors || {}; D.features.forEach(f => f.reqs.forEach(r => { r.feature = f; })); DC = new Map(); buildColl(); }
 function fatal(s){ document.querySelectorAll('#nav [aria-current]').forEach(a => a.removeAttribute('aria-current')); document.getElementById('main').innerHTML = `<h1>LAE couldn’t read the records</h1><p>${esc(s.fatal)}</p><p class="small soft">Ask your agent: “Run lae check and fix what it reports.” This page updates by itself once it’s fixed.</p>`; }
 let version = null, firstLoad = true;
-async function reload(){
+async function reload(keepOnError = false){
   // The version this state answers to, read first: the owner's own save then never reads as "Your agent updated the
   // project", and a change that lands while the state loads still shows at the next check.
   const v = await fetch('/api/version', {cache:'no-store'}).then(r => r.json()).then(x => x.v).catch(() => null);
   const res = await fetch('/api/state', {cache:'no-store'});
   if (res.status === 401) { location.reload(); return; }
   const s = res.ok ? await res.json() : {fatal: `LAE couldn’t load the records (the server answered ${res.status}). The details are in the terminal where lae open runs.`};
+  if (keepOnError && s.fatal) throw new Error(s.fatal);
   FATAL = s.fatal ? s : null;
   if (FATAL) { fatal(FATAL); return; }
   D = s; if (v) version = v; hydrate(); render(!firstLoad); firstLoad = false;

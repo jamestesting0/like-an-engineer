@@ -55,8 +55,13 @@ function render(keep){
   DC = new Map();
   const [r, a, b, c] = location.hash.replace(/^#\/?/, '').split('/');
   const route = r || 'home';
+  const inFlows = route === 'map' && a === 'flows', inFlowCatalog = inFlows && !b;
+  const inIncidents = route === 'history' && a === 'incidents';
+  if (!keep && route === 'activity' && !lastHash.startsWith('#/activity/')) {
+    UI.incidentOrigin = ['#/history', '#/history/work'].includes(lastHash) ? UI.historyFilter : null;
+  }
   // Full screen is for the map's diagrams and flows; going anywhere else leaves it.
-  if (UI.fs && !(route === 'map' && a !== 'files')) setFull(false, true);
+  if (UI.fs && !(route === 'map' && a !== 'files' && !inFlowCatalog)) setFull(false, true);
   // The Files filter belongs to that visit of How it works: leaving the section clears it.
   if (route !== 'map') UI.fileQ = '';
   // Procedures moved from How it works to Workflows (workflows.md §9); old links to them still arrive.
@@ -71,7 +76,7 @@ function render(keep){
   if (route === 'home') html = vHome();
   else if (route === 'needs') html = vNeeds();
   else if (route === 'guide') html = a === 'playbook' ? vPlaybook() : vGuide(a);
-  else if (route === 'problem') html = vProblem();
+  else if (route === 'problem') html = vProblem(a === 'incidents');
   else if (route === 'studies') html = a ? vStudy(a) : vStudies();
   else if (route === 'features') html = (!a || a === 'all' || a === 'new') ? vFeatures(a) : vFeature(a, b === 'req' ? 'reqs' : b, b === 'req' ? c : null, b === 'versions' ? c : null, b === 'reqs' ? c : null);
   else if (route === 'plans') html = a ? vPlan(a) : vPlans();
@@ -88,14 +93,17 @@ function render(keep){
   else html = notFound();
   if (D.errors.updated) html = html.replace('<div class="page">', '<div class="page">' + BAR);
   const y = window.scrollY, focus = keep ? focusOf() : null;
+  if (!keep && lastHash.startsWith('#/problem')) saveDrafts();
   if (!keep && lastRoute === 'needs' && route !== 'needs') UI.needsPlace = {y, focus:focusOf()};
+  if (!keep && lastHash === FLOWS_HOME && !inFlowCatalog) UI.flowPlace = {y, focus:focusOf()};
+  if (!keep && lastHash === '#/history/incidents' && !inIncidents) UI.incidentPlace = {y, focus:focusOf()};
   if (keep) saveDrafts();
   shell(route);
   // The sidebar's search box shows what was searched only on the results.
   const gq = document.getElementById('gq'); if (gq && document.activeElement !== gq) gq.value = route === 'search' ? decodeURIComponent(a || '') : '';
   const main = document.getElementById('main');
   main.innerHTML = html;
-  if (keep) restoreDrafts();
+  if (keep || route === 'problem') restoreDrafts();
   initCanvas();
   initWorkflow();
   // A flow wider than its panel fades at the edge it continues past, so a cut-off step reads as "scroll for more",
@@ -117,25 +125,35 @@ function render(keep){
     : route === 'history' && (b || a) ? document.getElementById(b || a) : null;
   // A study's sections are one page; `#/studies/<slug>/evidence` (and the others) opens it at that section.
   const section = route === 'studies' && b ? document.getElementById('study-' + b) : null;
+  const recovery = inFlows && c?.match(/^(?:v\d+-)?recovery-([a-z0-9-]+)$/);
+  const caseTarget = recovery ? document.getElementById(`recovery-${recovery[1]}`) : null;
   // In one column a part's details sit below the map: a link or tap to the part brings them into view. Coming back
   // from a decision to the decisions list returns to where the list was left.
   const partDetail = route === 'map' && a !== 'flows' && (a === 'part' ? c : b) && single() ? document.getElementById('compdetail') : null;
   if (route === 'decisions' && a && lastHash === '#/history/decisions') UI.decListY = y;
   const needsPlace = route === 'needs' && !a ? UI.needsPlace : null;
+  const flowPlace = inFlowCatalog ? UI.flowPlace : null;
+  const incidentPlace = inIncidents ? UI.incidentPlace : null;
   if (anchor) anchor.scrollIntoView({block:'center'});
   else if (needsPlace) window.scrollTo(0, needsPlace.y);
+  else if (flowPlace) window.scrollTo(0, flowPlace.y);
+  else if (incidentPlace) window.scrollTo(0, incidentPlace.y);
+  else if (caseTarget) caseTarget.scrollIntoView({block:'start'});
   else if (partDetail || section) (partDetail || section).scrollIntoView({block:'start'});
   else if (route === 'history' && a === 'decisions' && single() && lastHash.startsWith('#/decisions/') && UI.decListY != null) window.scrollTo(0, UI.decListY);
   // A workflow's page opened by a refresh goes back to where it was read.
   else if (route === 'workflows' && a && !lastRoute && UI.wf.y[a] != null) window.scrollTo(0, UI.wf.y[a]);
   else {
-    if ((route !== lastRoute || !['map'].includes(route)) && !(route === 'workflows' && a && lastHash.split('/')[2] === a)) window.scrollTo(0, 0);
+    if (inFlows || (route !== lastRoute || route !== 'map') && !(route === 'workflows' && a && lastHash.split('/')[2] === a)) window.scrollTo(0, 0);
     // A link to a step brings it into view: a workflow's (`…/flow/3`), or a flow's (`…/3`).
-    if ((route === 'workflows' && b === 'flow' && c) || /\/\d+$/.test(location.hash)) stepInView();
+    if ((route === 'workflows' && b === 'flow' && c) || /\/\d+$/.test(location.hash) || (inFlows && /^v\d+-step-\d+$/.test(c || ''))) stepInView();
   }
   lastRoute = route; lastHash = location.hash;
   // (Not while the owner types in Search everything, which searches as they type.)
   if (document.activeElement?.id !== 'gq') main.focus({preventScroll:true});
   if (needsPlace) refocus(needsPlace.focus);
+  if (flowPlace) refocus(flowPlace.focus);
+  if (incidentPlace) refocus(incidentPlace.focus);
+  caseTarget?.querySelector('summary')?.focus({preventScroll:true});
   if (route === 'features' && a === 'new') document.getElementById('idea')?.focus();
 }

@@ -50,7 +50,6 @@ document.addEventListener('focusout', e => { if (e.target.id === 'findpart') set
 document.addEventListener('mousedown', e => { const o = e.target.closest?.('#partsug [role=option]'); if (!o) return; e.preventDefault();
   const el = document.getElementById('findpart'); suggestParts(el, false); location.hash = partHref(o.dataset.part); });
 function findPart(){ return `<label class="sr" for="findpart">Find a part</label><span class="findwrap"><input class="search" id="findpart" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="partsug" placeholder="Find a part" autocomplete="off" spellcheck="false" aria-describedby="findpart-msg"><ul class="findlist" id="partsug" role="listbox" aria-label="Parts" hidden></ul><span class="ferr findmsg" id="findpart-msg" role="status" hidden></span></span>`; }
-function flowSelect(fl, flows){ return `<div class="flowsel"><label class="lbl" for="flowsel" style="margin:0">Flow</label><select id="flowsel">${flows.map(x => `<option value="${x.id}" ${x.id === fl.id ? 'selected' : ''}>${esc(bare(x.title))}${x.draft ? ' · waiting for approval' : ''}</option>`).join('')}</select><span class="small muted">${flows.length} flows · ${flows.filter(x => x.draft).length} waiting for approval</span></div>`; }
 const slugify = x => x.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 // Search everything (a usability review: "/challenge" found nothing, files were never searched): also files (their
 // paths and what they do), what people can do with each part (its commands) and requirements' check steps. A leading
@@ -67,13 +66,18 @@ function searchAll(q){
     ['Questions', D.features.flatMap(f => (f.questions || []).filter(x => has(x.id, x.text)).map(x => ({href:x.status === 'open' ? `#/needs/${x.id}` : `#/features/${f.slug}/questions`, id:x.id, title:x.text, sub:`${f.title} · ${x.status === 'open' ? 'open' : x.status}`})))],
     ['Plans', D.plans.filter(p => has(p.key, p.title, p.summary)).map(p => ({href:`#/plans/${p.key}`, title:p.title, sub:p.status === 'waiting' ? 'Waiting for you' : p.status === 'drafting' && !p.changedSince ? 'Being written' : `Approved ${p.approved}${p.changedSince ? ' · being changed' : ''}`}))],
     ['Decisions', D.decisions.filter(d => has(d.id, d.title, d.summary)).map(d => ({href:`#/decisions/${d.id}`, title:d.title, sub:`${REASON[d.reason][0]} · ${d.date}`}))],
-    ['Work', D.log.filter(l => has(l.id, l.title, l.summary)).map(l => ({href:`#/activity/${l.id}`, title:l.title, sub:`${l.type} · ${fmtShort(l.date)}`}))],
+    ['Incidents', D.log.filter(l => l.incident && has(incidentText(l))).map(l => ({href:`#/activity/${l.id}`, title:l.title, sub:l.incident.closed ? 'Closed' : 'Open'}))],
+    ['Work', D.log.filter(l => !l.incident && has(l.id, l.title, l.summary)).map(l => ({href:`#/activity/${l.id}`, title:l.title, sub:`${l.type} · ${fmtShort(l.date)}`}))],
     [notesHeading(D.sources), D.sources.filter(x => has(x.title, x.summary, ...x.quotes.map(y => y.q))).map(x => ({href:`#/notes/${x.id}`, title:x.title, sub:`${x.label || 'Note'} · ${x.type} · ${x.date}`}))],
     ['Parts of the system', Object.entries(D.comps).filter(([, c]) => has(c.title, c.summary)).map(([id, c]) => ({href:partHref(id), title:c.title, sub:c.kind}))],
     ['What people can do', Object.entries(D.comps).flatMap(([id, c]) => (c.canDoLines || []).filter(l => has(l.text)).map(l => ({href: children(id).length ? mapHref(id) : partHref(id), title: l.text.split(/\s+[—–]\s+/)[0], sub: `${c.title}${l.text.includes('—') ? ' · ' + l.text.split(/\s+[—–]\s+/).slice(1).join(' — ') : ''}`})))],
     ['Files', files],
     ['Check steps', allReqs().flatMap(r => (r.check || []).filter(x => has(x)).map(x => ({href:`#/features/${r.feature.slug}/req/${r.id}`, id:r.id, title:x, sub:`${r.feature.title} · how to check ${r.id}`})))],
-    ['Flows', systemFlows().filter(fl => has(fl.title)).map(fl => ({href:`#/map/flows/${fl.id}`, title:fl.title, sub:fl.kind}))],
+    ['Flows', systemFlows().flatMap(fl => {
+      if (has(fl.title)) return [{href:flowHref(fl), title:fl.title, sub:fl.kind}];
+      const rec = recoveryMatch(fl, q);
+      return rec ? [{href:recoveryAddress(fl, rec.key), title:rec.title, sub:fl.title}] : [];
+    })],
     ['Workflows', [...WFS().filter(w => has(w.title, w.when)).map(w => ({href:`#/workflows/${w.id}`, title:w.title, sub:w.statusWords})),
       ...procedures().filter(fl => has(fl.title)).map(fl => ({href:`#/workflows/${fl.id}`, title:fl.title, sub:'Documented procedure'}))]]
   ].filter(([, a]) => a.length);
@@ -85,7 +89,7 @@ function vSearch(raw, kind){
   ${list.length ? `<div class="panel sresults">${list.map(([k, a]) => `<section class="sgroup" aria-label="${k}"><h2>${k} ${countBadge(a.length, 'result')}</h2><ul class="list">${a.slice(0, cap).map(x => listRow({ href: x.href, id: x.id, title: rich(x.title), sub: rich(x.sub) })).join('')}</ul>
     ${!one && a.length > cap ? `<p class="smore">${action('Show all', { href: `#/search/${encodeURIComponent(q)}/${slugify(k)}` })}</p>` : one && a.length > cap ? `<p class="small soft smore">Showing the first ${cap}. Add words to narrow it down.</p>` : ''}</section>`).join('')}</div>` : q ? emptyCard(`Nothing matches. Try fewer or different words.`) : ''}</div>`;
 }
-function resetLimits(k){ if (k === 'activity') UI.actLimit = 20; if (k === 'history') UI.histLimit = 30; if (k === 'reqs') UI.allLimit = 50; if (k === 'decisions') UI.decLimit = 30; }
+function resetLimits(k){ if (k === 'activity') UI.actLimit = 20; if (k === 'history') UI.histLimit = 30; if (k === 'incidents') UI.incidentLimit = 20; if (k === 'reqs') UI.allLimit = 50; if (k === 'decisions') UI.decLimit = 30; if (k === 'flows') UI.flowLimit = FLOWS_PER_PAGE; }
 // Search everything searches as you type (a usability review: it waited for Enter while the other boxes were live),
 // a moment after the last key, keeping the box's focus; Enter still goes at once.
 let searchTimer;

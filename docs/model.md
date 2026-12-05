@@ -416,7 +416,8 @@ release:                   # only for type: release
 
 **Type-specific sections.**
 - **`experiment`** adds **Question**, **Setup**, **Result** and **What it means**; `outcome: inconclusive` is a normal result.
-- **`incident`** (something went wrong where people use it) adds **What happened**, **Who was affected and for how long**, **What we did**, **How we'll stop it happening again**. It starts `in-progress` when the problem is reported (by the owner from the app, or by the agent) and links to the requirements it affected.
+- **`incident`** records **What happened**, **Who was affected and for how long**, **Why it happened**, **Evidence for the cause**, **What we did**, and **How we'll stop it happening again**. A new report starts `in-progress`. `started` is the report time. Add `began` only when the onset is known. Add `diagnosis: supported` when the cause section cites supporting evidence. Use `affected_requirements: [ORD-1]` for impact and `affected_flow: someone-orders@v1` for the flow in effect, or use its slug if the version is unknown. The affected requirements retain their existing delivery state. An outcome such as `inconclusive` closes the record while leaving the uncertainty visible.
+  Add `recovery_case` with the case key to open that case inside the affected flow. Use `follow_up` for the IDs of related work or decisions.
 - **`release`** fills in `release:` (`where`, `tag`, and `verified:` with the receipt of a check the agent ran against the live place, or nothing, which the app shows as **Reported live**).
 
 **Progress reports sent to a client** are kept as `reports/REP-….md`: the date, who it went to, how, the version that was live, what it said about each requirement (`statuses`: each one's delivery status then, such as `ORD-1: evidence`; `live`: those working on the live site), and the text exactly as sent. The next report lists a requirement as working or being built only when its status, or whether it works on the live site, differs from the last one sent; after a report kept without `statuses`, it lists everything. Every known problem is listed in every report. Dropped requirements, and those of a dropped feature, never are.
@@ -495,6 +496,7 @@ kind: flow
 id: book-a-class
 title: Someone books a class
 type: system               # system (through the parts) | procedure (people and their tools)
+group: Bookings            # optional catalog heading for system flows
 parts: [website, booking-server, database, email-sender]
 ---
 ## Steps
@@ -512,6 +514,21 @@ parts: [website, booking-server, database, email-sender]
 
 - **Step grammar:** 3–12 numbered lines of at most 25 words, each with a `[part]` tag, or a `[person or tool]` tag for a procedure. Two steps in a row in different parts follow a connection on the map (either way), so every hand-off is one the map shows. Branches are indented under the step they leave from: `- if <condition> → [part] …`, `- otherwise → [part] …`, or a loop back to an earlier step, `- if <condition> → back to 2` (also `back to step 2`), which needs no tag.
 - **Rows:** the diagram's rows are the flow's `parts:` plus any tag it leaves out, so every step is drawn. Steps without a tag share a last row, and `lae check` reports them.
+
+A system flow can add **Recovery** blocks after its steps. Use a stable key and the number of the step where the case matters. State the observable signal, the last known saved state and the safe next step. Cite a project-relative source file or test. An approved version keeps the recovery blocks that were in that version.
+
+```md
+## Recovery
+
+### email-pending · Order saved, email pending
+- step: 4
+- signal: The order appears in the shop's list but the email has not arrived.
+- state: The order is already saved.
+- next: Check the email queue for that order before asking the customer to order again.
+- source: shop/email.py:40
+- test: tests/test_order_email.py:18
+```
+- **Catalog groups:** system flows default to the top-level map area for the first step in a project part. Set an optional plain-text `group:` when a different category helps the owner find the flow, and reuse the same name for related flows. Flows without a category or a mapped starting area appear in Other flows when there are named groups.
 - **Versions:** approved flows freeze to `flows/versions/<id>-vN.md` (steps and `parts:`, so an old version is drawn as approved), and log entries cite `flow: <id>@v<N>`.
 - **Freshness:** a part's fingerprint is a SHA-256 over the git blob hashes of the files it owns (§11, Files): a change to a file another part owns, or to a part inside it, leaves its page as it was. `lae check` also counts new files not added to git yet among those without a part. When it changes, the page shows **May be out of date**. A feature or requirement linked to a part (`parts:`) follows the same files.
 - **Coverage:** `lae map coverage` lists files that belong to no part (project files such as the README, `map.ignore` and LAE's own records left out).

@@ -56,7 +56,7 @@ const load = async (url = login) => {
 };
 // A level is ready once its boxes are placed (or, for a part's files, once the list is there).
 const go = async hash => { await run(`location.hash = ${JSON.stringify(hash)}`); await settle(); };
-const settle = async () => { for (let i = 0; i < 50; i++) { await sleep(60); if (await run(`!!document.querySelector('.mstage.placed, #mfiles, .fsecs, .mcards')`)) break; } await sleep(400); };
+const settle = async () => { for (let i = 0; i < 50; i++) { await sleep(60); if (await run(`!!document.querySelector('.mstage.placed, #mfiles, .fsecs, .mcards, .flow-catalog, .flow-system')`)) break; } await sleep(400); };
 const mouse = (type, x, y, extra = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...extra });
 const centre = sel => run(`(() => { const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()`);
 async function click(sel) { const c = await centre(sel); if (!c) return false; await mouse('mousePressed', ...c); await mouse('mouseReleased', ...c); await sleep(300); return true; }
@@ -125,7 +125,7 @@ try {
     await run(`document.querySelector('.maptool').innerText.replace(/\\s+/g, ' ')`));
   await click('[popovertarget="keypop"]');
   check('…the key opens over the map, under its button: what a line means and how to move the map', await run(`(() => { const p = document.getElementById('keypop'), r = p.getBoundingClientRect(), b = document.querySelector('[popovertarget="keypop"]').getBoundingClientRect();
-    return p.matches(':popover-open') && /the thicker, the more links/.test(p.textContent) && /Drag to move/.test(p.innerText) && r.top >= b.bottom && r.top - b.bottom < 12 && r.right <= innerWidth && r.left >= 0; })()`),
+    return p.matches(':popover-open') && /Thicker arrows show more links/.test(p.textContent) && /Drag to move/.test(p.innerText) && r.top >= b.bottom && r.top - b.bottom < 12 && r.right <= innerWidth && r.left >= 0; })()`),
     await run(`JSON.stringify([document.getElementById('keypop').matches(':popover-open'), document.getElementById('keypop').getBoundingClientRect()])`));
   await click('#main h1');
   check('…and a click elsewhere closes it', await run(`!document.getElementById('keypop').matches(':popover-open')`));
@@ -138,7 +138,7 @@ try {
   check('zoom and Fit are one control, with full screen, on the map\'s lower right corner, over no part after Fit', await run(`(() => { const z = document.querySelector('.mapctl .zoomctl'), m = document.querySelector('.mapctl').getBoundingClientRect(), c = document.getElementById('canvas').getBoundingClientRect();
     const hit = r => r.left < m.right && m.left < r.right && r.top < m.bottom && m.top < r.bottom;
     return !!z && !!z.querySelector('[data-zoom="-1"] + [data-fit] + [data-zoom="1"]') && !!document.querySelector('.mapctl [data-fullscreen]') && m.right <= c.right && m.bottom <= c.bottom && m.bottom > c.bottom - 24
-      && ![...document.querySelectorAll('#canvas .mbox')].some(b => hit(b.getBoundingClientRect())); })()`));
+      && !document.getElementById('morecue') && ![...document.querySelectorAll('#canvas .mbox')].some(b => hit(b.getBoundingClientRect())); })()`));
   // The judges (round 0): nothing is chosen for the owner. The level opens with no part selected, every line as it
   // is, and the details say what the level is and how to see a part's.
   check('the whole system opens with no part chosen: nothing marked or faded, the details the level\'s, saying how to choose', await run(`(() => { const d = document.getElementById('compdetail');
@@ -148,7 +148,9 @@ try {
   await click('[popovertarget="keypop"]');
   // A usability review: the Key left out half the map's signs.
   check('the Key explains every sign: lines, planned and quiet dashes, the part chosen, parts connected to it, planned parts', await run(`(() => { const t = document.getElementById('keypop').textContent;
-    return ['thicker, the more links', 'Quiet dashes', 'The part chosen', 'Connected to the chosen part', 'A planned part'].every(w => t.includes(w)) && !!document.querySelector('#keypop .keybox.sel, #keypop .keybox.linked, #keypop .keybox.planned'); })()`));
+    return ['Thicker arrows show more links', 'Quiet dashes', 'The part chosen', 'Connected to the chosen part', 'A planned part'].every(w => t.includes(w)) && !!document.querySelector('#keypop .keybox.sel, #keypop .keybox.linked, #keypop .keybox.planned'); })()`));
+  const keyEdges = await run(`[...document.querySelectorAll('#keypop li')].map(row => { const text = document.createRange(); text.selectNodeContents(row.lastChild); return text.getBoundingClientRect().left; })`);
+  check('the map key aligns every explanation to the same column', keyEdges.length > 1 && Math.max(...keyEdges) - Math.min(...keyEdges) <= 1, JSON.stringify(keyEdges));
   await click('#main h1');
   await click('#canvas .mbox[data-part="ordering-online"]');
   // An audit counted eleven sections in a part's details, 1,450 px of them.
@@ -215,14 +217,14 @@ try {
     `${dir[0]}: ${fromBox} → ${await selected()} · focus ${await run(`document.activeElement?.outerHTML.slice(0, 80)`)}`);
   await click('[data-fullscreen]'); await settle();
   check('…left', !await full());
-  await go('#/map/flows/someone-orders-a-cake');
-  // The flow's card: one header row with its version, Approve and full screen (its name is on the pill above it, so
-  // its heading is for screen readers: an audit found the title repeating the selected pill); then numbered steps,
-  // each run of steps by one part naming it once, with no unlabelled rail of dots beside them.
-  check('a flow\'s card has one header row: its version, Approve and full screen; its name, on the pill above, said again only to screen readers', await run(`(() => { const h = document.querySelector('.flowhead'); if (!h) return false;
+  await go('#/map/flows');
+  const firstFlow = '.flow-catalog a[href="#/map/flows/someone-orders-a-cake"]';
+  check('Flows opens a catalog organized by map area', await run(`document.querySelector('${firstFlow}')?.closest('section').querySelector('h2').textContent.includes('Ordering online') && !document.querySelector('.flowcard')`));
+  await click(firstFlow);
+  check('a flow opens with its own visible name, version and actions, and a link back to the catalog', await run(`(() => { const h = document.querySelector('.flowhead'); if (!h) return false;
     const r = h.getBoundingClientRect(), t = h.querySelector('h2'), inside = el => { const b = el.getBoundingClientRect(); return b.top >= r.top - 1 && b.bottom <= r.bottom + 1; };
-    return !!t && t.matches('.sr') && t.getBoundingClientRect().width <= 1 && t.textContent === D.flows.find(f => f.id === 'someone-orders-a-cake').title && /version/i.test(h.textContent)
-      && [...document.querySelectorAll('.tabs [aria-current="page"]')].some(a => a.textContent === t.textContent) && !/read from the code/i.test(document.querySelector('.flowcard').innerText)
+    return !!t && t.getBoundingClientRect().width > 1 && t.textContent === D.flows.find(f => f.id === 'someone-orders-a-cake').title && /version/i.test(h.textContent)
+      && document.querySelector('.crumb[href="#/map/flows"]')?.textContent.trim() === 'All flows' && !/read from the code/i.test(document.querySelector('.flowcard').innerText)
       && inside(h.querySelector('[data-fullscreen]')) && [...h.querySelectorAll('[data-approve-flow]')].every(inside) && r.height <= 72; })()`),
     await run(`document.querySelector('.flowhead')?.outerHTML.slice(0, 300) || 'no .flowhead'`));
   check('…its steps numbered, each naming its part, no rail of dots', await run(`!document.querySelector('.fl-gut, .fl-dot') && [...document.querySelectorAll('.fl-step')].every(s => s.querySelector('.stepn') && s.querySelector('.fl-part'))`));
@@ -259,7 +261,7 @@ try {
     await run(`[getComputedStyle(document.querySelector('.fl-text')).maxWidth, document.querySelector('.flowlist ol').getBoundingClientRect().width]`));
   const flowFont = await run(`parseFloat(getComputedStyle(document.querySelector('.fl-say')).fontSize)`);
   await click('[data-fullscreen]'); await settle();
-  check('a flow fills the screen too, its name at the top, where no pill names it', await full() && await run(`(() => { const f = document.querySelector('.fullable').getBoundingClientRect(), t = document.querySelector('.flowhead h2').getBoundingClientRect();
+  check('a flow fills the screen too, with its name at the top', await full() && await run(`(() => { const f = document.querySelector('.fullable').getBoundingClientRect(), t = document.querySelector('.flowhead h2').getBoundingClientRect();
     return f.width >= innerWidth - 2 && f.height >= innerHeight - 2 && t.width > 100 && t.height > 10; })()`));
   check('…and full screen enlarges it: bigger text, the steps across most of the width', await run(`(() => { const l = document.querySelector('.flowlist ol').getBoundingClientRect();
     return parseFloat(getComputedStyle(document.querySelector('.fl-say')).fontSize) >= ${flowFont} * 1.15 && l.width >= innerWidth * 0.6; })()`),
@@ -277,6 +279,51 @@ try {
       && !(await run(contrastOf('.fl-part'))).length, JSON.stringify(await run(contrastOf('.fl-part'))));
   }
   await run(`document.documentElement.dataset.theme = 'light'`);
+
+  await size(390, 844, true);
+  await go('#/map/flows');
+  await run(`(() => {
+    const seed = D.flows.find(f => f.id === 'someone-orders-a-cake');
+    D.flows.push(...Array.from({length: 60}, (_, i) => ({
+      ...seed, id:'collection-flow-' + i, title:'Packing scenario ' + String(i).padStart(2, '0'),
+      group:'Packing & pickup', summary:'A distinct scenario in the large catalog.',
+      recovery:i === 4 ? [{key:'printer-offline', title:'Printer offline after saving', step:1, signal:'The label printer is offline.', state:'The order is saved.', next:'Check the printer before repeating the order.'}] : [],
+      branches:[{after:0, label:'the code on the label is unreadable', t:'Asks the bakery to reprint it.', c:'order-pages', back:null}]
+    })));
+    render(true);
+  })()`);
+  const flowLinks = '#main .flow-catalog .rowlink';
+  const rowsShown = () => run(`document.querySelectorAll('${flowLinks}').length`);
+  check('a large catalog renders one page of rows and fits a phone', await rowsShown() === 24 && await run('document.documentElement.scrollWidth <= innerWidth'));
+  await click('[data-coll-sheet="flows"]');
+  await run(`(() => { const el = document.getElementById('f-flows-group'); el.value = 'group:Packing & pickup'; el.dispatchEvent(new Event('change', {bubbles:true})); })()`);
+  check('a named group can be selected and sorted in both directions', await run(`document.querySelector('${flowLinks}').textContent.includes('Packing scenario 00')`));
+  await click('[data-coll-dir="flows"]');
+  check('descending order puts the last title first', await run(`document.querySelector('${flowLinks}').textContent.includes('Packing scenario 59')`));
+  await run(`document.querySelector('[data-more="flows"]').scrollIntoView({block:'center'})`);
+  await click('[data-more="flows"]');
+  check('Show more appends the next page of the group and focuses its first new row', await rowsShown() === 48
+    && await run(`document.activeElement === document.querySelectorAll('${flowLinks}')[24]`));
+  await run(`(() => { const q = document.getElementById('q-flows'); q.focus(); q.value = 'label is unreadable'; q.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  check('search matches branch text and keeps focus in the search box', await rowsShown() === 24 && await run(`document.activeElement.id === 'q-flows' && document.querySelector('.collend .count').textContent.trim().startsWith('60 of ')`));
+  const scenario = '.flow-catalog a[href="#/map/flows/collection-flow-45"]';
+  await run(`document.querySelector('${scenario}').scrollIntoView({block:'center'}); document.querySelector('${scenario}').focus({preventScroll:true})`);
+  const beforeOpen = await run('scrollY');
+  await key('Enter', 'Enter', 13);
+  check('a keyboard-selected search result opens the exact flow', await hash() === '#/map/flows/collection-flow-45' && await run(`document.querySelector('.flowhead h2').textContent === 'Packing scenario 45'`));
+  await run('history.back()'); await settle();
+  check('Back restores the search, group, scroll position and selected row focus', await hash() === '#/map/flows' && await run(`
+    document.activeElement.matches('${scenario}') && document.getElementById('q-flows').value === 'label is unreadable'
+    && document.getElementById('f-flows-group').value === 'group:Packing & pickup' && Math.abs(scrollY - ${beforeOpen}) <= 2`));
+  await run(`(() => { const q = document.getElementById('q-flows'); q.value = 'printer offline'; q.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await click(`${flowLinks}[href$="/recovery-printer-offline"]`);
+  check('a recovery case beyond the first page opens at its disclosure', await hash() === '#/map/flows/collection-flow-4/recovery-printer-offline'
+    && await run(`!!document.querySelector('#recovery-printer-offline[open]') && document.activeElement.matches('#recovery-printer-offline summary')`));
+  await run('history.back()'); await settle();
+  await run(`(() => { const q = document.getElementById('q-flows'); q.focus(); q.value = 'no-such-flow'; q.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  check('zero results offers Clear filters and leaves no previous detail', await rowsShown() === 0 && await run(`!!document.querySelector('.noresults') && !!document.querySelector('[data-coll-clear="flows"]') && !document.querySelector('.flowcard')`));
+  await size(1440, 900);
+  await load();
 
   // --- a leaf part's level leads with what it does and what people can do, as a table; the side panel stays short ---
   const can = ["- `/orders today` — lists the day's orders (staff)", "- `/orders close` — stops new orders for tomorrow (senior staff)",
@@ -450,6 +497,17 @@ try {
     && (await run(`document.querySelector('.mcards').textContent`)).includes('Uses Order server'));
   check('…a count there says what it counts ("2 links"), never a bare number', await run(`[...document.querySelectorAll('.mcards .mcardc')].every(p => !/[a-z] \\d+(,|$)/i.test(p.innerText.replace(/\\u00a0/g, ' ')))`),
     JSON.stringify(await run(`[...document.querySelectorAll('.mcards .mcardc')].map(p => p.innerText)`)));
+  const row = '.mcards .mcard:first-child';
+  const href = await run(`document.querySelector('${row} .mct').getAttribute('href')`);
+  const at = await centre(`${row} .mct`);
+  await mouse('mouseMoved', ...at, { buttons: 0 });
+  check('part rows highlight without underlining the title', await run(`getComputedStyle(document.querySelector('${row} .mct')).textDecorationLine === 'none'`));
+  const level = await hash();
+  await click(`${row} .mcconn summary`);
+  check('Connections opens in place without following the part link', await hash() === level && await run(`document.querySelector('${row} .mcconn').open`));
+  await click(`${row} p.soft`);
+  check('the part description follows the same link as the row title', await hash() === href, await hash());
+  await go(level);
   await click('[data-mapview="canvas"]');
   await settle();
   check('phone: Show map draws the level inside its frame, the toggle named the same both ways ("Show list", "Show map")', await run(`!document.body.innerText.includes('Show diagram')`) && await run(`!!document.querySelector('#canvas .mstage.placed') && document.documentElement.scrollWidth <= innerWidth`));
@@ -578,7 +636,7 @@ try {
     await run(`[...document.querySelectorAll('#fresults li .t')].map(t => t.textContent).join(' | ')`));
   await run(`(() => { const q = document.getElementById('filefind'); q.value = 'database'; q.dispatchEvent(new Event('input')); })()`);
   check('the filter finds a file by what it does, as a row of its own: its path, its area and part, what it does', JSON.stringify(await hits()) === JSON.stringify(['shop/db.py'])
-    && await run(`(() => { const li = document.querySelector('#fresults li'); return !!li.querySelector('.fopen a.btn[href$="/saved-orders"]') && /Saved orders/.test(li.querySelector('.soft').textContent); })()`),
+    && await run(`(() => { const li = document.querySelector('#fresults li'); return !!li.querySelector('a.file-map[href$="/saved-orders"]') && /Saved orders/.test(li.querySelector('.soft').textContent); })()`),
     await run(`document.getElementById('fresults').innerHTML.slice(0, 400)`));
   // An audit found an area's whole count of files beside an area's one match.
   check('…the tree out of the way while it filters, and the count says how many match', await run(`document.querySelector('.fsecs').hidden && /^1 of \\d+ files$/.test(document.getElementById('filecount').textContent)`), await run(`document.getElementById('filecount').textContent`));
@@ -590,12 +648,14 @@ try {
   check('…and by its name', JSON.stringify(await hits()) === JSON.stringify(['shop/templates/orders.html']), JSON.stringify(await hits()));
   // A usability review: the search wasn't in the address, so Back lost it.
   check('…the search in the address', await hash() === '#/map/files/find/orders.html', await hash());
-  // A judge: opening a file went to its part's map, which says nothing about the file. It opens to its whole path,
-  // with Copy path, and Show map as an action of its own.
-  await click('#fresults summary.frow');
-  check('a file opens in place to its whole path, Copy (its path) and Show map, each its icon, named', await run(`(() => { const o = document.querySelector('#fresults details[open] .fopen'); return !!o && o.querySelector('.fwhole').textContent === 'shop/templates/orders.html'
-    && /^Copy the path /.test(o.querySelector('[data-copypath]')?.getAttribute('aria-label') || '') && /on the map$/.test(o.querySelector('a.btn')?.getAttribute('aria-label') || ''); })()`), await run(`document.querySelector('#fresults .fopen')?.innerHTML`));
-  await click('#fresults details[open] .fopen a.btn');
+  await run(`Object.defineProperty(navigator.clipboard, 'writeText', {configurable:true, value: async path => { window.filePathCopied = path; }})`);
+  const fileRowHeight = await run(`document.querySelector('#fresults li').getBoundingClientRect().height`);
+  await click('#fresults button.frow');
+  check('clicking the file copies its exact path without expanding the row or leaving Files', await run(`window.filePathCopied === 'shop/templates/orders.html'
+    && document.querySelector('#fresults li').getBoundingClientRect().height === ${fileRowHeight}
+    && location.hash === '#/map/files/find/orders.html'`));
+  await run(`delete navigator.clipboard.writeText`);
+  await click('#fresults a.file-map');
   await settle();
   check('a file opens its part on the map', await hash() === '#/map/part/for-the-bakery/order-list' && await selected() === 'order-list', `${await hash()} ${await selected()}`);
   await run(`UI.fileQ = ''`);
@@ -614,7 +674,7 @@ try {
       await click(`#main a[href="#/map/files/open/${encodeURIComponent(want)}"]`);
       await settle();
       check('global search opens the exact file when two files share its name', JSON.stringify(await hits()) === JSON.stringify([want])
-        && await run(`document.querySelector('#fresults details[open] [data-copypath]')?.dataset.copypath`) === want);
+        && await run(`document.querySelector('#fresults button[data-copypath]')?.dataset.copypath`) === want);
     }
   }
   await run(`document.getElementById('gq').value = ''; document.getElementById('gq').blur()`);

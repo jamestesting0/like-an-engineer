@@ -138,6 +138,75 @@ def test_the_owners_problem_report_is_recorded_committed_and_queued_for_the_agen
     assert " via app " in line and " recorded " not in line, "the owner's own click needs no acknowledgement"
 
 
+def test_an_incident_is_acknowledged_with_its_id_and_keeps_impact_separate_from_delivery(server):
+    repo, port, token = server
+    status, result = post_act(port, token, action="incident", text="The order did not appear", on="live")
+    assert status == 200
+    log_id = result["record"]
+    doc = repo.store().find_doc(log_id)
+    assert doc.section("What happened") == "The order did not appear"
+    def incident():
+        state = json.loads(request(port, "GET", "/api/state", headers=auth(port, token))[1])
+        return next(row for row in state["log"] if row["id"] == log_id)
+
+    log = incident()
+    assert log["incident"]["on"] == "live"
+    assert log["incident"]["diagnosis"] == "unknown" and not log["incident"]["closed"]
+    doc.meta.update(type=["bug-fix", "incident"], affected_requirements=["ORD-1"], affected_flow="orders@v1",
+                    diagnosis="supported", outcome="inconclusive")
+    doc.set_section("Who was affected and for how long", "Two customers did not see the receipt.")
+    doc.set_section("Why it happened", "The email queue stalled.")
+    doc.save()
+    log = incident()
+    assert log["incident"]["diagnosis"] == "suspected" and log["incident"]["closed"]
+    doc.set_section("Evidence for the cause", "The local worker log shows a stalled attempt.")
+    doc.save()
+    log = incident()
+    assert log["incident"]["diagnosis"] == "supported"
+    assert log["incident"]["impact"] == "Two customers did not see the receipt."
+    assert log["incident"]["affectedFlow"] == "orders@v1"
+    assert log["incident"]["requirements"] == ["ORD-1"]
+    assert log["delivers"] == [] and repo.status("ORD-1") == "notstarted"
+
+
+def test_an_incident_is_saved_even_when_its_checkpoint_is_deferred(server, monkeypatch):
+    from lae.paths import LaeError, read_json
+    from lae.web import actions
+
+    repo, port, token = server
+
+    def locked_index(*args):
+        raise LaeError("The index is locked.")
+
+    monkeypatch.setattr(actions, "record_commit", locked_index)
+    status, result = post_act(port, token, action="incident", text="The order did not appear")
+    assert status == 200 and result["message"] == "Report saved · checkpoint pending"
+    store = repo.store()
+    doc = store.find_doc(result["record"])
+    assert doc.section("What happened") == "The order did not appear"
+    assert store.p.rel(doc.path) in read_json(store.p.local / "pending-records.json", [])
+
+
+def test_incident_evidence_keeps_output_out_of_the_state_until_requested(server):
+    from conftest import check_cmd, write_code
+
+    repo, port, token = server
+    write_code(repo)
+    ev = repo.lae("verify", "--covers", "ORD-1", *check_cmd()).split(":")[0]
+    status, result = post_act(port, token, action="incident", text="A customer did not see the order")
+    assert status == 200
+    doc = repo.store().find_doc(result["record"])
+    doc.meta["evidence"] = [ev]
+    doc.save()
+    state = json.loads(request(port, "GET", "/api/state", headers=auth(port, token))[1])
+    log = next(row for row in state["log"] if row["id"] == result["record"])
+    assert log["evidence"][0]["id"] == ev and log["evidence"][0]["out"] is None
+    path = f"/api/evidence-output/{ev}"
+    assert request(port, "GET", path)[0] == 401
+    status, output, _ = request(port, "GET", path, headers=auth(port, token))
+    assert status == 200 and b"1 passed" in output
+
+
 def test_reopening_a_learned_answer_withdraws_only_its_pending_correction(server):
     repo, port, token = server
     headers = auth(port, token, post=True)
@@ -690,14 +759,19 @@ def test_the_guide_keeps_a_hyphenated_word_whole_in_words_we_use(repo):
 def test_a_flow_reads_as_whole_steps_and_every_branch(repo):
     """The swimlane cut steps to three lines and drew one branch. The list shows each step whole, a file path aside
     as its technical detail, and every branch, a "back to n" one as a loop."""
-    from lae.web.state import Baseline, flow_state
+    from sample_project import set_meta
     from test_flows import write_flow
-    write_flow(repo, "Someone orders", "1. [order-pages] Picks a cake by its `cake_id`.\n"
-               "2. [order-server] Saves the order (shop/orders.py) in one go.\n"
-               "   - if the shop is closed → [order-pages] Shows \"We're closed\".\n   - if the day is full → back to 1\n"
-               "3. [email-sender] Emails the bakery.\n")
+
+    from lae.web.state import Baseline, flow_state
+
+    path = write_flow(repo, "Someone orders", "1. [order-pages] Picks a cake by its `cake_id`.\n"
+                      "2. [order-server] Saves the order (shop/orders.py) in one go.\n"
+                      "   - if the shop is closed → [order-pages] Shows \"We're closed\".\n   - if the day is full → back to 1\n"
+                      "3. [email-sender] Emails the bakery.\n")
+    set_meta(path, group="Orders & pickup")
     store = repo.store()
     flow = flow_state(store, next(d for d in store.flows if d.meta["id"] == "someone-orders"), Baseline(store))
+    assert flow["group"] == "Orders & pickup"
     assert [(s["text"], s["tech"]) for s in flow["steps"]] == [
         ("Picks a cake by its `cake_id`.", []), ("Saves the order in one go.", ["shop/orders.py"]), ("Emails the bakery.", [])]
     assert [(b["after"], b["c"], b["t"], b["back"]) for b in flow["branches"]] == [
@@ -1211,7 +1285,7 @@ def test_every_page_renders_in_a_real_browser_at_desktop_and_phone_width(sample_
     f = "#/features/order-a-cake"
     routes = ["#/home", "#/guide", "#/needs", "#/features", "#/features/all", "#/features/new", f, f + "/questions",
           f + "/plan", f + "/activity", f + "/versions", f + "/req/ORD-1", f + "/client", "#/plans", "#/plans/ORD", "#/notes",
-          f"#/notes/{source}", "#/history", "#/history/work", "#/history/decisions", "#/activity", f"#/activity/{log}", "#/decisions",
+          f"#/notes/{source}", "#/history", "#/history/work", "#/history/incidents", "#/history/decisions", "#/activity", f"#/activity/{log}", "#/decisions",
           "#/decisions/review", "#/decisions/preferences",
           "#/map/root", "#/map/ordering-online", "#/map/order-pages", "#/map/files", "#/map/files/order-list", "#/map/flows", "#/map/flows/someone-orders-a-cake", "#/map/flows/someone-orders-a-cake/2", "#/map/flows/the-bakery-packs-the-morning-orders", "#/map/flows/the-bakery-cancels-an-order", "#/map/flows/the-bakery-moves-a-pickup-day",
           "#/workflows", "#/workflows/put-it-live", "#/workflows/add-a-cake", "#/workflows/add-a-cake/activity",

@@ -20,7 +20,7 @@ function laneName(fl, c){
    once sat beside it; nothing named its columns, so it couldn't be read.) `base`: the flow's address, so a step can be
    selected and kept in it (`sel`, its number), and the arrow keys move between steps; without it the list is
    read-only. `hi`: the step a study pictures (its index), the others quieter. */
-function flowList(fl, steps, branches, {base = null, sel = null, hi = null} = {}){
+function flowList(fl, steps, branches, {base = null, sel = null, hi = null, recovery = [], recoveryHref} = {}){
   const name = c => laneName(fl, c), chip = c => Object.hasOwn(D.comps, c) ? `<a class="fl-part" href="${partHref(c)}">${esc(name(c))}</a>` : `<span class="fl-part">${esc(name(c))}</span>`;
   const stepHref = n => base ? `${base}/${n}` : null;
   // A part is named where its run of steps starts: a step (or a branch) by the part named just before it, on the
@@ -37,9 +37,11 @@ function flowList(fl, steps, branches, {base = null, sel = null, hi = null} = {}
     const show = !base ? '' : `<span class="fl-act">${on && Object.hasOwn(D.comps, s.c) ? iconLink('map', `Show ${esc(name(s.c))} on the map`, partHref(s.c), '', 'fl-show') : ''}</span>`;
     // The code's own names in a step go to its Technical detail.
     const [said, names] = ownerWords(s.text), tech = [...s.tech, ...names];
+    const cases = recovery.filter(x => x.step === n);
+    const links = cases.map(x => `<a href="${recoveryHref(x.key)}">${rich(x.title)}</a>`);
     const step = `<div class="fl-row fl-step${cls}" data-fstep="${n}"${base ? ' tabindex="0"' : ''}${on ? ' aria-current="step"' : ''}><span class="stepcol"><span class="stepn">${n}</span>${who(s.c)}</span>
       <div class="fl-body">${show}<p class="fl-text">${once(s.c)}<span class="fl-say">${rich(said)}</span>${s.added ? ' ' + chip('New or reworded in this version', 'accent') : ''}</p>
-        ${tech.length ? `${disclosure('Technical detail', `<p class="mono">${tech.map(esc).join('<br>')}</p>`)}` : ''}</div></div>`;
+        ${links.length ? `<p class="small soft flow-recovery-links">${links.join(' · ')}</p>` : ''}${tech.length ? technicalDetail(`<p class="mono">${tech.map(esc).join('<br>')}</p>`) : ''}</div></div>`;
     const branchRows = branches.filter(b => b.after === i).map(b => `<div class="fl-row fl-branch${b.back != null ? ' loop' : ''}"><span class="stepcol">${b.back == null ? who(b.c) : ''}</span>
       <div class="fl-if"><p class="fl-cond">${b.back != null ? icon('undo') : ''}${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? `Back to <a href="${stepHref(b.back)}">step ${b.back}</a>` : `Back to step ${b.back}`) : `${once(b.c)}${rich(b.t)}`}</p></div></div>`).join('');
     return `<li>${step}${branchRows}</li>`; }).join('');
@@ -51,22 +53,82 @@ function pickFlowStep(row){
   history.replaceState(null, '', `${base}/${row.dataset.fstep}`); lastHash = location.hash; render(true);
   document.querySelector(`.flowlist [data-fstep="${row.dataset.fstep}"]`)?.focus({preventScroll:true});
 }
-// "Waiting for approval" shows only while some flows aren't waiting: said on every card, it wouldn't tell them apart.
-// Procedures are steps people do, so they live under Workflows (workflows.md §9); How it works shows system flows.
-const flowNote = x => x.draft && systemFlows().some(y => !y.draft) ? 'Waiting for approval' : '';
-const flowHref = fl => (fl.kind === 'Work procedure' ? '#/workflows/' : '#/map/flows/') + fl.id;
+const FLOWS_HOME = '#/map/flows';
+const flowHref = fl => (fl.kind === 'Work procedure' ? '#/workflows/' : FLOWS_HOME + '/') + fl.id;
+
+function flowGroup(fl){
+  if (fl.group) return fl.group;
+  for (const step of fl.steps) {
+    const root = lineage(step.c)[0];
+    if (!root || !Object.hasOwn(D.comps, root)) continue;
+    const area = D.comps[root];
+    if (!area.support && area.role !== 'service') return bare(area.title);
+  }
+  return '';
+}
+const flowGroupKey = name => 'group:' + name;
+function recoveryMatch(fl, query){
+  const words = query.toLowerCase().match(/[\p{L}\p{N}-]+/gu) || [];
+  if (!words.length) return null;
+  return (fl.recovery || []).find(x => {
+    const text = `${x.title} ${x.signal} ${x.state} ${x.next}`.toLowerCase();
+    return words.every(w => text.includes(w));
+  });
+}
+const recoveryAddress = (fl, key, v) => `${flowHref(fl)}/${v ? `v${v}-` : ''}recovery-${key}`;
+
+function flowCatalog(flows){
+  if (!flows.length) return emptyCard('No flows yet. Ask your agent how something works, and it can draw the steps here.');
+  const rows = flows.map(fl => ({fl, group:flowGroup(fl)}));
+  const groups = [...new Set(rows.map(r => r.group))].sort((a, b) => a ? (b ? a.localeCompare(b) : -1) : 1);
+  const groupName = name => name || 'Other flows';
+  const filters = groups.length > 1 ? [['group', 'Group', [['all', 'All groups'], ...groups.map(g => [flowGroupKey(g), groupName(g)])], true]] : [];
+  COLL.flows = {sorts:[['title','Title']], filters, label:'flows', noun:['flow'], alwaysFilter:true};
+  const state = UI.coll.flows;
+  if (state.group !== 'all' && (!filters.length || !groups.some(g => flowGroupKey(g) === state.group))) state.group = 'all';
+  const hits = collApply('flows', rows, {
+    text: ({fl, group}) => [fl.title, fl.summary, group, ...fl.lanes.map(c => D.comps[c]?.title),
+      ...fl.steps.map(s => s.text), ...fl.branches.flatMap(b => [b.label, b.t]), recoveryMatch(fl, state.q) ? state.q.trim() : ''].map(bare).join('\n'),
+    group: row => flowGroupKey(row.group),
+    sortKey: {title: row => bare(row.fl.title).toLowerCase()},
+  });
+  const byGroup = new Map(groups.map(g => [g, []]));
+  hits.forEach(row => byGroup.get(row.group).push(row.fl));
+  const mixed = flows.some(fl => !fl.draft);
+  const row = fl => {
+    const recovery = recoveryMatch(fl, state.q), direct = recovery && !bare(fl.title).toLowerCase().includes(state.q.trim().toLowerCase());
+    return listRow({href:direct ? recoveryAddress(fl, recovery.key) : flowHref(fl), title:rich(direct ? recovery.title : fl.title),
+      sub:[direct ? rich(fl.title) : fl.summary && rich(wordCut(fl.summary, 180)), mixed && fl.draft && chip('Waiting for approval', 'warn')].filter(Boolean).join(' ')});
+  };
+  let room = UI.flowLimit;
+  const list = [...byGroup].map(([group, records]) => {
+    const shown = records.slice(0, room);
+    room -= shown.length;
+    if (!shown.length) return '';
+    const count = records.length < hits.length ? ' ' + countBadge(records.length, 'flow') : '';
+    const heading = group || groups.length > 1 ? `<h2>${esc(groupName(group))}${count}</h2>` : '';
+    return `<section class="sgroup">${heading}<ul class="list joined">${shown.map(row).join('')}</ul></section>`;
+  }).join('');
+  return collBar('flows', hits.length, flows.length)
+    + `<div class="panel sresults flow-catalog">${list || noResults()}</div>`
+    + moreRow('flows', Math.min(hits.length, UI.flowLimit), hits.length, FLOWS_PER_PAGE);
+}
 function vFlows(id, extra){
   const head = `<div class="page"><div class="head"><h1>How it works</h1></div>${mapTabs('flows')}`, flows = systemFlows();
-  if (!flows.length) return head + `${emptyCard(`No flows yet. Ask your agent how something works, and it can draw the steps here.`)}</div>`;
-  const fl = flows.find(x => x.id === id) || flows[0];
-  const picker = flows.length > 6 ? flowSelect(fl, flows) : tabBar('Choose a flow', flows.map(x => [x.id, `#/map/flows/${x.id}`, rich(x.title), flowNote(x) ? chip(esc(flowNote(x)), 'warn') : '']), fl.id, 'wrap');
-  return head + picker + flowPanel(fl, extra) + '</div>';
+  if (!id) return head + flowCatalog(flows) + '</div>';
+  const fl = flows.find(x => x.id === id);
+  const back = `<a class="crumb" href="${FLOWS_HOME}">${icon('back')}All flows</a>`;
+  return head + back + (fl ? flowPanel(fl, extra) : emptyCard('This flow could not be found.')) + '</div>';
 }
 /* A flow's version rows and its steps. `extra`: `v<n>` opens an approved version, read-only; a number selects that
    step of the latest. */
 function flowPanel(fl, extra){
-  const want = /^v\d+$/.test(extra || '') ? +extra.slice(1) : null, sel = /^\d+$/.test(extra || '') ? +extra : null;
-  const old = want ? fl.versions.find(x => x.v === want && (fl.draft || x !== fl.versions[0])) : null;
+  const part = /^(?:v(\d+)-)?(recovery|step)-([a-z0-9-]+)$/.exec(extra || '');
+  const want = /^v\d+$/.test(extra || '') ? +extra.slice(1) : part?.[1] ? +part[1] : null;
+  const sel = /^\d+$/.test(extra || '') ? +extra : part?.[2] === 'step' ? +part[3] : null;
+  const exact = want ? fl.versions.find(x => x.v === want) : null;
+  if (want && !exact) return emptyCard(`Version ${want} of this flow is unavailable.`);
+  const old = exact && (fl.draft || exact !== fl.versions[0]) ? exact : null;
   const shownV = old ? old.v : fl.draft ? fl.draft.v : fl.versions.length ? fl.versions[0].v : 0;
   // "New or reworded" marks the steps the version shown adds, never on an older version.
   const steps = (old || fl).steps.map(s => !old && s.added === shownV ? s : {...s, added:null}), branches = (old || fl).branches;
@@ -87,10 +149,29 @@ function flowPanel(fl, extra){
     if (fl.learned && !ver) ver = `Read from the code by your agent${fl.learned !== 'now' ? ` when LAE started, ${fmtShort(fl.learned)}` : ''}`;
     rows += fl.versions.slice(fl.draft ? 0 : 1).map(x => `<div class="verrow"><span>${verLine(x).replace('</strong> ·', '</strong> <span class="soft">·')}</span></span><span class="actions"><a class="btn small quiet" href="${flowHref(fl)}/v${x.v}">View</a>${fl.justApproved === x.v ? `<button class="btn small" type="button" data-withdraw-flow="${fl.id}" data-v="${x.v}">Withdraw approval</button>` : ''}</span></div>`).join('');
   }
-  // The flow's name is on the pill above it (or a procedure's page title), so its heading is for screen readers, and
-  // shows in full screen, where the pill isn't.
-  return `<section class="panel fullable flowcard" aria-labelledby="fl-h"><div class="flowhead"><div class="flowhead-t"><h2 id="fl-h" class="sr fs-show">${rich(fl.title)}</h2>${ver ? `<p class="small soft">${ver}</p>` : ''}</div><span class="actions">${acts}${fullButton()}</span></div>
+  const procedure = fl.kind === 'Work procedure';
+  const recovery = procedure ? [] : (exact || fl).recovery || [];
+  const recoveryHref = key => recoveryAddress(fl, key, want);
+  const stepHref = n => want ? `${flowHref(fl)}/v${want}-step-${n}` : `${flowHref(fl)}/${n}`;
+  const notes = !procedure && (exact || fl).notes;
+  const recoveryPanel = recovery.length ? `<h3>If something goes wrong</h3>${recovery.map(x => {
+    const key = `recovery-${x.key}`, keep = `${fl.id}:${want || 'current'}:${key}`;
+    const open = part?.[2] === 'recovery' && part[3] === x.key || UI.openGroups[keep];
+    return `<details class="more flow-case" id="${key}" data-keep="${esc(keep)}" ${open ? 'open' : ''}><summary>${rich(x.title)}</summary><div class="disclosure-body">
+      <dl class="recovery-facts"><dt>What you see</dt><dd>${rich(x.signal)}</dd><dt>What’s saved</dt><dd>${rich(x.state)}</dd><dt>What to do</dt><dd>${rich(x.next)}</dd></dl>
+      ${x.source ? `<p class="small soft">From the code · ${flowSource(x.source)}</p>` : ''}${x.test ? `<p class="small soft">Test in source · ${flowSource(x.test)}</p>` : ''}
+      <a href="${stepHref(x.step)}">Step ${x.step}</a></div></details>`;
+  }).join('')}` : '';
+  return `<section class="panel fullable flowcard${procedure ? '' : ' flow-system'}" aria-labelledby="fl-h"><div class="flowhead"><div class="flowhead-t"><h2 id="fl-h"${procedure ? ' class="sr fs-show"' : ''}>${rich(fl.title)}</h2>${ver ? `<p class="small soft">${ver}</p>` : ''}</div><span class="actions">${acts}${fullButton()}</span></div>
     ${fl.summary ? `<p class="fl-summary">${rich(fl.summary)}</p>` : ''}${rows}
-    ${steps.length ? flowList(old ? {...fl, lanes:old.lanes} : fl, steps, branches, {base:old ? null : flowHref(fl), sel}) : '<p class="soft" style="padding:4px 20px 18px">No steps yet. Your agent writes them when it describes how this works.</p>'}
+    ${steps.length ? flowList(old ? {...fl, lanes:old.lanes} : fl, steps, branches, {base:want ? null : flowHref(fl), sel, recovery, recoveryHref}) : '<p class="soft" style="padding:4px 20px 18px">No steps yet. Your agent writes them when it describes how this works.</p>'}
+    ${recoveryPanel || notes ? `<div class="flow-recovery"><div class="flow-reading">${recoveryPanel}${notes ? disclosure('Notes', richBlock(notes), 'more flow-notes') : ''}</div></div>` : ''}
   </section>`;
+}
+function flowSource(source){
+  const match = /^([\w./-]+)(?::\d+)?$/.exec(source);
+  if (!match) return rich(source);
+  const path = match[1];
+  const mapped = (D.mapFiles?.unmapped || []).includes(path) || Object.values(D.comps).some(c => c.files.includes(path));
+  return mapped ? `<a href="#/map/files/open/${encodeURIComponent(path)}">${codeHtml(source)}</a>` : codeHtml(source);
 }

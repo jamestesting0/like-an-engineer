@@ -23,6 +23,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+from ..ids import DATED
 from ..paths import LaeError, Project, read_json, write_json, write_lock
 from ..store import Store
 
@@ -41,8 +42,9 @@ DEMO_BASE = (b"<meta name='color-scheme' content='light dark'><style>"
              b"select,input:not([type]),input[type=text],input[type=number]{border:1px solid var(--line);background:var(--raise);"
              b"border-radius:8px;padding:6px 10px}</style>"
              # The frame can't see into the sandbox, so the demonstration says how tall it is, and the page fits it.
-             b"<script>(()=>{const say=()=>parent.postMessage({laeDemoHeight:document.documentElement.scrollHeight},'*');"
-             b"addEventListener('load',say);new ResizeObserver(say).observe(document.documentElement)})()</script>")
+             b"<script>(()=>{const say=()=>parent.postMessage({laeDemoHeight:document.body.offsetHeight},'*');"
+             b"addEventListener('DOMContentLoaded',()=>{new ResizeObserver(say).observe(document.body);say()});"
+             b"addEventListener('load',say)})()</script>")
 # Scripts run only with this page load's nonce: record text that slipped into the page as markup (an `onerror=`
 # attribute, a `javascript:` link) can't run, even if a value somewhere was left unescaped.
 APP_CSP = ("default-src 'self'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
@@ -144,6 +146,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {"v": fingerprint(store)})
         elif url.path == "/api/served":
             self._json(200, {"root": checkout(self.root)})
+        elif url.path.startswith("/api/evidence-output/"):
+            from ..verify import output_of
+            ev_id = url.path.rsplit("/", 1)[-1]
+            output = output_of(store, ev_id) if ev_id.startswith("EV-") and DATED.fullmatch(ev_id) and store.receipt(ev_id) else None
+            if output is None:
+                self._send(404, b"Output is not on this computer.", "text/plain")
+            else:
+                self._send(200, output.encode(), "text/plain; charset=utf-8")
         elif url.path.startswith("/api/demo/"):
             slug = url.path.rsplit("/", 1)[-1]
             demo = store.lae / "studies" / slug / "demo.html"
@@ -220,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
         except (KeyError, ValueError) as e:
             self._json(400, {"error": f"Something was missing from the form ({e}). Reload and try again."})
             return
-        self._json(200, {"ok": True, "message": message})
+        self._json(200, {"ok": True} | (message if isinstance(message, dict) else {"message": message}))
 
 
 def fingerprint(store: Store) -> str:

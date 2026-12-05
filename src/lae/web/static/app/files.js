@@ -19,11 +19,8 @@ function partFiles(id){
 // Which files still need a line is `lae map files`' rule (mapping.file_roles): a folder line that counts covers the
 // files under it (`covered`), and its words go once on the folder's heading; files that need no line (`noLine`: a
 // package file that only re-exports, anything that isn't code) say so quietly. Only the rest say "Not described yet".
-// A file's row: it opens in place to the file's whole path, with Copy (its path) and Show map (its part, when it has one),
-// each its icon, named in its tooltip.
-const fileOpen = (f, body, href, open = false) => `<details class="whole fdet"${open ? ' open' : ''}><summary class="frow">${body}</summary><div class="fopen"><span class="mono fwhole">${f.split('/').map((part, i, parts) => `<span>${esc(part)}${i + 1 < parts.length ? '/' : ''}</span>`).join('<wbr>')}</span>${iconButton('copy', `Copy the path ${esc(f)}`, `data-copypath="${esc(f)}"`)}${href ? iconLink('map', `Show the part ${esc(f)} belongs to on the map`, href) : ''}</div></details>`;
-document.addEventListener('click', e => { const b = e.target.closest?.('[data-copypath]'); if (b) copy(b.dataset.copypath, 'Path copied');
-  const m = e.target.closest?.('[data-filemore]'); if (m) { UI.fileHits = (UI.fileHits || 20) + 20; document.getElementById('filefind')?.dispatchEvent(new Event('input')); } });
+const fileRow = (f, body, href) => `<div class="fline"><button class="frow" type="button" title="Copy path" aria-label="Copy the path ${esc(f)}" data-copypath="${esc(f)}">${body}${icon('copy', 'i fcopy')}</button>${href ? iconLink('map', `Show the part ${esc(f)} belongs to on the map`, href, '', 'file-map') : ''}</div>`;
+document.addEventListener('click', e => { const m = e.target.closest?.('[data-filemore]'); if (m) { UI.fileHits = (UI.fileHits || 20) + 20; document.getElementById('filefind')?.dispatchEvent(new Event('input')); } });
 const NO_LINE = {'package file': 'Package file, nothing to describe', 'not code': 'Not code, no description needed'};
 function fileList(c, href, level, bare){
   const role = new Map(c.keyFiles.filter(([p, r]) => r && !p.endsWith('/'))), covered = c.covered || {}, noLine = c.noLine || {};
@@ -46,7 +43,7 @@ function fileList(c, href, level, bare){
   // when it has no line of its own.
   const row = (f, lead = '') => { const dir = f.slice(0, Math.max(0, f.lastIndexOf('/'))), r = role.get(f) || (lead && covered[f] ? folderRole(dir) : null);
     const body = `<span class="fn mono">${esc(lead + f.slice(f.lastIndexOf('/') + 1)).replace(/[_/-]/g, '$&<wbr>').replace(/\.(?=[^.]+$)/, '<wbr>.')}</span>${bare || (covered[f] && !lead) ? '' : r ? `<span class="fr">${rich(r)}</span>` : `<span class="fr muted">${noLine[f] ? NO_LINE[noLine[f]] || 'No description needed' : 'Not described yet'}</span>`}`;
-    return `<li data-find="${esc((f + ' ' + (r || (covered[f] && folderRole(dir)) || '')).toLowerCase())}" title="${esc(f)}">${fileOpen(f, body, href)}</li>`; };
+    return `<li data-find="${esc((f + ' ' + (r || (covered[f] && folderRole(dir)) || '')).toLowerCase())}" title="${esc(f)}">${fileRow(f, body, href)}</li>`; };
   // A folder's path, kept to its last 32 characters (from a "/"), the whole path on hover.
   const path = d => { const full = d + '/'; if (full.length <= 34) return `<span class="mono fpath">${esc(full)}</span>`;
     const tail = full.slice(-33), cut = tail.indexOf('/'); return `<span class="mono fpath" title="${esc(full)}">…${esc(cut >= 0 && cut < tail.length - 1 ? tail.slice(cut) : tail)}</span>`; };
@@ -139,9 +136,9 @@ function initFiles(){
       if (sec.dataset.area === 'none') return 'Not in any part';
       const area = D.comps[sec.dataset.area].title, partT = fp && fp !== sec.dataset.area ? D.comps[fp].title : null;
       return partT ? `${rich(area)} › ${rich(partT)}` : rich(area); };
-    const row = li => { const href = li.querySelector('.fopen a.btn')?.getAttribute('href'), what = li.querySelector('.fr:not(.muted)')?.innerHTML || '';
+    const row = li => { const href = li.querySelector('a.file-map')?.getAttribute('href'), what = li.querySelector('.fr:not(.muted)')?.innerHTML || '';
       const body = `<span class="t mono fhit">${esc(li.title).replace(/\//g, '/<wbr>')}</span><span class="small soft fwhere">${where(li)}${what ? ` · ${what}` : ''}</span>`;
-      return `<li>${fileOpen(li.title, body, href, exact)}</li>`; };
+      return `<li>${fileRow(li.title, body, href)}</li>`; };
     box.innerHTML = hits.length ? `<ul class="list fhits">${hits.slice(0, cap).map(row).join('')}</ul>${hits.length > cap ? `<div class="morerow">${action('Show more', { attrs: 'data-filemore="1"', aria: `Show ${Math.min(20, hits.length - cap)} more files` })}<span class="small muted">${cap} of ${hits.length}</span></div>` : ''}` : '';
     if (words.length) box.querySelectorAll('.fhit, .fwhere').forEach(el => markWords(el, words));
     box.hidden = !hits.length;

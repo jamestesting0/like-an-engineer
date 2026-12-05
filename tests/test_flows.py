@@ -26,6 +26,24 @@ def flow_of(repo, title):
     return next(f for f in build(repo.store())["flows"] if f["title"] == title)
 
 
+def test_recovery_is_kept_with_the_flow_version_that_was_approved(repo):
+    from lae.web.actions import run
+
+    path = write_flow(repo, "Someone orders", "1. [web] Saves the order.\n2. [web] Sends the email.\n")
+    body = path.read_text(encoding="utf-8") + "\n## Recovery\n\n### email-pending · Order saved, email pending\n" \
+        "- step: 2\n- signal: The shop sees no email.\n- state: The order is saved.\n- next: Check the email queue.\n" \
+        "- test: tests/test_order.py:10\n"
+    path.write_text(body, encoding="utf-8")
+    run(repo.store(), {"action": "approve-flow", "id": "someone-orders"})
+    path.write_text(body.replace("Check the email queue.", "Check the mail provider."), encoding="utf-8")
+    flow = flow_of(repo, "Someone orders")
+    assert flow["recovery"][0]["next"] == "Check the mail provider."
+    assert flow["versions"][0]["recovery"] == [
+        {"key": "email-pending", "title": "Order saved, email pending", "step": 2, "signal": "The shop sees no email.",
+         "state": "The order is saved.", "next": "Check the email queue.", "source": "", "test": "tests/test_order.py:10"},
+    ]
+
+
 def test_hand_written_steps_are_read_however_the_agent_spaced_and_spelled_them():
     from lae.mapping import flow_steps
     steps, branches, unread = flow_steps("- if early → [web] Too soon.\n1. [web] Opens it.\n2.[api]Checks.\n"

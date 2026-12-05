@@ -38,9 +38,12 @@ function entryFull(l){
       ${disclosure('Files', `<p class="mono" style="margin-top:6px">${fs.map(esc).join(', ')}</p>`)}
       <div class="actions" style="margin-top:10px"><button class="btn primary small" type="button" data-undo-ask="${l.id}" aria-label="Ask agent to undo this">Ask agent</button><button class="btn quiet small" type="button" data-undo-cancel="1">Cancel</button></div></div>`;
   }
-  // The page's h1 is the entry's title, so the entry starts with what kind of work it was.
-  return `<article class="entry solo" id="${l.id}"><time datetime="${l.date}">${fmtAt(l.date)}</time><div>
-    <div class="meta" style="margin-bottom:4px"><span class="kind">${esc(l.type)}</span>${hist ? chip('From project history', 'accent') : ''}${l.status==='in-progress' ? chip('In progress', 'info') : ''}${l.undoRequested ? chip('Undo requested · waiting for agent') : ''}${f ? `<a href="#/features/${f.slug}">${rich(f.title)}</a>` : ''}</div>
+  const checkpoint = l.checkpoint && !hist ? `<div class="actions" style="margin-top:10px"><span class="cp">${icon('flag')}Checkpoint saved</span>${l.undoRequested ? '' : iconButton('undo', 'Undo this change', `data-undo="${l.id}" aria-expanded="${UI.undoOpen === l.id}"`)}${undo}</div>` : '';
+  if (l.incident) return incidentDetail(l, checkpoint);
+  return `<article class="work-record" id="${l.id}">
+    <header class="record-header"><h1>${rich(l.title)}</h1>
+      <div class="meta"><time datetime="${l.date}">${fmtAt(l.date)}</time><span class="kind">${esc(l.type)}</span>${hist ? chip(esc(l.origin), 'accent') : ''}${l.status==='in-progress' ? chip('In progress', 'info') : ''}${l.undoRequested ? chip('Undo requested · waiting for agent') : ''}${f ? `<a href="#/features/${f.slug}">${rich(f.title)}</a>` : ''}</div>
+    </header>
     ${l.release && /^Version \S+ is live \(.*\)\.$/.test(l.summary) ? '' /* `lae release` writes this summary; it repeats the title */ : `<p class="sum">${ownerRich(l.summary, {commands:true})}</p>`}
     ${l.workflow ? `<p class="proofline"><span class="t-muted">${icon('workflow')}</span><span>Followed the workflow <a href="#/workflows/${l.workflow.id}/versions/${l.workflow.version}">${wf ? rich(wf.title) : esc(l.workflow.id)}, version ${l.workflow.version}</a></span></p>` : ''}
     ${l.image ? `<a class="attachment" href="/api/attachment/${encodeURIComponent(l.image)}" target="_blank" rel="noopener"><img class="shot" src="/api/attachment/${encodeURIComponent(l.image)}" alt="Screenshot you attached"></a>` : ''}
@@ -48,20 +51,22 @@ function entryFull(l){
     ${ev ? evLine(ev, 'Evidence attached:') : ''}
     ${l.how ? `<p class="proofline"><span class="t-ok">${glyph('reported')}</span><span><strong>Reported:</strong> ${ownerRich(l.how, {commands:true})}</span></p>` : ''}
     ${rc ? evLine(rc, `Earlier work re-checked (${rc.covers.join(', ')}):`) : ''}
-    ${hist ? `<p class="small soft" style="margin-top:6px">${esc(l.origin)}. Nothing was checked at the time.</p>` : ''}
+    ${hist ? '<p class="work-history-note small soft">Nothing was checked at the time.</p>' : ''}
     ${l.notChecked ? `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span>${l.notCheckedWhat ? `<strong>Not checked:</strong> ${rich(l.notCheckedWhat)}.` : rich(l.notChecked)}</span></p>` : ''}
     ${l.stamped && !l.checkpoint ? `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span>Not saved as a checkpoint yet. Your agent asks you in the chat before saving (Settings: Ask me first).</span></p>` : ''}
-    ${l.checkpoint && !hist ? `<div class="actions" style="margin-top:10px"><span class="cp">${icon('flag')}Checkpoint saved</span>${l.undoRequested ? '' : `${iconButton('undo', 'Undo this change', `data-undo="${l.id}" aria-expanded="${UI.undoOpen === l.id}"`)}`}${undo}</div>` : ''}
-  </div></article>`;
+    ${checkpoint}
+  </article>`;
 }
 /* ----- History: what happened and why (web-app.md §3, History) ----- */
-const HISTORY = [['all', 'All'], ['work', 'Work'], ['decisions', 'Decisions']];
+const HISTORY = [['all', 'All'], ['work', 'Work'], ['incidents', 'Incidents'], ['decisions', 'Decisions']];
 const historyHref = k => k === 'all' ? '#/history' : `#/history/${k}`;
 // A piece of work or a decision opened from History goes back to the view it was opened from.
 const historyCrumb = fallback => `<a class="crumb" href="${historyHref(UI.historyFilter || fallback)}">${icon('back')}History</a>`;
 function historyHead(cur){
   const miss = missingReasons().length;
-  return `<div class="head"><h1>History</h1>${cur === 'decisions' && miss ? action(miss === 1 ? 'Add reason' : 'Add reasons', { aria: `Add reasons: ${plural(miss, 'decision')} without one`, href: '#/decisions/review' }) : ''}</div>
+  const control = cur === 'incidents' ? '<a class="btn primary" href="#/problem/incidents">Report problem</a>'
+    : cur === 'decisions' && miss ? `<a class="btn small" href="#/decisions/review" aria-label="Add reasons: ${plural(miss, 'decision')} without one">${miss === 1 ? 'Add reason' : 'Add reasons'}</a>` : '';
+  return `<div class="head${control ? ' history-head' : ''}"><h1>History</h1>${control}</div>
     ${tabBar('History', HISTORY.map(([k, l]) => [k, historyHref(k), l]), cur)}`;
 }
 // Grouped by day, newest first.
@@ -73,9 +78,74 @@ function vHistory(filter){
   filter = HISTORY.some(([k]) => k === filter) ? filter : 'all';
   UI.historyFilter = filter;
   if (filter === 'decisions') return vDecisions();
+  if (filter === 'incidents') return `<div class="page">${historyHead(filter)}${incidentList()}</div>`;
   if (!D.log.length && (filter === 'work' || !D.decisions.length)) return `<div class="page">${historyHead(filter)}${emptyCard(`Nothing recorded yet. Your agent adds each piece of work here when it finishes it, and each decision with why it was made.`)}</div>`;
   const unrecorded = D.unrecorded.length ? `<p class="small soft ico" style="margin:-8px 0 16px"><span class="t-warn">${icon('alert')}</span><span>Not written up yet: ${plural(D.unrecorded.length,'earlier conversation')}${D.outside ? `, ${D.outside.n} changes ${esc(D.outside.who)} made outside LAE` : ''}. Waiting for agent.</span></p>` : '';
   return `<div class="page">${historyHead(filter)}${unrecorded}${filter === 'work' ? workList() : timeline()}</div>`;
+}
+function incidentFlow(l){
+  const [id, v] = l.incident.affectedFlow.split('@');
+  const flow = D.flows.find(f => f.id === id && f.kind === 'System flow');
+  return {flow, v, available:flow && (!v || flow.versions.some(x => `v${x.v}` === v))};
+}
+function incidentText(l){
+  const i = l.incident;
+  return [l.id, l.title, wordCut(i.report, 240), wordCut(i.impact, 240), wordCut(i.cause, 240), incidentFlow(l).flow?.title, i.affectedFlow].filter(Boolean).join('\n');
+}
+function incidentList(){
+  const all = D.log.filter(l => l.incident);
+  if (!all.length) return emptyCard('No incidents recorded.');
+  const hits = collApply('incidents', all, {text:incidentText, status:l => l.incident.closed ? 'closed' : 'open', sortKey:{date:l => l.at || '', title:l => bare(l.title).toLowerCase()}});
+  const rows = hits.slice(0, UI.incidentLimit).map(l => {
+    const report = l.incident.report;
+    const extra = report && report !== l.title && !report.startsWith(l.title) ? `<p class="why">${rich(wordCut(report, 140))}</p>` : '';
+    const time = l.date ? `<time datetime="${esc(l.at)}">${fmtAt(l.date)}</time>` : '';
+    return `<article class="entry">${time}<div><p class="t"><a href="#/activity/${l.id}">${rich(l.title)}</a></p><div class="proof">${chip(l.incident.closed ? 'Closed' : 'Open', l.incident.closed ? '' : 'info')}</div>${extra}</div></article>`;
+  });
+  return `${collBar('incidents', hits.length, all.length)}<section class="panel">${rows.join('') || noResults()}</section>${moreRow('incidents', rows.length, hits.length, 20)}`;
+}
+function incidentDetail(l, checkpoint){
+  const i = l.incident, {flow, v, available} = incidentFlow(l);
+  const place = {live:'Live version', local:'On my computer', unsure:'Place unknown'};
+  const reporter = i.by === 'owner' ? 'you' : i.by === D.project.clientSlug ? D.project.client : i.by;
+  const outcome = {'partial':'Partial response', 'inconclusive':'Inconclusive', 'abandoned':'Stopped', 'no-code-change':'No code change'}[l.status];
+  const diagnosis = {unknown:'Cause unknown', suspected:'Suspected cause', supported:'Supported by recorded evidence'}[i.diagnosis];
+  const section = (name, body) => `<section class="incident-section"><h2>${name}</h2><div class="incident-body">${body}</div></section>`;
+  const picture = `/api/attachment/${encodeURIComponent(l.image)}`;
+  const affected = i.requirements.map(id => { const r = findReq(id); return r ? `<a href="#/features/${r.feature.slug}/req/${r.id}">${rich(r.text)}</a>` : esc(id); });
+  if (available) {
+    const dated = v && flow.versions.find(x => `v${x.v}` === v);
+    const rec = (dated || flow).recovery?.find(x => x.key === i.recoveryCase);
+    const href = rec ? recoveryAddress(flow, rec.key, dated?.v) : flowHref(flow) + (v ? '/' + v : '');
+    affected.unshift(`<a href="${href}">${rich(rec ? rec.title : flow.title)} · ${v ? 'Version ' + esc(v.slice(1)) : 'Current flow'}</a>`);
+  }
+  else if (i.affectedFlow) affected.unshift(`Flow ${esc(flow?.title || i.affectedFlow)} · ${v ? 'version unavailable' : 'unavailable'}`);
+  const followUp = i.followUp.map(id => {
+    const work = D.log.find(x => x.id === id), decision = D.decisions.find(x => x.id === id);
+    if (work) return `<a href="#/activity/${encodeURIComponent(id)}">${rich(work.title)}</a>`;
+    if (decision) return `<a href="#/decisions/${encodeURIComponent(id)}">${rich(decision.title)}</a>`;
+    return esc(id);
+  });
+  const checks = [...l.evidence, ...(l.recheck ? [l.recheck] : [])].map(e => disclosure(
+    `${e.exit === 0 ? 'Check passed' : 'Check failed'}${e.on ? ' · ' + esc(e.on) : ''}`,
+    `${e.plain ? richBlock(e.plain) : ''}<p class="small soft">Receipt ${esc(e.id)} · Exit ${esc(e.exit)}</p><a href="/api/evidence-output/${encodeURIComponent(e.id)}" target="_blank" rel="noopener">Open check output</a>`)).join('');
+  const response = [i.response, l.how, l.notChecked].filter(Boolean).map(richBlock).join('') + checks + checkpoint;
+  const prevention = [i.prevention, i.closed && l.followUps].filter(Boolean).map(richBlock).join('')
+    + (followUp.length ? `<ul class="blocklist">${followUp.map(link => `<li>${link}</li>`).join('')}</ul>` : '');
+  return `<article class="incident-record">
+    <header class="record-header"><h1>${rich(l.title)}</h1>
+    <p class="meta">${chip(i.closed ? 'Closed' : 'Open', i.closed ? '' : 'info')}${outcome ? `<span>${outcome}</span>` : ''}<span>${esc(place[i.on] || i.on || 'Place unknown')}</span>${l.date ? `<span>Reported ${fmtAt(l.date)}${reporter ? ' by ' + esc(reporter) : ''}</span>` : ''}${i.began ? `<span>Began ${fmtAt(i.began)}</span>` : ''}</p></header>
+    ${!i.closed && l.followUps ? `<aside class="incident-next" aria-label="Next check"><h2>Next check</h2>${richBlock(l.followUps)}</aside>` : ''}
+    <div class="panel">
+    ${section('What happened', `<p class="incident-quote">${esc(i.report || 'No original report recorded.')}</p>${i.hasImage ? `<a href="${picture}" target="_blank" rel="noopener"><img loading="lazy" src="${picture}" alt="Screenshot attached to the report"></a>` : l.image ? '<p class="soft">Screenshot unavailable.</p>' : ''}`)}
+    ${section('Impact', i.impact ? richBlock(i.impact) : '<p class="soft">Unknown</p>')}
+    <section class="incident-section"><div class="incident-section-head"><h2>Cause and evidence</h2>${chip(diagnosis, i.diagnosis === 'suspected' ? 'warn' : '')}</div>
+      ${i.cause || i.source ? `<div class="incident-body">${i.cause ? richBlock(i.cause) : ''}${i.source ? disclosure('Evidence for the cause', richBlock(i.source)) : ''}</div>` : ''}</section>
+    ${response ? section('Response and verification', response) : ''}
+    ${prevention ? section('Prevention', prevention) : ''}
+    ${affected.length ? section('Affected records', `<ul class="blocklist">${affected.map(link => `<li>${link}</li>`).join('')}</ul>`) : ''}
+    </div>
+  </article>`;
 }
 function workList(){
   const items = collApply('activity', D.log, {text:l => l.title + ' ' + l.summary, type:l => l.type, month:l => l.date.slice(0, 7), feature:l => l.feature || '', sortKey:{date:l => l.date, type:l => l.type + l.date, title:l => l.title}});
@@ -120,11 +190,12 @@ function togetherDecisions(xs){
   return out.flatMap(x => x.ds && x.ds.length < 3 ? x.ds.map(d => ({ d, at: d.at })) : [x]);
 }
 function decisionGroup(ds){
-  return `<article class="entry" data-kind="decisions"><time datetime="${ds[0].at}">${fmtTime(ds[0].at)}</time><div>
-    <details class="more" data-keep="dg:${ds[0].id}" ${UI.openGroups['dg:' + ds[0].id] || ds.some(d => location.hash.split('/').includes(d.id)) ? 'open' : ''}><summary>${plural(ds.length, 'decision')} ${lc(ds[0].decided)}</summary>
-      <ul class="dgroup">${ds.map(d => `<li id="${d.id}"><a href="#/decisions/${d.id}">${rich(d.title)}</a></li>`).join('')}</ul></details>
-    <p class="why">${ds.length === 2 ? 'Neither has' : 'None has'} its original reason recorded.</p>
-  </div></article>`;
+  return `<details class="entry whole" data-kind="decisions" data-keep="dg:${ds[0].id}" ${UI.openGroups['dg:' + ds[0].id] || ds.some(d => location.hash.split('/').includes(d.id)) ? 'open' : ''}>
+    <summary><span class="t">${plural(ds.length, 'decision')} ${lc(ds[0].decided)}</span>
+      <time datetime="${ds[0].at}">${fmtTime(ds[0].at)}</time>
+      <span class="proof"><span class="kind">Original reasons unknown</span></span></summary>
+    <ul class="dgroup">${ds.map(d => `<li id="${d.id}"><a href="#/decisions/${d.id}">${rich(d.title)}</a></li>`).join('')}</ul>
+  </details>`;
 }
 // A reason written before decisions linked their study names it by ID ("Adopted from the study STU-261121-R3SN"):
 // the page shows the study's question instead, linked.
@@ -158,8 +229,11 @@ function eventEntry(e, dated){
   </div></article>`;
 }
 function vEntry(id){
-  const l = D.log.find(x => x.id === id); if (!l) return notFound();
-  return `<div class="page">${historyCrumb('work')}<div class="head"><h1>${rich(l.title)}</h1></div><section class="panel">${entryFull(l)}</section></div>`;
+  const l = D.log.find(x => x.id === id);
+  if (!l && UI.savedIncident === id) return `<div class="page">${historyCrumb('incidents')}<div class="head"><h1>Report saved</h1></div>${UI.loadingSavedIncident ? emptyCard('Loading the report…') : `<section class="panel empty"><div class="actions"><span>Refresh to open the report.</span><button class="btn" type="button" data-incident-refresh="1">Refresh</button></div></section>`}</div>`;
+  if (!l) return notFound();
+  const back = l.incident ? `<a class="crumb" href="${historyHref(UI.incidentOrigin || 'incidents')}">${icon('back')}${UI.incidentOrigin ? 'History' : 'Incidents'}</a>` : historyCrumb('work');
+  return `<div class="page">${back}${entryFull(l)}</div>`;
 }
 const PSTAT = {adopted:['Adopted','muted'], proposed:['Proposed','warn'], conflicting:['Proposed · conflicting','bad'], retired:['Retired','muted']};
 function vPrefs(){
@@ -168,12 +242,12 @@ function vPrefs(){
   const ps = (many ? D.prefs.filter(p => UI.showRetired || p.status !== 'retired').slice().sort((a, b) => ORDP[a.status] - ORDP[b.status]) : D.prefs).filter(p => p.status !== 'proposed' && p.status !== 'conflicting');
   const proposed = D.prefs.filter(p => p.status === 'proposed' || p.status === 'conflicting'), kind = p => p.rule ? 'house rule' : 'preference';
   const review = proposed.length ? focusReview({ key: 'prefs', label: `Adopt this ${proposed.length > 1 ? 'one' : kind(proposed[0])}?`, items: proposed, done: '',
-    body: p => `<p class="meta"><span class="id">${esc(p.id)}</span><span class="kind">${cap(kind(p))}</span>${p.conflict ? chip(`Conflicts with ${esc(p.conflict)}`, 'bad') : ''}</p><p style="font-weight:600;margin-top:6px">${rich(p.plain || p.text)}</p>${p.plain ? disclosure('Technical detail', `<p>${rich(fileCode(p.text))}</p>`) : ''}<p class="small soft" style="margin-top:6px">${rich(fileCode(p.source))}</p>`,
+    body: p => `<p class="meta"><span class="id">${esc(p.id)}</span><span class="kind">${cap(kind(p))}</span>${p.conflict ? chip(`Conflicts with ${esc(p.conflict)}`, 'bad') : ''}</p><p style="font-weight:600;margin-top:6px">${rich(p.plain || p.text)}</p>${p.plain ? technicalDetail(`<p>${rich(fileCode(p.text))}</p>`) : ''}<p class="small soft" style="margin-top:6px">${rich(fileCode(p.source))}</p>`,
     answers: [{ key: 'a', label: 'Adopt', icon: 'check', primary: true, attrs: p => `data-pref="${p.id}" data-to="adopted"` }, { key: 'n', label: 'Don’t adopt', icon: 'close', attrs: p => `data-pref="${p.id}" data-to="retired"` }] }) : '';
   return `<div class="page">${historyCrumb('decisions')}<div class="head"><h1>Preferences and house rules</h1></div>
   ${review ? `<div style="margin-bottom:22px">${review}</div>` : ''}
   <section class="panel"><table class="reqs"><thead><tr><th>ID</th><th>${mixed ? 'Preference or house rule' : D.prefs.every(p => p.rule) ? 'House rule' : 'Preference'}</th><th>Source</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
-  ${ps.map(p => { const [l,tn] = PSTAT[p.status]; return `<tr><td><span class="id">${esc(p.id)}</span></td><td>${p.plain ? `${rich(p.plain)}${disclosure('Technical detail', `<p>${rich(fileCode(p.text))}</p>`, 'more small')}` : rich(fileCode(p.text))}${mixed && p.rule ? '<span class="small muted kindline">House rule</span>' : ''}${p.conflict ? `<br><span class="small t-bad">Conflicts with ${p.conflict}</span>` : ''}</td><td class="small soft srccol" data-label="Source">${rich(fileCode(p.source))}</td><td data-label="Status">${chip(l, tn === 'muted' ? '' : tn)}</td><td>${p.status === 'adopted' ? `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="retired" aria-label="Retire ${esc(p.id)}">Retire</button>` : p.status !== 'retired' ? `<button class="btn small" type="button" data-pref="${p.id}" data-to="adopted" aria-label="Adopt ${esc(p.id)}">Adopt</button>` : `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="adopted" aria-label="Adopt ${esc(p.id)} again">Adopt again</button>`}</td></tr>`; }).join('')}
+  ${ps.map(p => { const [l,tn] = PSTAT[p.status]; return `<tr><td><span class="id">${esc(p.id)}</span></td><td>${p.plain ? `${rich(p.plain)}${technicalDetail(`<p>${rich(fileCode(p.text))}</p>`)}` : rich(fileCode(p.text))}${mixed && p.rule ? '<span class="small muted kindline">House rule</span>' : ''}${p.conflict ? `<br><span class="small t-bad">Conflicts with ${p.conflict}</span>` : ''}</td><td class="small soft srccol" data-label="Source">${rich(fileCode(p.source))}</td><td data-label="Status">${chip(l, tn === 'muted' ? '' : tn)}</td><td>${p.status === 'adopted' ? `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="retired" aria-label="Retire ${esc(p.id)}">Retire</button>` : p.status !== 'retired' ? `<button class="btn small" type="button" data-pref="${p.id}" data-to="adopted" aria-label="Adopt ${esc(p.id)}">Adopt</button>` : `<button class="btn quiet small" type="button" data-pref="${p.id}" data-to="adopted" aria-label="Adopt ${esc(p.id)} again">Adopt again</button>`}</td></tr>`; }).join('')}
   </tbody></table>${many && retired ? `<p style="padding:12px 18px">${action(`${UI.showRetired ? 'Hide' : 'Show'} retired`, { aria: `${UI.showRetired ? 'Hide' : 'Show'} retired (${retired})`, attrs: 'data-retired="1"' })}</p>` : ''}</section></div>`;
 }
 /* History's Decisions: the ledger, an index beside the decision selected. `#/decisions/<id>` opens it selected. */
@@ -202,18 +276,18 @@ function vDecisions(id, sub){
 const filled = xs => (xs || []).filter(x => !/^(?:not recorded|none|unknown|n\/a)\.?$/i.test(String(x).trim()));
 function decisionDetail(d, alone){
   const options = filled(d.options), [, rt] = REASON[d.reason], rl = reasonLabel(d), comp = D.comps[d.comp], h = alone ? 'h1' : 'h2', st = d.study && (D.studies || []).find(x => x.id === d.study), w = d.withdrawn;
-  const related = [d.feature && `<a href="#/features/${d.feature}/history">Feature: ${rich(feat(d.feature).title)}</a>`, st && `<a href="#/studies/${st.slug}">Study: ${rich(st.question)}</a>`,
-    comp && `<a href="${partHref(d.comp)}">Part: ${rich(comp.title)}</a>`].filter(Boolean);
+  const related = [d.feature && `<a class="btn small" href="#/features/${d.feature}/history">Feature: ${rich(feat(d.feature).title)}</a>`, st && `<a class="btn small" href="#/studies/${st.slug}">Study: ${rich(st.question)}</a>`,
+    comp && `<a class="btn small" href="${partHref(d.comp)}">Part: ${rich(comp.title)}</a>`].filter(Boolean);
   return `<article class="panel detail" aria-labelledby="dt">
     <div class="meta"><span>${esc(d.decided)} · ${esc(d.date)}</span>${rt === 'muted' ? `<span>${rl}</span>` : `${chip(rl, rt)}`}${decStateChip(d)}</div>
     <${h} id="dt" tabindex="-1">${rich(d.title)}</${h}><p class="soft" style="font-size:16px">${rich(d.summary)}</p>
     ${d.status === 'proposed' ? decideRow(d) : ''}
     ${w ? `<p class="small soft" style="margin-top:6px">Withdrawn ${esc(w.date)} by ${w.by === 'you' ? 'you' : w.by === 'client' ? esc(D.project.client || 'your client') : esc(w.by)}${w.why ? `: ${rich(w.why)}` : ''}</p>` : ''}
     ${d.forYou ? `<section><h3>What this means for you</h3><p class="callout">${rich(d.forYou)}</p></section>` : ''}
-    <section><h3>Why</h3>${d.why && d.reason !== 'unknown' ? `<p>${studyRefs(rich(fileCode(d.why)))}</p>${d.whyFrom ? `<p class="small soft" style="margin-top:4px">${rich(fileCode(d.whyFrom))}</p>` : ''}` : `<p class="soft">If you know why, add it.</p><div class="actions" style="margin-top:10px">${action('Add reason', { href: `#/decisions/review/${d.id}` })}</div>`}</section>
+    ${d.why && d.reason !== 'unknown' ? `<section><h3>Why</h3><p>${studyRefs(rich(fileCode(d.why)))}</p>${d.whyFrom ? `<p class="small soft" style="margin-top:4px">${rich(fileCode(d.whyFrom))}</p>` : ''}</section>` : `<section><a class="btn small" href="#/decisions/review/${d.id}">Add reason</a></section>`}
     ${options.length ? `<section><h3>Other options considered</h3><ul style="margin:0;padding-left:18px">${options.map(o => `<li>${rich(o)}</li>`).join('')}</ul></section>` : ''}
     ${filled(d.revisit).length ? `<section><h3>Revisit if</h3>${d.revisit.length > 1 ? `<ul style="margin:0;padding-left:18px">${d.revisit.map(x => `<li>${rich(x)}</li>`).join('')}</ul>` : `<p>${rich(d.revisit[0])}</p>`}</section>` : ''}
-    ${d.technical ? `${disclosure('Technical detail', richBlock(d.technical))}` : ''}
+    ${d.technical ? technicalDetail(richBlock(d.technical)) : ''}
     ${related.length ? `<section><h3>Related</h3><div class="trail">${related.join('')}</div></section>` : ''}
   </article>`;
 }

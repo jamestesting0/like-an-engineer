@@ -42,13 +42,13 @@ def unchanged(path, seen: str | None) -> None:
                        "check it and try again.")
 
 
-def run(store: Store, data: dict) -> str:
-    """Do one action and return the plain message for the page. Raises LaeError with a plain reason."""
+def run(store: Store, data: dict) -> str | dict[str, str]:
     a = data.get("action")
     before = record_files(store.p)
     if data.get("rev"):
         unchanged(target_file(store, data), data["rev"])
     msg = "Saved"
+    record = None
     queued = "Saved · waiting for agent"
     if a == "answer":
         qid, text = data["id"], data.get("answer", "").strip()
@@ -178,16 +178,20 @@ def run(store: Store, data: dict) -> str:
         st.inbox_add(store, "idea", title, "owner", feature.key)
         msg = queued
     elif a == "incident":
-        from ..store import LOG_SECTIONS, create_dated
+        from ..store import INCIDENT_SECTIONS, create_dated
+        text = data["text"].strip()
+        if not text:
+            raise LaeError("Say what happened.")
         image = save_image(store, "incident", data.get("image"))
-        doc = create_dated(store, "LOG", "log", data["text"][:80],
-                           {"kind": "log", "type": ["incident"], "outcome": "in-progress", "origin": "work", "summary": data["text"],
+        doc = create_dated(store, "LOG", "log", " ".join(text.split())[:80],
+                           {"kind": "log", "type": ["incident"], "outcome": "in-progress", "origin": "work", "summary": text,
                             "features": [], "delivers": [], "checked": [], "evidence": [], "reported_by": "owner",
                             "on": data.get("on") or "unsure", "started": ids.now_iso()}
-                           | ({"image": image} if image else {}), LOG_SECTIONS, monthly=True)
-        doc.set_section("What happened", data["text"] + (f"\n\nScreenshot: .lae/attachments/{image}" if image else ""))
+                           | ({"image": image} if image else {}), INCIDENT_SECTIONS, monthly=True)
+        doc.set_section("What happened", text)
         doc.save()
-        st.inbox_add(store, "problem", data["text"], "owner", doc.meta["id"])
+        record = doc.meta["id"]
+        st.inbox_add(store, "problem", text, "owner", record)
         msg = queued
     elif a == "report-sent":
         from ..views import save_sent_report
@@ -218,8 +222,15 @@ def run(store: Store, data: dict) -> str:
         raise LaeError(f"Unknown action `{a}`.")
     after = record_files(store.p)
     written = [store.p.root / rel for rel in before.keys() | after.keys() if before.get(rel) != after.get(rel)]
-    record_commit(store, written, f"web app: {a} {data.get('id') or data.get('key') or ''}".strip())
-    return msg
+    try:
+        record_commit(store, written, f"web app: {a} {data.get('id') or data.get('key') or ''}".strip())
+    except LaeError:
+        if not record:
+            raise
+        pending = store.p.local / "pending-records.json"
+        write_json(pending, sorted(set(read_json(pending, [])) | {store.p.rel(path) for path in written}))
+        msg = "Report saved · checkpoint pending"
+    return {"message": msg, "record": record} if record else msg
 
 
 def workflow_action(store: Store, a: str, data: dict) -> str:

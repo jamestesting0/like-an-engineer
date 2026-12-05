@@ -87,8 +87,6 @@ function ownerWords(s, {commands = false} = {}){
 }
 // The same, rendered, with the names as a quiet aside at the end.
 const ownerRich = (s, opts) => { const [t, ids] = ownerWords(s, opts); return rich(t) + (ids.length ? ` <span class="incode">In the code: ${ids.map(x => codeHtml(esc(x))).join(', ')}</span>` : ''); };
-// A record's section as written: "- " and "1." lines as lists (an indented one under the item above it), "### " lines
-// as small headings, a ``` block as its commands behind a disclosure where it stands, the other lines as paragraphs.
 const richBlock = s => { let out = '', list = null, fence = null, said = '';
   const li = x => `<li>${rich(x.text)}${x.sub.length ? `<ul class="blocklist">${x.sub.map(y => `<li>${rich(y)}</li>`).join('')}</ul>` : ''}</li>`;
   const flush = () => { if (list) out += `<${list.type} class="blocklist rb">${list.items.map(li).join('')}</${list.type}>`; list = null; };
@@ -108,13 +106,12 @@ const richBlock = s => { let out = '', list = null, fence = null, said = '';
 // commands that run), a line that continues one (after "\") indented without it, a "#" note as it is.
 // `said`: what the commands do (the line before them), so each block's Copy says which commands it copies.
 function cmdBlock(lines, said = ''){
-  let html = '', cont = false, n = 0;
+  let html = '', cont = false;
   for (const c of lines) { const note = c.startsWith('#'), kind = note ? 'note' : cont ? 'cont' : 'cmd';
     // Each word whole (a flag like --max-connections=200 never splits at its hyphens); lines wrap only at spaces.
     // A closing "\" stays with the word before it, never wrapped onto a line of its own.
-    if (kind === 'cmd') n++;
     html += `<span class="${kind}">${c.replace(/ \\$/, '\u00a0\\').split(' ').map(w => `<span class="w">${esc(w).replace(/\u00a0/g, ' ')}</span>`).join(' ')}</span>`; cont = !note && /\\$/.test(c); }
-  return `${disclosure(n > 1 ? 'Exact commands' : 'Exact command', `<div class="cmdwrap"><pre class="cmds">${html}</pre>${iconButton('copy', said ? `Copy the commands: ${esc(said)}` : 'Copy the command', 'data-copy-cmds="1"')}</div>`, 'more rb')}`;
+  return `<div class="cmdwrap rb"><pre class="cmds">${html}</pre>${iconButton('copy', said ? `Copy the commands: ${esc(said)}` : 'Copy commands', 'data-copy-cmds="1"')}</div>`;
 }
 // A guide section written as labelled paragraphs or items ("**Runtime.** Python 3.12", "- **Settings:** …"): a row per
 // label, the label in a narrow column and one plain sentence beside it; everything else the agent wrote for that label
@@ -156,6 +153,7 @@ function leadOf(md){
   return [lead, [restPara, ...after].join('\n').trim()];
 }
 function guideBlock(s){
+  if (/^\s*```/m.test(s)) return richBlock(s);
   const lead = [], rows = [];
   for (const line of String(s ?? '').split('\n')) {
     const m = !/^\s/.test(line) && line.match(LABEL);
@@ -165,7 +163,7 @@ function guideBlock(s){
   }
   if (rows.length < 2) {
     // One long paragraph without labels (Going live, often) leads with its first sentence too; the rest behind Details.
-    const para = !/```|^\s*(?:[-*]|\d+[.)])\s/m.test(s) && String(s ?? '').trim().split(/\n\s*\n/).length === 1 && String(s ?? '').length > 280;
+    const para = !/^\s*(?:[-*]|\d+[.)])\s/m.test(s) && String(s ?? '').trim().split(/\n\s*\n/).length === 1 && String(s ?? '').length > 280;
     const [first, rest] = para ? leadOf(String(s)) : ['', ''];
     return rest ? `<p class="rb">${rich(first)}</p>${disclosure('Details', richBlock(rest))}` : richBlock(s);
   }
@@ -250,15 +248,18 @@ function needs(){
 const missingReasons = () => D.decisions.filter(d => d.reason === 'unknown');
 
 /* ===== UI state (preserved across navigation) ===== */
+const FLOWS_PER_PAGE = 24;
 const UI = {
   coll:{
     activity:{q:'', sort:'date', dir:'desc', type:'all', month:'all', feature:'all'},
     history:{q:'', sort:'date', dir:'desc'},
+    incidents:{q:'', sort:'date', dir:'desc', status:'all'},
+    flows:{q:'', sort:'title', dir:'asc', group:'all'},
     decisions:{q:'', sort:'date', dir:'desc', reason:'all', by:'all', feature:'all'},
     reqs:{q:'', sort:'id', dir:'asc', status:'all', feature:'all', agreement:'all'}
   },
-  visit:false, since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, mapView:matchMedia('(max-width: 599px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, studyAll:{}, studyPick:{}, studyAside:null, decNot:null, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
-  openQ:new Set(), openGroups:{}, shots:{}, review:{}, collSheet:{}, reqFilter:{}, reqLimit:{}, actLimit:20, histLimit:30, allLimit:50, decLimit:30, historyFilter:null, showReplaced:false, showRetired:false, learnedAll:false
+  flowLimit:FLOWS_PER_PAGE, visit:false, since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, mapView:matchMedia('(max-width: 599px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, studyAll:{}, studyPick:{}, studyAside:null, decNot:null, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
+  openQ:new Set(), openGroups:{}, shots:{}, review:{}, collSheet:{}, reqFilter:{}, reqLimit:{}, actLimit:20, histLimit:30, incidentLimit:20, allLimit:50, decLimit:30, historyFilter:null, showReplaced:false, showRetired:false, learnedAll:false
 };
 // A study's chosen step, and Show all steps, are kept in the browser tab: a refresh keeps them, as a workflow's page does.
 const STUDYKEEP = 'lae-studies';
@@ -302,7 +303,8 @@ function buildColl(){ COLL = {
   activity:{sorts:[['date','Date'],['type','Type'],['title','Title']], filters:[['type','Type',[['all','All types'],...[...new Set(D.log.map(l => l.type))].sort().map(t => [t, t])]],['month','Month',[['all','All months'],...[...new Set(D.log.map(l => l.date.slice(0, 7)))].sort().reverse().map(m => [m, monthName(m)])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'activity', noun:['piece of work','pieces of work']},
   decisions:{sorts:[['date','Date'],['title','Title']], filters:[['reason','Reason',[['all','All reasons'],['given','Given at the time'],['study','From a study'],['added-later','Added later'],['agent-draft','Agent draft'],['unknown','Original reason unknown']]],['by','Decided by',[['all','Anyone'],['agent','Agent'],['you','You'],['client', D.project.client || 'Client']]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'decisions', noun:['decision']},
   reqs:{sorts:[['id','ID'],['status','Status'],['feature','Feature']], filters:[['status','Status',[['all','All statuses'],...ORDER.map(k => [k, ST[k].label])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]],['agreement','Agreed or not',[['all','Agreed or not'],['agreed','Agreed'],['draft','Not agreed yet'],['changed','Changed since agreed'],['learned','Built before LAE']]]], label:'requirements', noun:['requirement']},
-  history:{sorts:[['date','Date'],['title','Title']], filters:[], label:'history', noun:['item']}
+  history:{sorts:[['date','Date'],['title','Title']], filters:[], label:'history', noun:['item']},
+  incidents:{sorts:[['date','Date'],['title','Title']], filters:[['status','Status',[['all','All'],['open','Open'],['closed','Closed']]]], label:'incidents', noun:['incident'], alwaysFilter:true}
 };
   // A filter offers only values the records have, and a filter with one value left offers no choice, so it goes.
   const has = {activity:[D.log, {type:l => l.type, month:l => l.date.slice(0, 7), feature:l => l.feature}], decisions:[D.decisions, {reason:d => d.reason, by:d => d.by, feature:d => d.feature}],

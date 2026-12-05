@@ -62,6 +62,8 @@ The record keeps six things, and the page shows them in this order: the recommen
 
 Optional: **Try it**, a small demonstration, only when changing an assumption changes which option wins; **What changes**, the parts of the system that would change, linked to the map; **Questions** on any step, answered in place.
 
+An explain study can set `practice: true` for a source-backed exercise. Its sandboxed demonstration appears before the walkthrough and evidence so the reader can try the exercise first. Label the scenario as practice and describe what the source checks separately from any observed result.
+
 **Evidence kinds:**
 - **From the docs · opened <date>**: a page the agent opened in full in this research. A search snippet, a summary by a fetch tool, or memory is not this.
 - **Measured · reported**: the agent ran something and recorded it as an *experiment* log entry. It reads **Measured** only when a recognised test runner's receipt backs it (D28), and only for the claim that test actually tests.
