@@ -165,7 +165,7 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
   for (const f of main.querySelectorAll('input[placeholder], textarea[placeholder]')) if (!f.value && vis(f) && shown(f)) { const s = getComputedStyle(f, '::placeholder'); contrast(f, s.color, s, 'placeholder '); }
 
   // 3. One height per row, centres in line. (A heading or row that is itself a button, the Files tab's, is a row.)
-  const isControl = el => el.matches('input:not([type=radio]):not([type=checkbox]):not([type=file]):not([type=hidden]), select, button:not(.linkbtn):not(.fpart-t):not(.fsec-t):not(.rowlink), a.btn, .segc, .chipbtn') && !el.closest('.segc > *, .canvas, svg, .flowwrap') && vis(el) && shown(el);
+  const isControl = el => el.matches('input:not([type=radio]):not([type=checkbox]):not([type=file]):not([type=hidden]), select, button:not(.linkbtn):not(.fpart-t):not(.fsec-t):not(.frow):not(.rowlink), a.btn, .segc, .chipbtn') && !el.closest('.segc > *, .canvas, svg, .flowwrap') && vis(el) && shown(el);
   const unit = el => isControl(el) ? el : (() => { const cs = [...el.querySelectorAll('*')].filter(isControl); return cs.length && getComputedStyle(el).display.includes('flex') && el.matches('.sortgrp, .segc') ? el : null; })();
   for (const box of main.querySelectorAll('*')) { const d = getComputedStyle(box).display; if (!/flex|grid/.test(d) || !vis(box) || diagram(box)) continue;
     const kids = [...box.children].map(unit).filter(Boolean); if (kids.length < 2) continue;

@@ -715,6 +715,8 @@ body.fullmap .mapgrid>#compdetail.more{-webkit-mask-image:linear-gradient(#000 c
   .conns details.crow>.cmap{opacity:0;transition:opacity .12s}
   .conns details.crow:hover>.cmap,.conns details.crow:focus-within>.cmap{opacity:1}
   .fpart-h:hover>.btn.icon,.fpart-h:focus-within>.btn.icon{opacity:1}
+  .fline>.file-map{opacity:0;transition:opacity .12s}
+  .fline:hover>.file-map,.fline:focus-within>.file-map{opacity:1}
 }
 details.under{margin:2px 0 0 18px;font-size:13px;color:var(--ink2)}
 details.under summary{cursor:pointer;color:var(--ink3)}
@@ -781,7 +783,8 @@ ul.cando>li::before{content:'·';display:inline-block;width:12px;text-indent:0;c
 .fdir .fr{font-weight:400;color:var(--ink2)}
 .flist{list-style:none;margin:0;padding:0}
 .flist>li{border-top:1px solid var(--line2)}
-.fline{display:flex;align-items:center;gap:8px}
+/* A file's row and its map button: the button sits on the row's first line, however far the row wraps. */
+.fline{display:flex;align-items:flex-start;gap:8px}
 .frow{position:relative;display:grid;flex:1;min-width:0;min-height:var(--ctl);grid-template-columns:minmax(170px,300px) minmax(0,1fr);align-content:center;align-items:baseline;gap:4px 18px;padding:12px 30px 12px 0;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
 .frow:hover{background:var(--neutral-soft)}
 .frow .fcopy{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);color:var(--ink2)}
