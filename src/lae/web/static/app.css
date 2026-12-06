@@ -641,6 +641,19 @@ details.tech{margin-top:20px}
 .keychip{flex:none;min-width:30px;box-sizing:border-box;text-align:center;padding:0 6px;border-radius:999px;background:var(--neutral-soft);font-size:var(--fs-meta)}
 .keyused{flex:none;padding:0 6px;border-radius:9px;background:var(--sunk);color:var(--ink2);font-size:var(--fs-meta);white-space:nowrap}
 .mband-t{position:absolute;margin:0;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3);white-space:nowrap}
+/* The whole system's lanes (map.md, Shape): a title in the gutter left of each, a quiet rule between two. */
+.mlane-t{position:absolute;margin:0;width:80px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3)}
+.mlane-sep{position:absolute;height:0;border-top:1px dashed var(--line)}
+.mbox.slim .ms{display:none}
+/* What a part reaches, one column per lane (map.md, Shape). */
+.reach{margin:16px 0 4px}
+.reach h3{margin:0 0 8px}
+.reachcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));border:1px solid var(--line);border-radius:10px}
+.reachcols>div{padding:10px 12px;min-width:0}
+.reachcols>div+div{border-left:1px solid var(--line)}
+.reachcols h4{margin:0 0 8px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3)}
+.reachchips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+@media (max-width:599px){.reachcols{grid-template-columns:minmax(0,1fr)}.reachcols>div+div{border-left:0;border-top:1px solid var(--line)}}
 .canvas.focus .mlabel{display:none}
 .mchips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 14px 10px;font-size:13px}
 .mchipband{padding-top:8px;background:var(--canvas);border-top:1px solid var(--line2)}

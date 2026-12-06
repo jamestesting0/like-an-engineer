@@ -284,5 +284,40 @@ if (LARGE) {
       ...(out.focus ? { focusLines: fans.lines, focusMaxCrossings: fans.crossings, focusMaxBends: fans.maxBends, focusNearest: fans.nearest, focusNearestDown: fans.nearestDown, focusAcross: fans.across, focusClosestEnds: fans.closestEnds } : {}) };
   }
 }
+// A map sorted into layers (map.md, Shape), as the page draws its whole system: one row per lane, top to bottom, each
+// lane's boxes level with one another and right of the titles' gutter, only lines to the next lane down drawn, and
+// those as cleanly as any level's; it shows on a 1440 × 900 window's canvas without focus mode's grid.
+{
+  const part = (layer, deps = [], role = 'internal') => ({title: layer, parent: null, layer, role, support: layer === 'support', deps});
+  const comps = {
+    pages: part('entry', [['features', 'sends orders to'], ['database', 'reads menus from']]),
+    features: part('logic', [['rules', 'prices with'], ['database', 'saves orders in'], ['payments', 'charges through'], ['emails', 'emails through']]),
+    rules: part('logic'), database: part('data', [['postgres', 'stores in']]), payments: part('data', [['stripe', 'charges cards in']]),
+    emails: part('data', [['resend', 'sends through']]), postgres: part('service', [], 'service'), stripe: part('service', [], 'service'),
+    resend: part('service', [], 'service'), startup: part('setup', [['pages', 'starts']]), tests: part('support', [['features', 'checks']], 'support'),
+  };
+  const G = level(comps, 'root'), fail = [];
+  if (JSON.stringify((G.lanes || []).map(l => l.key)) !== JSON.stringify(['entry', 'logic', 'data', 'service'])) fail.push(`lanes ${JSON.stringify(G.lanes)}`);
+  const lane = id => G.lanes.findIndex(l => l.ids.includes(id));
+  if (G.lines.some(e => lane(e.to) - lane(e.from) !== 1)) fail.push('a line drawn that skips a lane or stays in one');
+  if (!G.support.includes('startup') || !G.support.includes('tests')) fail.push('setup and support are not behind the scenes');
+  const core = {nodes: G.core.map(id => ({...box(id, 180, 60), rank: G.rank(id)})), edges: G.lines.map(e => ({id: e.id, from: e.from, to: e.to, lw: 0, lh: 0}))};
+  const rows = [{key: 'support', title: 'Behind the scenes', nodes: G.support.map(id => box(id, 160, 50)), edges: []}];
+  const L = readable({core, rows}, {view: [740, 610], pad: 20, lanes: G.lanes, dirs: ['TB']});
+  if (L.focus) fail.push('fell back to focus mode');
+  else {
+    const m = measure(core, {boxes: Object.fromEntries(G.core.map(id => [id, L.boxes[id]])), edges: L.edges});
+    fail.push(...m.problems);
+    G.lanes.forEach((l, i) => {
+      if (new Set(l.ids.map(id => L.boxes[id].y)).size > 1) fail.push(`lane ${l.key}'s boxes aren't level`);
+      const next = G.lanes[i + 1];
+      if (next && Math.max(...l.ids.map(id => L.boxes[id].y + L.boxes[id].h)) >= Math.min(...next.ids.map(id => L.boxes[id].y))) fail.push(`lane ${l.key} runs into the next`);
+    });
+    if (Object.values(L.boxes).some(b => b.x < 80)) fail.push('a box sits in the titles\' gutter');
+    if ((L.lanes || []).map(l => l.title).join('|') !== 'Ways in|What it does|Storage and connections|Outside services|Behind the scenes') fail.push(`lane titles ${JSON.stringify(L.lanes)}`);
+  }
+  report.lanes = {zoom: L.zoom, focus: L.focus};
+  if (fail.length) report.failures.push({name: 'lanes', fail: fail.slice(0, 8)});
+}
 console.log(JSON.stringify(report, null, 1));
 process.exit(report.failures.length ? 1 : 0);

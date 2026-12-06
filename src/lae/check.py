@@ -226,9 +226,6 @@ GENERIC_NAMES = {"utils", "utilities", "helpers", "core", "common", "misc", "mis
 # Connection labels that say only that two parts are connected, not what one does with the other.
 VAGUE_LABELS = {"uses", "use", "calls", "call", "depends on", "depend on", "talks to", "connects to", "interacts with",
                 "communicates with", "relies on", "related to", "linked to", "accesses"}
-# Parts that sit at the top beside the areas rather than being areas: outside services (`external` in older maps) and
-# support.
-BESIDE_AREAS = ("service", "external", "support")
 
 
 def _names_a_file(text: str, files: list[str]) -> bool:
@@ -248,7 +245,7 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
     labelled with what one part does with the other, each file in exactly one leaf part, and flows that follow the
     map's connections. Only a connection to a part that doesn't exist, a parent that doesn't, a part inside itself, or
     more than 12 parts in one place is an error; the rest are warnings, each with what to do."""
-    from .mapping import ROLES, connections, coverage, file_roles, flow_steps, is_source, key_files, owners
+    from .mapping import LANES, LAYERS, ROLES, connections, coverage, file_roles, flow_steps, is_source, key_files, layer_of, owners
     errors: list[str] = []
     warnings: list[str] = []
     parts = {p.meta.get("id"): p for p in store.parts}
@@ -307,14 +304,41 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
             warnings.append(f"{where[pid]}: it sits {level[pid]} levels deep among the tests and other support parts; "
                             "they go one support area at the top with one part inside it per area they check, and no "
                             "deeper: fold it into its parent part.")
-    areas = [pid for pid in children.get(None, []) if parts[pid].meta.get("role") not in BESIDE_AREAS]
-    if len(areas) > 7:
-        warnings.append(f"The map has {len(areas)} parts at the top; group them into 3–7 areas named by what they do for "
-                        "people (an area is a part with its parts inside it: `lae new part … --parent <area>`).")
+    # The top level is sorted into layers (map.md, Shape): what the software is made of, by kind, from the ways in down
+    # to the outside services.
+    top = children.get(None, [])
+    for pid, p in parts.items():
+        layer = p.meta.get("layer")
+        if layer and layer not in LAYERS:
+            warnings.append(f"{where[pid]}: its layer `{layer}` isn't one LAE knows: "
+                            + "; ".join(f"`{k}` ({v})" for k, v in LAYERS.items()) + ".")
+        elif layer and pid not in top:
+            warnings.append(f"{where[pid]}: only a part at the top takes `layer:`; the parts inside one are in its lane. "
+                            "Remove it.")
+    unsorted = [pid for pid in top if not layer_of(parts[pid].meta)]
+    if unsorted and len(unsorted) < len(top) and any(parts[pid].meta.get("layer") for pid in top):
+        warnings.append(f"{len(unsorted)} part(s) at the top have no `layer:` ({', '.join(unsorted[:6])}"
+                        f"{' …' if len(unsorted) > 6 else ''}), so the whole-system picture can't place them; give each "
+                        "one: " + ", ".join(LAYERS) + " (map.md, Shape).")
+    elif unsorted:
+        warnings.append("The map's top level isn't sorted into layers: give each part at the top a `layer:` ("
+                        + ", ".join(LAYERS) + "), so the whole system reads from the ways in down to the outside services. "
+                        "`lae map imports` shows the code's own layers (map.md, Shape and Reworking the map).")
+    for lane in LANES:
+        mine = [pid for pid in top if layer_of(parts[pid].meta) == lane]
+        if len(mine) > 6 and lane != "service":
+            warnings.append(f"{len(mine)} parts sit at the top in the `{lane}` layer; group them into at most 6 (an area "
+                            "is a part with its parts inside it: `lae new part … --parent <area>`).")
     for parent, kids in children.items():
         if parent is None:
             continue
         name = f"{where[parent]}: {len(kids)} parts sit directly inside it"
+        # The ways in are many groups side by side (one per command group, route or page section), with no connections
+        # between them to follow: more of them still read at once.
+        if parent in top and layer_of(parts[parent].meta) == "entry":
+            if len(kids) > 30:
+                warnings.append(f"{name}; group the smaller command groups or pages into one part.")
+            continue
         if len(kids) > 12:
             errors.append(f"{name}; more than 12 can't be read at once. Group them into 2–8 parts with their own level.")
         elif len(kids) > 9:

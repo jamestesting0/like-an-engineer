@@ -8,7 +8,8 @@
    - a part used only by parts in those rows, and using nothing else, joins their row (a database the shared records
      use, a code host the tests use);
    - parts outside the scope aren't boxes: their connections are counted per outside part, for chips above the canvas;
-   - `lead`: the part the level opens on, the graph's part with the most connections here.
+   - `lead`: the part the level opens on, the graph's part with the most connections here;
+   - `lanes`: on the whole system of a map sorted into layers, the graph's parts by lane, one row each.
    Pure: the page loads it (window.MapScope); the tests run it under node: require('./mapscope.js'). */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -28,6 +29,9 @@
     if (!reads(words[0])) return n === 1 ? 'uses' : `${n}\u00a0links`;
     return n === 1 ? words[0] : `${words[0]}\u00a0·\u00a0${n}`;
   }
+  // The whole system's lanes (map.md, Shape), top to bottom, by the parts' `layer`.
+  const LANES = ['entry', 'logic', 'data', 'service'];
+  const LANE_TITLES = {entry: 'Ways in', logic: 'What it does', data: 'Storage and connections', service: 'Outside services'};
   function tree(comps) {
     const parentOf = id => { const p = comps[id] && comps[id].parent; return p && comps[p] ? p : 'root'; };
     const kids = new Map();
@@ -71,11 +75,15 @@
     }
 
     const ins = m => inner.filter(e => e.to === m).map(e => e.from), outs = m => inner.filter(e => e.from === m).map(e => e.to);
-    const support = new Set(lineage(scope).some(x => comps[x].support) ? [] : members.filter(m => comps[m].support));
+    // The whole system of a map sorted into layers (map.md, Shape) is drawn in lanes, from the ways in down to the
+    // outside services; startup, settings and support sit behind the scenes, in the row under them.
+    const layered = scope === 'root' && members.some(m => ['entry', 'logic', 'data'].includes(comps[m].layer));
+    const behind = m => comps[m].support || (layered && ['setup', 'support'].includes(comps[m].layer));
+    const support = new Set(lineage(scope).some(x => comps[x].support) ? [] : members.filter(behind));
     const eligible = members.filter(m => comps[m].role !== 'service' && !support.has(m));
     // Shared means underneath: used by many siblings while using few of them. A busy area that both uses and is used
-    // by its neighbours stays in the graph.
-    const shared = new Set(members.filter(m => {
+    // by its neighbours stays in the graph. The lanes already say what sits underneath.
+    const shared = new Set(layered ? [] : members.filter(m => {
       if (support.has(m)) return false;
       const users = ins(m).filter(u => eligible.includes(u)), pool = eligible.filter(x => x !== m).length;
       return users.length >= 3 && users.length >= pool / 2 && outs(m).filter(u => eligible.includes(u)).length <= users.length / 3;
@@ -92,8 +100,13 @@
     // A level made only of those rows is simply drawn as a graph.
     if (order.every(quiet)) { shared.clear(); support.clear(); }
     const core = order.filter(m => !quiet(m)), band = m => shared.has(m) ? 'shared' : support.has(m) ? 'support' : 'core';
-    // Drawn: connections within the graph, and within one row. The rest show when one of their ends is selected.
-    edges.forEach(e => { e.drawn = !e.out && band(e.from) === band(e.to); });
+    // Drawn: connections within the graph, and within one row. The rest show when one of their ends is selected. In
+    // lanes, only those to the next lane down are drawn: the picture reads as layers handing work down, and a line
+    // within a lane (Features and the Rules they share) or past one (the commands straight to the database) shows when
+    // either end is chosen.
+    const laneOf = m => Math.max(0, LANES.indexOf(comps[m].role === 'service' ? 'service' : comps[m].layer || 'logic'));
+    const step = e => !layered || laneOf(e.to) - laneOf(e.from) === 1;
+    edges.forEach(e => { e.drawn = !e.out && band(e.from) === band(e.to) && step(e); });
     // Two parts that use each other are one line with an arrowhead at each end, running the way most of it goes.
     const lines = [];
     edges.filter(e => e.drawn).forEach(e => {
@@ -130,9 +143,16 @@
           if (!out.has(ra.id + '>' + u)) out.set(ra.id + '>' + u, {by: ra.id, via: ru.id, part: u}); }); });
       return [...out.values()];
     };
-    return {scope, members: order, core, shared: order.filter(m => shared.has(m)), support: order.filter(m => support.has(m)),
+    // Each lane's parts in one row, top to bottom. `rank`: its row, counted in twos as the layout's ranks are.
+    let lanes = null, rank = () => undefined;
+    if (layered) {
+      lanes = LANES.map((key, i) => ({key, title: LANE_TITLES[key], ids: core.filter(m => laneOf(m) === i)})).filter(l => l.ids.length);
+      const at = new Map(lanes.flatMap((l, i) => l.ids.map(m => [m, 2 * i])));
+      rank = m => at.get(m);
+    }
+    return {scope, members: order, core, shared: order.filter(m => shared.has(m)), support: order.filter(m => support.has(m)), lanes, rank,
       band, edges, lines, lead, through, usedBy: m => new Set([...ins(m), ...through(m).map(t => t.by)]).size, usedDirect: m => ins(m).length, outside: {uses: chips('uses'), usedBy: chips('usedBy')}};
   }
 
-  return {level, label, tree};
+  return {level, label, tree, LANE_TITLES};
 });

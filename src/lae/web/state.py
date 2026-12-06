@@ -607,7 +607,7 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
     files with what each is responsible for, and the files each part holds: each file under its one owner
     (mapping.owners), so every file is listed once. `unmapped`: the files on no part (coverage.report)."""
     from ..detect import line_group
-    from ..mapping import connections, effective_paths, file_roles, files_of, is_fresh, key_files, owners
+    from ..mapping import connections, effective_paths, file_roles, files_of, is_fresh, key_files, layer_of, owners
     comps = {}
     parts = {p.meta["id"]: p for p in store.parts}
     # A part renamed with `lae map rename` keeps its old ids as aliases; older records still name it by them. An old
@@ -669,7 +669,11 @@ def map_state(store: Store, unmapped: list[str]) -> tuple[dict, dict]:
         # What Key files say about each file, by the rule `lae map files` uses: its own line or its folder's, or none needed.
         roles = {r["path"]: r for r in file_roles(store, part, owned[pid])}
         parent = m.get("parent")
+        top = lineage(pid)[-1]
         comps[pid] = {"title": m.get("title"), "parent": parent, "role": m.get("role") or "internal", "support": pid in support,
+                      # Its lane in the whole-system picture (map.md, Shape): its own layer, or the layer of the part at
+                      # the top it sits in.
+                      "layer": layer_of(parts[top].meta),
                       "kind": {"service": f"Outside service · {m.get('service') or ''}".strip(" ·"), "planned": "Planned"}
                       .get(m.get("role"), f"Inside {parts[parent].meta.get('title')}" if parent in parts else "Part of your project"),
                       "summary": m.get("summary") or first(part.section("What it does")),

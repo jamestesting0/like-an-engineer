@@ -33,8 +33,15 @@ FLOW = """1. [order-page] Picks a cake and presses Order.
 """
 
 
-def write_part(repo, pid, title, parent, role, paths, depends_on, key_files, summary="Does one job for the shop."):
+# The fixture's parts at the top, by layer (map.md, Shape): the order pages are the way in, the kitchen what it does.
+TOP_LAYERS = {"ordering": "entry", "kitchen": "logic"}
+
+
+def write_part(repo, pid, title, parent, role, paths, depends_on, key_files, summary="Does one job for the shop.",
+               layer=None):
+    layer = TOP_LAYERS.get(pid) if layer is None and parent is None else layer
     meta = {"kind": "part", "id": pid, "title": title, "parent": parent, "role": role, "service": "",
+            **({"layer": layer} if layer else {}),
             "summary": summary, "paths": paths, "depends_on": depends_on, "reviewed": {}}
     repo.write(f".lae/map/parts/{pid}.md", "---\n" + yaml.safe_dump(meta, sort_keys=False, allow_unicode=True) + "---\n"
                "## What it does\nIts one job for the shop.\n\n## How it works\n\n## Key files\n" + key_files + "\n## Watch out for\n")
@@ -80,11 +87,11 @@ def part(repo, pid, **changes):
     write_part(repo, pid, **spec)
 
 
-def many_parts(repo, n, parent="kitchen", prefix="station"):
+def many_parts(repo, n, parent="kitchen", prefix="station", layer=None):
     for i in range(n):
         add_files(repo, f"kitchen/{prefix}{i}.py")
         write_part(repo, f"{prefix}-{i}", f"Station {chr(65 + i)}", parent, "internal", [f"kitchen/{prefix}{i}.py"], [],
-                   f"- kitchen/{prefix}{i}.py — runs station {i}\n")
+                   f"- kitchen/{prefix}{i}.py — runs station {i}\n", layer=layer)
 
 
 def nested(repo, depth):
@@ -125,7 +132,16 @@ CASES = [
      lambda r: (part(r, "packing", parent="ordering"), part(r, "baking-list", depends_on=[])), "only one part (baking-list)"),
     ("more than 3 levels", "warn", lambda r: (nested(r, 2), two_children(r, "packing"), two_children(r, "box-0")),
      "box-1.md: it is 4 levels deep"),
-    ("more than 7 areas at the top", "warn", lambda r: many_parts(r, 6, parent=None), "8 parts at the top"),
+    # Layers (map.md, Shape)
+    ("a map whose top isn't sorted into layers", "warn",
+     lambda r: (part(r, "ordering", layer=""), part(r, "kitchen", layer="")), "top level isn't sorted into layers"),
+    ("a part at the top without a layer", "warn", lambda r: many_parts(r, 2, parent=None),
+     "2 part(s) at the top have no `layer:` (station-0, station-1)"),
+    ("a layer LAE doesn't know", "warn", lambda r: part(r, "kitchen", layer="backend"), "its layer `backend` isn't one LAE knows"),
+    ("a layer on a part inside another", "warn", lambda r: part(r, "packing", layer="logic"),
+     "only a part at the top takes `layer:`"),
+    ("more than 6 parts at the top in one layer", "warn", lambda r: many_parts(r, 6, parent=None, layer="logic"),
+     "7 parts sit at the top in the `logic` layer"),
     ("a big part with no parts inside", "warn",
      lambda r: (add_files(r, *[f"kitchen/pack/step{i}.py" for i in range(26)]),
                 part(r, "packing", paths=["kitchen/pack.py", "kitchen/pack/**"])), "27 source files and no parts inside it"),
@@ -182,6 +198,16 @@ def test_each_map_rule_says_what_is_wrong_and_how_to_fix_it(mapped, severity, br
     lines = map_lines(mapped, ok=severity != "ERROR")
     hits = [line for line in lines if expected in line]
     assert hits and all(line.startswith(severity) for line in hits), lines
+
+
+def test_the_ways_in_may_hold_many_groups_side_by_side(mapped):
+    """A program's commands can come in 20 or more groups (one per first word), none connected to another: the way in holds
+    them all, where any other part with more than 12 inside would be refused."""
+    many_parts(mapped, 16, parent="ordering", prefix="group")
+    lines = map_lines(mapped)
+    assert not [line for line in lines if "ordering.md" in line and "sit directly inside it" in line], lines
+    many_parts(mapped, 16, parent="ordering", prefix="more")
+    assert any("ordering.md: 34 parts sit directly inside it" in line and line.startswith("warn") for line in map_lines(mapped))
 
 
 def test_a_plan_naming_a_part_not_on_the_map_is_flagged(mapped):
@@ -315,9 +341,11 @@ def test_pictures_and_support_parts_dont_count_toward_a_parts_size(mapped):
     assert [line for line in map_lines(mapped) if "27 source files and no parts inside it" in line]
 
 
-def test_support_and_outside_parts_sit_at_the_top_beside_seven_areas(mapped):
-    many_parts(mapped, 5, parent=None)
+def test_support_and_outside_parts_sit_at_the_top_beside_six_in_a_lane(mapped):
+    """Tests and outside services take their layer from their role and don't count toward a lane's six."""
+    many_parts(mapped, 5, parent=None, layer="logic")
     write_part(mapped, "tests", "Tests", None, "support", [], [], "")
+    write_part(mapped, "payments", "Payments", None, "service", [], [], "")
     assert not [line for line in map_lines(mapped) if "at the top" in line]
 
 
@@ -455,3 +483,42 @@ def test_a_part_is_removed_only_once_nothing_names_it(mapped):
     write_part(mapped, "spare", "Spare", "kitchen", "planned", [], [], "")
     mapped.lae("map", "remove", "spare")
     assert not (mapped.root / ".lae/map/parts/spare.md").exists()
+
+
+def test_the_codes_imports_give_its_layers_and_the_missing_connections(repo):
+    """`lae map imports` reads the layers from the code alone (map.md, Shape): each folder below every folder that
+    imports it, through relative and absolute Python imports and relative JavaScript ones, with the outside services
+    each talks to. With `--parts`, the imports the map has no connection for, and a connection that runs up the lanes."""
+    import json
+    code = {
+        "shop/__init__.py": "", "shop/routes/__init__.py": "",
+        "shop/routes/orders.py": "from ..features import ordering\nfrom shop.features.pricing import price\n",
+        "shop/features/__init__.py": "", "shop/features/ordering.py": "from . import pricing\nfrom shop.store import db\n",
+        "shop/features/pricing.py": "from shop.rules import tax\n",
+        "shop/store/__init__.py": "", "shop/store/db.py": "import sqlite3\nimport stripe\n",
+        "shop/rules/__init__.py": "", "shop/rules/tax.py": "RATE = 0.2\n",
+        "web/app.js": "import { order } from './api.js';\n", "web/api.js": "const x = require('../lib/util');\nimport axios from 'axios';\n",
+        "lib/util.js": "export const y = 1;\n",
+    }
+    for path, text in code.items():
+        repo.write(path, text)
+    repo.git("add", *code)
+    report = json.loads(repo.lae("map", "imports", "--json"))
+    layer = {u: i for i, row in enumerate(report["layers"]) for u in row}
+    assert layer["shop/routes"] < layer["shop/features"] < layer["shop/store"], report["layers"]
+    assert layer["shop/features"] < layer["shop/rules"], report["layers"]
+    assert report["folders"]["shop/store"]["services"] == ["Stripe", "a database file"], report["folders"]["shop/store"]
+    assert report["folders"]["shop/routes"]["imports"] == {"shop/features": 2}, report["folders"]["shop/routes"]
+    assert report["folders"]["web"]["imports"] == {"lib": 1} and report["folders"]["web"]["services"] == ["the web (HTTP)"]
+    # The map: routes and store at the top; the routes' connection to the store is missing, and the store's back up to
+    # the routes runs the wrong way.
+    for pid, title, layer_, paths, deps in (("routes", "Order pages", "entry", ["shop/routes/**"], []),
+                                            ("features", "Ordering", "logic", ["shop/features/**", "shop/rules/**"], []),
+                                            ("store", "Saved orders", "data", ["shop/store/**", "shop/__init__.py"],
+                                             [{"id": "routes", "label": "tells about new orders"}]),
+                                            ("site", "Web pages", "entry", ["web/**", "lib/**"], [])):
+        write_part(repo, pid, title, None, "internal", paths, deps, "", layer=layer_)
+    parts = json.loads(repo.lae("map", "imports", "--parts", "--json"))
+    assert {(m["from"], m["to"]) for m in parts["missing"]} == {("routes", "features"), ("features", "store")}, parts["missing"]
+    assert [(u["from"], u["to"]) for u in parts["upward"]] == [("store", "routes")], parts["upward"]
+    assert parts["services"]["store"] == ["Stripe", "a database file"], parts["services"]

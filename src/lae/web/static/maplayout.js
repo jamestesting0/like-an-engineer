@@ -223,17 +223,22 @@
   function attempt(nodes, edges, tb, seed) {
     const T = tb ? (a, b) => [b, a] : (a, b) => [a, b];
     const g = new dagre.graphlib.Graph({multigraph: true});
-    g.setGraph({rankdir: 'LR', nodesep: NODE_SEP, edgesep: EDGE_SEP, ranksep: MIN_GAP});
-    reorder(nodes, seed).forEach(n => { const [w, h] = T(n.w, n.h); g.setNode(n.id, {width: w, height: h}); });
-    reorder(edges, seed).forEach(e => { const [w, h] = T(e.lw || 0, e.lh || 0); g.setEdge(e.from, e.to, {width: w, height: h, labelpos: 'c'}, e.id); });
+    // Nodes may come with their rank (`rank`: even numbers, a line's label taking the odd one between), as a map's
+    // lanes put them; dagre then only orders them within it. A line up the ranks is given to dagre the other way.
+    const fixed = nodes.some(n => n.rank !== undefined), rankOf = new Map(nodes.map(n => [n.id, n.rank]));
+    const up = e => fixed && rankOf.get(e.from) > rankOf.get(e.to);
+    g.setGraph({rankdir: 'LR', nodesep: fixed ? LANE_SEP : NODE_SEP, edgesep: EDGE_SEP, ranksep: MIN_GAP, ...(fixed ? {ranker: 'none'} : {})});
+    reorder(nodes, seed).forEach(n => { const [w, h] = T(n.w, n.h); g.setNode(n.id, {width: w, height: h, ...(fixed ? {rank: n.rank} : {})}); });
+    reorder(edges, seed).forEach(e => { const [w, h] = T(e.lw || 0, e.lh || 0); g.setEdge(up(e) ? e.to : e.from, up(e) ? e.from : e.to, {width: w, height: h, labelpos: 'c'}, e.id); });
     dagre.layout(g, {customOrder: fewerCrossings});
 
     const N = {};
     nodes.forEach(n => { const d = g.node(n.id), [w, h] = T(n.w, n.h); N[n.id] = {rank: d.rank, y: d.y, w, h}; });
     const E = edges.map(e => {
-      const d = g.edge({v: e.from, w: e.to, name: e.id}), fwd = N[e.from].rank < N[e.to].rank;
+      const d = up(e) ? g.edge({v: e.to, w: e.from, name: e.id}) : g.edge({v: e.from, w: e.to, name: e.id}), fwd = N[e.from].rank < N[e.to].rank;
       const lo = fwd ? e.from : e.to, hi = fwd ? e.to : e.from, r0 = N[lo].rank, r1 = N[hi].rank;
       const pts = d.points.slice(1, -1);
+      if (up(e)) pts.reverse();  // as dagre gives a line it was given its own way: from `from` to `to`
       if (!fwd) pts.reverse();
       if (pts.length !== r1 - r0 - 1) throw new Error(`dagre gave ${pts.length} bends for a connection across ${r1 - r0} columns`);
       const dum = {};
@@ -281,16 +286,18 @@
     const flip = tb ? p => [p[1], p[0]] : p => p;
     const rect = (x, y, w, h) => tb ? {x: y, y: x, w: h, h: w} : {x, y, w, h};
     const boxes = {};
-    Object.entries(N).forEach(([id, n]) => { boxes[id] = rect(rx[n.rank] - n.w / 2, n.y - n.h / 2, n.w, n.h); });
+    // With ranks given (lanes), a rank's boxes line up by their tops; otherwise by their middles.
+    const near = (r, n) => fixed ? rx[r] - width[r] / 2 : rx[r] - n.w / 2;
+    Object.entries(N).forEach(([id, n]) => { boxes[id] = rect(near(n.rank, n), n.y - n.h / 2, n.w, n.h); });
     const out = E.map((x, i) => {
-      let pts = [[rx[x.r0] + N[x.lo].w / 2, port.get(i + 'out')]];
+      let pts = [[near(x.r0, N[x.lo]) + N[x.lo].w, port.get(i + 'out')]];
       for (let r = x.r0; r < x.r1; r++) {
         const gap = gaps[r], s = gap.by.get(i);
         if (!gap.track.has(s)) continue;
         const tx = rx[r] + width[r] / 2 + gap.w * (gap.track.get(s) + 1) / (gap.tracks + 1);
         pts.push([tx, s.yl], [tx, s.yr]);
       }
-      pts.push([rx[x.r1] - N[x.hi].w / 2, port.get(i + 'in')]);
+      pts.push([near(x.r1, N[x.hi]), port.get(i + 'in')]);
       pts = simplify(pts);
       if (!x.fwd) pts.reverse();
       const label = x.labelRank === null ? null : rect(rx[x.labelRank] - x.lw / 2, x.dum[x.labelRank] - x.lh / 2, x.lw, x.lh);
@@ -375,7 +382,7 @@
   const ROW_GAP = 36, PIECE_GAP = 20, LINE_GAP = 18, TITLE = 26;  // TITLE: room for a row's title
   function compose(spec, opts) {
     opts = opts || {};
-    const view = opts.view || [1000, 620], wrap = opts.wrap || Math.max(480, view[0] / 0.85);
+    const view = opts.view || [1000, 620], wrap = opts.wrap || Math.max(480, opts.lanes ? view[0] / LANES_READABLE - LANE_GUTTER : view[0] / 0.85);
     const rows = spec.rows.filter(r => r.nodes.length).map(r => {
       const ids = new Set(r.nodes.map(n => n.id)), group = new Map(r.nodes.map(n => [n.id, n.id]));
       const find = x => group.get(x) === x ? x : find(group.get(x));
@@ -393,7 +400,7 @@
         x += p.bounds.w + across; lineH = Math.max(lineH, p.bounds.h); w = Math.max(w, x - across);
         return at;
       });
-      return {r, placed, w, h: y + lineH + (r.downs ? down(line) : 0) + (r.title ? TITLE : 0)};
+      return {r, placed, w, h: y + lineH + (r.downs ? down(line) : 0) + (r.title && !opts.lanes ? TITLE : 0)};
     });
     // Rows set on lines: a row joins the line before it when both fit the wrap width.
     const lines = [], beside = opts.grid ? opts.grid.across : ROW_GAP, gap = opts.grid ? opts.grid.rowGap : ROW_GAP;
@@ -405,20 +412,28 @@
     const below = lines.reduce((h, l) => h + gap + l.h, 0);
     const core = spec.core.nodes.length ? layout(spec.core, {...opts, view: opts.coreView || [view[0], Math.max(160, view[1] - below)]})
       : {boxes: {}, edges: [], bounds: {w: 0, h: 0}, dir: 'LR'};
-    const W = Math.max(core.bounds.w, ...lines.map(l => l.w)), out = {boxes: {}, edges: [], titles: [], dir: core.dir};
+    // Lanes (`opts.lanes`, the whole system of a map sorted into layers): every part starts right of a gutter that
+    // holds each lane's title, level with its first row, and each row under the graph is a lane of its own there.
+    const lanes = opts.lanes, G = lanes ? LANE_GUTTER : 0;
+    const W = G + Math.max(core.bounds.w, ...lines.map(l => l.w)), out = {boxes: {}, edges: [], titles: [], dir: core.dir};
     const put = (src, dx, dy) => {
       Object.entries(src.boxes).forEach(([id, b]) => { out.boxes[id] = {...b, x: b.x + dx, y: b.y + dy}; });
       src.edges.forEach(e => out.edges.push({...e, points: e.points.map(([px, py]) => [px + dx, py + dy]),
         label: e.label && {...e.label, x: e.label.x + dx, y: e.label.y + dy}}));
     };
-    put(core, (W - core.bounds.w) / 2, 0);
+    put(core, G + (W - G - core.bounds.w) / 2, 0);
+    if (lanes) out.lanes = lanes.map(l => {
+      const bs = l.ids.map(id => out.boxes[id]).filter(Boolean);
+      return {key: l.key, title: l.title, top: Math.min(...bs.map(b => b.y)), bottom: Math.max(...bs.map(b => b.y + b.h))};
+    });
     let y = core.bounds.h;
     lines.forEach(l => {
       y += core.bounds.h || y ? gap : 0;
-      let x = opts.grid ? 0 : (W - l.w) / 2;
+      let x = opts.grid ? 0 : lanes ? G : (W - l.w) / 2;
       l.rows.forEach(({r, placed, w}) => {
-        if (r.title) out.titles.push({key: r.key, title: r.title, x, y, w});
-        placed.forEach(({p, x: px, y: py}) => put(p, x + px, y + (r.title ? TITLE : 0) + py));
+        if (r.title && lanes) out.lanes.push({key: r.key, title: r.title, top: y, bottom: y + Math.max(...placed.map(({p, y: py}) => py + p.bounds.h))});
+        else if (r.title) out.titles.push({key: r.key, title: r.title, x, y, w});
+        placed.forEach(({p, x: px, y: py}) => put(p, x + px, y + (r.title && !lanes ? TITLE : 0) + py));
         x += w + beside;
       });
       y += l.h;
@@ -427,6 +442,8 @@
     out.head = core.bounds.h;  // the graph's height: it's at the top
     return out;
   }
+  const LANE_GUTTER = 92;  // room for a lane's title, left of its parts
+  const LANE_SEP = 28;     // between boxes side by side in a lane
 
   // A level as the page shows it. Its graph is drawn whenever the graph's own parts and lines show at 85 % or more in
   // the canvas (`view`, with `pad` around the drawing): with the rows under it, laid out for what they leave when
@@ -435,7 +452,7 @@
   // as shows them largest, with gaps between the graph's lines of parts as tall as any one part's lines need (fan()
   // draws the selected part's). The boxes lose their summaries (`small`) only when the grid can't be shown at 85 % with
   // them. `services`: graph parts put after the others there.
-  const READABLE = 0.85;
+  const READABLE = 0.85, LANES_READABLE = 0.78;  // lanes: see readable()
   const CLEAR = 16;       // focus mode: the least room between a line and a box it passes
   const LANE = 10;        // focus mode: between two lines running side by side in a gap
   const GUTTER = 56;      // focus mode: the least height of a gap that lines run along
@@ -448,6 +465,8 @@
     const zoom = L => Math.min(1, view[0] / (L.bounds.w + 2 * pad), view[1] / (L.bounds.h + 2 * pad));
     const drawn = compose(spec, opts);
     if (zoom(drawn) >= READABLE) return {...drawn, focus: false, zoom: zoom(drawn), pad};
+    // Lanes say what the system is made of, which a grid would lose: they're kept a little smaller first.
+    if (opts.lanes && zoom(drawn) >= LANES_READABLE) return {...drawn, focus: false, zoom: zoom(drawn), pad};
     if (spec.core.nodes.length && zoom(layout(spec.core, {...opts, view})) >= READABLE) {
       // `tall`: Fit shows the graph whole, at the top; `zoom` is what it shows it at.
       const tall = compose(spec, {...opts, coreView: view});
@@ -486,7 +505,7 @@
         const {across, downs} = gaps(columns);
         const all = {core: {nodes: [], edges: []}, rows: [{key: 'core', title: '', nodes: core, edges: [], across, downs},
           ...rowsOf.map(r => ({...r, edges: [], across}))]};
-        const L = compose(all, {...opts, wrap: columns * widest + (columns - 1) * across, grid: {across, rowGap: ROWS_APART}});
+        const L = compose(all, {...opts, lanes: null, wrap: columns * widest + (columns - 1) * across, grid: {across, rowGap: ROWS_APART}});
         // Its boxes all fit across at 85 % (the view less Fit's 16 px margins; they keep 4 px from the canvas's sides), so
         // Fit never cuts a box at the canvas's sides. One column always counts.
         if (columns > 1 && L.bounds.w * READABLE > view[0] + 24) continue;
@@ -635,5 +654,5 @@
     });
   }
 
-  return {layout, compose, readable, fan, reach};
+  return {layout, compose, readable, fan, reach, LANES_READABLE};
 });

@@ -201,7 +201,7 @@ def cmd_new(args):
         out(args, {"id": doc.meta["id"], "path": str(doc.path)},
             f"Created {doc.meta['id']} at {store.p.rel(doc.path)}.{unknown_session}")
     elif kind in ("part", "flow"):
-        from .mapping import PART_ID, ROLES, refuse_part_id
+        from .mapping import LAYERS, PART_ID, ROLES, refuse_part_id
         if args.id and not PART_ID.match(args.id):
             raise LaeError(f"`{args.id}` can't be an id: lowercase letters and digits joined by single hyphens.")
         slug = args.id or ids.slugify(args.title)
@@ -219,7 +219,13 @@ def cmd_new(args):
                                + "; ".join(f"{name}: {what}" for name, what in ROLES.items()) + ".")
             if args.parent and not (folder / f"{args.parent}.md").is_file():
                 raise LaeError(f"No part `{args.parent}` to put this one inside (`lae list parts`); create parts top-down.")
-            meta.update({"parent": args.parent or None, "role": role, **({"service": ""} if role == "service" else {}),
+            if args.layer and args.layer not in LAYERS:
+                raise LaeError(f"`--layer` is entry, logic, data, service, setup or support, not `{args.layer}`: "
+                               + "; ".join(f"{name}: {what}" for name, what in LAYERS.items()) + ".")
+            if args.layer and args.parent:
+                raise LaeError("Only a part at the top takes `--layer`; the parts inside it are in its lane.")
+            meta.update({"parent": args.parent or None, "role": role, **({"layer": args.layer} if args.layer else {}),
+                         **({"service": ""} if role == "service" else {}),
                          "paths": [], "depends_on": [], "reviewed": {}})
             summary = "`summary` (one plain sentence of at most 100 characters, naming no files)"
             if role == "service":
@@ -825,6 +831,14 @@ def cmd_map(args):
     elif args.action == "coverage":
         files = mapping.coverage(store)
         print("\n".join(files[:200]) if files else "Every file belongs to a part.")
+    elif args.action == "imports":
+        from . import imports
+        if args.parts:
+            report = imports.by_part(store)
+            out(args, report, imports.by_part_text(report, {p.meta.get("id"): p.meta.get("title") for p in store.parts}))
+        else:
+            report = imports.by_folder(store)
+            out(args, report, imports.by_folder_text(report))
     elif args.action == "entrypoints":
         from .detect import NOTE, entry_points, entry_points_text
         found = entry_points(store)
@@ -1291,6 +1305,7 @@ NEW_KINDS = {
              "source files, or a second job, gets parts of its own.", "<name>", {
         "--parent": "the part it sits inside (create parts top-down)",
         "--role": "internal (the default), service, planned or support",
+        "--layer": "a part at the top: entry, logic, data, service, setup or support (map.md, Shape)",
         "--id": "its id, instead of one made from the name", "--summary": "one plain sentence of at most 100 characters"}),
     "flow": ("Create the map page of a flow: how an action moves through the system, step by step.", "<action>", {
         "--procedure": "a job people do instead, whose steps name people and tools rather than parts",
@@ -1343,7 +1358,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = p("new", cmd_new, help="create a record")
     s.add_argument("kind", choices=["feature", "source", "plan", "decision", "log", "part", "flow", "study", "learned", "health"])
     s.add_argument("title", nargs="?", default="")
-    for flag in ("--key", "--summary", "--type", "--feature", "--scope", "--parent", "--role", "--id", "--by", "--reason",
+    for flag in ("--key", "--summary", "--type", "--feature", "--scope", "--parent", "--role", "--layer", "--id", "--by", "--reason",
                  "--why", "--session", "--stage", "--origin", "--level", "--plan", "--detail", "--plain", "--source", "--date"):
         s.add_argument(flag)
     s.add_argument("--size", choices=["light", "standard", "deep"], help="a study: how much research it needs (required)")
@@ -1549,12 +1564,15 @@ def build_parser() -> argparse.ArgumentParser:
     s = p("hook", cmd_hook, help="internal: called by host hooks")
     s.add_argument("kind", choices=["session-start", "prompt", "session-end"])
     s.add_argument("--host", required=True)
-    s = p("map", cmd_map, help="map freshness and coverage, the entry points pages name; rename or remove a part")
-    s.add_argument("action", choices=["status", "coverage", "stamp", "rename", "remove", "entrypoints", "section", "files"])
+    s = p("map", cmd_map, help="map freshness and coverage, the entry points pages name, the code's imports; rename or "
+                               "remove a part")
+    s.add_argument("action", choices=["status", "coverage", "stamp", "rename", "remove", "entrypoints", "imports",
+                                      "section", "files"])
     s.add_argument("target", nargs="?", help="a part's id (stamp also takes --all; section with --brief: the section)")
     s.add_argument("new", nargs="?", help="rename: the part's new id; section: the section's title")
     s.add_argument("more", nargs="*", help="stamp: more part ids")
     s.add_argument("--undescribed", action="store_true", help="files: every part with code files Key files don't describe")
+    s.add_argument("--parts", action="store_true", help="imports: between the map's parts, not the project's folders")
     s.add_argument("--title", help="rename: the part's new name")
     s.add_argument("--all", action="store_true")
     # `--brief "<Section>"` takes the title itself: Python 3.11 won't read a title given after the flag as a positional.

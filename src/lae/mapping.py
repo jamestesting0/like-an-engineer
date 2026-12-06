@@ -245,6 +245,24 @@ ROLES = {
     "planned": "something not built yet",
     "support": "tests, docs, guides, assets or tooling: what helps build the project rather than what it does",
 }
+# A top-level part's `layer` (map.md, Shape): which lane of the whole-system picture it sits in, from the top. The
+# parts inside it are in its lane too.
+LAYERS = {
+    "entry": "the ways in: commands, pages, API routes, command-line commands, the jobs that start by themselves",
+    "logic": "what it does: its features, and the rules and calculations they share",
+    "data": "storage and connections: what keeps its records, and its own code that talks to outside services",
+    "service": "an outside service it uses (the default for `role: service`)",
+    "setup": "behind the scenes: startup, settings and maintenance scripts",
+    "support": "behind the scenes: tests, docs, assets and tooling (the default for `role: support`)",
+}
+LANES = ("entry", "logic", "data", "service")  # top to bottom; setup and support sit apart, under them
+
+
+def layer_of(meta: dict) -> str | None:
+    """A part's layer as written, or what its role implies (an outside service, support); None when neither says."""
+    return meta.get("layer") or {"service": "service", "support": "support"}.get(meta.get("role"))
+
+
 # Files that aren't code (pictures, fonts, sound, video, archives, data): they don't make a part too big to read.
 ASSETS = {"png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "bmp", "tif", "tiff", "avif", "heic", "psd",
           "ttf", "otf", "woff", "woff2", "eot", "mp3", "wav", "ogg", "flac", "m4a", "aac", "mp4", "mov", "webm", "avi",
