@@ -352,7 +352,7 @@ def test_uninstall_says_what_it_removed_when_one_apps_settings_cant_be_read(mach
     hooks.write_text('{"hooks": {}}', encoding="utf-8")
     out = lae(capsys, "uninstall", "--program", ok=False)  # this LAE wasn't installed with uv
     assert "codex: removed LAE's skills and hooks" in out and "remove it the way you installed it" in out
-    assert not any((machine / ".agents" / "skills").iterdir()) and not any(receipts.iterdir())
+    assert not (machine / ".agents" / "skills").exists() and not any(receipts.iterdir())
 
 
 def test_update_refreshes_every_connected_app(machine, capsys):
