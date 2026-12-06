@@ -119,7 +119,7 @@ document.addEventListener('click', e => {
   if (t.dataset.fpart) { e.preventDefault(); const open = t.getAttribute('aria-expanded') !== 'true', q = document.getElementById('filefind');
     if (q?.value.trim()) { const pt = t.closest('.fpart'); pt.querySelector('.fpart-b').hidden = !open; pt.classList.toggle('open', open); t.setAttribute('aria-expanded', open); return; }
     UI.filePart = open ? t.dataset.fpart : null; q?.dispatchEvent(new Event('input')); return; }
-  if (t.dataset.mapview) { e.preventDefault(); UI.mapView = t.dataset.mapview; render(true); return; }
+  if (t.dataset.mapview) { e.preventDefault(); UI.mapView = t.dataset.mapview; if (t.dataset.scope) (UI.mapViewAt ||= {})[t.dataset.scope] = t.dataset.mapview; render(true); return; }
   if (t.dataset.fullscreen !== undefined) { e.preventDefault(); setFull(!UI.fs); return; }
   if (t.dataset.fsdetail !== undefined) { e.preventDefault(); UI.fsDetail = t.dataset.fsdetail === '1'; render(true); return; }
   if (t.dataset.wstep) { if (!UI.dragged) wfSelect(+t.dataset.wstep); return; }

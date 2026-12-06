@@ -126,6 +126,8 @@ nav .sep{height:1px;background:var(--line);margin:10px 8px}
 .top{display:none}
 .main{min-width:0;padding:34px 44px 80px;outline:none}
 .page{max-width:1160px;margin:0 auto}
+/* How it works' parts use a wide screen's room: the map grows, the details keep their width. */
+.page:has(>.mapgrid){max-width:1560px}
 .head{display:flex;align-items:flex-start;gap:16px;justify-content:space-between;margin-bottom:24px}
 .head .lede{margin-top:8px;color:var(--ink2);max-width:68ch;font-size:16px}
 .crumb{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--ink2);text-decoration:none;margin-bottom:12px}

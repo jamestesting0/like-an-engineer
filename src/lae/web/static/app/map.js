@@ -297,11 +297,14 @@ function vMap(scope, sel, extra, part){
   ].filter(Boolean).map(([sample, label]) => `<li><span class="key-sample" aria-hidden="true">${sample}</span><span>${label}</span></li>`).join('')}</ul>
     <p class="small soft hint-mouse">Drag to move · Ctrl/⌘ + scroll to zoom · Double-click opens a part</p><p class="small soft hint-touch">Drag to move · + or − to zoom · Open in details</p>`,
     {label: 'Key to the map'});
-  const list = UI.mapView === 'list';
+  // A way in of many groups (22 command groups) has no lines between them to follow: it opens as the list, where each
+  // group says what it is for; the map is one click away, and the choice is kept for that level.
+  const many = scope !== 'root' && D.comps[scope].layer === 'entry' && children(scope).length > 12;
+  const list = (UI.mapViewAt?.[scope] ?? (many && !UI.fs ? 'list' : UI.mapView)) === 'list';
   // One row on every size: where you are, then what's out of date, Find, the list or the diagram, and the key. On a
   // phone the buttons are icons and the breadcrumb is the level's own name (Up goes back).
   const tool = `<div class="maptool"><span class="scope">${scope === 'root' ? '' : `<a class="btn small upbtn" href="${partHref(scope)}" aria-label="Up one level" title="Up one level">${icon('up')}<span class="bt">Up</span></a>`}${crumbs(scope)}</span>${staleChip}${Object.keys(D.comps).length > 12 ? findTool() : ''}
-    ${UI.fs ? `<button class="btn small" type="button" data-fsdetail="${UI.fsDetail ? 0 : 1}" aria-pressed="${!!UI.fsDetail}">Details</button>` : `<button class="btn small" type="button" data-mapview="${list ? 'canvas' : 'list'}" aria-label="${list ? 'Show map' : 'Show list'}">${icon(list ? 'map' : 'list')}<span class="bt">${list ? 'Show map' : 'Show list'}</span></button>`}${list ? '' : key}</div>`;
+    ${UI.fs ? `<button class="btn small" type="button" data-fsdetail="${UI.fsDetail ? 0 : 1}" aria-pressed="${!!UI.fsDetail}">Details</button>` : `<button class="btn small" type="button" data-mapview="${list ? 'canvas' : 'list'}" data-scope="${esc(scope)}" aria-label="${list ? 'Show map' : 'Show list'}">${icon(list ? 'map' : 'list')}<span class="bt">${list ? 'Show map' : 'Show list'}</span></button>`}${list ? '' : key}</div>`;
   const mapctl = `<div class="mapctl"><span class="zoomctl" role="group" aria-label="Zoom"><button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out" title="Zoom out">${icon('minus')}</button><button class="btn small zoom" type="button" data-fit="1" title="Fit the map" aria-label="Fit the map"><span id="zoomlbl">100%</span></button><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in" title="Zoom in">${icon('plus')}</button></span>${fullButton()}</div>`;
   const box = id => { const c = D.comps[id], band = G.band(id), open = canOpen(id), kind = kindLine(id), used = band === 'shared' && G.usedBy(id) >= 3 ? usedWords(G, id) : '';
     return `<button type="button" class="mbox ${band}${id === sel ? ' sel' : ''}${c.planned ? ' planned' : ''}" data-part="${esc(id)}"${band === 'core' && !G.lanes ? '' : ` title="${esc(c.summary)}"`} aria-pressed="${id === sel}" aria-label="${esc(plain(c.title))}. ${esc(kind)}${used ? `. ${used}` : ''}${open ? '. Enter opens it' : ''}"><span class="mk"><span class="mkt">${esc(kind)}</span></span>${open ? icon('chev', 'i mchev') : ''}${used ? `<span class="mtl"><span class="mt">${rich(c.title)}</span><span class="mused">${used}</span></span>` : `<span class="mt">${rich(c.title)}</span>`}<span class="ms">${rich(c.summary)}</span></button>`; };
@@ -346,8 +349,7 @@ const PAD = 20;  // around the drawing (focus mode keeps less: its layout's `pad
 // line of the box at its other end. The rest of the level fades (to 70 %) only when the owner chose a part that
 // connects to something here, never on arrival. Only classes, tags and focus mode's lines change, so a double-click's
 // second click lands on the box it started on.
-// In lanes, the chosen part's connections the picture doesn't draw (within a lane, or past one; on a narrow canvas,
-// all of them) as quiet dashed lines: out of its box into the gap beside its lane, along the corridor right of every
+// In lanes, the chosen part's connections the picture doesn't draw (within a lane, or past one) as quiet dashed lines: out of its box into the gap beside its lane, along the corridor right of every
 // box (clear of the lanes' titles on the left), and into the other part from the gap beside its lane, so no line
 // crosses a box or a title. Each line keeps a few pixels from the last.
 function laneReach(L, id, es){
@@ -363,6 +365,20 @@ function laneReach(L, id, es){
     else { const g1 = gap(la, false) - d / 2, g2 = gap(lb, true) + d / 2; pts = [[ax, a.y], [ax, g1], [cx, g1], [cx, g2], [bx, g2], [bx, b.y + b.h]]; }
     return `<path class="medge fan reach lreach" data-a="${esc(e.from)}" data-b="${esc(e.to)}" d="${rounded(pts.map(([x, y]) => [x + P, y + P]))}" marker-end="url(#marf)"/>`;
   }).join('');
+}
+// Lanes in rows (a narrow canvas) draw each line to the next lane down in the one gap between the two lanes: out of
+// the box's foot, along the gap, into the other box's top, so it crosses no box. Lines sharing a gap keep 6 px apart.
+function laneSteps(L, lines){
+  const B = L.boxes, lanes = L.lanes, laneAt = b => lanes.findIndex(l => b.y >= l.top - 1 && b.y <= l.bottom + 1), used = new Map();
+  return lines.map(e => { const a = B[e.from], b = B[e.to]; if (!a || !b) return null;
+    const la = laneAt(a), lb = laneAt(b), later = () => { (L.unshown = L.unshown || new Set()).add(e.from + '>' + e.to); return null; };
+    if (lb !== la + 1) return later();
+    // A box past its lane's first row (a lane that wraps) can't be reached from the gap without crossing that row:
+    // its line shows when either end is chosen.
+    if (b.y > lanes[lb].top + 1 || a.y + a.h < lanes[la].bottom - 1) return later();
+    const k = used.get(la) || 0; used.set(la, k + 1);
+    const g = (lanes[la].bottom + lanes[lb].top) / 2 + (k % 5 - 2) * 6, ax = a.x + a.w / 2, bx = b.x + b.w / 2;
+    return [{...e, weight: Math.min(e.weight, 4)}, [[ax, a.y + a.h], [ax, g], [bx, g], [bx, b.y]]]; }).filter(Boolean);
 }
 function highlight(cv, id, chosen){
   const G = scopeGraph(cv.dataset.scope), focus = cv.classList.contains('focus'), near = new Set([id]), svg = cv.querySelector('.medges');
@@ -409,7 +425,7 @@ function highlight(cv, id, chosen){
       link(other, way === 'out' ? `${name} reaches it via ${plain(D.comps[by].title)}` : `It reaches ${name} via ${plain(D.comps[by].title)}`); });
   }
   svg.querySelectorAll('.medge.lreach').forEach(p => p.remove());
-  if (lanes && (chosen || focus)) svg.insertAdjacentHTML('beforeend', laneReach(PLACED.get(cv), id, G.edges.filter(e => !e.out && (!e.drawn || PLACED.get(cv).rowsOnly) && (e.from === id || e.to === id))
+  if (lanes && (chosen || focus)) svg.insertAdjacentHTML('beforeend', laneReach(PLACED.get(cv), id, G.edges.filter(e => !e.out && (!e.drawn || PLACED.get(cv).unshown?.has(e.from + '>' + e.to)) && (e.from === id || e.to === id))
     .filter((e, i, all) => all.findIndex(o => (o.from === e.from && o.to === e.to) || (o.from === e.to && o.to === e.from)) === i)));
   const fade = chosen && near.size > 1;
   els.forEach(el => { const on = mark(el);
@@ -541,7 +557,8 @@ function initCanvas(){
   });
   const svg = stage.querySelector('.medges'), arrow = (id, cls, s = 8) => `<marker id="${id}" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="${s}" markerHeight="${s}" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 1 10 5 0 9z" class="${cls}"/></marker>`;
   svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.innerHTML = `<defs>${arrow('marr', 'marr')}${arrow('marr-on', 'marr on')}${arrow('marf', 'marr', 11)}</defs>` + G.lines.filter(e => byId.has(e.id)).map(e => edgePath(e, byId.get(e.id).points, false, P)).join('');
+  svg.innerHTML = `<defs>${arrow('marr', 'marr')}${arrow('marr-on', 'marr on')}${arrow('marf', 'marr', 11)}</defs>` + G.lines.filter(e => byId.has(e.id)).map(e => edgePath(e, byId.get(e.id).points, false, P)).join('')
+    + (L.rowsOnly ? laneSteps(L, G.lines).map(([e, pts]) => edgePath(e, pts, false, P)).join('') : '');
   stage.style.width = W + 'px'; stage.style.height = H + 'px';
   PLACED.set(cv, L);
   highlight(cv, UI.mapSel[scope], !!cv.dataset.named);
@@ -554,7 +571,7 @@ function initCanvas(){
     if (k1 >= 0.85 && need < cv.clientHeight) cv.style.height = Math.max(need, 180) + 'px'; }
   // Lanes that don't all fit (the quiet row past the canvas's foot, or lanes in rows on a narrow canvas) get a canvas
   // as tall as all of them at the zoom they're shown at, so none sits under the map's controls; the page scrolls.
-  if (!UI.fs && L.lanes && (L.tall || L.rowsOnly)) { const k1 = Math.min(1, (cv.clientWidth - 2 * PADF) / W, L.rowsOnly ? 1 : (cv.clientHeight - PADF - foot()) / (L.head + 2 * P));
+  if (!UI.fs && L.lanes && (L.tall || L.rowsOnly)) { const k1 = Math.min(1, (cv.clientWidth - 2 * PADF) / W);  // the canvas grows to fit, so only its width limits
     cv.style.height = Math.ceil(PADF + H * k1 + foot()) + 'px'; }
   const seen = (b, k, c) => k.x + (b.x + P) * k.k >= -1 && k.y + (b.y + P) * k.k >= -1 && k.x + (b.x + P + b.w) * k.k <= c.width + 1 && k.y + (b.y + P + b.h) * k.k <= c.height + 1;
   const apply = () => { const k = UI.cam[scope], c = cv.getBoundingClientRect(), pct = Math.round(k.k * 100) + '%';

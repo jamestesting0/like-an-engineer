@@ -475,7 +475,7 @@
     if (opts.lanes) {
       const byId = new Map(spec.core.nodes.map(n => [n.id, n]));
       const laneRows = opts.lanes.map(l => ({key: l.key, title: l.title, nodes: l.ids.map(id => byId.get(id)).filter(Boolean), edges: []}));
-      const rows = compose({core: {nodes: [], edges: []}, rows: [...laneRows, ...spec.rows]}, {...opts, wrap: Math.max(320, view[0] / READABLE - LANE_GUTTER)});
+      const rows = compose({core: {nodes: [], edges: []}, rows: [...laneRows, ...spec.rows]}, {...opts, wrap: Math.max(320, view[0] / READABLE - LANE_GUTTER - 2 * pad)});
       return {...rows, focus: false, rowsOnly: true, zoom: zoom(rows), pad};
     }
     if (spec.core.nodes.length && zoom(layout(spec.core, {...opts, view})) >= READABLE) {
