@@ -515,12 +515,13 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
     const above = textLeft(prev), mine = textLeft(b); if (above == null || mine == null) continue;
     if (Math.abs(mine - above) > 1 && Math.abs(prev.getBoundingClientRect().left - host.getBoundingClientRect().left) < 2) add('quiet-inset', b, 'its words at ' + Math.round(mine) + ', the text above at ' + Math.round(above)); }
 
-  // G9. Wraps: no label in a button, chip, tab, dt or th takes two lines on a wide screen; no short text ends with one
+  // G9. Wraps: no label in a button, chip, tab, dt or th takes two lines on a wide screen (a file row is a row, whose
+  // description may wrap); no short text ends with one
   // word alone on its last line; no toolbar badge sits alone on a line.
-  if ((window.__laeWidth || innerWidth) > 700) for (const el of main.querySelectorAll('button, a.btn, .chip, .st, .tabs a, dt, th')) { if (!vis(el) || !shown(el) || diagram(el) || el.matches('.rowlink, .req > button, .fsec-t, .fpart-t, .qtoggle, .steplist button')) continue;
+  if ((window.__laeWidth || innerWidth) > 700) for (const el of main.querySelectorAll('button, a.btn, .chip, .st, .tabs a, dt, th')) { if (!vis(el) || !shown(el) || diagram(el) || el.matches('.rowlink, .req > button, .fsec-t, .fpart-t, .qtoggle, .steplist button, .frow')) continue;
     const qs = textRects(el); if (!qs.length) continue; const h = Math.max(...qs.map(q => q.height)), ys = [...new Set(qs.map(q => Math.round(q.top + q.height / 2)))].sort((a, b) => a - b);
     if (ys.at(-1) - ys[0] > h * 0.8) add('label-wrap', el, 'its label takes two lines'); }
-  for (const el of main.querySelectorAll('h1, h2, h3, p, li, dd, summary:not(.frow), .t, .frow .fr, .frow .fwhere, .evsource')) { if (!vis(el) || !shown(el) || diagram(el) || el.closest('pre, code, .mono, td, .chip') || el.querySelector('.cnt, .chip, .btn, ul, ol, p, .evsource')) continue; const t = words(el).trim().replace(/\s+/g, ' '); if (t.length < 20 || t.length > 160) continue;
+  for (const el of main.querySelectorAll('h1, h2, h3, p, li, dd, summary:not(.frow), .t, .frow .fr, .frow .fwhere, .evsource')) { if (!vis(el) || !shown(el) || diagram(el) || el.closest('pre, code, .mono, td, .chip') || el.querySelector('.cnt, .chip, .btn, ul, ol, p, .evsource')) continue; const t = words(el).trim().replace(/[^\S\u00a0]+/g, ' '); if (t.length < 20 || t.length > 160) continue;  // a no-break space joins its words, as the page means it to
     const lastCode = [...el.querySelectorAll('code, .incode, .mono')].at(-1); if (lastCode && t.endsWith(lastCode.textContent.trim())) continue;  // a name ends it, and names don't break
     const qs = textRects(el); if (!qs.length) continue; const h = Math.max(...qs.map(q => q.height)); const ys = [...new Set(qs.map(q => Math.round((q.top + q.height / 2) / (h * 0.5))))].sort((a, b) => a - b); if (ys.length < 2) continue;
     const lastY = Math.max(...qs.map(q => q.top + q.height / 2)), w = qs.filter(q => q.top + q.height / 2 > lastY - h * 0.4).reduce((a, q) => a + q.width, 0), lastWord = t.split(' ').at(-1), words_ = t.split(' ');

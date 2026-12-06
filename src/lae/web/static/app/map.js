@@ -329,7 +329,7 @@ function outsideChips(G){
 // in the same groups as the diagram.
 function partList(G, sel){
   // A card names the parts it connects to, with a count badge when more than one connection; its details say them in full.
-  const names = list => list.sort((p, q) => q[1] - p[1]).map(([x, n], i, all) => `<span class="nowrap"><a href="${partHref(x)}">${esc(D.comps[x].title)}</a>${n > 1 ? ` ${countBadge(n, 'link')}` : ''}${i < all.length - 1 ? ',' : ''}</span>`).join(' ');
+  const names = list => list.sort((p, q) => q[1] - p[1]).map(([x, n], i, all) => `<span class="nowrap"><a href="${partHref(x)}">${esc(D.comps[x].title)}</a>${n > 1 ? ` ${countBadge(n, 'link')}` : ''}${i < all.length - 1 ? ',' : ''}</span>`).map((x, i, all) => i ? (i === all.length - 1 ? '\u00a0' : ' ') + x : x).join('');  // the last name keeps the one before it company
   // A service some parts reach only through another part: how many more, as on its box ("· 5 more through it").
   const more = id => D.comps[id].role === 'service' ? new Set(G.through(id).map(t => t.by)).size : 0;
   const card = id => { const c = D.comps[id], uses = G.edges.filter(e => e.from === id).map(e => [e.to, e.under.length]), used = G.edges.filter(e => e.to === id).map(e => [e.from, e.under.length]);
