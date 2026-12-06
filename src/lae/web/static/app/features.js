@@ -125,7 +125,7 @@ const sameWords = (a, b) => String(a || '').replace(/\W+/g, ' ').trim().toLowerC
 // one back, each with a short reason. The feature keeps its history; your agent is told.
 const featureChoices = f => ['paused', 'dropped'].includes(f.status) ? [['bring-back', 'Bring it back']]
   : f.status === 'idea' ? [['drop', 'Delete this idea']] : [['pause', 'Pause it'], ['drop', 'Drop it']];
-const featureMenuButton = f => `<button class="btn" type="button" data-fmenu="${f.slug}" aria-expanded="${UI.fmenu === f.slug}" aria-controls="fm-${f.slug}">${f.status === 'idea' ? 'Delete idea' : ['paused', 'dropped'].includes(f.status) ? 'Bring back' : 'Pause or drop'}</button>`;
+const featureMenuButton = f => `<button class="btn" type="button" data-fmenu="${f.slug}" aria-expanded="${UI.fmenu === f.slug}" aria-controls="fm-${f.slug}">${f.status === 'idea' ? 'Delete idea' : ['paused', 'dropped'].includes(f.status) ? 'Bring back' : 'Set aside'}</button>`;
 function featureMenu(f){
   const opts = featureChoices(f), one = opts.length === 1;
   return `<section class="panel fmenu" id="fm-${f.slug}" aria-label="${esc(opts.map(o => o[1]).join(' or '))}"><form data-fstage="${f.key}">

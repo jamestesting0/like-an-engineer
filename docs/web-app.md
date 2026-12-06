@@ -142,7 +142,7 @@ Answered cards stay visible as "Your answer", "Dana's answer (email)" or "You an
   - **Linked:** plan step, pieces of work, parts of the system (the parts whose files implement it, most specific first; without them, the areas its feature belongs to);
   - actions when ready: **It works** (asks who tried it and where: you, or Dana by email, call, message or in person; on your computer, or the live version, which is the default once something has been released) · **Something's wrong** (inline text, an optional screenshot, where, **Report problem**) · **Take back** on a confirmation that was wrong, always beside it (an "it works" your agent recorded from a chat and you haven't checked yet is shown in the proof, whatever the status, and the status line says "you said it works · see Needs you" instead of "nobody has tried it yet").
 - **Plan tab** of a feature built before LAE: "Built before LAE, so it has no plan."
-- **Feature menu:** **Pause** or **Drop** the feature, or delete an idea, each with a short reason (`lae stage`, `lae drop`).
+- **Feature menu:** **Set aside** opens *Pause it* or *Drop it*, an idea's **Delete idea** deletes it, and a paused or dropped feature's **Bring back** returns it, each with a short reason for its history (`lae stage`, `lae drop`); your agent is told, and a deleted idea's request to draft it is closed. Paused and dropped features fold away under the list.
 - **Versions tab:**
   - every agreed version with date, who agreed and how, **View** (the version exactly as agreed) and **Export for Dana** (`lae export`);
   - the changes from the previous version, with the old wording struck through, the new wording inserted, and a link to the source of the change;
