@@ -20,6 +20,9 @@ function allFiles(id, seen = new Set()){ if (seen.has(id)) return 0; seen.add(id
 const canOpen = id => children(id).length > 0 || D.comps[id].fileCount > 0;
 // "Open" alone: the kind line beside it already says how many parts or files (a count said once, DESIGN.md).
 const openLabel = () => 'Open';
+// Whether the project's ways in are slash commands (a chat bot's `/orders list`): only then is a lone `/word` a
+// command; a web shop's `/checkout` is a page.
+const slashCommands = () => Object.values(D.comps).some(c => (c.canDoLines || []).some(l => /^`\/[^`\s/]+ [^`]+`/.test(l.text)));
 // A box's kind line. It may wrap at its " · ", never inside "20 files".
 function kindLine(id){
   const c = D.comps[id], n = children(id).length, keep = x => x.replace(/ (?!· )(?<! ·)/g, '\u00a0');
@@ -27,9 +30,9 @@ function kindLine(id){
   if (c.role === 'service' || c.planned) return c.kind.split(' · ').filter((w, i) => !i || w.toLowerCase() !== plain(c.title).toLowerCase()).map(keep).join(' · ');
   const what = c.support ? 'Support' : 'Part';
   // A group of ways in (a command group, a set of pages) says what it holds for people: "12 commands · 2 jobs".
-  if (n && c.layer === 'entry' && parentOf(id) === 'root') return keep(plural(n, children(id).every(k => /^`?\//.test(D.comps[k].title) || D.comps[k].canDoLines.some(l => /^`\//.test(l.text))) ? 'command group' : 'group'));
+  if (n && c.layer === 'entry' && parentOf(id) === 'root') return keep(plural(n, slashCommands() ? 'command group' : 'group'));
   const R = !n && c.layer === 'entry' && parentOf(id) !== 'root' ? entryRuns(c) : null;
-  if (R && R.people.length + R.jobs.length) return [R.people.length && (c.canDoLines.some(l => /^`\/[^`/]*`/.test(l.text)) ? plural(R.people.length, 'command') : plural(R.people.length, 'way in', 'ways in')), R.jobs.length && plural(R.jobs.length, 'job')].filter(Boolean).map(keep).join(' · ');
+  if (R && R.people.length + R.jobs.length) return [R.people.length && (slashCommands() && c.canDoLines.some(l => /^`\/[^`/]*`/.test(l.text)) ? plural(R.people.length, 'command') : plural(R.people.length, 'way in', 'ways in')), R.jobs.length && plural(R.jobs.length, 'job')].filter(Boolean).map(keep).join(' · ');
   return n ? `${what} · ${keep(plural(n, 'part') + ' inside')}` : c.fileCount ? `${what} · ${keep(plural(c.fileCount, 'file'))}` : `${what} · no\u00a0files\u00a0yet`;
 }
 function rounded(pts, r = 8){
@@ -96,9 +99,12 @@ function entryTable(rows){
   const who = rows.some(r => r.who), cols = who ? 3 : 2;
   const row = r => `<tr><td class="cwhat">${rich(r.what)}</td><td>${ownerRich(r.does)}</td>${who ? `<td class="cwho">${r.who ? `<span class="whotag">${esc(r.who)}</span>` : ''}</td>` : ''}</tr>`;
   const words = r => plain(r.what).trim().split(/\s+/), sub = r => { const w = words(r); return /^\//.test(w[0]) && w.length > 2 ? `${w[0]} ${w[1]}` : ''; };
-  const groups = new Map(); rows.forEach(r => { const k = sub(r); groups.set(k, [...groups.get(k) || [], r]); });
+  // The plain commands (`/orders new`) come first, under the command itself; then each subcommand's.
+  const base = rows.map(r => words(r)[0]).find(w => /^\//.test(w)) || '', groups = new Map([['', []]]);
+  rows.forEach(r => { const k = sub(r); groups.set(k, [...groups.get(k) || [], r]); });
+  if (!groups.get('').length) groups.delete('');
   if (rows.length <= 12 || groups.size < 2) return `<table class="ctable"><tbody>${rows.map(row).join('')}</tbody></table>`;
-  return `<table class="ctable">${[...groups].map(([k, rs]) => `<tbody>${k ? `<tr class="csub"><th colspan="${cols}" scope="rowgroup"><code>${esc(k)}</code></th></tr>` : ''}${rs.map(row).join('')}</tbody>`).join('')}</table>`;
+  return `<table class="ctable">${[...groups].map(([k, rs]) => `<tbody>${k || base ? `<tr class="csub"><th colspan="${cols}" scope="rowgroup"><code>${esc(k || base)}</code></th></tr>` : ''}${rs.map(row).join('')}</tbody>`).join('')}</table>`;
 }
 // All of it, on the part's own level: the commands people use, then what runs by itself, each under its own small
 // heading when there is more than one run, and what maintainers run by hand folded away.
@@ -243,7 +249,7 @@ function reachStrip(id){
   // The flows a group of commands starts, or that pass through it or the features it hands work to: how its work
   // goes step by step.
   const near = [id, ...first], flows = D.flows.map(fl => ({fl, n: fl.lanes.filter(x => near.includes(x)).length, own: fl.lanes.includes(id)}))
-    .filter(f => f.n).sort((a, b) => b.own - a.own || b.n - a.n).slice(0, 4);
+    .filter(f => f.n).sort((a, b) => b.own - a.own || b.n - a.n).filter((f, i, all) => f.own || !all[0].own).slice(0, 4);
   return `<section class="reach" aria-labelledby="reach-h"><h3 id="reach-h">What it reaches</h3><div class="reachcols">${cols.map(col => `<div><h4>${esc(head[col.k])}</h4><div class="reachchips">${col.ids.map((x, i) => `<a class="mchip" href="${partHref(x)}"${i >= SHOW ? ' hidden' : ''}>${rich(D.comps[x].title)}</a>`).join('')}${col.ids.length > SHOW ? `<button class="mchipmore" type="button" data-reachmore aria-label="Show ${col.ids.length - SHOW} more">+${col.ids.length - SHOW} more</button>` : ''}</div></div>`).join('')}</div>${flows.length ? `<p class="reachflows"><span class="soft">Step by step</span>${flows.map(f => `<a class="mchip" href="#/map/flows/${esc(f.fl.id)}">${rich(f.fl.title)}</a>`).join('')}</p>` : ''}</section>`;
 }
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-reachmore]'); if (!b) return; b.parentElement.querySelectorAll('.mchip[hidden]').forEach(c => { c.hidden = false; }); b.remove(); });
@@ -340,16 +346,17 @@ const PAD = 20;  // around the drawing (focus mode keeps less: its layout's `pad
 // line of the box at its other end. The rest of the level fades (to 70 %) only when the owner chose a part that
 // connects to something here, never on arrival. Only classes, tags and focus mode's lines change, so a double-click's
 // second click lands on the box it started on.
-// In lanes, the chosen part's connections the picture doesn't draw (within a lane, or past one) as quiet dashed lines:
-// out of its box into the gap beside its lane, along the corridor left of every box, and into the other part from the
-// gap beside its lane, so no line crosses a box. Each line keeps a few pixels from the last.
+// In lanes, the chosen part's connections the picture doesn't draw (within a lane, or past one; on a narrow canvas,
+// all of them) as quiet dashed lines: out of its box into the gap beside its lane, along the corridor right of every
+// box (clear of the lanes' titles on the left), and into the other part from the gap beside its lane, so no line
+// crosses a box or a title. Each line keeps a few pixels from the last.
 function laneReach(L, id, es){
-  const P = L.pad, B = L.boxes, lanes = L.lanes, corridor = Math.min(...Object.values(B).map(b => b.x)) - 10;
+  const P = L.pad, B = L.boxes, lanes = L.lanes, corridor = Math.max(...Object.values(B).map(b => b.x + b.w)) + 12;
   const laneAt = b => lanes.findIndex(l => b.y >= l.top - 1 && b.y <= l.bottom + 1);
   const gap = (i, below) => below ? (i + 1 < lanes.length ? (lanes[i].bottom + lanes[i + 1].top) / 2 : lanes[i].bottom + 14) : (i > 0 ? (lanes[i - 1].bottom + lanes[i].top) / 2 : lanes[i].top - 14);
   return es.map((e, k) => {
     const a = B[e.from], b = B[e.to]; if (!a || !b) return '';
-    const la = laneAt(a), lb = laneAt(b), d = 6 * (k % 4), ax = a.x + a.w / 2 - 12 + d, bx = b.x + b.w / 2 + 12 - d, cx = corridor - d;
+    const la = laneAt(a), lb = laneAt(b), d = 6 * (k % 4), ax = a.x + a.w / 2 - 12 + d, bx = b.x + b.w / 2 + 12 - d, cx = corridor + d;
     let pts;
     if (la === lb) { const g = gap(la, true) + d / 2; pts = [[ax, a.y + a.h], [ax, g], [bx, g], [bx, b.y + b.h]]; }
     else if (lb > la) { const g1 = gap(la, true) + d / 2, g2 = gap(lb, false) - d / 2; pts = [[ax, a.y + a.h], [ax, g1], [cx, g1], [cx, g2], [bx, g2], [bx, b.y]]; }
@@ -402,7 +409,7 @@ function highlight(cv, id, chosen){
       link(other, way === 'out' ? `${name} reaches it via ${plain(D.comps[by].title)}` : `It reaches ${name} via ${plain(D.comps[by].title)}`); });
   }
   svg.querySelectorAll('.medge.lreach').forEach(p => p.remove());
-  if (lanes && (chosen || focus)) svg.insertAdjacentHTML('beforeend', laneReach(PLACED.get(cv), id, G.edges.filter(e => !e.out && !e.drawn && (e.from === id || e.to === id))));
+  if (lanes && (chosen || focus)) svg.insertAdjacentHTML('beforeend', laneReach(PLACED.get(cv), id, G.edges.filter(e => !e.out && (!e.drawn || PLACED.get(cv).rowsOnly) && (e.from === id || e.to === id))));
   const fade = chosen && near.size > 1;
   els.forEach(el => { const on = mark(el);
     el.classList.toggle('on', lit && on && !focus); el.classList.toggle('dim', fade && !on);
