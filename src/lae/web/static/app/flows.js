@@ -28,9 +28,15 @@ function flowList(fl, steps, branches, {base = null, sel = null, hi = null, reco
   // happens in once, in a column of its own with a rail down the run, so every step's words start in one column (an
   // owner's review: a name that came and went moved the text from line to line).
   const people = fl.kind === 'Work procedure', who = c => people ? actor(name(c)) : '';
-  let last = null;
-  const part = c => { if (people) return ''; const same = c === last; last = c;
-    return `<span class="fl-partcol${same ? ' cont' : ''}">${same ? '' : chip(c)}</span>`; };
+  // The column is as wide as the flow's longest part name needs (up to 240 px; a longer one wraps, never cut), and
+  // a run's rail starts under its name, so the run reads as one.
+  const isLoop = b => b.back != null && b.back <= b.after + 1;
+  // Each row's part, in the order the rows are drawn (a step, then its branches), so a named part knows whether its run
+  // goes on in the next row.
+  const cells = steps.flatMap((st, i) => [st.c, ...branches.filter(b => b.after === i && !isLoop(b)).filter(b => b.back == null).map(b => b.c)]);
+  let last = null, k = 0;
+  const part = c => { if (people) return ''; const at = k++, same = c === last; last = c;
+    return same ? '<span class="fl-partcol cont"></span>' : `<span class="fl-partcol${cells[at + 1] === c ? ' run' : ''}">${chip(c)}</span>`; };
   // A branch back to an earlier step is a stretch that repeats: it is bracketed from where it starts, with its
   // condition said there once, rather than as a card at its end.
   const loops = branches.filter(b => b.back != null && b.back <= b.after + 1).map(b => ({from: b.back, to: b.after + 1, label: b.label}));
@@ -54,7 +60,8 @@ function flowList(fl, steps, branches, {base = null, sel = null, hi = null, reco
     return `${loopHead(n)}<li${inLoop(n) ? ' class="inloop"' : ''}>${step}${branchRows}</li>`; }).join('');
   // The journey at a glance: the parts it passes through, in order, each once.
   const path = people ? [] : [...new Set(steps.map(st => st.c).filter(Boolean))];
-  return `<div class="flowlist"${base ? ` data-base="${base}"` : ''}>${path.length > 2 ? `<p class="fl-path"><span class="soft">Passes through</span>${path.map((c, i) => i ? `<span class="fl-next"><span class="fl-arrow" aria-hidden="true">→</span>${chip(c)}</span>` : chip(c)).join('')}</p>` : ''}<ol aria-label="${esc(bare(fl.title))}: ${plural(steps.length, 'step')}">${rows}</ol></div>`;
+  const longest = people ? 0 : Math.max(0, ...steps.map(st => name(st.c).length));
+  return `<div class="flowlist" style="--partw:${Math.min(240, Math.max(112, Math.round(longest * 6.9) + 28))}px"${base ? ` data-base="${base}"` : ''}>${path.length > 2 ? `<p class="fl-path"><span class="soft">Passes through</span>${path.map((c, i) => i ? `<span class="fl-next"><span class="fl-arrow" aria-hidden="true">→</span>${chip(c)}</span>` : chip(c)).join('')}</p>` : ''}<ol aria-label="${esc(bare(fl.title))}: ${plural(steps.length, 'step')}">${rows}</ol></div>`;
 }
 /* Selecting a step marks it and keeps it in the address without a new history entry, as on a workflow's page. */
 function pickFlowStep(row){

@@ -103,8 +103,11 @@ function entryTable(rows){
   const base = rows.map(r => words(r)[0]).find(w => /^\//.test(w)) || '', groups = new Map([['', []]]);
   rows.forEach(r => { const k = sub(r); groups.set(k, [...groups.get(k) || [], r]); });
   if (!groups.get('').length) groups.delete('');
-  if (rows.length <= 12 || groups.size < 2) return `<table class="ctable"><tbody>${rows.map(row).join('')}</tbody></table>`;
-  return `<table class="ctable">${[...groups].map(([k, rs]) => `<tbody>${k || base ? `<tr class="csub"><th colspan="${cols}" scope="rowgroup"><code>${esc(k || base)}</code></th></tr>` : ''}${rs.map(row).join('')}</tbody>`).join('')}</table>`;
+  // The columns' widths are set once, for every group: a group's heading row spans them all, so the table can't take
+  // its widths from the rows (an owner's review: what each command does was squeezed beside an empty gap).
+  const colgroup = `<colgroup><col class="ccw"><col>${who ? '<col class="ccwho">' : ''}</colgroup>`;
+  if (rows.length <= 12 || groups.size < 2) return `<table class="ctable">${colgroup}<tbody>${rows.map(row).join('')}</tbody></table>`;
+  return `<table class="ctable">${colgroup}${[...groups].map(([k, rs]) => `<tbody>${k || base ? `<tr class="csub"><th colspan="${cols}" scope="rowgroup"><code>${esc(k || base)}</code></th></tr>` : ''}${rs.map(row).join('')}</tbody>`).join('')}</table>`;
 }
 // All of it, on the part's own level: the commands people use, then what runs by itself, each under its own small
 // heading when there is more than one run, and what maintainers run by hand folded away.
@@ -197,7 +200,7 @@ const CONNS = 6, capConns = n => n > CONNS + 2;
 // The details while no part is chosen: the level, and how to see a part's.
 function levelDetail(scope, G){
   const c = scope === 'root' ? null : D.comps[scope], lines = G.edges.filter(e => !e.out).length;
-  return `<h2 id="ct">${c ? rich(c.title) : 'Whole system'}</h2><p class="soft mdo">${c ? rich(c.summary) : D.project?.summary ? rich(D.project.summary) : ''}</p>${c ? '' : `<p class="small soft">${plural(G.members.length, 'part')}, ${plural(lines, 'connection')} between them.</p>`}
+  return `<h2 id="ct">${c ? rich(c.title) : 'Whole system'}</h2><p class="soft mdo">${c ? rich(c.summary) : D.project?.summary ? rich(D.project.summary) : ''}</p>${c ? '' : `<p class="small soft">${plural(G.members.length, 'part')}, ${plural(lines, 'connection')} between them.${G.lanes ? ' The lines show work handed down a layer; choosing a part shows all of its own.' : ''}</p>`}
     <p class="small muted pchoose">Choose a part to see what it does and what it connects to.</p>`;
 }
 // The note on a part that may be out of date: why, and that the agent reviews it.
@@ -248,7 +251,9 @@ function reachStrip(id){
   const SHOW = 8, head = {entry: 'Ways in', logic: 'Features', data: 'Storage and connections', service: 'Outside services'};
   // The flows a group of commands starts, or that pass through it or the features it hands work to: how its work
   // goes step by step.
-  const near = [id, ...first], flows = D.flows.map(fl => ({fl, n: fl.lanes.filter(x => near.includes(x)).length, own: fl.lanes.includes(id)}))
+  // A flow that starts at another group of ways in (another command group) is that group's, not this one's.
+  const otherWay = fl => fl.lanes.some(x => x !== id && D.comps[x] && D.comps[x].layer === 'entry' && parentOf(x) !== 'root');
+  const near = [id, ...first], flows = D.flows.filter(fl => fl.lanes.includes(id) || !otherWay(fl)).map(fl => ({fl, n: fl.lanes.filter(x => near.includes(x)).length, own: fl.lanes.includes(id)}))
     .filter(f => f.n).sort((a, b) => b.own - a.own || b.n - a.n).filter((f, i, all) => f.own || !all[0].own).slice(0, 4);
   return `<section class="reach" aria-labelledby="reach-h"><h3 id="reach-h">What it reaches</h3><div class="reachcols">${cols.map(col => `<div><h4>${esc(head[col.k])}</h4><div class="reachchips">${col.ids.map((x, i) => `<a class="mchip" href="${partHref(x)}"${i >= SHOW ? ' hidden' : ''}>${rich(D.comps[x].title)}</a>`).join('')}${col.ids.length > SHOW ? `<button class="mchipmore" type="button" data-reachmore aria-label="Show ${col.ids.length - SHOW} more">+${col.ids.length - SHOW} more</button>` : ''}</div></div>`).join('')}</div>${flows.length ? `<p class="reachflows"><span class="soft">Step by step</span>${flows.map(f => `<a class="mchip" href="#/map/flows/${esc(f.fl.id)}">${rich(f.fl.title)}</a>`).join('')}</p>` : ''}</section>`;
 }

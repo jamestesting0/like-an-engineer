@@ -792,12 +792,15 @@ details.under ul{margin:4px 0 0;padding-left:18px}
 #compdetail .pmore>summary{font-size:15px;margin-top:0}
 #compdetail .pmore>section:first-of-type{margin-top:10px}
 .mstory{margin-top:22px;padding:4px 20px 8px}
-table.ctable{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5}
+table.ctable{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5;table-layout:fixed}
+table.ctable col.ccw{width:32%}
+table.ctable col.ccwho{width:8.5em}
+table.ctable td.cwhat{overflow-wrap:anywhere}
 table.ctable td{padding:12px 16px 12px 0;border-top:1px solid var(--line2);vertical-align:top}
 table.ctable td.cwhat{width:32%}
 table.ctable td.cwho{width:11em;text-align:right;padding-right:0;vertical-align:top}
 .whotag{display:inline-block;max-width:100%;box-sizing:border-box;padding:1px 9px;border:1px solid transparent;border-radius:999px;background:var(--neutral-soft);color:var(--ink2);font-size:13px;line-height:20px;text-align:left}
-@media (max-width:599px){table.ctable,table.ctable tbody,table.ctable tr,table.ctable td{display:block;width:auto}
+@media (max-width:599px){table.ctable colgroup{display:none}table.ctable,table.ctable tbody,table.ctable tr,table.ctable td{display:block;width:auto}
   table.ctable tr{padding:12px 0;border-top:1px solid var(--line2)}table.ctable td,table.ctable td.cwhat,table.ctable td.cwho{border:0;padding:2px 0;width:auto;text-align:left;white-space:normal}}
 ul.cando{list-style:none;margin:4px 0 8px;padding:0;font-size:15px;line-height:1.45}
 ul.cando>li{padding:3px 0 3px 12px;text-indent:-12px}
@@ -916,9 +919,11 @@ details.fmore>summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--in
 .fl-row{display:grid;grid-template-columns:24px minmax(0,1fr);column-gap:10px;align-items:start}
 /* A system flow: the part of each run of steps in a column of its own, a rail down the run; a repeating stretch
    bracketed from its start. */
-.fl-row.parts{grid-template-columns:24px 168px minmax(0,1fr)}
-.fl-partcol{align-self:stretch;min-width:0;padding-top:9px}
-.fl-partcol .fl-part{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.fl-row.parts{grid-template-columns:24px var(--partw, 168px) minmax(0,1fr)}
+.fl-partcol{align-self:stretch;min-width:0;padding-top:9px;display:flex;flex-direction:column;align-items:flex-start}
+.fl-partcol .fl-part{max-width:100%;white-space:normal;line-height:18px;padding-top:2px;padding-bottom:2px;border-radius:12px}
+/* A run's rail: from under the part's name, down the rows that go on in it. */
+.fl-partcol.run::after{content:'';flex:1;margin:4px 0 0 12px;border-left:2px solid var(--line2)}
 .fl-partcol.cont{margin-left:12px;border-left:2px solid var(--line2);padding-top:0}
 .fl-path{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 6px;font-size:13px}
 .fl-path .soft{margin-right:4px}
@@ -926,7 +931,7 @@ details.fmore>summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--in
 .fl-next{display:inline-flex;align-items:center;gap:6px}
 .flowlist li.inloop{position:relative}
 .flowlist li.inloop::before{content:'';position:absolute;left:-12px;top:0;bottom:0;border-left:2px solid var(--warn);opacity:.55}
-.fl-loophead{display:grid;grid-template-columns:24px 168px minmax(0,1fr);column-gap:10px;align-items:center;margin:8px 0 2px;color:var(--warn);font-size:13px;font-weight:600;position:relative}
+.fl-loophead{display:grid;grid-template-columns:24px var(--partw, 168px) minmax(0,1fr);column-gap:10px;align-items:center;margin:8px 0 2px;color:var(--warn);font-size:13px;font-weight:600;position:relative}
 .fl-loophead::before{content:'';position:absolute;left:-12px;top:50%;bottom:0;border-left:2px solid var(--warn);opacity:.55}
 .fl-loophead .stepcol svg.i{width:14px;height:14px}
 .fl-loophead p{grid-column:3;margin:0}
@@ -939,6 +944,8 @@ details.fmore>summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--in
 .fl-body>details{margin-right:-10px}
 /* A step's words use the card's width (a column of 72 characters left a third of it empty). */
 .fl-text{max-width:none}
+/* Balanced lines broke a step's two lines early, leaving the column half empty. */
+.flowlist .fl-text{text-wrap:pretty}
 .fl-act{float:right;min-width:44px;height:22px;margin:0 0 0 12px;padding-right:12px;text-align:right}
 .fl-part{display:inline-flex;align-items:center;margin-right:4px;padding:0 9px;border:1px solid transparent;border-radius:999px;background:var(--neutral-soft);color:var(--ink);font-size:13px;font-weight:600;line-height:20px;text-decoration:none;white-space:nowrap;vertical-align:1px}
 a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
@@ -961,7 +968,7 @@ a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
   .fl-text .fl-part{display:flex;width:max-content;max-width:100%;margin:0 0 4px}
   .fl-row.parts{grid-template-columns:24px minmax(0,1fr)}
   .fl-row.parts .fl-partcol{grid-column:2;padding-top:8px}
-  .fl-row.parts .fl-partcol.cont{display:none}
+  .fl-row.parts .fl-partcol.cont,.fl-row.parts .fl-partcol.run::after{display:none}
   .fl-row.parts .fl-partcol+.fl-body,.fl-row.parts .fl-partcol+.fl-if{grid-column:2}
   .fl-row.parts .fl-partcol:not(.cont)+.fl-body{padding-top:4px}
   .fl-row.parts .fl-partcol:not(.cont)+.fl-body .fl-act{margin-top:-40px}
