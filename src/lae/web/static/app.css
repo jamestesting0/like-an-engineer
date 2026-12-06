@@ -46,6 +46,8 @@
 /* Room for a scrollbar that takes space (Windows): one appearing when a part's details grow would narrow the page
    and move the centred map. */
 html{-webkit-text-size-adjust:100%;scrollbar-gutter:stable}
+/* Full screen covers the page, which doesn't scroll under it: no room kept, so it fills the whole window. */
+html:has(> body.fullmap){scrollbar-gutter:auto}
 body{accent-color:var(--accent);margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);font-variant-numeric:tabular-nums}
 /* Selected text looks selected: the focus tone, never the soft fill the design uses for selected rows and chips (a
    selection in that grey read as a box behind every line). */
@@ -846,7 +848,8 @@ details.fmore>summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--in
 .fpart-h>.btn.icon{flex:none;margin-top:3px}
 /* Each heading's map button on its first line, and every count ending 8 px before the button's column. */
 .fsec .panel-h{align-items:flex-start;gap:0}
-.fsec .panel-h>.btn.icon{flex:none;margin:calc(14px + 12px - max(32px, var(--ctl-sm)) / 2) 20px 0 0}
+/* The heading's first line is centred 14 px (its padding) + 10 px (half its 20 px line) down. */
+.fsec .panel-h>.btn.icon{flex:none;margin:calc(14px + 10px - max(32px, var(--ctl-sm)) / 2) 20px 0 0}
 .fsec-t{padding-right:8px!important}
 .mcards{border-top:1px solid var(--line2)}
 .list.mcards:has(.rowlink)>li{padding-bottom:14px}
