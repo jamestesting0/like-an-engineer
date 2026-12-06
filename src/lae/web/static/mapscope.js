@@ -107,7 +107,10 @@
     // within a lane (Features and the Rules they share) or past one (the commands straight to the database) shows when
     // either end is chosen.
     const laneOf = m => Math.max(0, LANES.indexOf(comps[m].role === 'service' ? 'service' : comps[m].layer || 'logic'));
-    const step = e => !layered || laneOf(e.to) - laneOf(e.from) === 1;
+    // The next lane down is the next one the project has: with no storage lane, the features' lines to the outside
+    // services are next-lane lines.
+    const present = [...new Set(members.filter(m => !behind(m)).map(laneOf))].sort((a, b) => a - b);
+    const step = e => !layered || present.indexOf(laneOf(e.to)) - present.indexOf(laneOf(e.from)) === 1;
     edges.forEach(e => { e.drawn = !e.out && band(e.from) === band(e.to) && step(e); });
     // An outside service that only features reach straight (past the storage lane) still gets its busiest line, so no
     // service looks unused.

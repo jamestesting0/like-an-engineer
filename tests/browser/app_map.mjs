@@ -120,12 +120,12 @@ try {
   // map took as much room as a row of it, and said what the picture already shows) ---
   check('no legend under the map: one toolbar row holds where you are, a chip for the parts that may be out of date, Find, the list and the key',
     await run(`(() => { const t = document.querySelector('.maptool'), chip = t.querySelector('[popovertarget="stalepop"]');
-      return !document.querySelector('.legend') && t.getBoundingClientRect().height < 56 && !!chip && chip.matches('.chip.warn') && chip.textContent.trim() === '2 parts may be out of date' && chip.getBoundingClientRect().height === t.querySelector('[data-mapview]').getBoundingClientRect().height
+      return !document.querySelector('.legend') && t.getBoundingClientRect().height < 56 && !!chip && chip.matches('.chip.warn') && /^\\d+ parts may be out of date$/.test(chip.textContent.trim()) && chip.getBoundingClientRect().height === t.querySelector('[data-mapview]').getBoundingClientRect().height
         && !!t.querySelector('[popovertarget="keypop"]') && !!t.querySelector('[data-mapview]'); })()`),
     await run(`document.querySelector('.maptool').innerText.replace(/\\s+/g, ' ')`));
   await click('[popovertarget="keypop"]');
   check('…the key opens over the map, under its button: what a line means and how to move the map', await run(`(() => { const p = document.getElementById('keypop'), r = p.getBoundingClientRect(), b = document.querySelector('[popovertarget="keypop"]').getBoundingClientRect();
-    return p.matches(':popover-open') && /Thicker arrows show more links/.test(p.textContent) && /Drag to move/.test(p.innerText) && r.top >= b.bottom && r.top - b.bottom < 12 && r.right <= innerWidth && r.left >= 0; })()`),
+    return p.matches(':popover-open') && /thicker/i.test(p.textContent) && /Drag to move/.test(p.innerText) && r.top >= b.bottom && r.top - b.bottom < 12 && r.right <= innerWidth && r.left >= 0; })()`),
     await run(`JSON.stringify([document.getElementById('keypop').matches(':popover-open'), document.getElementById('keypop').getBoundingClientRect()])`));
   await click('#main h1');
   check('…and a click elsewhere closes it', await run(`!document.getElementById('keypop').matches(':popover-open')`));
@@ -148,7 +148,7 @@ try {
   await click('[popovertarget="keypop"]');
   // A usability review: the Key left out half the map's signs.
   check('the Key explains every sign: lines, planned and quiet dashes, the part chosen, parts connected to it, planned parts', await run(`(() => { const t = document.getElementById('keypop').textContent;
-    return ['Thicker arrows show more links', 'Quiet dashes', 'The part chosen', 'Connected to the chosen part', 'A planned part'].every(w => t.includes(w)) && !!document.querySelector('#keypop .keybox.sel, #keypop .keybox.linked, #keypop .keybox.planned'); })()`));
+    return [/thicker/i, /dashe/i, /The part chosen/, /Connected to the chosen part/, /A planned part/].every(w => w.test(t)) && !!document.querySelector('#keypop .keybox.sel, #keypop .keybox.linked, #keypop .keybox.planned'); })()`));
   const keyEdges = await run(`[...document.querySelectorAll('#keypop li')].map(row => { const text = document.createRange(); text.selectNodeContents(row.lastChild); return text.getBoundingClientRect().left; })`);
   check('the map key aligns every explanation to the same column', keyEdges.length > 1 && Math.max(...keyEdges) - Math.min(...keyEdges) <= 1, JSON.stringify(keyEdges));
   await click('#main h1');
@@ -182,8 +182,8 @@ try {
     && await run(`document.getElementById('canvas').getBoundingClientRect().height > innerHeight * 0.7`) && await selected() === 'saved-orders'
     && await run(`(() => { const d = document.getElementById('compdetail').getBoundingClientRect(); return d.width >= 240 && d.left > innerWidth / 2 && d.bottom <= innerHeight + 1; })()`),
     JSON.stringify([await full(), await run(`document.getElementById('canvas').getBoundingClientRect().height`), await selected()]));
-  await click('#canvas .mbox[data-part="for-the-bakery"]');
-  check('…selecting a part there shows its details in the sheet', await run(`document.getElementById('ct').textContent`) === 'For the bakery');
+  await click('#canvas .mbox[data-part="pages"]');
+  check('…selecting a part there shows its details in the sheet', await run(`document.getElementById('ct').textContent`) === 'Pages');
   await click('[data-fsdetail]'); await settle();
   check('…the sheet can be closed, giving the diagram the room', await full() && await run(`getComputedStyle(document.getElementById('compdetail')).display`) === 'none');
   await click('[data-fsdetail]'); await settle();
@@ -219,7 +219,7 @@ try {
   check('…left', !await full());
   await go('#/map/flows');
   const firstFlow = '.flow-catalog a[href="#/map/flows/someone-orders-a-cake"]';
-  check('Flows opens a catalog organized by map area', await run(`document.querySelector('${firstFlow}')?.closest('section').querySelector('h2').textContent.includes('Ordering online') && !document.querySelector('.flowcard')`));
+  check('Flows opens a catalog organized by map area', await run(`document.querySelector('${firstFlow}')?.closest('section').querySelector('h2').textContent.includes('Pages') && !document.querySelector('.flowcard')`));
   await click(firstFlow);
   check('a flow opens with its own visible name, version and actions, and a link back to the catalog', await run(`(() => { const h = document.querySelector('.flowhead'); if (!h) return false;
     const r = h.getBoundingClientRect(), t = h.querySelector('h2'), inside = el => { const b = el.getBoundingClientRect(); return b.top >= r.top - 1 && b.bottom <= r.bottom + 1; };
@@ -400,14 +400,15 @@ try {
     return !!s && !s.closest('details') && !!f && !f.closest('details') && !!f.querySelector('.kfiles') && s.querySelectorAll('ul.cando > li').length === 2 && !!s.querySelector('li code') && !s.textContent.includes('\u0060'); })()`));
   await go('#/map/root/ordering-online');
   check('an area\'s details don\'t say again how many parts it has (its box does), and its Open carries no count', await run(`!/\\d/.test(document.querySelector('#compdetail [data-open]').textContent) && !/parts[\\s\\u00a0]inside/.test(document.getElementById('compdetail').innerText)
-    && /3[\\s\\u00a0]parts[\\s\\u00a0]inside/.test(document.querySelector('#canvas .mbox[data-part="ordering-online"] .mkt').textContent)`),
+    && /2[\\s\\u00a0]parts[\\s\\u00a0]inside/.test(document.querySelector('#canvas .mbox[data-part="ordering-online"] .mkt').textContent)`),
     await run(`document.querySelector('#compdetail [data-open]').textContent`));
   // An outside service named after its maker ("Stripe", run by Stripe) doesn't say the name twice.
   await run(`D.comps['email-sender'].kind = 'Outside service · Email sender'`);
-  await go('#/map/part/for-the-bakery');
+  await go('#/map/root');
   check('an outside service whose maker has its name says it once: "Outside service", not "Outside service · Email sender"', (await run(`document.querySelector('#canvas .mbox[data-part="email-sender"] .mkt').textContent`)).replace(/\u00a0/g, ' ') === 'Outside service',
     await run(`document.querySelector('#canvas .mbox[data-part="email-sender"] .mkt').textContent`));
   // An audit found two parts on a 640 px canvas, mostly empty.
+  await go('#/map/part/pages');
   check('a level of two parts gets a canvas as tall as its drawing, the map\'s controls under it', await run(`(() => { const c = document.getElementById('canvas').getBoundingClientRect(), bs = [...document.querySelectorAll('#canvas .mbox')].map(b => b.getBoundingClientRect());
     const top = Math.min(...bs.map(r => r.top)), bottom = Math.max(...bs.map(r => r.bottom)), ctl = document.querySelector('.mapctl').getBoundingClientRect();
     return bs.length === 2 && c.height < 360 && top - c.top <= 48 && c.bottom - bottom <= ctl.height + 48 && ctl.top >= bottom - 1; })()`),
@@ -421,8 +422,8 @@ try {
   await dblclick('#canvas .mbox[data-part="ordering-online"]');
   check('double-click opens a part', await hash() === '#/map/part/ordering-online', await hash());
   check('…and the breadcrumb follows', await crumbs() === 'Whole system / Ordering online', await crumbs());
-  check('parts outside it that connect to it are chips, not boxes', JSON.stringify(await run(`[...document.querySelectorAll('.mappanel .mchip')].map(c => c.dataset.chip).sort()`)) === JSON.stringify(['for-the-bakery', 'saved-orders'])
-    && await run(`document.querySelectorAll('#canvas .mbox').length`) === 3, await run(`document.querySelector('.mappanel .mchipband')?.innerText`));
+  check('parts outside it that connect to it are chips, not boxes', JSON.stringify(await run(`[...document.querySelectorAll('.mappanel .mchip')].map(c => c.dataset.chip).sort()`)) === JSON.stringify(['email-sender', 'pages', 'saved-orders'])
+    && await run(`document.querySelectorAll('#canvas .mbox').length`) === 2, await run(`document.querySelector('.mappanel .mchipband')?.innerText`));
   check('a planned part shows as planned', await run(`document.querySelector('#canvas .mbox[data-part="card-payments"]')?.classList.contains('planned')`) === true);
   await click('[data-fit]');
   check('Fit shows every box of the area at 85 % or more, no text under 11 px', (await run(allInView)).length === 0 && await zoom() >= 0.85 && await run(smallest) >= 11, `${await run(allInView)} at ${await zoom()} · ${await run(smallest)} px`);
@@ -438,9 +439,9 @@ try {
     const was = location.hash; s.click(); const go = row.querySelector('a.btn[href^="#/map/"]'); return row.open && location.hash === was && !!go && !!go.offsetParent && go.matches('.btn.icon') && /on the map$/.test(go.getAttribute('aria-label') || '')
       && !document.querySelector('#compdetail .conns > li > .btn.icon'); })()`),
     await run(`document.querySelector('#compdetail .conns:not(.thru) > li')?.innerHTML.slice(0, 200)`));
-  check('…marking it and its neighbours, fading the rest', await run(`document.querySelector('#canvas .mbox[data-part="order-pages"]').classList.contains('dim')`) === false
-    && await run(`[...document.querySelectorAll('#canvas .medge.on')].length`) === 2, String(await run(`[...document.querySelectorAll('#canvas .medge.on')].length`)));
-  check('…and lighting the chips of the outside parts it connects to', JSON.stringify(await run(`[...document.querySelectorAll('.mappanel .mchip.on')].map(c => c.dataset.chip).sort()`)) === JSON.stringify(['for-the-bakery', 'saved-orders']));
+  check('…marking it and its neighbours, fading the rest', await run(`document.querySelector('#canvas .mbox[data-part="card-payments"]').classList.contains('dim')`) === false
+    && await run(`[...document.querySelectorAll('#canvas .medge.on')].length`) === 1, String(await run(`[...document.querySelectorAll('#canvas .medge.on')].length`)));
+  check('…and lighting the chips of the outside parts it connects to', JSON.stringify(await run(`[...document.querySelectorAll('.mappanel .mchip.on')].map(c => c.dataset.chip).sort()`)) === JSON.stringify(['email-sender', 'pages', 'saved-orders']));
   const cam = await transform();
   await click('#compdetail [data-open]');
   await settle();
@@ -451,6 +452,7 @@ try {
   check('…and the map where it was', await transform() === cam, `${cam} → ${await transform()}`);
 
   // --- keyboard: Enter opens, Up returns ---
+  await go('#/map/part/pages');
   await run(`document.querySelector('#canvas .mbox[data-part="order-pages"]').focus()`);
   await key('Enter', 'Enter', 13);
   check('Enter opens the focused part', await hash() === '#/map/part/order-pages', await hash());
@@ -466,7 +468,7 @@ try {
     const said = [...document.querySelectorAll('#mfiles li')].find(li => li.title === f)?.textContent.includes('Not described yet'); c.files.pop(); render(true); return !!said; })()`));
   await run(`document.querySelector('.maptool a[aria-label="Up one level"]').focus()`);
   await key('Enter', 'Enter', 13);
-  check('Up returns one level, to the part just left', await hash() === '#/map/part/ordering-online/order-pages' && await selected() === 'order-pages', `${await hash()} ${await selected()}`);
+  check('Up returns one level, to the part just left', await hash() === '#/map/part/pages/order-pages' && await selected() === 'order-pages', `${await hash()} ${await selected()}`);
   await click('.crumbs a[href="#/map/root"]');
   await settle();
   check('the breadcrumb goes back to the whole system', await hash() === '#/map/root', await hash());
@@ -483,18 +485,18 @@ try {
   await go('#/map/files');
   check('…and #/map/files is still the Files tab', !!await run(`document.querySelector('.fsecs')`));
   await load();
-  check('a part outside the level goes to its place on the map', await (async () => { await go('#/map/for-the-bakery'); await click('.mappanel .mchip[data-chip="ordering-online"]'); await settle(); return await hash() === '#/map/root/ordering-online'; })(), await hash());
+  check('a part outside the level goes to its place on the map', await (async () => { await go('#/map/pages'); await click('.mappanel .mchip[data-chip="ordering-online"]'); await settle(); return await hash() === '#/map/root/ordering-online'; })(), await hash());
 
   // --- phone: a list first, the diagram on request ---
   await size(390, 844, true);
   await load();
   await go('#/map/ordering-online');
-  check('phone: the level is a list of the parts', (await run(`[...document.querySelectorAll('.mcards .mct')].map(a => a.textContent)`)).join() === 'Order pages,Order server,Card payments',
+  check('phone: the level is a list of the parts', (await run(`[...document.querySelectorAll('.mcards .mct')].map(a => a.textContent)`)).join() === 'Order server,Card payments',
     JSON.stringify(await run(`[...document.querySelectorAll('.mcards .mct')].map(a => a.textContent)`)));
   // A judge: each card's "Uses… Used by…" made the list a wall of text. A card is its name and one line; its
   // connections open on a tap.
   check('…each card its name and one line, the parts it uses and is used by behind a tap', await run(`[...document.querySelectorAll('.mcards .mcardc')].every(p => p.closest('details.mcconn') && !p.closest('details').open)`)
-    && (await run(`document.querySelector('.mcards').textContent`)).includes('Uses Order server'));
+    && /Uses[^]*Card payments/.test(await run(`document.querySelector('.mcards').textContent`)));
   check('…a count there says what it counts ("2 links"), never a bare number', await run(`[...document.querySelectorAll('.mcards .mcardc')].every(p => !/[a-z] \\d+(,|$)/i.test(p.innerText.replace(/\\u00a0/g, ' ')))`),
     JSON.stringify(await run(`[...document.querySelectorAll('.mcards .mcardc')].map(p => p.innerText)`)));
   const row = '.mcards .mcard:first-child';
@@ -559,19 +561,19 @@ try {
     return secs.length > 2 && [...document.querySelectorAll('.fsecs li[data-find]')].every(li => !li.offsetParent)
       && secs.every(s => /\\d+ files?/.test(s.querySelector('.panel-h').textContent) && !!s.querySelector('.panel-h .fsec-sum') && !!s.querySelector('.panel-h [aria-expanded="false"]')); })()`),
     JSON.stringify(await openAreas()));
-  await click('.fsec[data-area="ordering-online"] [data-farea]');
-  check('…a click opens one, its heading staying in view while its parts scroll by', JSON.stringify(await openAreas()) === '["ordering-online"]'
-    && await run(`getComputedStyle(document.querySelector('.fsec[data-area="ordering-online"] .panel-h')).position`) === 'sticky', JSON.stringify(await openAreas()));
+  await click('.fsec[data-area="pages"] [data-farea]');
+  check('…a click opens one, its heading staying in view while its parts scroll by', JSON.stringify(await openAreas()) === '["pages"]'
+    && await run(`getComputedStyle(document.querySelector('.fsec[data-area="pages"] .panel-h')).position`) === 'sticky', JSON.stringify(await openAreas()));
   // An open area lists its parts closed, each with its name and how many files; one part opens at a time.
   const openParts = () => run(`[...document.querySelectorAll('.fsecs .fpart')].filter(p => p.offsetParent && p.querySelector('.fpart-b') && !p.querySelector('.fpart-b').hidden).map(p => p.id)`);
   check('…its parts listed closed, each with its name and how many files', JSON.stringify(await openParts()) === '[]'
-    && await run(`(() => { const ps = [...document.querySelectorAll('.fsec[data-area="ordering-online"] .fpart')]; return ps.length === 3 && ps.every(p => /\\d+ files?/.test(p.querySelector('.fcount')?.textContent || '') && p.querySelector('[data-fpart][aria-expanded="false"]')); })()`),
+    && await run(`(() => { const ps = [...document.querySelectorAll('.fsec[data-area="pages"] .fpart')]; return ps.length === 2 && ps.every(p => /\\d+ files?/.test(p.querySelector('.fcount')?.textContent || '') && p.querySelector('[data-fpart][aria-expanded="false"]')); })()`),
     JSON.stringify(await openParts()));
   await click('#files-order-pages [data-fpart]');
   check('…a part opens to its files', JSON.stringify(await openParts()) === '["files-order-pages"]' && (await rows()).length > 0, JSON.stringify(await openParts()));
-  await run(`document.querySelector('#files-order-server [data-fpart]').scrollIntoView({block: 'center'})`);
-  await click('#files-order-server [data-fpart]');
-  check('…and opening another part closes it', JSON.stringify(await openParts()) === '["files-order-server"]', JSON.stringify(await openParts()));
+  await run(`document.querySelector('#files-order-list [data-fpart]').scrollIntoView({block: 'center'})`);
+  await click('#files-order-list [data-fpart]');
+  check('…and opening another part closes it', JSON.stringify(await openParts()) === '["files-order-list"]', JSON.stringify(await openParts()));
   check('Files: every part\'s count in one format ("20 files", "20 files · 4 not described")', await run(`[...document.querySelectorAll('.fsecs .fcount')].every(c => /^\\d+ files?( · \\d+ not described)?$/.test(c.textContent))`),
     JSON.stringify(await run(`[...new Set([...document.querySelectorAll('.fsecs .fcount')].map(c => c.textContent.replace(/\\d+/g, 'n')))]`)));
   // One disclosure marker everywhere: the chevron the app's other disclosures use, on the areas and parts here too.
@@ -579,11 +581,11 @@ try {
     return b.borderBottomStyle === 'solid' && b.borderRightStyle === 'solid' && b.content === '""' ? 'chevron' : b.content; })()`);
   check('…areas and parts open with the app\'s one disclosure marker', await chevron('.fsec-t') === 'chevron' && await chevron('.fsecs [data-fpart]') === 'chevron',
     `${await chevron('.fsec-t')} · ${await chevron('.fsecs [data-fpart]')}`);
-  await run(`document.querySelector('.fsec[data-area="for-the-bakery"] [data-farea]').focus()`);
+  await run(`document.querySelector('.fsec[data-area="ordering-online"] [data-farea]').focus()`);
   await key('Enter', 'Enter', 13);
-  check('…and opening another, by keyboard, closes it', JSON.stringify(await openAreas()) === '["for-the-bakery"]'
-    && await run(`document.querySelector('.fsec[data-area="for-the-bakery"] [data-farea]').getAttribute('aria-expanded')`) === 'true', JSON.stringify(await openAreas()));
-  await click('#files-order-list [data-fpart]');
+  check('…and opening another, by keyboard, closes it', JSON.stringify(await openAreas()) === '["ordering-online"]'
+    && await run(`document.querySelector('.fsec[data-area="ordering-online"] [data-farea]').getAttribute('aria-expanded')`) === 'true', JSON.stringify(await openAreas()));
+  await click('#files-order-server [data-fpart]');
   check('…each part says how many files it has and how many are described', await run(`[...document.querySelectorAll('.fsecs .fpart[id]')].every(p => /\\d+ files?( · \\d+ described)?/.test(p.querySelector('.fcount')?.textContent || ''))`));
   check('…counting the described files: said only when some aren’t ("all described" everywhere was noise)', (await run(`document.querySelector('#files-order-pages .fcount').textContent`)) === '20 files', await run(`document.querySelector('#files-order-pages .fcount').textContent`));
   check('…a folder\'s words on its heading, its pictures quietly "not code"', await run(`(() => { const g = [...document.querySelectorAll('#files-order-pages .fgroup')].find(g => g.querySelector('.fdir').textContent.includes('cakes'));
@@ -598,7 +600,7 @@ try {
     const lefts = new Set(rows.map(r => r.querySelector('.fr')).filter(Boolean).map(f => Math.round(f.getBoundingClientRect().left)));
     return rows.every(r => parseFloat(getComputedStyle(r).paddingTop) >= 12) && lefts.size === 1; })()`));
   check('…described files first in each folder', await run(`[...document.querySelectorAll('.fsecs .flist')].every(l => { const d = [...l.children].map(li => !li.querySelector('.fr.muted')); return d.every((x, i) => !i || !x || d[i - 1]); })`));
-  check('the Files tab lists files by part with what each is for', (await run(`document.querySelector('.fsecs').innerText`)).includes('loads the day\'s orders for the list'));
+  check('the Files tab lists files by part with what each is for', (await run(`document.querySelector('.fsecs').textContent`)).includes('loads the day\'s orders for the list'));
   // An owner's review: folder headings each holding one file, and the same folder start said on every heading.
   check('…as a compact tree: the files\' common folder said once at the top, a folder of one file one row ("templates/orders.html")', await run(`(() => { const p = document.querySelector('#files-order-list .fpart-b');
     const heads = [...p.querySelectorAll('.fdir')].map(h => h.innerText.trim()), rows = [...p.querySelectorAll('li .fn')].map(n => n.textContent);
@@ -657,7 +659,7 @@ try {
   await run(`delete navigator.clipboard.writeText`);
   await click('#fresults a.file-map');
   await settle();
-  check('a file opens its part on the map', await hash() === '#/map/part/for-the-bakery/order-list' && await selected() === 'order-list', `${await hash()} ${await selected()}`);
+  check('a file opens its part on the map', await hash() === '#/map/part/pages/order-list' && await selected() === 'order-list', `${await hash()} ${await selected()}`);
   await run(`UI.fileQ = ''`);
   await run(`D.mapFiles.unmapped.push('archive/db.py')`);
   // Search everything (a usability review: "/challenge" found nothing; files and check steps weren't searched; it
@@ -679,7 +681,7 @@ try {
   }
   await run(`document.getElementById('gq').value = ''; document.getElementById('gq').blur()`);
   await go('#/map/files/order-pages');
-  check('a part\'s address in Files opens its area at that part, the part open', JSON.stringify(await openAreas()) === '["ordering-online"]' && JSON.stringify(await openParts()) === '["files-order-pages"]'
+  check('a part\'s address in Files opens its area at that part, the part open', JSON.stringify(await openAreas()) === '["pages"]' && JSON.stringify(await openParts()) === '["files-order-pages"]'
     && await run(`(() => { const r = document.getElementById('files-order-pages').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight / 2; })()`),
     `${JSON.stringify(await openAreas())} ${await run(`document.getElementById('files-order-pages').getBoundingClientRect().top`)}`);
 

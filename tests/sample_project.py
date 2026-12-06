@@ -270,29 +270,27 @@ def build(root: Path) -> Path:
     lae(root, "new", "decision", "Host the site on Render", "--by", "agent", "--reason", "unknown",
         "--summary", "The site runs on Render, a hosting service.")
 
-    # The map: three areas at the top, the parts inside two of them, connections labelled with what one part does
-    # with the other, and what each key file is responsible for.
+    # The map, sorted into layers (map.md, Shape): the pages people use, the ordering that does the work, the saved
+    # orders and the email service, each part's connections labelled with what it does with the other.
     for title, extra in (
-            ("Ordering online", ["--summary", "Lets customers choose a cake and a pickup day, then checks and keeps the order."]),
-            ("For the bakery", ["--summary", "Tells the bakery about each new order and lists the day's orders for packing."]),
-            ("Saved orders", ["--summary", "Keeps every order in one database file on the server."]),
-            ("Order pages", ["--parent", "ordering-online", "--summary", "What customers see: the order form and the summary."]),
+            ("Pages", ["--layer", "entry", "--summary", "The pages customers order on, and the bakery's list of the day's orders."]),
+            ("Ordering online", ["--layer", "logic", "--summary", "Checks the pickup day, keeps the order and asks for the email."]),
+            ("Saved orders", ["--layer", "data", "--summary", "Keeps every order in one database file on the server."]),
+            ("Email sender", ["--role", "service", "--summary", "Sends the order email to the bakery."]),
+            ("Order pages", ["--parent", "pages", "--summary", "What customers see: the order form and the summary."]),
+            ("Order list", ["--parent", "pages", "--summary", "The page where Lena sees the day's orders and packs them."]),
             ("Order server", ["--parent", "ordering-online", "--summary", "Checks the pickup day, saves the order and asks for the email."]),
-            ("Card payments", ["--parent", "ordering-online", "--role", "planned", "--summary", "Will let customers pay when they order."]),
-            ("Email sender", ["--parent", "for-the-bakery", "--role", "service", "--summary", "Sends the order email to the bakery."]),
-            ("Order list", ["--parent", "for-the-bakery", "--summary", "The page where Lena sees the day's orders and packs them."])):
+            ("Card payments", ["--parent", "ordering-online", "--role", "planned", "--summary", "Will let customers pay when they order."])):
         lae(root, "new", "part", title, *extra)
     parts = root / ".lae" / "map" / "parts"
-    pages, server = ["shop/templates/order.html", "shop/templates/summary.html", "shop/static/**"], ["shop/app.py", "shop/orders.py"]
+    pages, server = ["shop/templates/order.html", "shop/templates/summary.html", "shop/static/**"], ["shop/app.py", "shop/orders.py", "shop/email.py"]
     order_list, store = ["shop/admin.py", "shop/templates/orders.html"], ["shop/db.py", "shop/schema.sql"]
-    set_meta(parts / "ordering-online.md", paths=pages + server)
     set_meta(parts / "order-pages.md", paths=pages, depends_on=[{"id": "order-server", "label": "sends orders to"}])
     set_meta(parts / "order-server.md", paths=server, depends_on=[
         {"id": "saved-orders", "label": "saves orders in"}, {"id": "email-sender", "label": "emails each order through"},
         {"id": "card-payments", "label": "will charge cards through"}])
     set_meta(parts / "card-payments.md", service="Stripe")
-    set_meta(parts / "for-the-bakery.md", paths=["shop/email.py"] + order_list)
-    set_meta(parts / "email-sender.md", paths=["shop/email.py"], service="Resend")
+    set_meta(parts / "email-sender.md", service="Resend")
     set_meta(parts / "order-list.md", paths=order_list, depends_on=[{"id": "saved-orders", "label": "reads orders from"}])
     set_meta(parts / "saved-orders.md", paths=store)
     for pid, keys in (
@@ -372,7 +370,7 @@ def build(root: Path) -> Path:
     write(root, "shop/email.py", "def order_email(order):\n    return {'subject': 'New order'}\n")
     log2 = new_id(lae(root, "new", "log", "Order email", "--type", "feature", "--feature", "ORD", "--session", SESSION, "--json"))
     finish_log(root, log2, outcome="in-progress", summary="The bakery will get an email for each order.", delivers=["ORD-2"],
-               steps=["ORD-S2"], parts=["email-sender"])
+               steps=["ORD-S2"], parts=["order-server", "email-sender"])
 
     # An idea saved in the app, a study, and a playbook proposal.
     lae(root, "new", "feature", "Pickup reminders", "--key", "REM", "--stage", "idea", "--summary", "Remind people the day before pickup.")

@@ -1116,16 +1116,22 @@ BROWSER_TESTS = Path(__file__).parent / "browser"
 
 def busy_map(root):
     """Five more top-level parts, two handing work to three that order through Ordering online, so the whole-system
-    graph draws 10 lines: drawn on a large screen, in focus mode at 1440 px. Few enough use Ordering online that it
-    stays in the graph rather than the shared row."""
+    graph draws more than 8 lines: drawn on a large screen, in focus mode at 1440 px. Few enough use Ordering online that it
+    stays in the graph rather than the shared row. The map's layers come off, so its whole system is the graph a map
+    without layers draws (a layered one is drawn in lanes, which the map tests cover)."""
+    import re
     import sys
     parts = root / ".lae/map/parts"
-    uses = {1: [(3, "hands work to"), (4, "hands work to")], 2: [(4, "hands work to"), (5, "hands work to")]}
+    for page in parts.glob("*.md"):
+        page.write_text(re.sub(r"(?m)^layer: \w+\n", "", page.read_text(encoding="utf-8")), encoding="utf-8")
+    uses = {1: [(3, "hands work to"), (4, "hands work to"), (5, "hands work to")], 2: [(3, "hands work to"), (4, "hands work to"), (5, "hands work to")]}
     for i in range(1, 6):
         subprocess.run([sys.executable, "-m", "lae", "new", "part", f"Extra part {i}"], cwd=root, capture_output=True, check=True)
     for i in range(1, 6):
         page = parts / f"extra-part-{i}.md"
         lines = [f"- {{id: extra-part-{j}, label: {label}}}\n" for j, label in uses.get(i, [])] or ["- {id: ordering-online, label: orders through}\n"]
+        if i == 3:
+            lines.append("- {id: pages, label: links from}\n")
         page.write_text(page.read_text(encoding="utf-8").replace("depends_on: []", "depends_on:\n" + "".join(lines)), encoding="utf-8")
 
 

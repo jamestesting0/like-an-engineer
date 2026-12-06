@@ -30,7 +30,7 @@ function kindLine(id){
   if (c.role === 'service' || c.planned) return c.kind.split(' · ').filter((w, i) => !i || w.toLowerCase() !== plain(c.title).toLowerCase()).map(keep).join(' · ');
   const what = c.support ? 'Support' : 'Part';
   // A group of ways in (a command group, a set of pages) says what it holds for people: "12 commands · 2 jobs".
-  if (n && c.layer === 'entry' && parentOf(id) === 'root') return keep(plural(n, slashCommands() ? 'command group' : 'group'));
+  if (n && c.layer === 'entry' && parentOf(id) === 'root') return keep(plural(n, slashCommands() ? 'command group' : /page/i.test(plain(c.title)) ? 'page group' : 'group'));
   const R = !n && c.layer === 'entry' && parentOf(id) !== 'root' ? entryRuns(c) : null;
   if (R && R.people.length + R.jobs.length) return [R.people.length && (slashCommands() && c.canDoLines.some(l => /^`\/[^`/]*`/.test(l.text)) ? plural(R.people.length, 'command') : plural(R.people.length, 'way in', 'ways in')), R.jobs.length && plural(R.jobs.length, 'job')].filter(Boolean).map(keep).join(' · ');
   return n ? `${what} · ${keep(plural(n, 'part') + ' inside')}` : c.fileCount ? `${what} · ${keep(plural(c.fileCount, 'file'))}` : `${what} · no\u00a0files\u00a0yet`;
@@ -409,7 +409,8 @@ function highlight(cv, id, chosen){
       link(other, way === 'out' ? `${name} reaches it via ${plain(D.comps[by].title)}` : `It reaches ${name} via ${plain(D.comps[by].title)}`); });
   }
   svg.querySelectorAll('.medge.lreach').forEach(p => p.remove());
-  if (lanes && (chosen || focus)) svg.insertAdjacentHTML('beforeend', laneReach(PLACED.get(cv), id, G.edges.filter(e => !e.out && (!e.drawn || PLACED.get(cv).rowsOnly) && (e.from === id || e.to === id))));
+  if (lanes && (chosen || focus)) svg.insertAdjacentHTML('beforeend', laneReach(PLACED.get(cv), id, G.edges.filter(e => !e.out && (!e.drawn || PLACED.get(cv).rowsOnly) && (e.from === id || e.to === id))
+    .filter((e, i, all) => all.findIndex(o => (o.from === e.from && o.to === e.to) || (o.from === e.to && o.to === e.from)) === i)));
   const fade = chosen && near.size > 1;
   els.forEach(el => { const on = mark(el);
     el.classList.toggle('on', lit && on && !focus); el.classList.toggle('dim', fade && !on);
@@ -551,6 +552,10 @@ function initCanvas(){
   // drawing (two parts had a 640 px canvas, mostly empty); full screen keeps the whole window.
   if (!UI.fs && !L.tall) { const k1 = Math.min(1, (cv.clientWidth - 2 * PADF) / W), need = Math.ceil(PADF + H * k1 + foot());
     if (k1 >= 0.85 && need < cv.clientHeight) cv.style.height = Math.max(need, 180) + 'px'; }
+  // Lanes that don't all fit (the quiet row past the canvas's foot, or lanes in rows on a narrow canvas) get a canvas
+  // as tall as all of them at the zoom they're shown at, so none sits under the map's controls; the page scrolls.
+  if (!UI.fs && L.lanes && (L.tall || L.rowsOnly)) { const k1 = Math.min(1, (cv.clientWidth - 2 * PADF) / W, L.rowsOnly ? 1 : (cv.clientHeight - PADF - foot()) / (L.head + 2 * P));
+    cv.style.height = Math.ceil(PADF + H * k1 + foot()) + 'px'; }
   const seen = (b, k, c) => k.x + (b.x + P) * k.k >= -1 && k.y + (b.y + P) * k.k >= -1 && k.x + (b.x + P + b.w) * k.k <= c.width + 1 && k.y + (b.y + P + b.h) * k.k <= c.height + 1;
   const apply = () => { const k = UI.cam[scope], c = cv.getBoundingClientRect(), pct = Math.round(k.k * 100) + '%';
     stage.style.transform = `translate(${k.x}px, ${k.y}px) scale(${k.k})`; zl.textContent = pct; fitBtn.setAttribute('aria-label', `Fit the map (now ${pct})`);
@@ -565,9 +570,9 @@ function initCanvas(){
   // `overview`: the Fit button, which shows the level from its top; the first view keeps the selected part in sight,
   // moving the map as little as brings it whole into view (on a phone it was out of sight below the graph's top).
   const fit = overview => { const c = cv.getBoundingClientRect(), pad = PADF, top = 0, room = c.height - foot();
-    const k = Math.min(1, (c.width - 2 * pad) / W, (room - pad) / (L.tall ? L.head + 2 * P : H));
+    const k = Math.min(1, (c.width - 2 * pad) / W, (room - pad) / (L.tall && !L.lanes ? L.head + 2 * P : H));
     // Lanes in rows (a narrow canvas) are shown as wide as the canvas, from their top; the map moves down to the rest.
-    if (L.rowsOnly) { const kw = Math.min(1, (c.width - 2 * pad) / W); UI.cam[scope] = {k: kw, x: (c.width - W * kw) / 2, y: top + pad}; }
+    if (L.rowsOnly) { UI.cam[scope] = {k, x: (c.width - W * k) / 2, y: top + pad}; }
     else if (L.lanes || k >= 0.85) UI.cam[scope] = {k, x: (c.width - W * k) / 2, y: L.tall ? top + pad : top + pad + (room - pad - H * k) / 2};
     else if (cv.classList.contains('focus')) {
       const kf = 0.85, b = L.boxes[UI.mapSel[scope]], x = (c.width - W * kf) / 2;

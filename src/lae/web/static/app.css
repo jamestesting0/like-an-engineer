@@ -645,7 +645,7 @@ details.tech{margin-top:20px}
 .keyused{flex:none;padding:0 6px;border-radius:9px;background:var(--sunk);color:var(--ink2);font-size:var(--fs-meta);white-space:nowrap}
 .mband-t{position:absolute;margin:0;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3);white-space:nowrap}
 /* The whole system's lanes (map.md, Shape): a title in the gutter left of each, a quiet rule between two. */
-.mlane-t{position:absolute;margin:0;width:80px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3)}
+.mlane-t{position:absolute;margin:0;width:78px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3)}
 .mlane-sep{position:absolute;height:0;border-top:1px dashed var(--line)}
 .mbox.slim .ms{display:none}
 .ctable tr.csub th{padding:14px 0 4px;text-align:left;font-weight:600;font-size:13px;color:var(--ink3)}

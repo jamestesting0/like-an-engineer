@@ -223,11 +223,11 @@
   function attempt(nodes, edges, tb, seed) {
     const T = tb ? (a, b) => [b, a] : (a, b) => [a, b];
     const g = new dagre.graphlib.Graph({multigraph: true});
-    // Nodes may come with their rank (`rank`: even numbers, a line's label taking the odd one between), as a map's
+    // Nodes may come with their rank (lanes, where dagre's down-left alignment packs a row's boxes closest) (`rank`: even numbers, a line's label taking the odd one between), as a map's
     // lanes put them; dagre then only orders them within it. A line up the ranks is given to dagre the other way.
     const fixed = nodes.some(n => n.rank !== undefined), rankOf = new Map(nodes.map(n => [n.id, n.rank]));
     const up = e => fixed && rankOf.get(e.from) > rankOf.get(e.to);
-    g.setGraph({rankdir: 'LR', nodesep: fixed ? LANE_SEP : NODE_SEP, edgesep: EDGE_SEP, ranksep: MIN_GAP, ...(fixed ? {ranker: 'none'} : {})});
+    g.setGraph({rankdir: 'LR', nodesep: fixed ? LANE_SEP : NODE_SEP, edgesep: EDGE_SEP, ranksep: MIN_GAP, ...(fixed ? {ranker: 'none', align: 'DL'} : {})});
     reorder(nodes, seed).forEach(n => { const [w, h] = T(n.w, n.h); g.setNode(n.id, {width: w, height: h, ...(fixed ? {rank: n.rank} : {})}); });
     reorder(edges, seed).forEach(e => { const [w, h] = T(e.lw || 0, e.lh || 0); g.setEdge(up(e) ? e.to : e.from, up(e) ? e.from : e.to, {width: w, height: h, labelpos: 'c'}, e.id); });
     dagre.layout(g, {customOrder: fewerCrossings});
@@ -442,8 +442,8 @@
     out.head = core.bounds.h;  // the graph's height: it's at the top
     return out;
   }
-  const LANE_GUTTER = 88;  // room for a lane's title, left of its parts
-  const LANE_SEP = 22;     // between boxes side by side in a lane
+  const LANE_GUTTER = 84;  // room for a lane's title, left of its parts
+  const LANE_SEP = 20;     // between boxes side by side in a lane
 
   // A level as the page shows it. Its graph is drawn whenever the graph's own parts and lines show at 85 % or more in
   // the canvas (`view`, with `pad` around the drawing): with the rows under it, laid out for what they leave when
