@@ -225,7 +225,10 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
   for (const row of main.querySelectorAll('.list > li, .entry, .verrow')) { if (!vis(row) || !shown(row) || diagram(row)) continue;
     const inner = [...row.querySelectorAll('*')].filter(e => vis(e) && shown(e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()));
     if (!inner.length) continue; const rr = row.getBoundingClientRect(), top = Math.min(...inner.map(e => lineBox(e).top)), bottom = Math.max(...inner.map(e => lineBox(e).bottom));
-    if (top - rr.top < 11.5 || rr.bottom - bottom < 11.5) add('row-padding', row, 'text ' + (top - rr.top).toFixed(1) + 'px from the top and ' + (rr.bottom - bottom).toFixed(1) + 'px from the bottom'); }
+    // Named: which text sits highest and lowest, since a font's own size (another system's) can move just one of them.
+    const hi = inner.reduce((a, e) => lineBox(e).top < lineBox(a).top ? e : a), lo = inner.reduce((a, e) => lineBox(e).bottom > lineBox(a).bottom ? e : a);
+    if (top - rr.top < 11.5 || rr.bottom - bottom < 11.5) add('row-padding', row, 'text ' + (top - rr.top).toFixed(1) + 'px from the top and ' + (rr.bottom - bottom).toFixed(1)
+      + 'px from the bottom (highest ' + name(hi).slice(0, 30) + ', lowest ' + name(lo).slice(0, 30) + ')'); }
 
   // 7. No silent truncation outside list rows that link to the full record.
   const rowLink = el => { const row = el.closest('li, .entry, tr'); return !!row && !!row.querySelector('a[href]'); };

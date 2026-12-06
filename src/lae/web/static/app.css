@@ -713,7 +713,9 @@ body.fullmap .mapgrid>#compdetail.more{-webkit-mask-image:linear-gradient(#000 c
 .conns .cname{font-weight:500}
 .conns details.crow ul{list-style:none;margin:0 12px 0 17px;padding:0;font-size:var(--fs-meta);color:var(--ink2)}
 .conns details.crow li{padding:2px 0 2px 1.1em;text-indent:-1.1em}
-.conns details.crow>.cmap{margin:2px 8px 10px}
+/* The map button under a connection's list: the button 8 px inside the card, its icon at the button's left where the
+   list's words start (17 px in), whatever the button's size (44 px to tap on a narrow screen). */
+.conns details.crow>.cmap{margin:2px 8px 10px;justify-content:flex-start;padding-left:9px}
 /* A column of the same map button beside every part's row in Files was repeated UI: with a mouse it shows on the row
    it's on (or the one the keyboard is in); on touch, always. */
 @media (hover:hover) and (pointer:fine){
