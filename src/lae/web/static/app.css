@@ -945,7 +945,7 @@ details.fmore>summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--in
 /* A step's words use the card's width (a column of 72 characters left a third of it empty). */
 .fl-text{max-width:none}
 /* Balanced lines broke a step's two lines early, leaving the column half empty. */
-.flowlist .fl-text{text-wrap:pretty}
+.flowlist .fl-text,.flowlist .fl-if p{text-wrap:pretty}
 .fl-act{float:right;min-width:44px;height:22px;margin:0 0 0 12px;padding-right:12px;text-align:right}
 .fl-part{display:inline-flex;align-items:center;margin-right:4px;padding:0 9px;border:1px solid transparent;border-radius:999px;background:var(--neutral-soft);color:var(--ink);font-size:13px;font-weight:600;line-height:20px;text-decoration:none;white-space:nowrap;vertical-align:1px}
 a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
