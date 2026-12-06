@@ -47,12 +47,13 @@ function flowList(fl, steps, branches, {base = null, sel = null, hi = null, reco
     // "Show on map" sits at the right of the step's first line, in room every step keeps there, so selecting a step
     // moves nothing below it.
     const show = !base ? '' : `<span class="fl-act">${on && Object.hasOwn(D.comps, s.c) ? iconLink('map', `Show ${esc(name(s.c))} on the map`, partHref(s.c), '', 'fl-show') : ''}</span>`;
-    // The code's own names in a step go to its Technical detail.
+    // The code's own names in a step go to its Technical detail. A short last word keeps the one before it company: the
+    // float beside the first line turns off the browser's own care for the last line.
     const [said, names] = ownerWords(s.text), tech = [...s.tech, ...names];
     const cases = recovery.filter(x => x.step === n);
     const links = cases.map(x => `<a href="${recoveryHref(x.key)}">${rich(x.title)}</a>`);
     const step = `<div class="fl-row fl-step${cls}${people ? '' : ' parts'}" data-fstep="${n}"${base ? ' tabindex="0"' : ''}${on ? ' aria-current="step"' : ''}><span class="stepcol"><span class="stepn">${n}</span>${who(s.c)}</span>${part(s.c)}
-      <div class="fl-body">${show}<p class="fl-text"><span class="fl-say">${rich(said)}</span>${s.added ? ' ' + chip('New or reworded in this version', 'accent') : ''}</p>
+      <div class="fl-body">${show}<p class="fl-text"><span class="fl-say">${rich(said.replace(/ ([^\s`]{1,12})$/, '\u00a0$1'))}</span>${s.added ? ' ' + chip('New or reworded in this version', 'accent') : ''}</p>
         ${links.length ? `<p class="small soft flow-recovery-links">${links.join(' · ')}</p>` : ''}${tech.length ? technicalDetail(`<p class="mono">${tech.map(esc).join('<br>')}</p>`) : ''}</div></div>`;
     const branchRows = branches.filter(b => b.after === i && !(b.back != null && b.back <= b.after + 1)).map(b => { const pc = b.back == null ? part(b.c) : (people ? '' : '<span class="fl-partcol cont"></span>');
       return `<div class="fl-row fl-branch${b.back != null ? ' loop' : ''}${people ? '' : ' parts'}"><span class="stepcol">${b.back == null ? who(b.c) : ''}</span>${pc}

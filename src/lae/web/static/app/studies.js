@@ -156,7 +156,7 @@ function walkPanel(st){
 function evidencePanel(st){
   if (!st.evidence.length && !st.notResearched) return '';
   const item = e => { const [g, t] = EVSTYLE[e.strength] || EVSTYLE.reasoning;
-    const where = e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noreferrer">${esc(e.source || hostOf(e.url))}</a>` : e.log ? `<a href="#/activity/${e.log}">The experiment</a>` : esc(e.source);
+    const where = e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noreferrer">${esc(e.source || hostOf(e.url))}</a>` : e.log ? `<a href="#/activity/${e.log}">The experiment</a>` : /^[\w.-]+(\/[\w.-]+)+$/.test(e.source || '') ? `<span class="mono">${esc(e.source)}</span>` : esc(e.source);  // a file path reads as a name
     return `<li id="ev-${esc(e.id)}"><p class="proofline" style="margin:0"><span class="t-${t}">${glyph(g)}</span><span>${rich(e.claim)}<span class="small soft evsource">${evLabel(e)}${where ? ' · ' + where : ''}</span>${e.detail ? `<span class="small soft evsource">${rich(e.detail)}</span>` : ''}</span></p></li>`; };
   const foot = [REACH[st.reach], st.notResearched && `<strong>What wasn’t researched:</strong> ${rich(st.notResearched)}`].filter(Boolean);
   return `<section class="panel study-sec" id="study-evidence" aria-labelledby="h-ev">${cardHead('Evidence', '', 'h-ev')}${st.evidence.length ? `<ul class="list">${st.evidence.map(item).join('')}</ul>` : ''}

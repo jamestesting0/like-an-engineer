@@ -472,7 +472,10 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
   const framedUp = el => { for (let x = el.parentElement; x && x !== main; x = x.parentElement) if (isFramed(x)) return x; return null; };
   const textRects = el => { const out = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) { if (!t.textContent.trim() || t.parentElement.closest('.sr, svg') || !vis(t.parentElement)) continue;
     const r = document.createRange(); r.selectNodeContents(t); out.push(...[...r.getClientRects()].filter(q => q.width > 1)); } return out; };
-  const textLeft = el => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) { if (!t.textContent.trim() || t.parentElement.closest('.sr, svg, .cnt, .chip, .st, .btn, time') || !vis(t.parentElement)) continue;
+  // A framed element (a bordered button-like summary) or a name in inline code lines up by its box, not its text.
+  const textLeft = el => { if (el.matches('summary') && parseFloat(getComputedStyle(el).borderLeftWidth) > 0) return el.getBoundingClientRect().left;
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) { if (!t.textContent.trim() || t.parentElement.closest('.sr, svg, .cnt, .chip, .st, .btn, time') || !vis(t.parentElement)) continue;
+    const code = t.parentElement.closest('code, .incode'); if (code && el.contains(code)) return code.getBoundingClientRect().left;
     const r = document.createRange(); r.selectNodeContents(t); const q = [...r.getClientRects()].find(x => x.width > 0); if (q) return q.left; } return null; };
 
   // G4. Table cells: one vertical-align per row, and their first lines centred within 1 px (cells side by side).
@@ -521,7 +524,7 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
   if ((window.__laeWidth || innerWidth) > 700) for (const el of main.querySelectorAll('button, a.btn, .chip, .st, .tabs a, dt, th')) { if (!vis(el) || !shown(el) || diagram(el) || el.matches('.rowlink, .req > button, .fsec-t, .fpart-t, .qtoggle, .steplist button, .frow')) continue;
     const qs = textRects(el); if (!qs.length) continue; const h = Math.max(...qs.map(q => q.height)), ys = [...new Set(qs.map(q => Math.round(q.top + q.height / 2)))].sort((a, b) => a - b);
     if (ys.at(-1) - ys[0] > h * 0.8) add('label-wrap', el, 'its label takes two lines'); }
-  for (const el of main.querySelectorAll('h1, h2, h3, p, li, dd, summary:not(.frow), .t, .frow .fr, .frow .fwhere, .evsource')) { if (!vis(el) || !shown(el) || diagram(el) || el.closest('pre, code, .mono, td, .chip') || el.querySelector('.cnt, .chip, .btn, ul, ol, p, .evsource')) continue; const t = words(el).trim().replace(/\s+/g, ' '); if (t.length < 20 || t.length > 160) continue;
+  for (const el of main.querySelectorAll('h1, h2, h3, p, li, dd, summary:not(.frow), .t, .frow .fr, .frow .fwhere, .evsource')) { if (!vis(el) || !shown(el) || diagram(el) || el.closest('pre, code, .mono, td, .chip') || el.querySelector('.cnt, .chip, .btn, ul, ol, p, .evsource, .frow')) continue; const t = words(el).trim().replace(/\s+/g, ' '); if (t.length < 20 || t.length > 160) continue;
     if (/\u00a0/.test(words(el).trim().split(/[^\S\u00a0]+/).at(-1))) continue;  // its last words are joined by a no-break space, so they share the last line as the page means them to
     const lastCode = [...el.querySelectorAll('code, .incode, .mono')].at(-1); if (lastCode && t.endsWith(lastCode.textContent.trim())) continue;  // a name ends it, and names don't break
     const qs = textRects(el); if (!qs.length) continue; const h = Math.max(...qs.map(q => q.height)); const ys = [...new Set(qs.map(q => Math.round((q.top + q.height / 2) / (h * 0.5))))].sort((a, b) => a - b); if (ys.length < 2) continue;

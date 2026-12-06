@@ -345,7 +345,7 @@ try {
   await section('a flow step says its sentence without the code’s names; they are in Technical detail', async () => {
     const fhash = '#/map/flows/' + await run(`D.flows.find(f => /price/i.test(f.title)).id`);
     await go(fhash);
-    const step = await run(`(() => { const s = document.querySelector('[data-fstep="2"]'); return [s.querySelector('.fl-say').innerHTML, s.querySelector('details')?.textContent || '']; })()`);
+    const step = await run(`(() => { const s = document.querySelector('[data-fstep="2"]'); return [s.querySelector('.fl-say').innerHTML.replace(/&nbsp;/g, ' '), s.querySelector('details')?.textContent || '']; })()`);
     check('“Checks the price with parse_price” reads “Checks the price.”, parse_price under Technical detail', step[0] === 'Checks the price.' && step[1].includes('parse_price') && step[1].includes('shop/orders.py'), JSON.stringify(step));
   });
 
