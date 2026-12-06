@@ -635,7 +635,8 @@ def digest(store: Store, host: str = "", session: str = "") -> str:
         lines.append(live + ".")
     requests = [d for d in store.inbox if d.meta.get("status") == "open"]
     if requests:
-        shown = "; ".join(f"{d.meta.get('title')} ({d.meta['id']})" for d in requests[:4])
+        shown = "; ".join(f"{d.meta.get('title')} ({d.meta['id']}" + (f", screenshot {d.meta['image']}" if d.meta.get("image") else "")
+                          + ")" for d in requests[:4])
         more = f"; and {len(requests) - 4} more (lae inbox list)" if len(requests) > 4 else ""
         lines.append(f"From the owner (waiting for agent): {shown}{more}  → Handle these first, then `lae inbox done <id>`.")
     results = engine.all()

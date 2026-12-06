@@ -357,6 +357,54 @@ def test_a_just_approved_plan_offers_withdraw_and_approve_names_the_version_free
     assert plan_of(repo)["next"] == 3
 
 
+def test_a_withdrawn_approval_reaches_the_agent_as_stop_not_go(repo):
+    """Trial 2: the owner approved a plan, then withdrew it in the web app; the agent's inbox still held "You approved
+    the plan" and nothing about the withdrawal, so the agent would have started work the owner had taken back. The
+    feature also kept saying "Agreeing what to build" after its version was agreed and its plan approved."""
+    import json
+    ready_plan(repo)
+    act(repo, action="agree", key="ORD")
+    act(repo, action="approve-plan", key="ORD")
+    assert "Order a cake (ORD) · Approved · not started" in repo.lae("status"), repo.lae("status")
+    act(repo, action="withdraw-plan", key="ORD", v=1)
+    assert "Order a cake (ORD) · Agreed" in repo.lae("status")
+    items = json.loads(repo.lae("inbox", "list", "--json"))["items"]
+    requests = [i["request"] for i in items if i["ref"] == "ORD"]
+    assert "plan-approved" not in requests and "withdrawn" in requests, items
+    assert "stop and ask" in next(i for i in items if i["request"] == "withdrawn")["text"]
+
+
+def test_the_feature_menu_pauses_drops_and_brings_back_with_a_reason(repo):
+    """Trial 2: web-app.md promised a feature menu (pause, drop, delete an idea), but the app had none; and a deleted
+    idea's "draft this" request stayed open for the agent."""
+    import json
+    import pytest
+    from lae.paths import LaeError
+    act(repo, action="idea", text="Gift cards customers can buy online")
+    key = next(f.key for f in repo.store().features if f.title.startswith("Gift cards"))
+    act(repo, action="feature-stage", key=key, to="drop", why="Not this year")
+    assert repo.store().feature(key).stage == "dropped"
+    assert "Not this year" in repo.store().feature(key).doc.section("Change log")
+    open_items = json.loads(repo.lae("inbox", "list", "--json"))["items"]
+    assert [i["request"] for i in open_items if i["ref"] == key] == ["feature-drop"], open_items
+    act(repo, action="feature-stage", key=key, to="bring-back")
+    assert repo.store().feature(key).stage == "idea"
+    with pytest.raises(LaeError):
+        act(repo, action="feature-stage", key="ORD", to="pause", why="")
+    act(repo, action="feature-stage", key="ORD", to="pause", why="The kitchen is closed in August")
+    assert repo.store().feature("ORD").stage == "paused"
+    assert "kitchen is closed in August" in repo.store().feature("ORD").doc.section("Change log")
+
+
+def test_the_page_names_the_branch_it_shows(repo):
+    """Trial 2: on a side branch nothing said so, though what the owner saves there reaches the main project only
+    when it's merged (web-app.md, Another branch)."""
+    from lae.web.state import build
+    assert build(repo.store())["project"]["branch"] is None
+    repo.git("checkout", "-q", "-b", "try-gift-cards")
+    assert build(repo.store())["project"]["branch"] == "try-gift-cards"
+
+
 def test_withdraw_is_offered_only_until_the_agent_starts_on_it(repo):
     from lae.web.state import build
     feature = next(f for f in build(repo.store())["features"] if f["key"] == "ORD")

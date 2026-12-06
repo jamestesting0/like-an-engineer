@@ -260,7 +260,8 @@ def feature_state(store: Store, feature, people: People, baseline: Baseline, sta
     # The same calculation as `lae status` (model.md §6): Done needs a person's confirmation, not only tests.
     from ..status import feature_chip
     chip = feature_chip(feature, [res for _b, res in current])[0]
-    status = "done" if chip == "Done" else "built" if chip.startswith("Built") and feature.stage != "building" else feature.stage
+    status = ("done" if chip == "Done" else "built" if chip.startswith("Built") and feature.stage != "building"
+              else "agreed" if chip == "Agreed" else "planned" if chip == "Approved · not started" else feature.stage)
     every = feature.versions("spec")
     agreed = standing(every)
     return {"slug": feature.slug, "key": feature.key, "title": feature.title, "status": status, "rev": rev(doc.path),
@@ -1091,9 +1092,9 @@ def quality_state(store: Store) -> dict | None:
             "notUsed": [KINDS[k] for k in q.get("rejected", [])]}
 
 
-def branch_state(store: Store) -> dict | None:
-    """What this branch has that the main branch doesn't, and the other way round, so the owner can see what's
-    different here without git. LAE's own record commits are left out of the lists: they change only `.lae/`."""
+def side_branch(store: Store) -> tuple[str, str] | None:
+    """(this branch, the main branch) when the project is on another branch than its main one (web-app.md, Another
+    branch: what the owner saves here reaches the main project only when it's merged); None on the main branch."""
     root = store.p.root
     current = gitops.git(root, "branch", "--show-current", check=False, steady="head").strip()
     base = gitops.git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", check=False, steady="refs").strip()
@@ -1102,6 +1103,17 @@ def branch_state(store: Store) -> dict | None:
                      if gitops.git(root, "rev-parse", "--verify", "-q", b, check=False, steady="refs").strip()), "")
     if not current or not base or base.split("/")[-1] == current:
         return None
+    return current, base
+
+
+def branch_state(store: Store) -> dict | None:
+    """What this branch has that the main branch doesn't, and the other way round, so the owner can see what's
+    different here without git. LAE's own record commits are left out of the lists: they change only `.lae/`."""
+    branches = side_branch(store)
+    if not branches:
+        return None
+    current, base = branches
+    root = store.p.root
 
     def side(spec: str) -> list[str]:
         out = gitops.git(root, "log", "--no-merges", "--format=%x1e%s", "--name-only", spec, check=False, steady="refs")
@@ -1226,7 +1238,8 @@ def _build(store: Store) -> dict:
         "project": {"name": project.get("name"), "summary": project.get("summary") or "",
                     "client": short_name(client["name"]) if client else None, "clientFull": client.get("name") if client else None,
                     "clientSlug": people.client, "org": client.get("org") if client else None,
-                    "owner": (store.people().get("owner") or {}).get("name", "Owner")},
+                    "owner": (store.people().get("owner") or {}).get("name", "Owner"),
+                    "branch": (side_branch(store) or (None,))[0]},
         "people": [{"id": pid, **p} for pid, p in store.people().items()],
         "settings": {"recording": settings["recording"]["mode"], "checkpoints": settings["workflow"]["checkpoints"],
                      "planFor": settings["workflow"]["plan_for"], "backup": "on" if settings["workflow"].get("push") else "off",

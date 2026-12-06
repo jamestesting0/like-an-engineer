@@ -367,7 +367,7 @@ def retract(store: Store, rid: str, when: str, why: str, said: Said) -> Doc:
 
 # ----- features, plans, decisions -----
 
-def stage(store: Store, key: str, new_stage: str, said: Said) -> Doc:
+def stage(store: Store, key: str, new_stage: str, said: Said, why: str = "") -> Doc:
     if new_stage not in STAGES - {"done"}:
         raise LaeError(f"Stage must be one of {', '.join(sorted(STAGES - {'done'}))}; Done is calculated.")
     said.check(store)
@@ -375,7 +375,8 @@ def stage(store: Store, key: str, new_stage: str, said: Said) -> Doc:
     doc = feature.doc
     was = doc.meta.get("stage")
     doc.meta["stage"] = new_stage
-    doc.append_to_section("Change log", f"- {ids.now_iso()} stage → {new_stage} ({said.by} via {said.via})")
+    doc.append_to_section("Change log", f"- {ids.now_iso()} stage → {new_stage} ({said.by} via {said.via})"
+                                        + (f": {one_line(why)}" if why else ""))
     doc.save()
     register(store, said, "stage", key, STAGE_SAID[new_stage].format(feature.title), was=was)
     return doc
@@ -754,10 +755,13 @@ def diff(store: Store, key: str, kind: str, a: int | None, b: int | None) -> lis
 
 # ----- inbox -----
 
-def inbox_add(store: Store, request: str, text: str, by: str, ref: str = "") -> Doc:
-    doc = create_dated(store, "IN", "inbox", text[:60] or request,
-                       {"kind": "request", "request": request, "ref": ref, "by": by, "at": ids.now_iso(), "status": "open"},
-                       [])
+def inbox_add(store: Store, request: str, text: str, by: str, ref: str = "", image: str = "") -> Doc:
+    """A request for the agent. `image`: a screenshot the owner attached, under `.lae/attachments/`, named so the agent
+    looks at it."""
+    title = text if len(text) <= 60 else text[:58].rsplit(" ", 1)[0] + "…"  # whole words, as the idea's title is
+    doc = create_dated(store, "IN", "inbox", title or request,
+                       {"kind": "request", "request": request, "ref": ref, "by": by, "at": ids.now_iso(), "status": "open"}
+                       | ({"image": f".lae/attachments/{image}"} if image else {}), [])
     doc.lines = [text]
     doc.save()
     return doc

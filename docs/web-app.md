@@ -367,7 +367,7 @@ Each status shows a **word**, a **shape** and a **tone**, so it reads without co
 | Planned · Not started | dashed or thin circle | grey | track |
 
 **Other labels:**
-- **Feature status:** Idea · Agreeing what to build · Agreed · Planned · Being built · Built and auto-checked · nobody has tried it · Done (calculated: needs at least one person's confirmation) · Paused · Dropped.
+- **Feature status:** Idea · Agreeing what to build · Agreed (a version is agreed) · Approved · not started (its plan is approved too, before the agent starts; agreeing and approving show here without the agent moving the stage) · Being built · Built and auto-checked · nobody has tried it · Done (calculated: needs at least one person's confirmation) · Paused · Dropped.
 - **Dates:** "3 Dec" in the current year, "3 Dec 2025" otherwise; proof shows its age ("3 weeks ago"); times show their time zone when the people on the project are in different ones. One formatter does all of this.
 - **Agreement**, shown only when not plainly agreed: Not agreed yet · Changed, not agreed again · Agent assumption.
 - **Decision reasons:** as in `model.md` §9.

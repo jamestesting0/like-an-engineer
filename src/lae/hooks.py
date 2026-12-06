@@ -154,7 +154,8 @@ def prompt(root: Path, local: Path, payload: dict, host: str = "claude-code") ->
         text = path.read_text(encoding="utf-8")
         if "\nstatus: open" in text:
             title = next((yaml_scalar(line[7:]) for line in text.splitlines() if line.startswith("title: ")), item_id)
-            new.append((item_id, title))
+            image = next((yaml_scalar(line[7:]) for line in text.splitlines() if line.startswith("image: ")), "")
+            new.append((item_id, title + (f", with a screenshot at {image}" if image else "")))
     if not new:
         return
     emit(host, "prompt", "New from the owner (LAE web app): " + "; ".join(f"{t} ({i})" for i, t in new) +

@@ -29,7 +29,7 @@ function entryFull(l){
   if (UI.undoOpen === l.id) {
     const later = D.log.filter(x => x.checkpoint && x.date > l.date && (x.files||[]).some(p => (l.files||[]).includes(p)));
     const live = D.live && l.date <= D.live.since, fs = l.files || [];
-    const cant = [fs.some(p => /email/.test(p)) ? 'emails already sent can’t be unsent' : '', fs.some(p => /bookings|db/.test(p)) ? 'bookings already saved stay in the database' : ''].filter(Boolean);
+    const cant = [fs.some(p => /email/.test(p)) ? 'emails already sent can’t be unsent' : '', fs.some(p => /bookings|db/.test(p)) ? 'what was already saved stays in the database' : ''].filter(Boolean);
     undo = `<div class="undo-panel" id="undo-${l.id}" role="region" aria-label="Undo this change">
       <p><strong>Undoing puts the code back as it was before “${rich(l.title)}”.</strong> The records stay, and what it built shows as undone.</p>
       ${later.length ? `<p class="small">Later work changed the same files (${later.map(x => `“${rich(x.title)}”`).join(', ')}). Your agent may need to undo that too, and will ask you first.</p>` : ''}

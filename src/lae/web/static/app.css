@@ -1282,6 +1282,14 @@ h4.rb{font-size:13px;font-weight:600;color:var(--ink2);margin:0}
 .qa p+p{margin-top:2px}
 .refreshbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:-8px 0 18px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:15px}
 .errrow p{margin:0}
+.branchline{display:block;margin-top:4px;color:var(--warn)}
+.bdialog{max-width:440px;padding:22px 24px;border:1px solid var(--line);border-radius:14px;background:var(--raise);color:var(--ink)}
+.bdialog::backdrop{background:rgb(0 0 0 / .35)}
+.bdialog h2{font-size:17px}
+.bdialog p{margin-top:8px;color:var(--ink2)}
+.bdialog .actions{margin-top:16px}
+.panel.fmenu{padding:18px 20px;margin:0 0 18px;max-width:640px}
+.panel.fmenu input[type=text]{width:100%}
 .undo-panel{flex-basis:100%;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);font-size:15px;max-width:640px}
 .undo-panel p+p{margin-top:6px}
 .since li{padding-top:12px;padding-bottom:12px}

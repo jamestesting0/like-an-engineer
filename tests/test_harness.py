@@ -59,6 +59,21 @@ def test_prompt_hook_tells_the_agent_about_new_owner_actions_once(repo):
     assert "The order button is hidden" in first.stdout and second.stdout == ""
 
 
+def test_a_problem_screenshot_reaches_the_agent(repo):
+    """Trial 2: the owner reported a problem with a screenshot in the web app; the screenshot was saved, but neither
+    the inbox, the digest nor the prompt hook named it, so the agent would fix it from the words alone."""
+    import base64
+    from lae.web.actions import run
+    png = base64.b64encode(bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                                         "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"))
+    run(repo.store(), {"action": "problem", "id": "ORD-1", "text": "The button is hidden", "image": "data:image/png;base64," + png.decode()})
+    listed = repo.lae("inbox", "list")
+    assert "with a screenshot: .lae/attachments/ORD-1-" in listed, listed
+    item = json.loads(repo.lae("inbox", "list", "--json"))["items"][0]
+    assert item["image"].startswith(".lae/attachments/ORD-1-") and (repo.root / item["image"]).is_file()
+    assert "with a screenshot at .lae/attachments/" in hook(repo.root, "prompt", {"session_id": "s1", "cwd": str(repo.root)}).stdout
+
+
 def test_a_session_cited_by_a_log_entry_counts_as_written_up(repo):
     from conftest import new_log
     local = repo.root / ".git" / "lae"

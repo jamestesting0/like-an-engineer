@@ -99,6 +99,11 @@ def summarise(runner: str | None, output: str, exit_code: int) -> tuple[int, str
     if runner == "pytest":
         passed = sum(int(x) for x in re.findall(r"(\d+) passed", output[-4000:]))
         failed = sum(int(x) for x in re.findall(r"(\d+) (?:failed|errors?)\b", output[-4000:]))
+        if not passed and not failed:
+            # Run quietly twice over (`-qq`, or `-q` on top of a project's own `addopts = "-q"`), pytest prints only its
+            # progress lines (".F.s [100%]"), no summary: each dot passed, each F or E failed.
+            marks = "".join(m.group(1) for m in re.finditer(r"^([.FEsxX]+)\s*\[\s*\d+%\]\s*$", output, re.M))
+            passed, failed = marks.count("."), marks.count("F") + marks.count("E")
     elif runner == "unittest":
         m = re.search(r"Ran (\d+) tests?", output)
         ran = int(m.group(1)) if m else 0

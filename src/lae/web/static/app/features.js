@@ -6,7 +6,7 @@
 // requirements it has), its line, and its bar when it has more than one kind of progress to show.
 function featRow(f, compact, count){
   if (badFeature(f)) return `<li>${errRow(f)}</li>`;
-  return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t">${rich(f.title)}</span>${count ? countBadge(f.reqs.length, 'requirement') : fchip(f)}<p class="small soft full${compact ? ' clamp1' : ''}">${rich(f.summary)}</p>${compact || count ? '' : seg(f)}</div></a></li>`;
+  return `<li><a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t">${rich(f.title)}</span>${count ? countBadge(f.reqs.length, 'requirement') : fchip(f)}${sameWords(f.summary, f.title) ? '' : `<p class="small soft full${compact ? ' clamp1' : ''}">${rich(f.summary)}</p>`}${compact || count ? '' : seg(f)}</div></a></li>`;
 }
 // A group of rows in a card, its count a badge (`count`: countBadge(n, unit)); a folded group opens from its heading.
 const groupBox = (key, title, count, body, collapsed) => collapsed
@@ -31,7 +31,10 @@ function vFeatures(sub){
   let list;
   if (!D.features.length) list = `${emptyCard(`No features yet. Tell your agent what you want to build, or add an idea.`)}`;
   else if (!rest.length) list = '';
-  else if (rest.length <= 8) list = `<section class="panel"><ul class="list">${rest.map(f => featRow(f)).join('')}</ul></section>`;
+  else if (rest.length <= 8) {
+    // A short list stays one list; what's paused or dropped folds away under it.
+    const off = rest.filter(f => ['paused', 'dropped'].includes(f.status)), on = rest.filter(f => !off.includes(f));
+    list = `${on.length ? `<section class="panel"><ul class="list">${on.map(f => featRow(f)).join('')}</ul></section>` : ''}${off.length ? groupBox('feat:paused', 'Paused and dropped', countBadge(off.length, 'feature'), `<ul class="list">${off.map(f => featRow(f, true)).join('')}</ul>`, true) : ''}`; }
   else { const used = new Set();
     list = `<div class="stack">${[['attention','Needs attention', f => badFeature(f) || counts(f).problem > 0, false, false],['building','Being built', f => f.status === 'building', false, false],['agreeing','Agreeing and planned', f => ['defining','agreed','planned'].includes(f.status), false, true],['built','Built', f => f.status === 'built', false, true],
       ['ideas','Ideas', f => f.status === 'idea', true, true],['done','Done', f => f.status === 'done', true, true],['paused','Paused and dropped', f => ['paused','dropped'].includes(f.status), true, true]]
@@ -109,10 +112,28 @@ function vFeature(slug, tab, focus, vnum, sub){
   const planned = !plan || tab === 'plan' ? '' : plan.status === 'approved' ? 'plan approved' : plan.status === 'drafting' ? (plan.changedSince ? `Plan approved ${esc(plan.approved)}, being changed` : 'Plan being written') : 'Plan waiting for you';
   return `<div class="page">
   <a class="crumb" href="#/features">${icon('back')}Features</a>
-  <div class="head"><div><h1>${rich(f.title)}</h1><p class="lede">${rich(f.summary)}</p>
-    <div class="meta" style="margin-top:12px">${fchip(f)}<span>${agreed}${planned ? ` · ${planned}` : ''}${f.draftChanges ? ` · <a href="#/features/${f.slug}/reqs">draft waiting for agreement</a>` : ''}</span></div></div></div>
+  <div class="head"><div><h1>${rich(f.title)}</h1>${sameWords(f.summary, f.title) ? '' : `<p class="lede">${rich(f.summary)}</p>`}
+    <div class="meta" style="margin-top:12px">${fchip(f)}<span>${agreed}${planned ? ` · ${planned}` : ''}${f.draftChanges ? ` · <a href="#/features/${f.slug}/reqs">draft waiting for agreement</a>` : ''}</span></div></div>
+    <div class="actions">${featureMenuButton(f)}</div></div>
+  ${UI.fmenu === f.slug ? featureMenu(f) : ''}
   ${tabs.length > 1 ? tabBar(esc(bare(f.title)), tabs.map(([k, l]) => [k, `#/features/${slug}/${k}`, l]), tab) : ''}
   ${body}</div>`;
+}
+// An idea saved in the app is its own title and summary: said once.
+const sameWords = (a, b) => String(a || '').replace(/\W+/g, ' ').trim().toLowerCase() === String(b || '').replace(/\W+/g, ' ').trim().toLowerCase();
+// The feature menu (web-app.md, Feature menu): pause or drop a feature, delete an idea, or bring a paused or dropped
+// one back, each with a short reason. The feature keeps its history; your agent is told.
+const featureChoices = f => ['paused', 'dropped'].includes(f.status) ? [['bring-back', 'Bring it back']]
+  : f.status === 'idea' ? [['drop', 'Delete this idea']] : [['pause', 'Pause it'], ['drop', 'Drop it']];
+const featureMenuButton = f => `<button class="btn" type="button" data-fmenu="${f.slug}" aria-expanded="${UI.fmenu === f.slug}" aria-controls="fm-${f.slug}">${f.status === 'idea' ? 'Delete idea' : ['paused', 'dropped'].includes(f.status) ? 'Bring back' : 'Pause or drop'}</button>`;
+function featureMenu(f){
+  const opts = featureChoices(f), one = opts.length === 1;
+  return `<section class="panel fmenu" id="fm-${f.slug}" aria-label="${esc(opts.map(o => o[1]).join(' or '))}"><form data-fstage="${f.key}">
+    ${one ? `<input type="hidden" name="to" value="${opts[0][0]}">` : `<fieldset class="opts" style="border:0;padding:0;margin:0"><legend class="sr">What to do</legend>${opts.map(([v, l], i) => `<label class="opt"><input type="radio" name="to" value="${v}"${i ? '' : ' checked'}><span><b>${l}</b></span></label>`).join('')}</fieldset>`}
+    <label class="lbl" for="fm-why-${f.slug}" style="margin-top:${one ? 0 : 12}px">${one && opts[0][0] === 'bring-back' ? 'Why now? (optional)' : 'Why? A few words for the history'}</label>
+    <input type="text" id="fm-why-${f.slug}" autocomplete="off">
+    <div class="actions" style="margin-top:12px"><button class="btn${opts.some(o => o[0] === 'bring-back') ? ' primary' : ''}" type="submit">${one ? opts[0][1] : 'Save'}</button><button class="btn quiet" type="button" data-fmenu="${f.slug}">Cancel</button></div>
+  </form></section>`;
 }
 // Requirements: the questions waiting for an answer first, then where it stands (its bar and line) and what it should
 // do; a draft to agree, what the client said (or you asked) behind it, the answered questions and why it's wanted.
@@ -123,7 +144,7 @@ function featureReqs(f, qs, notes, sub){
   const why = f.why || f.usage.length ? `<div class="feature-purpose">${disclosure('Why and how people will use it', `${f.why ? `<p>${rich(f.why)}</p>` : ''}${f.usage.length ? `<ul>${f.usage.map(u => `<li>${rich(u)}</li>`).join('')}</ul>` : ''}`)}</div>` : '';
   return `${open.length ? `<div class="stack" style="margin-bottom:22px">${open.map(x => qCard(x, false, false, false, true)).join('')}</div>` : ''}
     ${stand}${f.draftChanges ? `<section class="panel" style="margin-bottom:18px">${agreeRow(f)}</section>` : ''}
-    ${f.reqs.length ? reqList(f, sub) : emptyCard('Waiting for agent: requirements and questions will appear here.')}
+    ${f.reqs.length ? reqList(f, sub) : emptyCard(['paused', 'dropped'].includes(f.status) ? `${f.status === 'paused' ? 'Paused' : 'Dropped'}: nothing is being drafted for it.` : 'Waiting for agent: requirements and questions will appear here.')}
     ${said}${answered.length ? `<div class="stack" style="margin-top:22px">${answered.map(x => qCard(x, false, false, false, true)).join('')}</div>` : ''}${why}`;
 }
 // A feature's history: its work, decisions, agreed versions and your approvals, newest first, as on the History page.

@@ -379,10 +379,16 @@ def feature_chip(feature: Feature, results: list[Result]) -> tuple[str, str]:
     was built decides the word, whatever stage the feature was left at: an adopted project's features already exist,
     so they are never "Agreeing what to build"."""
     built = bool(results) and not any(r.key in ("building", "planned", "notstarted", "undone") for r in results)
-    if feature.stage in ("paused", "dropped") or not results or (feature.stage in ("idea", "defining", "agreed", "planned") and not built):
-        words = {"idea": "Idea", "defining": "Agreeing what to build", "agreed": "Agreed", "planned": "Planned",
+    stage = feature.stage
+    if stage in ("defining", "agreed") and not built:
+        # Agreeing a version and approving the plan (in the app, or recorded from chat) don't move the stage; until the
+        # agent starts, the word says what's agreed rather than "Agreeing what to build".
+        standing = lambda kind: any(not v.meta.get("withdrawn") for v in feature.versions(kind))
+        stage = "planned" if standing("plan") and standing("spec") else "agreed" if standing("spec") else stage
+    if stage in ("paused", "dropped") or not results or (stage in ("idea", "defining", "agreed", "planned") and not built):
+        words = {"idea": "Idea", "defining": "Agreeing what to build", "agreed": "Agreed", "planned": "Approved · not started",
                  "paused": "Paused", "dropped": "Dropped", "building": "Being built", "done": "Done"}
-        return words.get(feature.stage, feature.stage.title()), "muted" if feature.stage in ("idea", "paused", "dropped") else "info"
+        return words.get(stage, stage.title()), "muted" if stage in ("idea", "paused", "dropped") else "info"
     keys = [r.key for r in results]
     if "problem" in keys:
         return "Problem reported", "bad"

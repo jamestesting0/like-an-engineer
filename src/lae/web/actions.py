@@ -67,7 +67,7 @@ def run(store: Store, data: dict) -> str | dict[str, str]:
     elif a == "problem":
         image = save_image(store, data["id"], data.get("image"))
         st.confirm(store, data["id"], False, data["text"], owner(), data.get("on") or "local", image)
-        st.inbox_add(store, "problem", f"{data['id']}: {data['text']}", "owner", data["id"])
+        st.inbox_add(store, "problem", f"{data['id']}: {data['text']}", "owner", data["id"], image or "")
         msg = queued
     elif a == "takeback":
         _doc, block = store.find_block(data["id"])
@@ -87,14 +87,18 @@ def run(store: Store, data: dict) -> str | dict[str, str]:
         st.inbox_add(store, "agreed", f"Version {doc.meta['version']} of {data['key']} agreed", said.by, data["key"])
         msg = queued
     elif a == "withdraw-agree":
-        st.unfreeze(store, data["key"], "spec", shown_version(store, data["key"], "spec", data), owner())
+        n = shown_version(store, data["key"], "spec", data)
+        st.unfreeze(store, data["key"], "spec", n, owner())
+        withdrawn(store, "agreed", data["key"], f"You withdrew the agreement on version {n} of {data['key']}")
         msg = "Agreement withdrawn"
     elif a == "approve-plan":
         doc = st.freeze(store, data["key"], "plan", owner())
         st.inbox_add(store, "plan-approved", f"You approved the {data['key']} plan (version {doc.meta['version']})", "owner", data["key"])
         msg = queued
     elif a == "withdraw-plan":
-        st.unfreeze(store, data["key"], "plan", shown_version(store, data["key"], "plan", data), owner())
+        n = shown_version(store, data["key"], "plan", data)
+        st.unfreeze(store, data["key"], "plan", n, owner())
+        withdrawn(store, "plan-approved", data["key"], f"You withdrew approval of the {data['key']} plan (version {n})")
         msg = "Approval withdrawn"
     elif a == "plan-changes":
         st.plan_changes(store, data["key"], data["text"], owner())
@@ -105,8 +109,29 @@ def run(store: Store, data: dict) -> str | dict[str, str]:
         st.inbox_add(store, "flow-approved", f"You approved the flow {data['id']} (version {doc.meta['version']})", "owner", data["id"])
         msg = queued
     elif a == "withdraw-flow":
-        st.unfreeze(store, data["id"], "flow", shown_version(store, data["id"], "flow", data), owner())
+        n = shown_version(store, data["id"], "flow", data)
+        st.unfreeze(store, data["id"], "flow", n, owner())
+        withdrawn(store, "flow-approved", data["id"], f"You withdrew approval of the flow {data['id']} (version {n})")
         msg = "Approval withdrawn"
+    elif a == "feature-stage":
+        # The feature menu (web-app.md, Feature menu): pause, drop (an idea: delete) or bring back, with a reason; the
+        # feature keeps its history, and the agent is told.
+        f = store.feature(data["key"])
+        why, to = " ".join(str(data.get("why") or "").split()), data.get("to")
+        if to not in ("pause", "drop", "bring-back") or (to != "bring-back" and not why):
+            raise LaeError("Choose pause, drop or bring back, and say why in a few words.")
+        if to == "drop":
+            msg = "Idea deleted" if f.stage == "idea" else "Dropped"
+            st.drop(store, f.key, why, owner())
+            # An idea the agent hasn't drafted yet is no longer to be drafted.
+            for item in store.inbox:
+                if (item.meta.get("request"), item.meta.get("ref"), item.meta.get("status")) == ("idea", f.key, "open"):
+                    st.inbox_done(store, item.meta["id"])
+        else:
+            back = "idea" if not f.reqs() else "defining"
+            st.stage(store, f.key, "paused" if to == "pause" else back, owner(), why)
+            msg = "Paused" if to == "pause" else "Brought back"
+        st.inbox_add(store, f"feature-{to}", f"{msg}: {f.title}" + (f" ({why})" if why else ""), "owner", f.key)
     elif a == "undo-request":
         st.inbox_add(store, "undo", f"Undo “{data.get('title') or data['id']}”", "owner", data["id"])
         msg = queued
@@ -191,7 +216,7 @@ def run(store: Store, data: dict) -> str | dict[str, str]:
         doc.set_section("What happened", text)
         doc.save()
         record = doc.meta["id"]
-        st.inbox_add(store, "problem", text, "owner", record)
+        st.inbox_add(store, "problem", text, "owner", record, image or "")
         msg = queued
     elif a == "report-sent":
         from ..views import save_sent_report
@@ -388,6 +413,15 @@ def free_key(store: Store, title: str) -> str:
         if base[:3] + a not in used:
             return base[:3] + a
     raise LaeError("Couldn't find a free key for this idea.")
+
+
+def withdrawn(store: Store, approval: str, ref: str, text: str) -> None:
+    """A withdrawn approval reaches the agent as one: the approval it may not have handled yet is closed (it would
+    start the work), and a request says to stop and ask."""
+    for item in store.inbox:
+        if (item.meta.get("request"), item.meta.get("ref"), item.meta.get("status")) == (approval, ref, "open"):
+            st.inbox_done(store, item.meta["id"])
+    st.inbox_add(store, "withdrawn", f"{text}: stop and ask before going on", "owner", ref)
 
 
 def save_image(store: Store, rid: str, data_url: str | None) -> str:

@@ -269,6 +269,15 @@ def test_subtests_are_counted_consistently():
     assert tests == 2 and text == "2 automated tests ran; 3 checks inside them failed (subtests counted)"
 
 
+def test_pytest_run_quietly_twice_over_still_counts_its_tests():
+    """`-q` on top of a project's `addopts = "-q"` prints only pytest's progress line, no "2 passed": the run counted
+    no tests, so it proved nothing and a workflow built on it was refused. A stray "..." is not a test run."""
+    from lae.verify import summarise
+    assert summarise("pytest", "..                                   [100%]\n", 0) == (2, "2 automated tests passed")
+    assert summarise("pytest", ".F.                                  [100%]\n", 1) == (3, "3 automated tests ran, 1 failed")
+    assert summarise("pytest", "loading...\n...\n", 0)[0] == 0
+
+
 def test_a_requirement_tested_before_it_is_built_is_being_built(repo):
     """A failing test written first showed "Check now fails", and a passing one "Not started", until the checkpoint."""
     write_code(repo, "def summary(cake):\n    return 'nothing'\n")

@@ -25,6 +25,9 @@ function pendingText(p){
 function shell(route){
   document.getElementById('proj-name').textContent = D.project.name;
   document.getElementById('proj-for').textContent = D.project.clientFull ? `For ${D.project.clientFull}${D.project.org ? ', ' + D.project.org : ''}` : '';
+  // On another branch than the main one, every page says so (web-app.md, Another branch).
+  const pb = document.getElementById('proj-branch'); pb.hidden = !D.project.branch;
+  pb.innerHTML = D.project.branch ? `Showing branch <code>${esc(D.project.branch)}</code>` : '';
   const n = needs().length;
   const cur = NAV_OF[route] || route;
   document.getElementById('nav').innerHTML = NAV.map(x => x ? `<li><a class="nav" href="#/${x[0]}" ${cur===x[0]?'aria-current="page"':''}>${icon(x[2])}<span>${x[1]}</span>${x[0]==='needs' && n ? `<span class="count" aria-label="${n} items">${n}</span>` : ''}</a></li>` : '<li class="sep" role="separator"></li>').join('');

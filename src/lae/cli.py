@@ -945,8 +945,13 @@ def cmd_inbox(args):
         print(f"Marked {args.id} handled.")
         return
     items = [d for d in store.inbox if d.meta.get("status") == "open"]
+    if args.json:
+        print(json.dumps({"items": [{k: d.meta.get(k) for k in ("id", "request", "ref", "title", "by", "at", "image")}
+                                    | {"text": "\n".join(d.lines).strip()} for d in items]}, ensure_ascii=False))
+        return
     for d in items:
-        print(f"{d.meta['id']}  {d.meta.get('request'):<14} {d.meta.get('title')}  ({d.meta.get('ref') or ''})")
+        print(f"{d.meta['id']}  {d.meta.get('request'):<14} {d.meta.get('title')}  ({d.meta.get('ref') or ''})"
+              + (f"\n    with a screenshot: {d.meta['image']} (look at it)" if d.meta.get("image") else ""))
     if not items:
         print("Nothing waiting.")
 

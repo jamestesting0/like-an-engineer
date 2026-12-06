@@ -16,7 +16,25 @@ addEventListener('message', e => {
 function toast(msg, undo){ const t = document.getElementById('toast'); t.textContent = msg; clearTimeout(toastTimer);
   if (undo) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small toast-undo'; b.textContent = 'Undo'; b.onclick = () => { dismissToast(); act(undo, 'Undone'); }; t.append(' ', b); }
   t.classList.add('show'); toastTimer = setTimeout(dismissToast, undo ? 6000 : 2600); }
+// What the owner says here (an answer, a confirmation, an approval) reaches the main project only when this branch is
+// merged: the first such save on another branch asks first (web-app.md, Another branch), once a visit.
+const SAID_HERE = new Set(['answer', 'self', 'confirm', 'problem', 'agree', 'approve-plan', 'approve-flow', 'ack', 'decision-accept',
+  'workflow-approve', 'study-adopt', 'learn', 'feature-stage']);
+function branchOk(){
+  return new Promise(done => {
+    const d = document.createElement('dialog'); d.className = 'bdialog';
+    d.innerHTML = `<h2>You’re on branch <code>${esc(D.project.branch)}</code></h2><p>What you save here reaches the main project only when your agent merges this branch.</p>
+      <div class="actions"><button class="btn primary" type="button" value="ok">Save here</button><button class="btn quiet" type="button" value="">Cancel</button></div>`;
+    d.addEventListener('click', e => { const b = e.target.closest('button'); if (b) d.close(b.value); });
+    d.addEventListener('close', () => { d.remove(); done(d.returnValue === 'ok'); });
+    document.body.append(d); d.showModal();
+  });
+}
 async function act(payload, okMsg, btn, quiet, undo){
+  if (D.project.branch && SAID_HERE.has(payload.action) && UI.branchOk !== D.project.branch) {
+    if (!await branchOk()) return false;
+    UI.branchOk = D.project.branch;
+  }
   // While a change is being saved the page says so (for screen readers, and for anything waiting on the result), and
   // the button that saves it says "Saving…" at once and takes no second click. `quiet`: the caller shows a refusal
   // beside the button instead of in a toast, so it shows once.
@@ -169,6 +187,7 @@ document.addEventListener('click', e => {
   if (t.dataset.approveFlow) { act({action:'approve-flow', id:t.dataset.approveFlow, rev:D.flows.find(x => x.id === t.dataset.approveFlow)?.rev}, null, t); return; }
   if (t.dataset.withdrawFlow) { act({action:'withdraw-flow', id:t.dataset.withdrawFlow, v:+t.dataset.v}, null, t); return; }
   if (t.dataset.withdrawAgree) { act({action:'withdraw-agree', key:feat(t.dataset.withdrawAgree).key, v:+t.dataset.v}, null, t); return; }
+  if (t.dataset.fmenu) { UI.fmenu = UI.fmenu === t.dataset.fmenu ? null : t.dataset.fmenu; render(true); document.querySelector(UI.fmenu ? `#fm-${UI.fmenu} input:not([type=hidden])` : `[data-fmenu="${t.dataset.fmenu}"]`)?.focus(); return; }
   if (t.dataset.undo) { UI.undoOpen = UI.undoOpen === t.dataset.undo ? null : t.dataset.undo; const id = t.dataset.undo; render(true); document.querySelector(`[data-undo="${id}"]`)?.focus(); return; }
   if (t.dataset.undoCancel) { const id = UI.undoOpen; UI.undoOpen = null; render(true); document.querySelector(`[data-undo="${id}"]`)?.focus(); return; }
   if (t.dataset.undoAsk) { const l = D.log.find(x => x.id === t.dataset.undoAsk); UI.undoOpen = null; act({action:'undo-request', id:l.id, title:l.title}, null, t); return; }
@@ -274,6 +293,11 @@ document.addEventListener('submit', async e => {
     const answer = pick === '__own' ? said('input[type=text]', 'Write your answer.') : pick; if (!answer) return;
     const via = q.for === 'client' ? f.querySelector('select[name=via]').value : '';
     act({action:'answer', id:q.id, answer, who: q.for === 'client' ? q.forSlug : 'owner', via, rev:featOfId(q.id)?.rev}, null, by); return; }
+  if (f.dataset.fstage) { const to = (f.querySelector('input[name=to]:checked') || f.querySelector('input[name=to]')).value;
+    const why = to === 'bring-back' ? f.querySelector('input[type=text]').value.trim() : said('input[type=text]', 'Say why in a few words.');
+    if (to !== 'bring-back' && !why) return;
+    const open = UI.fmenu; UI.fmenu = null;  // the menu closes with the save's redraw, and opens again if it's refused
+    if (!await act({action:'feature-stage', key:f.dataset.fstage, to, why}, null, by)) { UI.fmenu = open; render(true); } return; }
   if (f.dataset.problem) { const text = said('textarea', 'Say what happened.'); if (!text) return;
     act({action:'problem', id:f.dataset.problem, text, image:UI.shots['p:' + f.dataset.problem] || null, on:'local'}, null, by); return; }
   if (f.dataset.changesForm) { const text = said('textarea', 'Say what should change.'); if (!text) return; const p = D.plans.find(x => x.feature === f.dataset.changesForm || x.key === f.dataset.changesForm);

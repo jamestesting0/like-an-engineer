@@ -18,7 +18,7 @@ They arrive in the digest at the start of a session, or as one line on the owner
 - an approved plan → start the work; a withdrawn approval → stop and ask;
 - an agreed version → continue as agreed;
 - plan changes asked for → revise the plan and ask again;
-- a problem report → investigate, fix, `lae verify`, and a `bug-fix` entry;
+- a problem report → look at its screenshot when it has one (the path `lae inbox list` gives, under `.lae/attachments/`), investigate, fix, `lae verify`, and a `bug-fix` entry;
 - a new idea → draft it (`lae-draft`);
 - a reason request → draft the reason, labelled *Agent draft · added later*;
 - a learned item corrected → fix the record it points to;
