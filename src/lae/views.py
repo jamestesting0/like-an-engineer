@@ -587,8 +587,12 @@ def guide_markdown(store: Store) -> str:
         if text:
             lines += ["", f"## {section}", "", text]
     if store.parts:
+        from .mapping import LAYERS, layer_of
+        order = list(LAYERS)  # the map's lanes, top to bottom, then what sits behind the scenes
+        top = sorted((d for d in store.parts if not d.meta.get("parent")),
+                     key=lambda d: order.index(layer_of(d.meta)) if layer_of(d.meta) in order else len(order))
         lines += ["", "## How it fits together", ""] + [f"- **{d.meta.get('title')}**: {d.meta.get('summary', '')}"
-                                                       for d in store.parts if not d.meta.get("parent")]
+                                                       for d in top]
     if store.features:
         lines += ["", "## Features", ""]
         for f in store.features:

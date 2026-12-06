@@ -647,3 +647,37 @@ def test_a_job_line_names_no_audience_and_the_page_knows_each_lines_kind(repo):
     lines = build(repo.store())["comps"]["orders"]["canDoLines"]
     assert [(line["group"], line["text"][:12]) for line in lines] == [
         ("command", "`/orders lis"), ("job", "every two ho"), ("script", "`python scri")]
+
+
+def test_routes_under_a_mount_prefix_and_flask_commands_are_named_as_people_type_them(repo):
+    """A Flask blueprint mounted at /auth and an Express router mounted at /api declare `/login` and `/articles`; a
+    page that wrote the real addresses failed `lae check`, so trial agents wrote addresses that don't exist. Flask's own
+    commands (`flask translate init`) weren't found, and a maintainer's `flask …` line was asked who can use it."""
+    add(repo, {"app/auth/routes.py": "from app.auth import bp\n\n\n@bp.route('/login', methods=['GET', 'POST'])\n"
+                                     "def login():\n    ...\n",
+               "app/cli.py": "from flask import Blueprint\nbp = Blueprint('cli', __name__)\n\n\n@bp.cli.group()\n"
+                             "def translate():\n    ...\n\n\n@translate.command()\ndef init():\n    ...\n",
+               "server/articles.js": "router.get('/articles', list);\n"})
+    found = {e["name"]: e for e in json.loads(repo.lae("map", "entrypoints", "--json"))["entrypoints"]}
+    assert {"GET/POST /login", "flask translate init", "GET /articles"} <= set(found), sorted(found)
+    assert found["flask translate init"]["group"] == "script"
+    part_page(repo, "site", ["app/**", "server/**"],
+              can_do="- `GET/POST /auth/login` — signs someone in (Anyone)\n- `GET /api/articles` — lists the articles "
+                     "(Anyone)\n- `flask translate init` — starts a new language\n")
+    found = {e["name"]: e for e in json.loads(repo.lae("map", "entrypoints", "--json"))["entrypoints"]}
+    assert all(found[n]["named"] for n in ("GET/POST /login", "GET /articles", "flask translate init")), found
+    out = repo.lae("check")
+    assert "flask translate init" not in out, out
+
+
+def test_a_link_to_a_tutorial_isnt_a_secret_and_a_tests_file_counts_as_tests(tmp_path):
+    """The survey called a README holding the link text "flask-mega-tutorial-part-i-hello-world" a secret (it holds
+    "sk-mega-tutorial…"), and counted no tests in a project whose tests sit in one `tests.py`."""
+    from lae import gitops
+    assert not gitops.SECRET_TEXT.search("[the tutorial](https://example.com/flask-mega-tutorial-part-i-hello-world)")
+    assert gitops.SECRET_TEXT.search("API_KEY=sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123")
+    import re
+    from lae import adopt
+    import inspect
+    pattern = re.search(r're\.search\(r"([^"]+)", f\)\]', inspect.getsource(adopt.survey)).group(1)
+    assert re.search(pattern, "tests.py") and re.search(pattern, "app/tests/test_orders.py")

@@ -23,6 +23,10 @@ PY = (".py",)
 JS = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx")
 JS_TRY = ("", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", "/index.ts", "/index.tsx", "/index.js", "/index.jsx")
 SPEC = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["']([^"'\n]+)["']""")
+# `import type {…} from "…"` brings in names for the type checker only: nothing runs, so it isn't a dependency.
+TYPE_IMPORT = re.compile(r"""\b(?:import|export)\s+type\b[^;'"]*?\bfrom\s*["'][^"'\n]+["']""")
+# A TypeScript file that only declares types (`export interface Article {…}`) has nothing that runs either.
+RUNS = re.compile(r"\b(?:function|class|const|let|var|enum)\b|=>|\bexport\s+default\b")
 # What an outside library's import name says about the service behind it (detect.SERVICES names them by package).
 SERVICE_IMPORTS = {
     "pymongo": "MongoDB", "motor": "MongoDB", "beanie": "MongoDB", "mongoengine": "MongoDB", "mongoose": "MongoDB",
@@ -39,6 +43,7 @@ SERVICE_IMPORTS = {
     "kafka": "Kafka", "celery": "a task queue", "slack_sdk": "Slack", "slack_bolt": "Slack", "@slack/bolt": "Slack",
     "requests": "the web (HTTP)", "httpx": "the web (HTTP)", "aiohttp": "the web (HTTP)", "axios": "the web (HTTP)",
     "node-fetch": "the web (HTTP)", "smtplib": "an email server", "nodemailer": "an email server",
+    "flask_mail": "an email server", "flask_sqlalchemy": "a database", "rq": "a task queue", "bullmq": "Redis",
 }
 STDLIB = set(getattr(sys, "stdlib_module_names", ())) - {"sqlite3", "smtplib"}
 # Folders that hold tests, docs or examples: listed apart, and never what the code is read by.
@@ -110,7 +115,7 @@ def _javascript(rel: str, text: str, tracked: set[str]) -> tuple[Counter, set[st
     found: Counter = Counter()
     outside: set[str] = set()
     folder = PurePosixPath(rel).parent
-    for spec in SPEC.findall(text):
+    for spec in SPEC.findall(TYPE_IMPORT.sub("", text)):
         if spec.startswith((".", "/", "@/", "~/")):
             if spec.startswith(("@/", "~/")):
                 bases = [f"src/{spec[2:]}", spec[2:]]
@@ -137,13 +142,14 @@ def _normal(parts: tuple[str, ...]) -> list[str]:
 
 def graph(root, files: list[str] | None = None) -> tuple[dict[str, Counter], dict[str, set[str]]]:
     """Each code file's imports of the project's own files (with how many import statements), and the outside
-    libraries it imports."""
+    libraries it imports. Imports for types alone, and a package's wiring of its own files, are left out."""
     from .detect import SKIP
     files = [f for f in (files if files is not None else gitops.tracked_files(root)) if not SKIP.search(f)]
     tracked = set(files)
     modules = _modules(files)
     edges: dict[str, Counter] = {}
     outside: dict[str, set[str]] = {}
+    types_only: set[str] = set()
     for rel in files:
         if not rel.endswith(PY + JS):
             continue
@@ -155,7 +161,26 @@ def graph(root, files: list[str] | None = None) -> tuple[dict[str, Counter], dic
         except (OSError, UnicodeDecodeError):
             continue
         edges[rel], outside[rel] = (_python(rel, text, modules) if rel.endswith(PY) else _javascript(rel, text, tracked))
+        if rel.endswith((".ts", ".tsx")) and not RUNS.search(re.sub(r"//.*|/\*[\s\S]*?\*/", "", text)):
+            types_only.add(rel)
+    for targets in edges.values():
+        for t in types_only & set(targets):
+            del targets[t]
+    _drop_wiring(edges)
     return edges, outside
+
+
+def _drop_wiring(edges: dict[str, Counter]) -> None:
+    """A package's `__init__.py` that imports files inside its package which import it back is wiring: an app factory
+    registering its blueprints (`from app.main import bp`, while they import `db` from it), a package loading its
+    own modules. Its imports of those files are left out, so it reads as the shared module they rely on, not as a
+    layer above them all."""
+    for init in [f for f in edges if f == "__init__.py" or f.endswith("/__init__.py")]:
+        package = init[:-len("__init__.py")]
+        inside = {f for f in edges if f.startswith(package) and f != init}
+        if any(init in edges[f] for f in inside):
+            for t in [t for t in edges[init] if t in inside]:
+                del edges[init][t]
 
 
 def services_of(libraries: set[str]) -> list[str]:
@@ -280,7 +305,9 @@ def by_folder_text(report: dict) -> str:
         i = info[u]
         bits = [f"{i['files']} code file{'s' * (i['files'] != 1)}"]
         if i["entry"]:
-            bits.append("entry points: " + ", ".join(f"{n} {g}{'s' * (n != 1)}" for g, n in i["entry"].items()))
+            words = {"command": "people use", "job": "job{s}", "script": "script{s}"}
+            bits.append("entry points: " + ", ".join(f"{n} {words.get(g, g).format(s='s' * (n != 1))}"
+                                                     for g, n in i["entry"].items()))
         if i["services"]:
             bits.append("talks to " + ", ".join(i["services"]))
         uses = ", ".join(f"{b} {n}" for b, n in list(i["imports"].items())[:6])

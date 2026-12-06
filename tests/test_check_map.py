@@ -522,3 +522,47 @@ def test_the_codes_imports_give_its_layers_and_the_missing_connections(repo):
     assert {(m["from"], m["to"]) for m in parts["missing"]} == {("routes", "features"), ("features", "store")}, parts["missing"]
     assert [(u["from"], u["to"]) for u in parts["upward"]] == [("store", "routes")], parts["upward"]
     assert parts["services"]["store"] == ["Stripe", "a database file"], parts["services"]
+
+
+def test_a_label_the_map_cant_draw_is_flagged_and_a_person_may_come_back_through_a_way_in(mapped):
+    """A trial agent's 8-word label showed as "uses" on the map with no word from `lae check`; and a flow where the
+    customer opens the link an email sent them warned of a missing connection no code could have."""
+    write_part(mapped, "packing", "Packing", "kitchen", "internal", ["kitchen/pack.py"],
+               [{"id": "baking-list", "label": "reads the orders for the day from the list"}], "- kitchen/pack.py — packs each order\n")
+    write_flow(mapped, "1. [packing] Packs the order.\n2. [order-page] The customer opens the pickup link.\n"
+                       "3. [packing] Packs another.\n", fid="pickup")
+    out = mapped.lae("check")
+    assert "its connection to baking-list says “reads the orders for the day from the list”, too long" in out, out
+    assert "steps 1 and 2 pass" not in out, "a person comes back through a way in; nothing in the code hands it over"
+    assert "steps 2 and 3 pass from order-page to packing" in out, "a hand-off in code still needs its connection"
+
+
+FACTORY = {
+    "app/__init__.py": "from flask_sqlalchemy import SQLAlchemy\ndb = SQLAlchemy()\nfrom app.main import bp\nfrom app import models\n",
+    "app/models.py": "from app import db\n",
+    "app/main/__init__.py": "from flask import Blueprint\nbp = Blueprint('main', __name__)\nfrom app.main import routes\n",
+    "app/main/routes.py": "from app import db\nfrom app.models import Post\nfrom app.main import bp\n",
+}
+TYPES = {
+    "src/routes/article.ts": "import { User } from '../users/user.model';\nimport { find } from '../users/find';\n",
+    "src/users/user.model.ts": "import { Article } from '../routes/article.model';\nexport interface User { name: string }\n",
+    "src/users/find.ts": "import type { Article } from '../routes/article';\nexport const find = () => 1;\n",
+    "src/routes/article.model.ts": "export interface Article { title: string }\n",
+}
+
+
+@pytest.mark.parametrize("code, above, below", [(FACTORY, "app/main/routes.py", "app/__init__.py"),
+                                               (TYPES, "src/routes/article.ts", "src/users/find.ts")],
+                         ids=["a Flask app factory", "TypeScript types"])
+def test_an_app_factory_and_imports_for_types_dont_fold_the_layers_together(repo, code, above, below):
+    """A Flask app factory imports its blueprints to register them while they import `db` from it, and TypeScript
+    files import each other's interfaces: either made one loop of the whole project, so `lae map imports` gave no
+    layers."""
+    import json
+    for path, text in code.items():
+        repo.write(path, text)
+    repo.git("add", *code)
+    report = json.loads(repo.lae("map", "imports", "--json"))
+    layer = {u: i for i, row in enumerate(report["layers"]) for u in row}
+    assert not report["loops"], report["loops"]
+    assert layer[above] < layer[below], report["layers"]

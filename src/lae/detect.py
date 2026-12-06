@@ -20,7 +20,9 @@ SKIP = re.compile(r"(^|/)(node_modules|vendor|dist|build|\.venv|venv|site-packag
 NOTE = ("Found with patterns for common stacks: slash and text commands (interactions.py, discord.py, py-cord), web "
         "routes and pages (Flask, FastAPI, Django, Express, Next.js), command-line commands (click, typer, argparse), "
         "scheduled jobs, buttons and forms, and package scripts. Read the code for anything else people or other "
-        "systems start: message or event handlers, webhooks in other frameworks, queues.")
+        "systems start: message or event handlers, webhooks in other frameworks, queues. Routes show the address their "
+        "own file gives; a prefix added where they're mounted (Flask's url_prefix, Express's app.use('/api', …)) "
+        "isn't, so write the full address on the page.")
 
 
 def sources(root: Path, files: list[str] | None = None) -> dict[str, str]:
@@ -192,6 +194,9 @@ def _python(rel: str, text: str, groups_of: dict[str, dict], consts_of: dict[str
     typer_apps = {m.group(1) for m in re.finditer(r"^[ \t]*(\w+)\s*=\s*typer\.Typer\(", text, re.M)}
     # A click group is the function under `@click.group()`; its commands are `@<that function>.command()`.
     click_groups = {m.group(1) for m in re.finditer(r"@(?:click|\w+)\.group\([^)]*\)\s*\n(?:\s*@.*\n)*\s*def\s+(\w+)", text)}
+    # Flask's own commands (`@app.cli.command()`, `@bp.cli.group()`) run as `flask <name>`: maintainers' scripts.
+    flask_groups = {m.group(2): f"flask {m.group(1) or m.group(2)}".replace("_", "-") for m in re.finditer(
+        r"@[\w.]*\bcli\.group\(\s*(?:[\"']([\w-]+)[\"'])?[^)]*\)\s*\n(?:\s*@.*\n)*\s*def\s+(\w+)", text)}
 
     for m in re.finditer(r"^[ \t]*@([\w.]+)\(", text, re.M):
         deco = m.group(1)
@@ -219,6 +224,10 @@ def _python(rel: str, text: str, groups_of: dict[str, dict], consts_of: dict[str
         elif last in ("command", "hybrid_command") and head in ("commands", "bot", "client"):
             name, unread = value(args, "name", first=True)
             add("command", name or _def_after(text, end), m.start(), unread)
+        elif last == "command" and (head in flask_groups or head.endswith(".cli")):
+            name, unread = value(args, "name", first=True)
+            name = f"{flask_groups.get(head, 'flask')} {name or (_def_after(text, end) or '').replace('_', '-')}"
+            add("cli", name, m.start(), unread, key=name)
         elif (deco == "click.command" or (last == "command" and (head in click_groups or head in typer_apps))):
             name, unread = value(args, "name", first=True)
             add("cli", name or (_def_after(text, end) or "").replace("_", "-"), m.start(), unread)
@@ -233,8 +242,9 @@ def _python(rel: str, text: str, groups_of: dict[str, dict], consts_of: dict[str
         elif last in ("route", "get", "post", "put", "patch", "delete", "websocket", "api_route") and (path := _first(args)) \
                 and path.startswith("/"):
             if last == "route":
-                methods = re.search(r"methods\s*=\s*[\[(]\s*[\"'](\w+)", args)
-                method = methods.group(1).upper() if methods else "GET"
+                methods = re.search(r"methods\s*=\s*[\[(]([^\])]*)", args)
+                method = "/".join(re.findall(r"[\"'](\w+)", methods.group(1))).upper() if methods else ""
+                method = method or "GET"
             else:
                 method = "WEBSOCKET" if last == "websocket" else "GET" if last == "api_route" else last.upper()
             add("route", f"{method} {path}", m.start())
@@ -327,7 +337,11 @@ def _normal(text: str) -> str:
 
 
 def is_named(entry: dict, text: str) -> bool:
-    return bool(re.search(rf"(?<![\w/-]){re.escape(_normal(_key(entry)))}(?![\w-])", text))
+    key = _normal(_key(entry))
+    # A route is declared without the prefix it's mounted under (Flask's `url_prefix`, Express's `app.use('/api', …)`),
+    # so a page that writes its full address (`/api/articles`) names it too.
+    prefix = r"(?:/[^\s/]+)*" if key.startswith("/") and len(key) > 1 else ""
+    return bool(re.search(rf"(?<![\w/-]){prefix}{re.escape(key)}(?![\w-])", text))
 
 
 # Who starts an entry point, the order a part page lists them in: commands people use (and the buttons and forms they
@@ -348,7 +362,10 @@ def group_of(entry: dict) -> str:
     return "command"
 
 
-SCRIPT_LINE = re.compile(r"^`(?:python3?|uv run|npm run|npx|node|bash|sh|make|pnpm|yarn|\./)\b|^`[^`]*\.(?:py|sh|js|ts)\b")
+# What maintainers type: an interpreter or package runner, a framework's own command-line tool, or a script's path.
+SCRIPT_LINE = re.compile(r"^`(?:python3?|uv|pip|poetry|npm|npx|node|pnpm|yarn|bun|deno|bash|sh|make|\./|flask|django-admin|"
+                         r"celery|rq|alembic|gunicorn|uvicorn|pytest|prisma|docker|docker-compose|kubectl|rails|rake|"
+                         r"bundle|php artisan|cargo|go run|dotnet|mvn|gradle)\b|^`[^`]*\.(?:py|sh|js|ts)\b")
 JOB_LINE = re.compile(r"(?i)^(?:every|each|daily|hourly|weekly|monthly|nightly|at |when |whenever|once |on |after |before )")
 
 

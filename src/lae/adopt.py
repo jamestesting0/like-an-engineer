@@ -138,7 +138,7 @@ def survey(proj: Project) -> dict:
     # anywhere in the manifest, where a project's links and descriptions would give false matches.
     frameworks = [fw for fw in FRAMEWORKS
                   if re.search(rf'(^|["\'\s])@?{re.escape(fw)}(\[[^\]]*\])?\s*(["\']\s*:|[<>=~!;,"\']|$)', text, re.M)]
-    tests = [f for f in files if re.search(r"(^|/)(tests?|__tests__|spec)/|(_test|\.test|\.spec|test_)\w*\.\w+$", f)]
+    tests = [f for f in files if re.search(r"(^|/)(tests?|__tests__|spec)/|(_test|\.test|\.spec|test_)\w*\.\w+$|(^|/)tests?\.(?:py|js|ts|mjs|rb|go)$", f)]
     # LAE's record commits (`lae init`'s among them) keep only its own records, and its workflow installs only those
     # and the installed copies, so they aren't the project's history. Checkpoints save the project's work and count,
     # as do merges and the owner's own commits, whatever they touch.

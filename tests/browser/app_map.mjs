@@ -296,7 +296,8 @@ try {
   const rowsShown = () => run(`document.querySelectorAll('${flowLinks}').length`);
   check('a large catalog renders one page of rows and fits a phone', await rowsShown() === 24 && await run('document.documentElement.scrollWidth <= innerWidth'));
   await click('[data-coll-sheet="flows"]');
-  await run(`(() => { const el = document.getElementById('f-flows-group'); el.value = 'group:Packing & pickup'; el.dispatchEvent(new Event('change', {bubbles:true})); })()`);
+  // A few short groups are a segmented choice (radio buttons named f-flows-group).
+  await run(`document.querySelector('input[name="f-flows-group"][value="group:Packing & pickup"]').click()`);
   check('a named group can be selected and sorted in both directions', await run(`document.querySelector('${flowLinks}').textContent.includes('Packing scenario 00')`));
   await click('[data-coll-dir="flows"]');
   check('descending order puts the last title first', await run(`document.querySelector('${flowLinks}').textContent.includes('Packing scenario 59')`));
@@ -314,7 +315,7 @@ try {
   await run('history.back()'); await settle();
   check('Back restores the search, group, scroll position and selected row focus', await hash() === '#/map/flows' && await run(`
     document.activeElement.matches('${scenario}') && document.getElementById('q-flows').value === 'label is unreadable'
-    && document.getElementById('f-flows-group').value === 'group:Packing & pickup' && Math.abs(scrollY - ${beforeOpen}) <= 2`));
+    && document.querySelector('input[name="f-flows-group"]:checked')?.value === 'group:Packing & pickup' && Math.abs(scrollY - ${beforeOpen}) <= 2`));
   await run(`(() => { const q = document.getElementById('q-flows'); q.value = 'printer offline'; q.dispatchEvent(new Event('input', {bubbles:true})); })()`);
   await click(`${flowLinks}[href$="/recovery-printer-offline"]`);
   check('a recovery case beyond the first page opens at its disclosure', await hash() === '#/map/flows/collection-flow-4/recovery-printer-offline'

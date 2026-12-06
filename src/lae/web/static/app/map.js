@@ -26,8 +26,9 @@ const slashCommands = () => Object.values(D.comps).some(c => (c.canDoLines || []
 // A box's kind line. It may wrap at its " · ", never inside "20 files".
 function kindLine(id){
   const c = D.comps[id], n = children(id).length, keep = x => x.replace(/ (?!· )(?<! ·)/g, '\u00a0');
-  // An outside service named after its maker ("Stripe", run by Stripe) says the name once: "Outside service".
-  if (c.role === 'service' || c.planned) return c.kind.split(' · ').filter((w, i) => !i || w.toLowerCase() !== plain(c.title).toLowerCase()).map(keep).join(' · ');
+  // An outside service named after its maker ("Stripe", run by Stripe; "PostgreSQL database", PostgreSQL) says the
+  // name once: "Outside service".
+  if (c.role === 'service' || c.planned) return c.kind.split(' · ').filter((w, i) => !i || !plain(c.title).toLowerCase().includes(w.toLowerCase())).map(keep).join(' · ');
   const what = c.support ? 'Support' : 'Part';
   // A group of ways in (a command group, a set of pages) says what it holds for people: "12 commands · 2 jobs".
   if (n && c.layer === 'entry' && parentOf(id) === 'root') return keep(plural(n, slashCommands() ? 'command group' : /page/i.test(plain(c.title)) ? 'page group' : 'group'));
@@ -66,12 +67,14 @@ function connRow(id, other, es){
   return `<details class="card crow"><summary><span class="tname"><strong class="cname">${rich(D.comps[other].title)}</strong><span class="small soft cway">${way} · ${plural(n, 'link')}</span></span></summary><ul>${each}</ul>${iconLink('map', `Show ${bare(D.comps[other].title)} on the map`, partHref(other), '', 'cmap')}</details>`;
 }
 // A part's "What people can do here", one entry point a line: "- `/data reset` — what it does (senior staff)". The
-// trailing "(…)" is who can use it. Null when the section isn't such a list.
+// trailing "(…)" is who can use it. A sentence among the lines is a note, said above them (entryNotes). Null when the
+// section has no such line.
+const isItem = l => /^[-*] /.test(l);
 function entryPoints(text){
-  const lines = (text || '').split('\n').map(l => l.trim()).filter(Boolean);
-  if (!lines.length || !lines.every(l => /^[-*] /.test(l))) return null;
-  return lines.map(l => entryPoint(l.slice(2)));
+  const items = (text || '').split('\n').map(l => l.trim()).filter(isItem);
+  return items.length ? items.map(l => entryPoint(l.slice(2))) : null;
 }
+const entryNotes = text => (text || '').split('\n').map(l => l.trim()).filter(l => l && !isItem(l));
 function entryPoint(line){
   let t = line.trim(), who = null;
   const w = t.match(/\s*\(([^()`]{2,80})\)\s*\.?$/);
@@ -105,7 +108,12 @@ function entryTable(rows){
   if (!groups.get('').length) groups.delete('');
   // The columns' widths are set once, for every group: a group's heading row spans them all, so the table can't take
   // its widths from the rows (an owner's review: what each command does was squeezed beside an empty gap).
-  const colgroup = `<colgroup><col class="ccw"><col>${who ? '<col class="ccwho">' : ''}</colgroup>`;
+  // The first column as wide as its longest command (code: about 8.2 px a character with its chip, in a table about 740 px wide)
+  // between 32 % and 48 %, so a route keeps its method and path on one line where there's room. A column takes no
+  // min() or max() in Chrome, so the share is worked out here.
+  const longest = Math.max(...rows.map(r => plain(r.what).length));
+  const share = Math.round(Math.min(48, Math.max(32, (longest * 8.2 + 32) / 740 * 100)));
+  const colgroup = `<colgroup><col class="ccw" style="width:${share}%"><col>${who ? '<col class="ccwho">' : ''}</colgroup>`;
   if (rows.length <= 12 || groups.size < 2) return `<table class="ctable">${colgroup}<tbody>${rows.map(row).join('')}</tbody></table>`;
   return `<table class="ctable">${colgroup}${[...groups].map(([k, rs]) => `<tbody>${k || base ? `<tr class="csub"><th colspan="${cols}" scope="rowgroup"><code>${esc(k || base)}</code></th></tr>` : ''}${rs.map(row).join('')}</tbody>`).join('')}</table>`;
 }
@@ -114,8 +122,8 @@ function entryTable(rows){
 function entryAll(c){
   const R = entryRuns(c);
   if (!R) return `<div class="prose">${prose(c.canDo)}</div>`;
-  const named = (R.people.length > 0) + (R.jobs.length > 0) + (R.scripts.length > 0) > 1;
-  return `${R.people.length ? `${named ? '<h4 class="crun">People use</h4>' : ''}${entryTable(R.people)}` : ''}${R.jobs.length ? `${named ? '<h4 class="crun">Runs by itself</h4>' : ''}${entryTable(R.jobs)}` : ''}${R.scripts.length ? disclosure(`Maintainers run by hand ${countBadge(R.scripts.length, 'command')}`, entryTable(R.scripts), 'more crun') : ''}`;
+  const notes = entryNotes(c.canDo), named = (R.people.length > 0) + (R.jobs.length > 0) + (R.scripts.length > 0) > 1;
+  return `${notes.length ? `<div class="prose">${prose(notes.join('\n'))}</div>` : ''}${R.people.length ? `${named ? '<h4 class="crun">People use</h4>' : ''}${entryTable(R.people)}` : ''}${R.jobs.length ? `${named ? '<h4 class="crun">Runs by itself</h4>' : ''}${entryTable(R.jobs)}` : ''}${R.scripts.length ? disclosure(`Maintainers run by hand ${countBadge(R.scripts.length, 'command')}`, entryTable(R.scripts), 'more crun') : ''}`;
 }
 // The short version, for the details beside a diagram: the first five commands people use as a plain list (a command
 // shown as code in its line, however long the line), what else there is in a sentence, and a link to all of it.
@@ -200,7 +208,7 @@ const CONNS = 6, capConns = n => n > CONNS + 2;
 // The details while no part is chosen: the level, and how to see a part's.
 function levelDetail(scope, G){
   const c = scope === 'root' ? null : D.comps[scope], lines = G.edges.filter(e => !e.out).length;
-  return `<h2 id="ct">${c ? rich(c.title) : 'Whole system'}</h2><p class="soft mdo">${c ? rich(c.summary) : D.project?.summary ? rich(D.project.summary) : ''}</p>${c ? '' : `<p class="small soft">${plural(G.members.length, 'part')}, ${plural(lines, 'connection')} between them.${G.lanes ? ' The lines show work handed down a layer; choosing a part shows all of its own.' : ''}</p>`}
+  return `<h2 id="ct">${c ? rich(c.title) : 'Whole system'}</h2><p class="soft mdo">${c ? rich(c.summary) : D.project?.summary ? rich(D.project.summary) : ''}</p>${c ? '' : `<p class="small soft">${plural(G.members.length, 'part')}, ${plural(lines, 'connection')} between them.${G.lanes ? '<span class="lanesnote"> The lines show work handed down a layer; choosing a part shows all of its own.</span>' : ''}</p>`}
     <p class="small muted pchoose">Choose a part to see what it does and what it connects to.</p>`;
 }
 // The note on a part that may be out of date: why, and that the agent reviews it.
@@ -312,7 +320,10 @@ function vMap(scope, sel, extra, part){
     ${UI.fs ? `<button class="btn small" type="button" data-fsdetail="${UI.fsDetail ? 0 : 1}" aria-pressed="${!!UI.fsDetail}">Details</button>` : `<button class="btn small" type="button" data-mapview="${list ? 'canvas' : 'list'}" data-scope="${esc(scope)}" aria-label="${list ? 'Show map' : 'Show list'}">${icon(list ? 'map' : 'list')}<span class="bt">${list ? 'Show map' : 'Show list'}</span></button>`}${list ? '' : key}</div>`;
   const mapctl = `<div class="mapctl"><span class="zoomctl" role="group" aria-label="Zoom"><button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out" title="Zoom out">${icon('minus')}</button><button class="btn small zoom" type="button" data-fit="1" title="Fit the map" aria-label="Fit the map"><span id="zoomlbl">100%</span></button><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in" title="Zoom in">${icon('plus')}</button></span>${fullButton()}</div>`;
   const box = id => { const c = D.comps[id], band = G.band(id), open = canOpen(id), kind = kindLine(id), used = band === 'shared' && G.usedBy(id) >= 3 ? usedWords(G, id) : '';
-    return `<button type="button" class="mbox ${band}${id === sel ? ' sel' : ''}${c.planned ? ' planned' : ''}" data-part="${esc(id)}"${band === 'core' && !G.lanes ? '' : ` title="${esc(c.summary)}"`} aria-pressed="${id === sel}" aria-label="${esc(plain(c.title))}. ${esc(kind)}${used ? `. ${used}` : ''}${open ? '. Enter opens it' : ''}"><span class="mk"><span class="mkt">${esc(kind)}</span></span>${open ? icon('chev', 'i mchev') : ''}${used ? `<span class="mtl"><span class="mt">${rich(c.title)}</span><span class="mused">${used}</span></span>` : `<span class="mt">${rich(c.title)}</span>`}<span class="ms">${rich(c.summary)}</span></button>`; };
+    // In lanes an outside service says its name only: its lane is titled "Outside services", and its kind line
+    // ("Outside service · SMTP email server") would make the lane too wide for one row. The rest is its tooltip.
+    const lsvc = G.lanes && c.role === 'service';
+    return `<button type="button" class="mbox ${band}${id === sel ? ' sel' : ''}${c.planned ? ' planned' : ''}${lsvc ? ' lsvc' : ''}" data-part="${esc(id)}"${band === 'core' && !G.lanes ? '' : ` title="${esc(lsvc ? `${kind}. ${c.summary}` : c.summary)}"`} aria-pressed="${id === sel}" aria-label="${esc(plain(c.title))}. ${esc(kind)}${used ? `. ${used}` : ''}${open ? '. Enter opens it' : ''}"><span class="mk"><span class="mkt">${esc(kind)}</span></span>${open ? icon('chev', 'i mchev') : ''}${used ? `<span class="mtl"><span class="mt">${rich(c.title)}</span><span class="mused">${used}</span></span>` : `<span class="mt">${rich(c.title)}</span>`}<span class="ms">${rich(c.summary)}</span></button>`; };
   // The chips of parts outside the level sit in a band above the canvas, so they never cover a box.
   const canvas = `${G.outside.uses.length || G.outside.usedBy.length ? `<div class="mchipband">${outsideChips(G)}</div>` : ''}<div class="canvaswrap">${mapctl}<div class="canvas${G.lines.length > 14 ? ' busy' : ''}" id="canvas" data-scope="${esc(scope)}" data-named="${named ? 1 : ''}" tabindex="-1" role="group" aria-label="${esc(scope === 'root' ? 'Whole system' : plain(D.comps[scope].title))}: ${plural(all, 'part')}, ${plural(G.edges.filter(e => !e.out).length, 'connection')} between them"><div class="mstage" id="cam"><svg class="medges" aria-hidden="true"></svg>${G.members.map(box).join('')}${G.lines.map((e, i) => `<span class="mlabel${e.planned ? ' planned' : ''}" data-edge="${i}" data-a="${esc(e.from)}" data-b="${esc(e.to)}" aria-hidden="true">${esc(e.label)}</span>`).join('')}</div></div></div>`;
   // A part's own words (What it does) sit right under its diagram, in the same column; the details beside them stay in
@@ -372,18 +383,29 @@ function laneReach(L, id, es){
   }).join('');
 }
 // Lanes in rows (a narrow canvas) draw each line to the next lane down in the one gap between the two lanes: out of
-// the box's foot, along the gap, into the other box's top, so it crosses no box. Lines sharing a gap keep 6 px apart.
+// the box's foot, along the gap, into the other box's top, so it crosses no box. A lane that wraps has gaps between
+// its rows too: a line from a box above its lane's last row leaves by the gap under its row, a line to a box below
+// its lane's first row arrives by the gap over its row, and between the two it runs down the corridor right of every
+// box. Parts sharing a gap or the corridor keep 6 px apart.
 function laneSteps(L, lines){
   const B = L.boxes, lanes = L.lanes, laneAt = b => lanes.findIndex(l => b.y >= l.top - 1 && b.y <= l.bottom + 1), used = new Map();
+  const corridor = Math.max(...Object.values(B).map(b => b.x + b.w)) + 12; let far = 0;
+  const inLane = i => Object.values(B).filter(o => laneAt(o) === i);
+  // The gap under a box's row (or over it), within its lane.
+  const under = (b, i) => { const row = inLane(i).filter(o => Math.abs(o.y - b.y) < 2), next = inLane(i).filter(o => o.y > b.y + 1);
+    return (Math.max(...row.map(o => o.y + o.h)) + Math.min(...next.map(o => o.y))) / 2; };
+  const over = (b, i) => (Math.max(...inLane(i).filter(o => o.y + o.h < b.y).map(o => o.y + o.h)) + b.y) / 2;
+  // One track per part in each gap: a part's lines share it and fan out where they turn down.
+  const tracks = new Map(), slot = (gap, from) => { const key = gap + '|' + from;
+    if (!tracks.has(key)) { const k = used.get(gap) || 0; used.set(gap, k + 1); tracks.set(key, (k % 5 - 2) * 6); } return tracks.get(key); };
   return lines.map(e => { const a = B[e.from], b = B[e.to]; if (!a || !b) return null;
-    const la = laneAt(a), lb = laneAt(b), later = () => { (L.unshown = L.unshown || new Set()).add(e.from + '>' + e.to); return null; };
-    if (lb !== la + 1) return later();
-    // A box past its lane's first row (a lane that wraps) can't be reached from the gap without crossing that row:
-    // its line shows when either end is chosen.
-    if (b.y > lanes[lb].top + 1 || a.y + a.h < lanes[la].bottom - 1) return later();
-    const k = used.get(la) || 0; used.set(la, k + 1);
-    const g = (lanes[la].bottom + lanes[lb].top) / 2 + (k % 5 - 2) * 6, ax = a.x + a.w / 2, bx = b.x + b.w / 2;
-    return [{...e, weight: Math.min(e.weight, 4)}, [[ax, a.y + a.h], [ax, g], [bx, g], [bx, b.y]]]; }).filter(Boolean);
+    const la = laneAt(a), lb = laneAt(b);
+    if (lb !== la + 1) { (L.unshown = L.unshown || new Set()).add(e.from + '>' + e.to); return null; }
+    const g = (lanes[la].bottom + lanes[lb].top) / 2 + slot(la, e.from), ax = a.x + a.w / 2, bx = b.x + b.w / 2;
+    const low = inLane(la).some(o => o.y > a.y + a.h), high = inLane(lb).some(o => o.y + o.h < b.y), line = {...e, weight: Math.min(e.weight, 4)};
+    if (!low && !high) return [line, [[ax, a.y + a.h], [ax, g], [bx, g], [bx, b.y]]];
+    const cx = corridor + 6 * (far++ % 4), out = low ? under(a, la) + slot('u' + a.y, e.from) : g, into = high ? over(b, lb) + slot('o' + b.y, e.from) : g;
+    return [line, [[ax, a.y + a.h], [ax, out], [cx, out], [cx, into], [bx, into], [bx, b.y]]]; }).filter(Boolean);
 }
 function highlight(cv, id, chosen){
   const G = scopeGraph(cv.dataset.scope), focus = cv.classList.contains('focus'), near = new Set([id]), svg = cv.querySelector('.medges');
@@ -535,8 +557,9 @@ function initCanvas(){
   const view = [cv.clientWidth - 2 * PADF, cv.clientHeight - PADF - foot()].map(v => Math.max(200, Math.floor(v / 10) * 10));
   // In lanes (the whole system of a map sorted into layers) each part keeps its lane's rows.
   // A box in lanes is as wide as its name and kind line need, with room for its chevron when it opens. The boxes of
-  // the project's own lanes share the widest of those; the outside services and the quiet row keep their own.
-  const own = id => { const b = boxes.find(x => x.dataset.part === id); b.style.width = 'max-content'; const w = Math.max(132, Math.min(slim, Math.ceil(b.offsetWidth) + (canOpen(id) ? 20 : 0))); b.style.width = full + 'px'; return w; };
+  // the project's own lanes share the widest of those; the outside services (their names alone) and the quiet row keep
+  // their own.
+  const own = id => { const b = boxes.find(x => x.dataset.part === id); b.style.width = 'max-content'; const w = Math.max(G.lanes && D.comps[id].role === 'service' ? 0 : 132, Math.min(slim, Math.ceil(b.offsetWidth) + 1 + (canOpen(id) ? 20 : 0))); b.style.width = full + 'px'; return w; };  // offsetWidth rounds down: +1 keeps a name that just fits on its line
   const ours = G.lanes ? G.core.filter(id => D.comps[id].role !== 'service') : [], laneW = ours.length ? Math.min(168, Math.max(...ours.map(own))) : 0;  // a long name wraps to two lines rather than widen every box
   // A lane's box at its width: as tall as its name needs there.
   const tallAt = (id, w) => { const b = boxes.find(x => x.dataset.part === id); b.style.width = w + 'px'; const h = Math.ceil(b.offsetHeight); b.style.width = full + 'px'; return h; };

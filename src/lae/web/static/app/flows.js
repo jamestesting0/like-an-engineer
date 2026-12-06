@@ -99,7 +99,9 @@ function flowCatalog(flows){
   const rows = flows.map(fl => ({fl, group:flowGroup(fl)}));
   const groups = [...new Set(rows.map(r => r.group))].sort((a, b) => a ? (b ? a.localeCompare(b) : -1) : 1);
   const groupName = name => name || 'Other flows';
-  const filters = groups.length > 1 ? [['group', 'Group', [['all', 'All groups'], ...groups.map(g => [flowGroupKey(g), groupName(g)])], true]] : [];
+  // A few short group names are a segmented choice; more, or long ones, a dropdown.
+  const opts = [['all', 'All groups'], ...groups.map(g => [flowGroupKey(g), groupName(g)])];
+  const filters = groups.length > 1 ? [['group', 'Group', opts, opts.length > 4 || opts.some(([, l]) => l.length > 22)]] : [];
   COLL.flows = {sorts:[['title','Title']], filters, label:'flows', noun:['flow'], alwaysFilter:true};
   const state = UI.coll.flows;
   if (state.group !== 'all' && (!filters.length || !groups.some(g => flowGroupKey(g) === state.group))) state.group = 'all';

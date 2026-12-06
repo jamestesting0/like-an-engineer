@@ -227,12 +227,16 @@ def cmd_new(args):
             meta.update({"parent": args.parent or None, "role": role, **({"layer": args.layer} if args.layer else {}),
                          **({"service": ""} if role == "service" else {}),
                          "paths": [], "depends_on": [], "reviewed": {}})
-            summary = "`summary` (one plain sentence of at most 100 characters, naming no files)"
-            if role == "service":
-                fill = (f"Fill in `service:` (the outside service's name, such as Resend) and {summary}. It owns no "
+            summary = "" if args.summary else "`summary` (one plain sentence of at most 100 characters, naming no files)"
+            # The full instructions once, while the map is new; after that a reminder, since the agent has read them.
+            if len(store.parts) > 2 and role != "service":
+                fill = ("Fill in its page as the first ones: " + (f"{summary}, " if summary else "") + "`paths:`, "
+                        "`depends_on:`, Key files, What it does and What people can do here (map.md, Writing the map).")
+            elif role == "service":
+                fill = (f"Fill in `service:` (the outside service's name, such as Resend){f' and {summary}' if summary else ''}. It owns no "
                         "files, so `paths:` stays empty; each part that uses it connects to it, with a label.")
             else:
-                fill = (f"Fill in {summary}, `paths:` (globs), `depends_on:` as `{{id: <part>, label: <what this part does "
+                fill = (f"Fill in {f'{summary}, ' if summary else ''}`paths:` (globs), `depends_on:` as `{{id: <part>, label: <what this part does "
                         "with it>}`, under Key files a line `- path — what it is responsible for` for every code file (a "
                         "folder line may cover 3 or more of one kind; `lae map files <id>` lists the undescribed), under What it "
                         "does 2–4 plain sentences on what it does for people, and under What people can do here every "
@@ -249,9 +253,12 @@ def cmd_new(args):
         doc.save()
         if kind == "part" and (meta.get("role") or "internal") != "service":
             words = len(args.title.split())
-            fill += (" Plan for the map's rules now: a name of 1–4 words"
-                     + (f" (this one has {words} words; rename it with `lae map rename`)" if words > 4 else "")
-                     + ", and a part with more than about 25 source files, or a second job, gets parts of its own.")
+            if len(store.parts) <= 3:
+                fill += (" Plan for the map's rules now: a name of 1–4 words"
+                         + (f" (this one has {words} words; rename it with `lae map rename`)" if words > 4 else "")
+                         + ", and a part with more than about 25 source files, or a second job, gets parts of its own.")
+            elif words > 4:
+                fill += f" Its name has {words} words; keep to 4 (`lae map rename`)."
         out(args, {"id": slug, "path": str(path)}, f"Created {store.p.rel(path)}. {fill}")
     elif kind == "study":
         from .studies import create
@@ -1565,7 +1572,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("kind", choices=["session-start", "prompt", "session-end"])
     s.add_argument("--host", required=True)
     s = p("map", cmd_map, help="map freshness and coverage, the entry points pages name, the code's imports; rename or "
-                               "remove a part")
+                               "remove a part", formatter_class=argparse.RawDescriptionHelpFormatter, epilog="""\
+actions:
+  status                  which part pages are out of date with their code
+  coverage                files that belong to no part
+  stamp <id>… | --all     mark part pages as reviewed against their code
+  rename <id> <new-id>    give a part a new id (--title: a new name); links follow
+  remove <id>             delete a part page once no record names it
+  entrypoints             every command, page, route, job and script, with its file and the page that names it
+  imports                 the project's folders as layers by their imports, with the outside services each talks to;
+                          --parts: imports between the map's parts, and those the map has no connection for
+  section <id> <title>    set a section of a part page (--text or --file); --brief: a section of the brief
+  files                   each part's files; --undescribed: code files Key files don't describe""")
     s.add_argument("action", choices=["status", "coverage", "stamp", "rename", "remove", "entrypoints", "imports",
                                       "section", "files"])
     s.add_argument("target", nargs="?", help="a part's id (stamp also takes --all; section with --brief: the section)")

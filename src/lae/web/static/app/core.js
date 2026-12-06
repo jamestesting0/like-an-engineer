@@ -49,7 +49,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 // stays whole, so a narrow card never cuts it off.
 const codeWord = w => { if (w.length <= 24) return `<span class="w">${w}</span>`; const sep = w.includes('/') ? '/' : w.includes('.') ? '.' : '';
   return sep ? w.split(sep).map((p, i, all) => `<span class="w">${p}${i < all.length - 1 ? sep : ''}</span>`).join('<wbr>') : w; };
-const codeHtml = c => c.length <= 24 ? `<code>${c}</code>` : `<code class="long">${c.split(' ').map(codeWord).join(' ')}</code>`;
+// Short is what reads short: `c` arrives escaped, and "&#39;" is one character on the page.
+const codeHtml = c => c.replace(/&(?:#\d+|[a-z]+);/g, '_').length <= 24 ? `<code>${c}</code>` : `<code class="long">${c.split(' ').map(codeWord).join(' ')}</code>`;
 // The project's own commands of several words ("/orders list today"), from what its parts say people can do, longest
 // first: text that mentions one shows it as one chip, not "/orders" with plain words after it.
 let commandsOf = null;
@@ -58,7 +59,8 @@ const knownCommands = () => {
     [...String(c.canDo || '').matchAll(/`(\/[a-z][\w-]*(?: [a-z][\w-]*)+)/g)].map(m => m[1])))].sort((a, b) => b.length - a.length)};
   return commandsOf.list; };
 // A chip right inside brackets gets no extra room on that side, so "(`x`)" reads as one thing, not "( x )".
-const rich = s => esc(s).split(/(`[^`\n]+`)/).map((part, i) => i % 2 ? codeHtml(part.slice(1, -1)) : part.replace(/\*\*(\S(?:[^*\n]*?\S)?)\*\*/g, '<strong>$1</strong>')).join('')
+// Names joined by a slash with no space (`save`/`load`) may break after the slash, or the run is one unbreakable word.
+const rich = s => esc(s).split(/(`[^`\n]+`)/).map((part, i) => i % 2 ? codeHtml(part.slice(1, -1)) : (i && /^\/(?!\s)/.test(part) ? '/<wbr>' + part.slice(1) : part).replace(/\*\*(\S(?:[^*\n]*?\S)?)\*\*/g, '<strong>$1</strong>')).join('')
   .replace(/(^|[\s(“"])(\/[a-z][\w-]*(?: [a-z][\w-]*)*)(?=$|[\s),.;:”"])/g, (m, pre, run) => {
     // The longest run of words that is a command, or the group of one ("/orders admin" for "/orders admin refund").
     const ws = run.split(' '), known = knownCommands(), cmd = ws.map((_, i) => ws.slice(0, ws.length - i).join(' '))

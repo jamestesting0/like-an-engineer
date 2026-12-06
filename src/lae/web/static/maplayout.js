@@ -380,6 +380,7 @@
   // what the rows leave of the view. `opts.grid` (focus mode): every line starts at the left, rows on one line are set
   // `across` apart like the parts in them, and `opts.grid.rowGap` apart from the lines above them.
   const ROW_GAP = 36, PIECE_GAP = 20, LINE_GAP = 18, TITLE = 26;  // TITLE: room for a row's title
+  const LANE_LINE_GAP = 32;  // between a wrapped lane's rows: lines run there to the row below (app/map.js laneSteps)
   function compose(spec, opts) {
     opts = opts || {};
     const view = opts.view || [1000, 620], wrap = opts.wrap || Math.max(480, opts.lanes ? view[0] / LANES_READABLE - LANE_GUTTER : view[0] / 0.85);
@@ -392,7 +393,7 @@
         return nodes.length === 1 ? {boxes: {[nodes[0].id]: {x: 0, y: 0, w: nodes[0].w, h: nodes[0].h}}, edges: [], bounds: {w: nodes[0].w, h: nodes[0].h}}
           : layout({nodes, edges}, {dirs: ['LR'], view});
       });
-      const across = r.across || PIECE_GAP, down = i => r.downs ? r.downs[i] || 0 : LINE_GAP;
+      const across = r.across || PIECE_GAP, down = i => r.downs ? r.downs[i] || 0 : opts.lanes ? LANE_LINE_GAP : LINE_GAP;
       let x = 0, y = 0, lineH = 0, w = 0, line = 0;
       const placed = pieces.map(p => {
         if (x > 0 && x + p.bounds.w > wrap) { x = 0; y += lineH + down(line++); lineH = 0; }

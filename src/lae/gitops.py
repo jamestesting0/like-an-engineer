@@ -17,9 +17,11 @@ from .paths import LaeError, git, repo_state, snapshot_cache
 TRAILER = re.compile(r"^(LAE-[A-Za-z]+):\s*(.+?)\s*$", re.M)
 SECRET_NAMES = [".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed25519*", "*.p12", "*.pfx", "credentials.json",
                 "secrets.*", "*.keystore"]
+# Each key starts a word ("flask-mega-tutorial-…" holds "sk-mega-tutorial…"), and a key has a digit in it.
 SECRET_TEXT = re.compile(
-    r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}"
-    r"|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{24,}|xox[bpas]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{35}|re_[A-Za-z0-9]{24,}"
+    r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|(?<![\w-])(?:AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}"
+    r"|github_pat_[A-Za-z0-9_]{40,}|sk-(?:ant-|proj-)?(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{24,}|xox[bpas]-[A-Za-z0-9-]{20,}"
+    r"|AIza[0-9A-Za-z_-]{35}|re_(?=[A-Za-z]*\d)[A-Za-z0-9]{24,})"
 )
 
 

@@ -6,7 +6,9 @@ const ORIGIN = {'Read in the code':'muted','Said in a past session':'info','From
 function vGuide(sub){
   if (sub === 'learned') return vLearned();
   const A = D.adoption, G = D.guide;
-  const topParts = Object.entries(D.comps).filter(([,c]) => !c.parent);
+  // In the map's lane order, top to bottom, then what sits behind the scenes.
+  const ORDER = ['entry', 'logic', 'data', 'service', 'setup', 'support'], at = c => (i => i < 0 ? ORDER.length : i)(ORDER.indexOf(c.layer));
+  const topParts = Object.entries(D.comps).filter(([,c]) => !c.parent).sort(([, a], [, b]) => at(a) - at(b));
   // Work from the project's history happened before LAE joined, though adoption wrote it up after; LAE's own work after.
   const tl = [...D.log].filter(l => l.status === 'done').sort(byDate), timeline = tl.filter(l => l.origin);
   tl.filter(l => !l.origin).forEach(l => { if (A && l.date >= (A.joinedIso || '') && !timeline.some(x => x.lae)) timeline.push({lae:true}); timeline.push(l); });

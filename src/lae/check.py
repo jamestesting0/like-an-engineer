@@ -224,6 +224,10 @@ def run(store: Store, full: bool = False) -> tuple[list[str], list[str]]:
 GENERIC_NAMES = {"utils", "utilities", "helpers", "core", "common", "misc", "miscellaneous", "other", "others", "managers",
                  "shared", "lib", "libs", "stuff"}
 # Connection labels that say only that two parts are connected, not what one does with the other.
+# A label the map can draw on its line (mapscope.js `reads`): at most 5 words, one of them a preposition.
+LABEL_WORDS = 5
+PREPOSITIONS = {"from", "in", "on", "to", "into", "onto", "through", "with", "for", "by", "at", "of", "about", "via",
+                "between", "across", "over", "under", "after", "before", "around", "inside", "within", "against", "among"}
 VAGUE_LABELS = {"uses", "use", "calls", "call", "depends on", "depend on", "talks to", "connects to", "interacts with",
                 "communicates with", "relies on", "related to", "linked to", "accesses"}
 
@@ -384,6 +388,10 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
             elif label.lower().strip(" .") in VAGUE_LABELS:
                 warnings.append(f"{where[pid]}: its connection to {target} says only “{label}”; say what {pid} does with "
                                 f"it, such as “saves orders in” or “sends emails through”.")
+            elif len(label.split()) > LABEL_WORDS or sum(w.lower() in PREPOSITIONS for w in label.split()) > 1:
+                warnings.append(f"{where[pid]}: its connection to {target} says “{label}”, too long for a line on the "
+                                f"map, which shows “uses” instead; keep it to {LABEL_WORDS} words with one preposition, "
+                                "such as “saves orders in”.")
         for target, n in seen.items():
             if n > 1:
                 warnings.append(f"{where[pid]}: it connects to {target} {n} times; keep one connection each way, with one "
@@ -470,7 +478,9 @@ def check_map(store: Store) -> tuple[list[str], list[str]]:
             continue
         for i in range(len(steps) - 1):
             a, b = steps[i]["c"], steps[i + 1]["c"]
-            if a in parts and b in parts and a != b and not connected(a, b):
+            # A step in a way in is a person acting again (opening the link an email sent), not a hand-off in code.
+            back = layer_of(parts[chain(b)[-1]].meta) == "entry" if b in parts else False
+            if a in parts and b in parts and a != b and not back and not connected(a, b):
                 warnings.append(f"{fwhere}: steps {i + 1} and {i + 2} pass from {a} to {b}, but the map has no connection "
                                 "between them; add one to the part that starts it (`depends_on`), or check the steps.")
     return errors, warnings
