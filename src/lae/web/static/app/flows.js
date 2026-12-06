@@ -23,29 +23,38 @@ function laneName(fl, c){
 function flowList(fl, steps, branches, {base = null, sel = null, hi = null, recovery = [], recoveryHref} = {}){
   const name = c => laneName(fl, c), chip = c => Object.hasOwn(D.comps, c) ? `<a class="fl-part" href="${partHref(c)}">${esc(name(c))}</a>` : `<span class="fl-part">${esc(name(c))}</span>`;
   const stepHref = n => base ? `${base}/${n}` : null;
-  // A part is named where its run of steps starts: a step (or a branch) by the part named just before it, on the
-  // step or branch above, doesn't repeat it.
   // In a documented procedure the steps are people's and tools': who does each is an icon beside its number (the
-  // owner: actors as icons, named in their tooltip), never words.
+  // owner: actors as icons, named in their tooltip), never words. A system flow names the part each run of steps
+  // happens in once, in a column of its own with a rail down the run, so every step's words start in one column (an
+  // owner's review: a name that came and went moved the text from line to line).
   const people = fl.kind === 'Work procedure', who = c => people ? actor(name(c)) : '';
   let last = null;
-  const once = c => { if (people) return ''; const same = c === last; last = c; return same ? '' : chip(c) + ' '; };
+  const part = c => { if (people) return ''; const same = c === last; last = c;
+    return `<span class="fl-partcol${same ? ' cont' : ''}">${same ? '' : chip(c)}</span>`; };
+  // A branch back to an earlier step is a stretch that repeats: it is bracketed from where it starts, with its
+  // condition said there once, rather than as a card at its end.
+  const loops = branches.filter(b => b.back != null && b.back <= b.after + 1).map(b => ({from: b.back, to: b.after + 1, label: b.label}));
+  const inLoop = n => loops.some(l => n >= l.from && n <= l.to);
+  const loopHead = n => loops.filter(l => l.from === n).map(l => `<li class="fl-loophead"><span class="stepcol">${icon('undo')}</span>${people ? '' : '<span class="fl-partcol"></span>'}<p>Steps ${l.from}–${l.to} repeat${l.label === 'otherwise' ? '' : ` while ${rich(l.label.replace(/^if\s+/i, ''))}`}</p></li>`).join('');
   const rows = steps.map((s, i) => {
     const n = i + 1, on = sel === n, cls = on ? ' sel' : hi == null ? '' : i === hi ? ' hi' : ' dim';
     // "Show on map" sits at the right of the step's first line, in room every step keeps there, so selecting a step
-    // moves nothing below it, and the words below that line use the row's whole width (on a phone, the part's line).
+    // moves nothing below it.
     const show = !base ? '' : `<span class="fl-act">${on && Object.hasOwn(D.comps, s.c) ? iconLink('map', `Show ${esc(name(s.c))} on the map`, partHref(s.c), '', 'fl-show') : ''}</span>`;
     // The code's own names in a step go to its Technical detail.
     const [said, names] = ownerWords(s.text), tech = [...s.tech, ...names];
     const cases = recovery.filter(x => x.step === n);
     const links = cases.map(x => `<a href="${recoveryHref(x.key)}">${rich(x.title)}</a>`);
-    const step = `<div class="fl-row fl-step${cls}" data-fstep="${n}"${base ? ' tabindex="0"' : ''}${on ? ' aria-current="step"' : ''}><span class="stepcol"><span class="stepn">${n}</span>${who(s.c)}</span>
-      <div class="fl-body">${show}<p class="fl-text">${once(s.c)}<span class="fl-say">${rich(said)}</span>${s.added ? ' ' + chip('New or reworded in this version', 'accent') : ''}</p>
+    const step = `<div class="fl-row fl-step${cls}${people ? '' : ' parts'}" data-fstep="${n}"${base ? ' tabindex="0"' : ''}${on ? ' aria-current="step"' : ''}><span class="stepcol"><span class="stepn">${n}</span>${who(s.c)}</span>${part(s.c)}
+      <div class="fl-body">${show}<p class="fl-text"><span class="fl-say">${rich(said)}</span>${s.added ? ' ' + chip('New or reworded in this version', 'accent') : ''}</p>
         ${links.length ? `<p class="small soft flow-recovery-links">${links.join(' · ')}</p>` : ''}${tech.length ? technicalDetail(`<p class="mono">${tech.map(esc).join('<br>')}</p>`) : ''}</div></div>`;
-    const branchRows = branches.filter(b => b.after === i).map(b => `<div class="fl-row fl-branch${b.back != null ? ' loop' : ''}"><span class="stepcol">${b.back == null ? who(b.c) : ''}</span>
-      <div class="fl-if"><p class="fl-cond">${b.back != null ? icon('undo') : ''}${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? `Back to <a href="${stepHref(b.back)}">step ${b.back}</a>` : `Back to step ${b.back}`) : `${once(b.c)}${rich(b.t)}`}</p></div></div>`).join('');
-    return `<li>${step}${branchRows}</li>`; }).join('');
-  return `<div class="flowlist"${base ? ` data-base="${base}"` : ''}><ol aria-label="${esc(bare(fl.title))}: ${plural(steps.length, 'step')}">${rows}</ol></div>`;
+    const branchRows = branches.filter(b => b.after === i && !(b.back != null && b.back <= b.after + 1)).map(b => { const pc = b.back == null ? part(b.c) : (people ? '' : '<span class="fl-partcol cont"></span>');
+      return `<div class="fl-row fl-branch${b.back != null ? ' loop' : ''}${people ? '' : ' parts'}"><span class="stepcol">${b.back == null ? who(b.c) : ''}</span>${pc}
+      <div class="fl-if"><p class="fl-cond">${b.back != null ? icon('undo') : ''}${b.label === 'otherwise' ? 'Otherwise' : `If ${rich(b.label)}`}</p><p>${b.back != null ? (stepHref(b.back) ? `Back to <a href="${stepHref(b.back)}">step ${b.back}</a>` : `Back to step ${b.back}`) : rich(b.t)}</p></div></div>`; }).join('');
+    return `${loopHead(n)}<li${inLoop(n) ? ' class="inloop"' : ''}>${step}${branchRows}</li>`; }).join('');
+  // The journey at a glance: the parts it passes through, in order, each once.
+  const path = people ? [] : [...new Set(steps.map(st => st.c).filter(Boolean))];
+  return `<div class="flowlist"${base ? ` data-base="${base}"` : ''}>${path.length > 2 ? `<p class="fl-path"><span class="soft">Passes through</span>${path.map((c, i) => i ? `<span class="fl-next"><span class="fl-arrow" aria-hidden="true">→</span>${chip(c)}</span>` : chip(c)).join('')}</p>` : ''}<ol aria-label="${esc(bare(fl.title))}: ${plural(steps.length, 'step')}">${rows}</ol></div>`;
 }
 /* Selecting a step marks it and keeps it in the address without a new history entry, as on a workflow's page. */
 function pickFlowStep(row){

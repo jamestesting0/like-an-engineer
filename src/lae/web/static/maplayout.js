@@ -406,7 +406,7 @@
     const lines = [], beside = opts.grid ? opts.grid.across : ROW_GAP, gap = opts.grid ? opts.grid.rowGap : ROW_GAP;
     rows.forEach(row => {
       const last = lines.at(-1);
-      if (last && last.w + beside + row.w <= wrap) { last.rows.push(row); last.w += beside + row.w; last.h = Math.max(last.h, row.h); }
+      if (last && !opts.lanes && last.w + beside + row.w <= wrap) { last.rows.push(row); last.w += beside + row.w; last.h = Math.max(last.h, row.h); }
       else lines.push({rows: [row], w: row.w, h: row.h});
     });
     const below = lines.reduce((h, l) => h + gap + l.h, 0);
@@ -422,7 +422,7 @@
         label: e.label && {...e.label, x: e.label.x + dx, y: e.label.y + dy}}));
     };
     put(core, G + (W - G - core.bounds.w) / 2, 0);
-    if (lanes) out.lanes = lanes.map(l => {
+    if (lanes) out.lanes = !spec.core.nodes.length ? [] : lanes.map(l => {
       const bs = l.ids.map(id => out.boxes[id]).filter(Boolean);
       return {key: l.key, title: l.title, top: Math.min(...bs.map(b => b.y)), bottom: Math.max(...bs.map(b => b.y + b.h))};
     });
@@ -442,8 +442,8 @@
     out.head = core.bounds.h;  // the graph's height: it's at the top
     return out;
   }
-  const LANE_GUTTER = 92;  // room for a lane's title, left of its parts
-  const LANE_SEP = 28;     // between boxes side by side in a lane
+  const LANE_GUTTER = 88;  // room for a lane's title, left of its parts
+  const LANE_SEP = 22;     // between boxes side by side in a lane
 
   // A level as the page shows it. Its graph is drawn whenever the graph's own parts and lines show at 85 % or more in
   // the canvas (`view`, with `pad` around the drawing): with the rows under it, laid out for what they leave when
@@ -452,7 +452,7 @@
   // as shows them largest, with gaps between the graph's lines of parts as tall as any one part's lines need (fan()
   // draws the selected part's). The boxes lose their summaries (`small`) only when the grid can't be shown at 85 % with
   // them. `services`: graph parts put after the others there.
-  const READABLE = 0.85, LANES_READABLE = 0.78;  // lanes: see readable()
+  const READABLE = 0.85, LANES_READABLE = 0.85;  // lanes: see readable(); 13 px text stays 11 px or more
   const CLEAR = 16;       // focus mode: the least room between a line and a box it passes
   const LANE = 10;        // focus mode: between two lines running side by side in a gap
   const GUTTER = 56;      // focus mode: the least height of a gap that lines run along
@@ -465,8 +465,19 @@
     const zoom = L => Math.min(1, view[0] / (L.bounds.w + 2 * pad), view[1] / (L.bounds.h + 2 * pad));
     const drawn = compose(spec, opts);
     if (zoom(drawn) >= READABLE) return {...drawn, focus: false, zoom: zoom(drawn), pad};
-    // Lanes say what the system is made of, which a grid would lose: they're kept a little smaller first.
+    // Lanes say what the system is made of, which a grid would lose: they're kept a little smaller first, and on a
+    // canvas too narrow even for that each lane becomes a titled row of its own that wraps, its lines shown when a
+    // part is chosen (`rowsOnly`).
     if (opts.lanes && zoom(drawn) >= LANES_READABLE) return {...drawn, focus: false, zoom: zoom(drawn), pad};
+    // The lanes fit but the quiet row under them doesn't: the lanes show whole, the row is reached by moving the map.
+    const headZoom = L => Math.min(1, view[0] / (L.bounds.w + 2 * pad), view[1] / (L.head + 2 * pad));
+    if (opts.lanes && headZoom(drawn) >= LANES_READABLE) return {...drawn, focus: false, tall: true, zoom: headZoom(drawn), pad};
+    if (opts.lanes) {
+      const byId = new Map(spec.core.nodes.map(n => [n.id, n]));
+      const laneRows = opts.lanes.map(l => ({key: l.key, title: l.title, nodes: l.ids.map(id => byId.get(id)).filter(Boolean), edges: []}));
+      const rows = compose({core: {nodes: [], edges: []}, rows: [...laneRows, ...spec.rows]}, {...opts, wrap: Math.max(320, view[0] / READABLE - LANE_GUTTER)});
+      return {...rows, focus: false, rowsOnly: true, zoom: zoom(rows), pad};
+    }
     if (spec.core.nodes.length && zoom(layout(spec.core, {...opts, view})) >= READABLE) {
       // `tall`: Fit shows the graph whole, at the top; `zoom` is what it shows it at.
       const tall = compose(spec, {...opts, coreView: view});

@@ -645,6 +645,9 @@ details.tech{margin-top:20px}
 .mlane-t{position:absolute;margin:0;width:80px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3)}
 .mlane-sep{position:absolute;height:0;border-top:1px dashed var(--line)}
 .mbox.slim .ms{display:none}
+.ctable tr.csub th{padding:14px 0 4px;text-align:left;font-weight:600;font-size:13px;color:var(--ink3)}
+.ctable tbody:first-child tr.csub th{padding-top:2px}
+.keylane{font-size:12px;font-weight:600;color:var(--ink3);white-space:nowrap}
 /* What a part reaches, one column per lane (map.md, Shape). */
 .reach{margin:16px 0 4px}
 .reach h3{margin:0 0 8px}
@@ -652,7 +655,9 @@ details.tech{margin-top:20px}
 .reachcols>div{padding:10px 12px;min-width:0}
 .reachcols>div+div{border-left:1px solid var(--line)}
 .reachcols h4{margin:0 0 8px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3)}
-.reachchips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.reachchips,.reachflows{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.reachflows{margin:10px 0 0;font-size:13px}
+.reachflows .soft{margin-right:4px}
 @media (max-width:599px){.reachcols{grid-template-columns:minmax(0,1fr)}.reachcols>div+div{border-left:0;border-top:1px solid var(--line)}}
 .canvas.focus .mlabel{display:none}
 .mchips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 14px 10px;font-size:13px}
@@ -904,6 +909,22 @@ details.fmore>summary{cursor:pointer;padding:7px 0;font-size:13px;color:var(--in
 .flowlist{border-top:1px solid var(--line2);padding:6px 20px 14px}
 .flowlist ol{list-style:none;margin:0;padding:0}
 .fl-row{display:grid;grid-template-columns:24px minmax(0,1fr);column-gap:10px;align-items:start}
+/* A system flow: the part of each run of steps in a column of its own, a rail down the run; a repeating stretch
+   bracketed from its start. */
+.fl-row.parts{grid-template-columns:24px 168px minmax(0,1fr)}
+.fl-partcol{align-self:stretch;min-width:0;padding-top:9px}
+.fl-partcol .fl-part{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.fl-partcol.cont{margin-left:12px;border-left:2px solid var(--line2);padding-top:0}
+.fl-path{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 6px;font-size:13px}
+.fl-path .soft{margin-right:4px}
+.fl-arrow{color:var(--ink3)}
+.fl-next{display:inline-flex;align-items:center;gap:6px}
+.flowlist li.inloop{position:relative}
+.flowlist li.inloop::before{content:'';position:absolute;left:-12px;top:0;bottom:0;border-left:2px solid var(--warn);opacity:.55}
+.fl-loophead{display:grid;grid-template-columns:24px 168px minmax(0,1fr);column-gap:10px;align-items:center;margin:8px 0 2px;color:var(--warn);font-size:13px;font-weight:600;position:relative}
+.fl-loophead::before{content:'';position:absolute;left:-12px;top:50%;bottom:0;border-left:2px solid var(--warn);opacity:.55}
+.fl-loophead .stepcol svg.i{width:14px;height:14px}
+.fl-loophead p{grid-column:3;margin:0}
 .fl-step{border-radius:10px}
 .fl-step>.stepcol{margin-top:10px}
 /* A step's number, and in a documented procedure who does it, as an icon under it. */
@@ -933,6 +954,15 @@ a.fl-part:hover{color:var(--accent-ink);border-color:var(--ink3)}
   .flowlist{padding:4px 16px 12px}
   /* The part names the step's "who", so on a phone it heads the step instead of opening its first line. */
   .fl-text .fl-part{display:flex;width:max-content;max-width:100%;margin:0 0 4px}
+  .fl-row.parts{grid-template-columns:24px minmax(0,1fr)}
+  .fl-row.parts .fl-partcol{grid-column:2;padding-top:8px}
+  .fl-row.parts .fl-partcol.cont{display:none}
+  .fl-row.parts .fl-partcol+.fl-body,.fl-row.parts .fl-partcol+.fl-if{grid-column:2}
+  .fl-row.parts .fl-partcol:not(.cont)+.fl-body{padding-top:4px}
+  .fl-row.parts .fl-partcol:not(.cont)+.fl-body .fl-act{margin-top:-40px}
+  .fl-loophead{grid-template-columns:24px minmax(0,1fr)}
+  .fl-loophead .fl-partcol{display:none}
+  .fl-loophead p{grid-column:2}
   .fl-if{margin-left:0}
   /* On a phone the column is a 44 px button with the map icon; its name is said to screen readers. */
   /* On the part's line: a 44 px button standing on that line's middle, the words under it the row's whole width. */

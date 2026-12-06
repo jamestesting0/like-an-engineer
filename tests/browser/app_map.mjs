@@ -432,7 +432,7 @@ try {
   const before = await transform();
   await click('#canvas .mbox[data-part="order-server"]');
   check('a click selects a part without moving the map', await selected() === 'order-server' && await transform() === before, `${await selected()} ${before} → ${await transform()}`);
-  check('…and its details say its connections in words, inside each part\'s row', (await run(`document.querySelector('#compdetail .conns:not(.thru)').textContent`)).includes('saves orders in Saved orders'), await run(`document.querySelector('#compdetail .conns:not(.thru)')?.innerText`));
+  check('…and its details say its connections in words, inside each part\'s row', (await run(`document.querySelector('#compdetail .conns:not(.thru)').textContent.replace(/\\u00a0/g, ' ')`)).includes('saves orders in Saved orders'), await run(`document.querySelector('#compdetail .conns:not(.thru)')?.innerText`));
   check('…each connection row a hover card, its chevron at the right, that opens to its links and the way to the part', await run(`(() => { const row = document.querySelector('#compdetail .conns:not(.thru) > li details'), s = row.querySelector('summary');
     const a = getComputedStyle(s, '::after'); if (s.querySelector('a') || a.borderBottomStyle !== 'solid' || !row.matches('.card')) return false;
     const was = location.hash; s.click(); const go = row.querySelector('a.btn[href^="#/map/"]'); return row.open && location.hash === was && !!go && !!go.offsetParent && go.matches('.btn.icon') && /on the map$/.test(go.getAttribute('aria-label') || '')

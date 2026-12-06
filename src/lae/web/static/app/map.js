@@ -26,9 +26,10 @@ function kindLine(id){
   // An outside service named after its maker ("Stripe", run by Stripe) says the name once: "Outside service".
   if (c.role === 'service' || c.planned) return c.kind.split(' · ').filter((w, i) => !i || w.toLowerCase() !== plain(c.title).toLowerCase()).map(keep).join(' · ');
   const what = c.support ? 'Support' : 'Part';
-  // A group of ways in (a command group, a set of pages) says what it holds for people: "12 commands · 2 timed jobs".
+  // A group of ways in (a command group, a set of pages) says what it holds for people: "12 commands · 2 jobs".
+  if (n && c.layer === 'entry' && parentOf(id) === 'root') return keep(plural(n, children(id).every(k => /^`?\//.test(D.comps[k].title) || D.comps[k].canDoLines.some(l => /^`\//.test(l.text))) ? 'command group' : 'group'));
   const R = !n && c.layer === 'entry' && parentOf(id) !== 'root' ? entryRuns(c) : null;
-  if (R && R.people.length + R.jobs.length) return [R.people.length && (c.canDoLines.some(l => /^`\//.test(l.text)) ? plural(R.people.length, 'command') : plural(R.people.length, 'way in', 'ways in')), R.jobs.length && plural(R.jobs.length, 'timed job')].filter(Boolean).map(keep).join(' · ');
+  if (R && R.people.length + R.jobs.length) return [R.people.length && (c.canDoLines.some(l => /^`\/[^`/]*`/.test(l.text)) ? plural(R.people.length, 'command') : plural(R.people.length, 'way in', 'ways in')), R.jobs.length && plural(R.jobs.length, 'job')].filter(Boolean).map(keep).join(' · ');
   return n ? `${what} · ${keep(plural(n, 'part') + ' inside')}` : c.fileCount ? `${what} · ${keep(plural(c.fileCount, 'file'))}` : `${what} · no\u00a0files\u00a0yet`;
 }
 function rounded(pts, r = 8){
@@ -88,9 +89,16 @@ function entryRuns(c){
 // A run as a table, for the part's own level: what · what it does · who (a quiet tag, from the "(…)" that ends the
 // line). Every row has the same columns, so what each does wraps at one width; a line that names no one leaves its
 // "who" empty.
+// A long run of one command's subcommands (`/orders list`, `/orders clear day`…) is grouped by its second word under
+// small headings (`/orders clear`), the groups in the order they first appear, so the rows read by what they're for
+// rather than by the files they're written in.
 function entryTable(rows){
-  const who = rows.some(r => r.who);
-  return `<table class="ctable"><tbody>${rows.map(r => `<tr><td class="cwhat">${rich(r.what)}</td><td>${ownerRich(r.does)}</td>${who ? `<td class="cwho">${r.who ? `<span class="whotag">${esc(r.who)}</span>` : ''}</td>` : ''}</tr>`).join('')}</tbody></table>`;
+  const who = rows.some(r => r.who), cols = who ? 3 : 2;
+  const row = r => `<tr><td class="cwhat">${rich(r.what)}</td><td>${ownerRich(r.does)}</td>${who ? `<td class="cwho">${r.who ? `<span class="whotag">${esc(r.who)}</span>` : ''}</td>` : ''}</tr>`;
+  const words = r => plain(r.what).trim().split(/\s+/), sub = r => { const w = words(r); return /^\//.test(w[0]) && w.length > 2 ? `${w[0]} ${w[1]}` : ''; };
+  const groups = new Map(); rows.forEach(r => { const k = sub(r); groups.set(k, [...groups.get(k) || [], r]); });
+  if (rows.length <= 12 || groups.size < 2) return `<table class="ctable"><tbody>${rows.map(row).join('')}</tbody></table>`;
+  return `<table class="ctable">${[...groups].map(([k, rs]) => `<tbody>${k ? `<tr class="csub"><th colspan="${cols}" scope="rowgroup"><code>${esc(k)}</code></th></tr>` : ''}${rs.map(row).join('')}</tbody>`).join('')}</table>`;
 }
 // All of it, on the part's own level: the commands people use, then what runs by itself, each under its own small
 // heading when there is more than one run, and what maintainers run by hand folded away.
@@ -231,9 +239,14 @@ function reachStrip(id){
   first.forEach(t => (D.comps[t].deps || []).forEach(([u]) => { if (D.comps[u] && u !== id && laneOf(u) > laneOf(t)) reached.add(u); }));
   const cols = LANE_KEYS.map((k, i) => ({k, ids: [...reached].filter(x => laneOf(x) === i)})).filter(col => col.ids.length);
   if (!cols.length) return '';
-  const SHOW = 8;
-  return `<section class="reach" aria-labelledby="reach-h"><h3 id="reach-h">What it reaches</h3><div class="reachcols">${cols.map(col => `<div><h4>${esc(MapScope.LANE_TITLES[col.k])}</h4><div class="reachchips">${col.ids.slice(0, SHOW).map(x => `<a class="mchip" href="${partHref(x)}">${rich(D.comps[x].title)}</a>`).join('')}${col.ids.length > SHOW ? `<span class="small soft">+${col.ids.length - SHOW} more</span>` : ''}</div></div>`).join('')}</div></section>`;
+  const SHOW = 8, head = {entry: 'Ways in', logic: 'Features', data: 'Storage and connections', service: 'Outside services'};
+  // The flows a group of commands starts, or that pass through it or the features it hands work to: how its work
+  // goes step by step.
+  const near = [id, ...first], flows = D.flows.map(fl => ({fl, n: fl.lanes.filter(x => near.includes(x)).length, own: fl.lanes.includes(id)}))
+    .filter(f => f.n).sort((a, b) => b.own - a.own || b.n - a.n).slice(0, 4);
+  return `<section class="reach" aria-labelledby="reach-h"><h3 id="reach-h">What it reaches</h3><div class="reachcols">${cols.map(col => `<div><h4>${esc(head[col.k])}</h4><div class="reachchips">${col.ids.map((x, i) => `<a class="mchip" href="${partHref(x)}"${i >= SHOW ? ' hidden' : ''}>${rich(D.comps[x].title)}</a>`).join('')}${col.ids.length > SHOW ? `<button class="mchipmore" type="button" data-reachmore aria-label="Show ${col.ids.length - SHOW} more">+${col.ids.length - SHOW} more</button>` : ''}</div></div>`).join('')}</div>${flows.length ? `<p class="reachflows"><span class="soft">Step by step</span>${flows.map(f => `<a class="mchip" href="#/map/flows/${esc(f.fl.id)}">${rich(f.fl.title)}</a>`).join('')}</p>` : ''}</section>`;
 }
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-reachmore]'); if (!b) return; b.parentElement.querySelectorAll('.mchip[hidden]').forEach(c => { c.hidden = false; }); b.remove(); });
 // Find a part: the box on the toolbar; on a phone an icon that opens it (CSS), so the toolbar keeps to one row.
 const findTool = () => `<button class="btn icon small findbtn" type="button" popovertarget="findpop" title="Find a part" aria-label="Find a part">${icon('search')}</button><div class="pop findpop" id="findpop" popover>${findPart()}</div>`;
 document.addEventListener('toggle', e => { if (e.target.id === 'findpop' && e.newState === 'open') document.getElementById('findpart')?.focus(); }, true);
@@ -266,9 +279,10 @@ function vMap(scope, sel, extra, part){
   // The key to the picture: what a line means, and how to move the map. The arrows' meaning only where tags show (on
   // the rows below the graph, and on any part in focus mode).
   const key = popover('keypop', `${icon('key')}<span class="bt">Key</span>`, `<p class="pop-h">Key</p><ul class="keylist">${[
-    ['<svg width="30" height="10"><path d="M1 5h20" stroke="var(--ink3)" stroke-width="1.5"/><path d="M20 1.6 28 5 20 8.4z" fill="var(--ink3)"/></svg>', 'Thicker arrows show more links'],
+    G.lanes && ['<span class="keylane">Ways in</span>', 'Layers, top to bottom: each hands its work to the one below'],
+    ['<svg width="30" height="10"><path d="M1 5h20" stroke="var(--ink3)" stroke-width="1.5"/><path d="M20 1.6 28 5 20 8.4z" fill="var(--ink3)"/></svg>', G.lanes ? 'Work handed to the next layer down; thicker for more links' : 'Thicker arrows show more links'],
     G.lines.some(e => e.planned) && ['<svg width="30" height="10"><path d="M1 5h26" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="5 4"/></svg>', 'Planned connection'],
-    ['<svg width="30" height="10"><path d="M1 5h26" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="2 4" opacity=".7"/></svg>', 'Quiet dashes: the chosen part’s connections to rows below the map'],
+    ['<svg width="30" height="10"><path d="M1 5h26" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="2 4" opacity=".7"/></svg>', G.lanes ? 'Dashed: the chosen part’s other connections, within its layer or past the next' : 'Quiet dashes: the chosen part’s connections to rows below the map'],
     ['<span class="keybox sel"></span>', 'The part chosen, with its connections highlighted'],
     ['<span class="keybox linked"></span>', 'Connected to the chosen part. See the tooltip for the link.'],
     ['<span class="keybox planned"></span>', 'A planned part, not built yet'],
@@ -284,7 +298,7 @@ function vMap(scope, sel, extra, part){
     ${UI.fs ? `<button class="btn small" type="button" data-fsdetail="${UI.fsDetail ? 0 : 1}" aria-pressed="${!!UI.fsDetail}">Details</button>` : `<button class="btn small" type="button" data-mapview="${list ? 'canvas' : 'list'}" aria-label="${list ? 'Show map' : 'Show list'}">${icon(list ? 'map' : 'list')}<span class="bt">${list ? 'Show map' : 'Show list'}</span></button>`}${list ? '' : key}</div>`;
   const mapctl = `<div class="mapctl"><span class="zoomctl" role="group" aria-label="Zoom"><button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out" title="Zoom out">${icon('minus')}</button><button class="btn small zoom" type="button" data-fit="1" title="Fit the map" aria-label="Fit the map"><span id="zoomlbl">100%</span></button><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in" title="Zoom in">${icon('plus')}</button></span>${fullButton()}</div>`;
   const box = id => { const c = D.comps[id], band = G.band(id), open = canOpen(id), kind = kindLine(id), used = band === 'shared' && G.usedBy(id) >= 3 ? usedWords(G, id) : '';
-    return `<button type="button" class="mbox ${band}${id === sel ? ' sel' : ''}${c.planned ? ' planned' : ''}" data-part="${esc(id)}"${band === 'core' ? '' : ` title="${esc(c.summary)}"`} aria-pressed="${id === sel}" aria-label="${esc(plain(c.title))}. ${esc(kind)}${used ? `. ${used}` : ''}${open ? '. Enter opens it' : ''}"><span class="mk"><span class="mkt">${esc(kind)}</span></span>${open ? icon('chev', 'i mchev') : ''}${used ? `<span class="mtl"><span class="mt">${rich(c.title)}</span><span class="mused">${used}</span></span>` : `<span class="mt">${rich(c.title)}</span>`}<span class="ms">${rich(c.summary)}</span></button>`; };
+    return `<button type="button" class="mbox ${band}${id === sel ? ' sel' : ''}${c.planned ? ' planned' : ''}" data-part="${esc(id)}"${band === 'core' && !G.lanes ? '' : ` title="${esc(c.summary)}"`} aria-pressed="${id === sel}" aria-label="${esc(plain(c.title))}. ${esc(kind)}${used ? `. ${used}` : ''}${open ? '. Enter opens it' : ''}"><span class="mk"><span class="mkt">${esc(kind)}</span></span>${open ? icon('chev', 'i mchev') : ''}${used ? `<span class="mtl"><span class="mt">${rich(c.title)}</span><span class="mused">${used}</span></span>` : `<span class="mt">${rich(c.title)}</span>`}<span class="ms">${rich(c.summary)}</span></button>`; };
   // The chips of parts outside the level sit in a band above the canvas, so they never cover a box.
   const canvas = `${G.outside.uses.length || G.outside.usedBy.length ? `<div class="mchipband">${outsideChips(G)}</div>` : ''}<div class="canvaswrap">${mapctl}<div class="canvas${G.lines.length > 14 ? ' busy' : ''}" id="canvas" data-scope="${esc(scope)}" data-named="${named ? 1 : ''}" tabindex="-1" role="group" aria-label="${esc(scope === 'root' ? 'Whole system' : plain(D.comps[scope].title))}: ${plural(all, 'part')}, ${plural(G.edges.filter(e => !e.out).length, 'connection')} between them"><div class="mstage" id="cam"><svg class="medges" aria-hidden="true"></svg>${G.members.map(box).join('')}${G.lines.map((e, i) => `<span class="mlabel${e.planned ? ' planned' : ''}" data-edge="${i}" data-a="${esc(e.from)}" data-b="${esc(e.to)}" aria-hidden="true">${esc(e.label)}</span>`).join('')}</div></div></div>`;
   // A part's own words (What it does) sit right under its diagram, in the same column; the details beside them stay in
@@ -326,9 +340,26 @@ const PAD = 20;  // around the drawing (focus mode keeps less: its layout's `pad
 // line of the box at its other end. The rest of the level fades (to 70 %) only when the owner chose a part that
 // connects to something here, never on arrival. Only classes, tags and focus mode's lines change, so a double-click's
 // second click lands on the box it started on.
+// In lanes, the chosen part's connections the picture doesn't draw (within a lane, or past one) as quiet dashed lines:
+// out of its box into the gap beside its lane, along the corridor left of every box, and into the other part from the
+// gap beside its lane, so no line crosses a box. Each line keeps a few pixels from the last.
+function laneReach(L, id, es){
+  const P = L.pad, B = L.boxes, lanes = L.lanes, corridor = Math.min(...Object.values(B).map(b => b.x)) - 10;
+  const laneAt = b => lanes.findIndex(l => b.y >= l.top - 1 && b.y <= l.bottom + 1);
+  const gap = (i, below) => below ? (i + 1 < lanes.length ? (lanes[i].bottom + lanes[i + 1].top) / 2 : lanes[i].bottom + 14) : (i > 0 ? (lanes[i - 1].bottom + lanes[i].top) / 2 : lanes[i].top - 14);
+  return es.map((e, k) => {
+    const a = B[e.from], b = B[e.to]; if (!a || !b) return '';
+    const la = laneAt(a), lb = laneAt(b), d = 6 * (k % 4), ax = a.x + a.w / 2 - 12 + d, bx = b.x + b.w / 2 + 12 - d, cx = corridor - d;
+    let pts;
+    if (la === lb) { const g = gap(la, true) + d / 2; pts = [[ax, a.y + a.h], [ax, g], [bx, g], [bx, b.y + b.h]]; }
+    else if (lb > la) { const g1 = gap(la, true) + d / 2, g2 = gap(lb, false) - d / 2; pts = [[ax, a.y + a.h], [ax, g1], [cx, g1], [cx, g2], [bx, g2], [bx, b.y]]; }
+    else { const g1 = gap(la, false) - d / 2, g2 = gap(lb, true) + d / 2; pts = [[ax, a.y], [ax, g1], [cx, g1], [cx, g2], [bx, g2], [bx, b.y + b.h]]; }
+    return `<path class="medge fan reach lreach" data-a="${esc(e.from)}" data-b="${esc(e.to)}" d="${rounded(pts.map(([x, y]) => [x + P, y + P]))}" marker-end="url(#marf)"/>`;
+  }).join('');
+}
 function highlight(cv, id, chosen){
   const G = scopeGraph(cv.dataset.scope), focus = cv.classList.contains('focus'), near = new Set([id]), svg = cv.querySelector('.medges');
-  if (!id) { svg.querySelectorAll('.medge.fan').forEach(p => p.remove()); cv.querySelectorAll('.medge, .mlabel, .mbox').forEach(el => el.classList.remove('on', 'dim', 'sel'));
+  if (!id) { svg.querySelectorAll('.medge.fan, .medge.lreach').forEach(p => p.remove()); cv.querySelectorAll('.medge, .mlabel, .mbox').forEach(el => el.classList.remove('on', 'dim', 'sel'));
     const L = PLACED.get(cv);
     if (focus && L) { const drawn = new Set();
       G.core.forEach(p => { const mine = G.lines.filter(e => (e.from === p || e.to === p) && !drawn.has(e.id) && G.band(e.from) === 'core' && G.band(e.to) === 'core');
@@ -358,7 +389,8 @@ function highlight(cv, id, chosen){
     if (!box.classList.contains('linked')) { box.dataset.tip0 = box.getAttribute('title') || ''; box.dataset.aria0 = box.getAttribute('aria-label'); }
     box.classList.add('linked'); box.title = said; box.setAttribute('aria-label', `${box.dataset.aria0}. ${said}`); };
   const tags = new Map();
-  if (chosen || focus) G.edges.filter(e => !e.out && (focus || !e.drawn) && (e.from === id || e.to === id)).forEach(e => {
+  const lanes = !!PLACED.get(cv)?.lanes;
+  if (chosen || focus) G.edges.filter(e => !e.out && (focus || lanes || !e.drawn) && (e.from === id || e.to === id)).forEach(e => {
     const other = e.from === id ? e.to : e.from, t = tags.get(other) || {out: false, in: false, n: 0};
     t[e.from === id ? 'out' : 'in'] = true; t.n += e.under.length; tags.set(other, t); });
   tags.forEach((t, other) => link(other, `${t.out && t.in ? `Both ways with ${name}` : t.out ? `${name} uses it` : `It uses ${name}`} · ${plural(t.n, 'link')}`));
@@ -369,6 +401,8 @@ function highlight(cv, id, chosen){
     via.forEach(([other, by, way]) => { if (tags.has(other) || near.has(other)) return;
       link(other, way === 'out' ? `${name} reaches it via ${plain(D.comps[by].title)}` : `It reaches ${name} via ${plain(D.comps[by].title)}`); });
   }
+  svg.querySelectorAll('.medge.lreach').forEach(p => p.remove());
+  if (lanes && (chosen || focus)) svg.insertAdjacentHTML('beforeend', laneReach(PLACED.get(cv), id, G.edges.filter(e => !e.out && !e.drawn && (e.from === id || e.to === id))));
   const fade = chosen && near.size > 1;
   els.forEach(el => { const on = mark(el);
     el.classList.toggle('on', lit && on && !focus); el.classList.toggle('dim', fade && !on);
@@ -474,9 +508,12 @@ function initCanvas(){
   // A box in lanes is as wide as its name and kind line need, with room for its chevron when it opens. The boxes of
   // the project's own lanes share the widest of those; the outside services and the quiet row keep their own.
   const own = id => { const b = boxes.find(x => x.dataset.part === id); b.style.width = 'max-content'; const w = Math.max(132, Math.min(slim, Math.ceil(b.offsetWidth) + (canOpen(id) ? 20 : 0))); b.style.width = full + 'px'; return w; };
-  const ours = G.lanes ? G.core.filter(id => D.comps[id].role !== 'service') : [], laneW = ours.length ? Math.max(...ours.map(own)) : 0;
-  const coreNode = id => { const n = node(id); return {...n, ...(G.lanes ? {...n.small, w: ours.includes(id) ? laneW : own(id), rank: G.rank(id)} : {})}; };
-  const rows = [['shared', G.shared], ['support', G.support]].map(([key, ids]) => ({key, title: G.lanes && key === 'support' ? 'Behind the scenes' : BAND[key], nodes: ids.map(id => svc(id) ? {...node(id), w: own(id)} : node(id)), edges: within(ids)}));
+  const ours = G.lanes ? G.core.filter(id => D.comps[id].role !== 'service') : [], laneW = ours.length ? Math.min(168, Math.max(...ours.map(own))) : 0;  // a long name wraps to two lines rather than widen every box
+  // A lane's box at its width: as tall as its name needs there.
+  const tallAt = (id, w) => { const b = boxes.find(x => x.dataset.part === id); b.style.width = w + 'px'; const h = Math.ceil(b.offsetHeight); b.style.width = full + 'px'; return h; };
+  const laneBox = (id, w) => ({...node(id), w, h: tallAt(id, w), small: {w, h: tallAt(id, w)}});
+  const coreNode = id => G.lanes ? {...laneBox(id, ours.includes(id) ? laneW : own(id)), rank: G.rank(id)} : node(id);
+  const rows = [['shared', G.shared], ['support', G.support]].map(([key, ids]) => ({key, title: G.lanes && key === 'support' ? 'Behind the scenes' : BAND[key], nodes: ids.map(id => svc(id) ? laneBox(id, own(id)) : node(id)), edges: within(ids)}));
   const spec = {core: {nodes: G.core.map(coreNode), edges: within(G.core)}, rows}, key = JSON.stringify([spec, view]);
   if (!LAYOUTS.has(key)) LAYOUTS.set(key, MapLayout.readable(spec, {view, pad: PAD, services: G.core.filter(id => D.comps[id].role === 'service'),
     ...(G.lanes ? {lanes: G.lanes, dirs: ['TB']} : {})}));
@@ -522,7 +559,9 @@ function initCanvas(){
   // moving the map as little as brings it whole into view (on a phone it was out of sight below the graph's top).
   const fit = overview => { const c = cv.getBoundingClientRect(), pad = PADF, top = 0, room = c.height - foot();
     const k = Math.min(1, (c.width - 2 * pad) / W, (room - pad) / (L.tall ? L.head + 2 * P : H));
-    if (k >= (L.lanes ? MapLayout.LANES_READABLE : 0.85)) UI.cam[scope] = {k, x: (c.width - W * k) / 2, y: L.tall ? top + pad : top + pad + (room - pad - H * k) / 2};
+    // Lanes in rows (a narrow canvas) are shown as wide as the canvas, from their top; the map moves down to the rest.
+    if (L.rowsOnly) { const kw = Math.min(1, (c.width - 2 * pad) / W); UI.cam[scope] = {k: kw, x: (c.width - W * kw) / 2, y: top + pad}; }
+    else if (L.lanes || k >= 0.85) UI.cam[scope] = {k, x: (c.width - W * k) / 2, y: L.tall ? top + pad : top + pad + (room - pad - H * k) / 2};
     else if (cv.classList.contains('focus')) {
       const kf = 0.85, b = L.boxes[UI.mapSel[scope]], x = (c.width - W * kf) / 2;
       let y = top + pad;
@@ -556,7 +595,11 @@ function initCanvas(){
   UI.drill = null;
   // A camera kept from another picture of this level (another canvas size, so another layout) means nothing here.
   if (UI.cam[scope] && UI.cam[scope].lay === lay) { keepCentre(); apply(); } else fit();
-  new ResizeObserver(() => { if (cv.isConnected && cv.clientWidth) { keepCentre(); apply(); } }).observe(cv);
+  // A canvas whose width changes much (the window resized) is laid out again for its new room; its height is the
+  // page's own doing and never does.
+  const laidW = cv.clientWidth;
+  new ResizeObserver(() => { if (!cv.isConnected || !cv.clientWidth) return; keepCentre(); apply();
+    if (Math.abs(cv.clientWidth - laidW) > 40 && !UI.fs) { clearTimeout(UI.relayout); UI.relayout = setTimeout(() => { if (cv.isConnected) render(true); }, 200); } }).observe(cv);
   // Opening a part grows its level out of the box that was opened.
   if (drill && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const end = stage.style.transform, k0 = Math.min(drill.w / W, drill.h / H);

@@ -138,8 +138,8 @@ try {
     const list = await run(`(() => { const l = document.querySelector('#main .flowlist'); if (!l) return null;
       return { steps: l.querySelectorAll('.fl-step').length, cut: [...l.querySelectorAll('.fl-text')].filter(t => t.scrollHeight > t.clientHeight + 1).length,
         code: l.querySelector('[data-fstep="1"] .fl-text code')?.textContent, tech: l.querySelector('[data-fstep="2"] details')?.textContent || '',
-        hands: l.querySelectorAll('.fl-hand').length, loop: l.querySelector('.fl-branch.loop')?.textContent || '',
-        ret: !!l.querySelector('.fl-branch.loop .fl-cond svg'), branch: [...l.querySelectorAll('.fl-branch:not(.loop) .fl-if')].map(b => b.textContent),
+        hands: l.querySelectorAll('.fl-hand').length, loop: l.querySelector('.fl-loophead')?.textContent || '',
+        ret: !!l.querySelector('.fl-loophead svg') && l.querySelectorAll('li.inloop').length > 0, branch: [...l.querySelectorAll('.fl-branch:not(.loop) .fl-if')].map(b => b.textContent),
         toggle: !!document.querySelector('#main [data-flowview]'), svg: !!document.querySelector('#main .flowwrap'),
         rail: !!l.querySelector('.fl-gut, .fl-dot'), header: !!document.querySelector('#main .fl-lanes'),
         chips: [...l.querySelectorAll('.fl-step .fl-part')].map(c => c.textContent) }; })()`);
@@ -148,8 +148,10 @@ try {
     // A hand-off line named the next part a third time and pasted the map's label after it, sometimes untrue for the
     // flow ("→ Email sender · emails each order through"; final review, item 8): the next step's chip names the part.
     check('…no line between steps repeats the next part: the next step\'s chip names it', list?.hands === 0, JSON.stringify(list));
-    check('…a branch says its condition, and a loop where it returns to, marked beside the steps', list?.branch.some(b => b.startsWith('If the price is less than half the old one'))
-      && list.loop.includes('If the price is empty') && list.loop.includes('Back to step 1') && list.ret, JSON.stringify(list));
+    // A branch back to an earlier step is a stretch that repeats (owner review, 6 Dec): bracketed from where it starts,
+    // its condition said there, not a box at its end.
+    check('…a branch says its condition, and a loop is bracketed from where it starts, with its condition', list?.branch.some(b => b.startsWith('If the price is less than half the old one'))
+      && /^Steps 1–\d repeat while the price is empty/.test(list.loop) && list.ret, JSON.stringify(list));
     // Six names turned on their side at 11 px were hard to read (final review, item 9), and then a rail of unnamed
     // dots beside the steps couldn't be read either (owner-project review, item 6): each step names its part in a chip.
     check('…each step naming its part in a chip, with no rail of dots and no sideways header', !list?.rail && !list.header

@@ -74,6 +74,8 @@
       inner.forEach(e => { if (e.from === next) waiting.set(e.to, waiting.get(e.to) - 1); });
     }
 
+    // The groups of a way in (command groups, sets of pages) don't connect: the biggest come first.
+    if (comps[scope] && comps[scope].layer === 'entry') order.sort((a, b) => ((comps[b].canDoLines || []).length - (comps[a].canDoLines || []).length) || order.indexOf(a) - order.indexOf(b));
     const ins = m => inner.filter(e => e.to === m).map(e => e.from), outs = m => inner.filter(e => e.from === m).map(e => e.to);
     // The whole system of a map sorted into layers (map.md, Shape) is drawn in lanes, from the ways in down to the
     // outside services; startup, settings and support sit behind the scenes, in the row under them.
@@ -107,6 +109,11 @@
     const laneOf = m => Math.max(0, LANES.indexOf(comps[m].role === 'service' ? 'service' : comps[m].layer || 'logic'));
     const step = e => !layered || laneOf(e.to) - laneOf(e.from) === 1;
     edges.forEach(e => { e.drawn = !e.out && band(e.from) === band(e.to) && step(e); });
+    // An outside service that only features reach straight (past the storage lane) still gets its busiest line, so no
+    // service looks unused.
+    if (layered) members.filter(m => comps[m].role === 'service' && !edges.some(e => e.drawn && e.to === m)).forEach(m => {
+      const best = edges.filter(e => !e.out && e.to === m && band(e.from) === band(m)).sort((a, b) => b.weight - a.weight)[0];
+      if (best) best.drawn = true; });
     // Two parts that use each other are one line with an arrowhead at each end, running the way most of it goes.
     const lines = [];
     edges.filter(e => e.drawn).forEach(e => {
