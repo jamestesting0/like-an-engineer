@@ -222,13 +222,16 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
       if (gap < 8) add('block-gap', b, gap.toFixed(1) + 'px below ' + name(a).slice(0, 60));
       break; } }
   // List rows: at least 12 px above and below their text.
+  // How far text reaches below the block it is in, in its font: what moves it is often one system's font metrics.
+  const why = e => { const blk = (() => { let x = e.parentElement; while (x && getComputedStyle(x).display.startsWith('inline')) x = x.parentElement; return x || e; })(), s = getComputedStyle(e);
+    return (lineBox(e).bottom - blk.getBoundingClientRect().bottom).toFixed(1) + 'px below its ' + blk.tagName.toLowerCase() + ', ' + s.fontSize + '/' + s.lineHeight + ' ' + s.fontFamily.split(',')[0]; };
   for (const row of main.querySelectorAll('.list > li, .entry, .verrow')) { if (!vis(row) || !shown(row) || diagram(row)) continue;
     const inner = [...row.querySelectorAll('*')].filter(e => vis(e) && shown(e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()));
     if (!inner.length) continue; const rr = row.getBoundingClientRect(), top = Math.min(...inner.map(e => lineBox(e).top)), bottom = Math.max(...inner.map(e => lineBox(e).bottom));
     // Named: which text sits highest and lowest, since a font's own size (another system's) can move just one of them.
     const hi = inner.reduce((a, e) => lineBox(e).top < lineBox(a).top ? e : a), lo = inner.reduce((a, e) => lineBox(e).bottom > lineBox(a).bottom ? e : a);
     if (top - rr.top < 11.5 || rr.bottom - bottom < 11.5) add('row-padding', row, 'text ' + (top - rr.top).toFixed(1) + 'px from the top and ' + (rr.bottom - bottom).toFixed(1)
-      + 'px from the bottom (highest ' + name(hi).slice(0, 30) + ', lowest ' + name(lo).slice(0, 30) + ')'); }
+      + 'px from the bottom (highest ' + name(hi).slice(0, 30) + ', lowest ' + name(lo).slice(0, 30) + ': ' + why(lo) + ')'); }
 
   // 7. No silent truncation outside list rows that link to the full record.
   const rowLink = el => { const row = el.closest('li, .entry, tr'); return !!row && !!row.querySelector('a[href]'); };
