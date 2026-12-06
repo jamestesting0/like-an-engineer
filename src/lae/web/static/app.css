@@ -632,6 +632,9 @@ details.tech{margin-top:20px}
 .medge.fan.idle{opacity:.35}
 /* The list: a part's connections behind a tap. */
 .mcconn{margin-top:6px;position:relative;z-index:1}
+/* Open, its last line of part names keeps their tap room (a link's 5 px above and below on a narrow screen) inside
+   the card: in Windows' font those links reached 3.5 px into the card's padding. */
+.mcconn[open]{padding-bottom:4px}
 .mcconn>summary{cursor:pointer;color:var(--ink2);font-size:var(--fs-meta);min-height:24px}
 /* The Key's samples of the map's signs. */
 .keybox{flex:none;width:30px;height:16px;box-sizing:border-box;border:1px solid var(--line);border-radius:5px;background:var(--raise)}
