@@ -345,7 +345,8 @@ def test_uninstall_says_what_it_removed_when_one_apps_settings_cant_be_read(mach
     assert "The lae program stays" in out and "uv tool install" not in out
     receipts = machine / ".lae" / "receipts"
     assert sorted(p.name for p in receipts.iterdir()) == ["codex.json"]
-    assert not any((machine / ".claude" / "skills").iterdir()) and not any((machine / ".cursor" / "skills").iterdir())
+    # The skills folders setup made are gone with LAE's skills (test_harness: a folder that was there stays).
+    assert not (machine / ".claude" / "skills").exists() and not (machine / ".cursor" / "skills").exists()
     from lae.setup import SKILLS
     assert sorted(p.name for p in (machine / ".agents" / "skills").iterdir()) == sorted(SKILLS)
     hooks.write_text('{"hooks": {}}', encoding="utf-8")
