@@ -43,9 +43,11 @@
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-/* Room for a scrollbar that takes space (Windows): one appearing when a part's details grow would narrow the page
-   and move the centred map. */
-html{-webkit-text-size-adjust:100%;scrollbar-gutter:stable}
+html{-webkit-text-size-adjust:100%}
+/* Room for a scrollbar that takes space (desktop Windows): one appearing when a part's details grow would narrow the
+   page and move the centred map. Not on a narrow screen: phones' scrollbars overlay the page, and kept room there
+   would only take 15 px from the layout. */
+@media (min-width:600px){html{scrollbar-gutter:stable}}
 /* Full screen covers the page, which doesn't scroll under it: no room kept, so it fills the whole window. */
 html:has(> body.fullmap){scrollbar-gutter:auto}
 body{accent-color:var(--accent);margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);font-variant-numeric:tabular-nums}
