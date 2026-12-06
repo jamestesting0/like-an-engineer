@@ -112,6 +112,20 @@ def test_setup_then_remove_leaves_host_settings_byte_identical(home, capsys):
     assert not (home / ".claude" / "skills" / "lae-record").exists()
 
 
+def test_remove_takes_away_the_skills_folder_setup_made_and_keeps_one_that_was_there(home, capsys):
+    """Trial 2, S11: after remove, an empty `skills` folder that setup had created stayed in the host's folder."""
+    import shutil
+    (home / ".claude" / "settings.json").write_text("{}\n", encoding="utf-8")
+    shutil.rmtree(home / ".claude" / "skills", ignore_errors=True)
+    run_lae("setup", "--host", "claude-code")
+    run_lae("setup", "--remove")
+    assert not (home / ".claude" / "skills").exists()
+    (home / ".claude" / "skills").mkdir()
+    run_lae("setup", "--host", "claude-code")
+    run_lae("setup", "--remove")
+    assert (home / ".claude" / "skills").is_dir(), "a folder that was there before stays"
+
+
 def test_remove_keeps_changes_someone_made_after_setup(home, capsys):
     settings = home / ".claude" / "settings.json"
     settings.write_text('{"theme": "dark"}\n', encoding="utf-8")
@@ -617,3 +631,21 @@ def test_the_hooks_keep_a_branch_name_with_slashes(repo):
 def test_a_clients_short_name_keeps_a_title(name, short):
     from lae.web.state import short_name
     assert short_name(name) == short
+
+
+def test_a_new_computer_takes_back_the_private_copy(repo, tmp_path):
+    """Trial 2, S15 (lost laptop): `lae private export` had no way back, and didn't say how to restore: the test
+    output behind every receipt stayed on the lost computer."""
+    import subprocess
+    from conftest import check_cmd, write_code
+    write_code(repo)
+    repo.lae("verify", "--covers", "ORD-1", *check_cmd())
+    saved = sorted(p.name for p in (repo.root / ".git" / "lae" / "evidence").rglob("*") if p.is_file())
+    assert saved, "a test run keeps its output on this computer"
+    out = repo.lae("private", "export", str(tmp_path / "copy"))
+    assert "lae private import" in out
+    clone = tmp_path / "new-computer"
+    subprocess.run(["git", "clone", "-q", str(repo.root), str(clone)], check=True)
+    assert "Restored" in repo.lae("-C", str(clone), "private", "import", str(tmp_path / "copy"))
+    assert sorted(p.name for p in (clone / ".git" / "lae" / "evidence").rglob("*") if p.is_file()) == saved
+    repo.lae("-C", str(clone), "private", "import", str(tmp_path / "empty"), ok=False)

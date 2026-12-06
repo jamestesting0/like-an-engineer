@@ -243,6 +243,8 @@ def setup(host: str, allow_rule: bool = False, dry_run: bool = False) -> list[st
     receipt = {"host": host, "installed_at": datetime.now().astimezone().isoformat(timespec="seconds"),
                "lae_command": command, "files": {}, "settings": {}, "allow_rule": allow_rule}
     previous = read_json(receipts_dir() / "receipts" / f"{host}.json", {})
+    # A skills folder LAE makes goes again on removal, so the host's folder is left as it was.
+    receipt["skills_root_created"] = previous.get("skills_root_created", not paths["skills"].exists())
     settings_path = paths["settings"]
     original_exists = settings_path.is_file()
     current = read_settings(host, settings_path)
@@ -345,6 +347,9 @@ def remove(host: str) -> list[str]:
                     d.rmdir()
             if not any(folder.iterdir()):
                 folder.rmdir()
+    root = host_paths(host)["skills"]
+    if receipt.get("skills_root_created") and root.is_dir() and not any(root.iterdir()):
+        root.rmdir()
     if kept:
         done.append("kept skill files someone changed: " + ", ".join(kept))
     if restore:

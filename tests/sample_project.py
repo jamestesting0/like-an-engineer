@@ -277,13 +277,14 @@ def build(root: Path) -> Path:
             ("Ordering online", ["--layer", "logic", "--summary", "Checks the pickup day, keeps the order and asks for the email."]),
             ("Saved orders", ["--layer", "data", "--summary", "Keeps every order in one database file on the server."]),
             ("Email sender", ["--role", "service", "--summary", "Sends the order email to the bakery."]),
+            ("Tests", ["--role", "support", "--layer", "support", "--summary", "Checks that orders for closed days are refused."]),
             ("Order pages", ["--parent", "pages", "--summary", "What customers see: the order form and the summary."]),
             ("Order list", ["--parent", "pages", "--summary", "The page where Lena sees the day's orders and packs them."]),
             ("Order server", ["--parent", "ordering-online", "--summary", "Checks the pickup day, saves the order and asks for the email."]),
             ("Card payments", ["--parent", "ordering-online", "--role", "planned", "--summary", "Will let customers pay when they order."])):
         lae(root, "new", "part", title, *extra)
     parts = root / ".lae" / "map" / "parts"
-    pages, server = ["shop/templates/order.html", "shop/templates/summary.html", "shop/static/**"], ["shop/app.py", "shop/orders.py", "shop/email.py"]
+    pages, server = ["shop/templates/order.html", "shop/templates/summary.html", "shop/static/**"], ["shop/__init__.py", "shop/app.py", "shop/orders.py", "shop/email.py"]
     order_list, store = ["shop/admin.py", "shop/templates/orders.html"], ["shop/db.py", "shop/schema.sql"]
     set_meta(parts / "order-pages.md", paths=pages, depends_on=[{"id": "order-server", "label": "sends orders to"}])
     set_meta(parts / "order-server.md", paths=server, depends_on=[
@@ -291,6 +292,10 @@ def build(root: Path) -> Path:
         {"id": "card-payments", "label": "will charge cards through"}])
     set_meta(parts / "card-payments.md", service="Stripe")
     set_meta(parts / "email-sender.md", service="Resend")
+    edit(parts / "email-sender.md", "## What it does\n", "## What it does\nResend delivers the email the order server writes for each order.\n")
+    set_meta(parts / "tests.md", paths=["tests/**"])
+    edit(parts / "tests.md", "## What it does\n", "## What it does\nThe order tests: a normal order, and one for a closed day.\n")
+    edit(parts / "tests.md", "## Key files\n", "## Key files\n- `tests/test_orders.py` — the order summary, and the refusal on a closed day\n")
     set_meta(parts / "order-list.md", paths=order_list, depends_on=[{"id": "saved-orders", "label": "reads orders from"}])
     set_meta(parts / "saved-orders.md", paths=store)
     for pid, keys in (
@@ -299,7 +304,8 @@ def build(root: Path) -> Path:
                             "- `shop/static/site.css` — how every page looks: its fonts, colours and spacing\n"
                             "- `shop/static/print.css` — leaves the menus off a printed page\n"
                             "- `shop/static/cakes/` — a picture of each cake on the menu\n"),
-            ("order-server", "- `shop/app.py` — starts the site and sends each page address to its code\n"
+            ("order-server", "- `shop/__init__.py` — makes the shop's files one package\n"
+                             "- `shop/app.py` — starts the site and sends each page address to its code\n"
                              "- `shop/orders.py` — refuses closed days and builds the order summary\n"),
             ("order-list", "- `shop/admin.py` — loads the day's orders for the list\n"
                            "- `shop/templates/orders.html` — the list Lena packs from, one row per cake\n"),

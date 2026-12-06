@@ -143,6 +143,7 @@ The agent uses these whenever the owner or client answers, confirms, reports a p
 |---|---|---|
 | `lae check [--fix] [--all]` | Validate everything (`model.md` §17), including the map's shape, connections, files and flows (`model.md` §11), records git would ignore, recorded quotes missing from their session's transcript, study demonstrations that aren't self-contained, links between studies, the records they cite and their decisions, and every workflow against `lae workflows check` (for a workflow whose draft is still the installed version, as warnings) with its approved versions unchanged `--all` shows every finding of a kind, not the first few; `--json` gives the errors and warnings with every owner-text finding (`ownerText`: where, the names, the line) and every entry line missing who can use it (`whoMissing`). | 1 |
 | `lae private export <folder>` | Copy the private material that exists only on this computer (client originals, condensed sessions, evidence output) to a folder the owner chooses, such as their own cloud drive | 2 |
+| `lae private import <folder>` | On a new computer, after cloning the project, take that copy back; files this computer already has are kept | 2 |
 | `lae merge-driver %O %A %B` | Internal; git calls it to merge `.lae/` records block by block (`model.md` §18) | 1 |
 | `lae index` | Rebuild the local index | 1 |
 

@@ -234,16 +234,25 @@ def search(store: Store, words: str) -> list[tuple[str, str, str]]:
 CONTEXT_CAP = {"parts": 5, "requirements": 12, "decisions": 8, "work": 5}
 
 
-def _whole_words(topic: str):
-    """A test that every word of the topic appears in a text as a whole word ("sum" doesn't find "summary")."""
+def _whole_words(topic: str, every: bool = True):
+    """A test that every word of the topic appears in a text as a whole word ("sum" doesn't find "summary"). A word of
+    five letters or more also finds its relatives by its stem ("deploy" finds "deployments", "calculation" finds
+    "calculates"), since agents ask in their own words. `every=False`: any of the words, for the closest matches."""
     import re
     words = re.findall(r"\w+", topic.lower())
 
+    def pattern(w: str) -> str:
+        if len(w) < 5:
+            return rf"(?<!\w){re.escape(w)}(?!\w)"
+        stem = re.sub(r"(ations?|ions?|ings?|ments?|ers?|ed|es|s)$", "", w)
+        return rf"(?<!\w){re.escape(stem if len(stem) >= 4 else w)}\w*"
+    patterns = [re.compile(pattern(w)) for w in words]
+
     def test(text: str) -> int:
-        """0 when a word is missing; otherwise how many of the words the text has, for ranking."""
+        """0 when a word is missing (or, with `every=False`, all are); otherwise how many of the words the text has."""
         low = text.lower()
-        found = [bool(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", low)) for w in words]
-        return sum(found) if words and all(found) else 0
+        found = [bool(p.search(low)) for p in patterns]
+        return sum(found) if words and (all(found) if every else any(found)) else 0
     return test
 
 
@@ -284,10 +293,21 @@ def context(store: Store, topic: str, max_chars: int) -> str:
         out += [f"- {name}: {', '.join(block.items(name))}" for name in ("paths", "parts", "affects", "covers") if block.items(name)]
         out += context_studies(store, "", {block.id})
         return _bounded("\n".join(out), max_chars)
-    match = _whole_words(topic)
+    # Any of the topic's words, ranked by how many each record has: "rating calculation" finds the part that works out
+    # the rating change even though its page never says "calculation".
+    found = _matched(store, engine, topic, topic_l, _whole_words(topic, every=False))
+    return _bounded(found, max_chars) if found else f"Nothing in the records mentions `{topic}` yet."
+
+
+def _matched(store: Store, engine: Engine, topic: str, topic_l: str, match) -> str:
+    """context()'s records for a topic by `match`, best first, a bounded number of each kind; "" when none."""
+    out: list[str] = []
     path_like = "/" in topic or "." in topic
-    parts = sorted(((match(p.meta.get("id", "") + " " + p.meta.get("title", "") + " " + p.meta.get("summary", "")), p)
-                    for p in store.parts), key=lambda x: -x[0])
+    # A part is matched by its whole page: what it does and its watch-outs say what it's about better than its name.
+    named = lambda p: match(p.meta.get("id", "") + " " + p.meta.get("title", ""))  # its name counts double
+    parts = sorted(((match(" ".join([p.meta.get("id", ""), p.meta.get("title", ""), p.meta.get("summary", ""),
+                                     p.section("What it does"), p.section("Watch out for"), p.section("Key files")])), p)
+                    for p in store.parts), key=lambda x: -(x[0] + 2 * named(x[1])))
     parts = [p for n, p in parts if n or topic_l == p.meta.get("id")] + \
         ([p for p in store.parts if path_like and any(fnmatch.fnmatch(topic, g) for g in (p.meta.get("paths") or []))])
     parts = list({p.meta.get("id"): p for p in parts}.values())
@@ -309,7 +329,9 @@ def context(store: Store, topic: str, max_chars: int) -> str:
     out += _capped("work", [f"- Work {d.meta['id']}: {d.meta.get('title')} ({d.meta.get('outcome')})" for d in store.log
                             if match(d.meta.get("title", "") + " " + " ".join(listed(d.meta.get("parts"))))])
     out += context_workflows(store, topic_l) + context_studies(store, topic_l, {r.id for _n, _i, _f, r in reqs})
-    return _bounded("\n".join(out) or f"Nothing in the records mentions `{topic}` yet.", max_chars)
+    if not [line for line in out if not line.startswith("Preferences and house rules: ")]:
+        return ""  # the house rules alone are no match: they come with every answer
+    return "\n".join(out)
 
 
 def _bounded(text: str, max_chars: int) -> str:

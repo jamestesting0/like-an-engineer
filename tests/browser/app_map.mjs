@@ -624,8 +624,11 @@ try {
     const badges = [...c.querySelectorAll('.cnt')], rest = [...c.childNodes].filter(n => !(n.nodeType === 1 && n.matches('.cnt'))).map(n => n.textContent).join('');
     return badges.length ? badges.length === 1 && !/\\d/.test(rest) && /^\\d+ \\w/.test(badges[0].title) : /\\d/.test(rest) && (rest.match(/\\d+/g) || []).length === (rest.match(/\\d+ (parts?|files?)\\b/g) || []).length; })`),
     JSON.stringify(await run(`[...document.querySelectorAll('.fsecs .fsec-c, .fsecs .fgrp-h .fcount')].map(c => c.innerHTML)`)));
-  await click('.fsec[data-area="none"] [data-farea]');
-  check('…and the files on no part, said plainly', (await run(`document.getElementById('files-none')?.innerText`) || '').includes('test_orders.py'));
+  // Every file of the sample has a part (its `lae check` is clean), so a file added since the map was drawn stands in.
+  // One step, so the app's own refresh can't replace the state in between.
+  const none = await run(`(() => { D.mapFiles = {unmapped: ['notes/scratch.py'], unmappedN: 1}; render(true);
+    document.querySelector('.fsec[data-area="none"] [data-farea]').click(); return document.getElementById('files-none')?.innerText || ''; })()`);
+  check('…and the files on no part, said plainly', none.includes('scratch.py') && none.includes('Not in any part'), none);
   await run(`document.getElementById('filefind').focus()`);
   await send('Input.insertText', { text: 'database' }); await sleep(200);
   // A judge: the filter opened the tree at every match. Its matches are rows of their own, each its path, where it

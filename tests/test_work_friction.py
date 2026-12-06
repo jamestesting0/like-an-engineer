@@ -301,3 +301,15 @@ def test_history_events_include_approvals_answers_and_health_changes(repo):
     assert {"spec-agreed", "answer", "health"} <= kinds
     answer = next(e for e in events if e["kind"] == "answer")
     assert answer["by"] == "owner" and answer["ref"] == "ORD-Q1" and answer["at"]
+
+
+def test_context_finds_a_topic_in_the_agents_own_words(repo):
+    """Long-project check: `lae context "rating calculation"` and `"deploy"` found nothing on a real project, because a
+    topic had to match every word exactly and a part only by its name and summary, while its page said "works out
+    the rating change" and "beta deployments"."""
+    repo.write(".lae/map/parts/results.md", "---\nkind: part\nid: results\ntitle: Results and ratings\nrole: internal\n"
+               "summary: Records scores and works out the rating change.\npaths: []\ndepends_on: []\nreviewed: {}\n---\n"
+               "## What it does\nRecords match scores.\n\n## Watch out for\n- Beta deployments skip the rating step.\n")
+    for topic in ("rating calculation", "deploy", "results"):
+        assert "## Part: Results and ratings" in repo.lae("context", topic), topic
+    assert "Nothing in the records mentions `sum`" in repo.lae("context", "sum"), "a short word stays whole"

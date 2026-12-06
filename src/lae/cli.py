@@ -1266,19 +1266,38 @@ def cmd_workflows(args):
     return 0
 
 
+PRIVATE = ("raw", "sessions", "evidence")  # what exists only on this computer: client originals, sessions, test output
+
+
 def cmd_private_export(args):
     import shutil
     from pathlib import Path
+    from .paths import LaeError
     store = store_here()
-    target = Path(args.folder).expanduser()
-    target.mkdir(parents=True, exist_ok=True)
+    folder = Path(args.folder).expanduser()
+    if args.action == "import":
+        # A new computer (a lost laptop, a second one) takes the copy back; what it already has stays as it is.
+        if not any((folder / sub).is_dir() for sub in PRIVATE):
+            raise LaeError(f"{folder} holds no copy from `lae private export` (no {', '.join(PRIVATE)} folder).")
+        restored = 0
+        for sub in PRIVATE:
+            for src in (folder / sub).rglob("*") if (folder / sub).is_dir() else []:
+                dest = store.p.local / sub / src.relative_to(folder / sub)
+                if src.is_file() and not dest.exists():
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dest)
+                    restored += 1
+        print(f"Restored {restored} private file(s) from {folder}; files this computer already had were kept.")
+        return
+    folder.mkdir(parents=True, exist_ok=True)
     copied = 0
-    for sub in ("raw", "sessions", "evidence"):
+    for sub in PRIVATE:
         src = store.p.local / sub
         if src.is_dir():
-            shutil.copytree(src, target / sub, dirs_exist_ok=True)
+            shutil.copytree(src, folder / sub, dirs_exist_ok=True)
             copied += sum(1 for _ in src.rglob("*") if _.is_file())
-    print(f"Copied {copied} private file(s) to {target}.")
+    print(f"Copied {copied} private file(s) to {folder}. On another computer, after cloning the project: "
+          f"`lae private import {folder}`.")
 
 
 # ----- parser -----
@@ -1728,8 +1747,8 @@ actions:
     wp("take-edit", "Turn an edit someone made to an installed copy into the draft of the next version.").add_argument("id")
     wp("adopt", "Make one of the project's other skills a workflow draft, from its existing text.").add_argument(
         "folder", help="the skill's folder, as `lae workflows` lists it")
-    s = p("private", cmd_private_export, help="copy private material to a safe folder")
-    s.add_argument("export", choices=["export"])
+    s = p("private", cmd_private_export, help="copy private material to a safe folder, or back onto a new computer")
+    s.add_argument("action", choices=["export", "import"])
     s.add_argument("folder")
     return ap
 
