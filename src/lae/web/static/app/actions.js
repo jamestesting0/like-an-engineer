@@ -106,7 +106,7 @@ document.addEventListener('click', e => {
   if (t.dataset.flowview) { e.preventDefault(); setFlowView(t.dataset.flowview); return; }
   // On a phone the guide shows one section at a time: its list picks which.
   if (t.dataset.guideSec && matchMedia('(max-width: 760px)').matches) { UI.guideSec = t.dataset.guideSec; document.getElementById('gsecpop')?.hidePopover?.(); location.hash = '#/guide/' + t.dataset.guideSec; return; }
-  if (t.dataset.jump) { document.getElementById(t.dataset.jump)?.scrollIntoView({block:'start'}); return; }
+  if (t.dataset.jump) { guideJumped = t.dataset.jump; document.getElementById(t.dataset.jump)?.scrollIntoView({block:'start'}); markGuideSection(); return; }
   if (t.dataset.studyStep) { const [sl, n] = t.dataset.studyStep.split(':'); UI.studyStep[sl] = +n; studyKeep(); render(true); document.querySelector(`[data-study-step="${sl}:${n}"]`)?.focus(); return; }
   if (t.dataset.stepsAll) { const sl = t.dataset.stepsAll; UI.studyAll[sl] = !UI.studyAll[sl]; studyKeep(); render(true); document.querySelector(`[data-steps-all="${sl}"]`)?.focus(); return; }
   // Adoption carries the option and the study as the page showed it (its fingerprint): if either changed, it's refused.

@@ -486,6 +486,14 @@ try {
     check('every section of the guide has one width, about 720 px', g.w.length > 4 && new Set(g.w).size === 1 && g.w[0] <= 720, JSON.stringify(g));
     check('…its section list names them in order, stays in view, and running it comes first', g.same && g.sticky === 'sticky' && g.first === 'g-run', JSON.stringify(g));
     check('a /command in plain words shows as code', await run(`[...document.querySelectorAll('#main .words code')].some(c => c.textContent === '/order')`));
+    // An owner's review: scrolling the guide didn't show which section was being read.
+    const spy = await run(`(async () => { const cur = () => document.querySelector('#main .gnav [aria-current=true]')?.dataset.guideSec, wait = () => new Promise(r => setTimeout(r, 150));
+      const secs = [...document.querySelectorAll('#main .gread > .gsect')], out = { top: cur() };
+      secs[2].scrollIntoView({ block: 'start' }); await wait(); out.third = cur(); out.thirdId = secs[2].id.slice(3);
+      scrollTo(0, document.documentElement.scrollHeight); await wait(); out.end = cur(); out.lastId = secs.at(-1).id.slice(3);
+      document.querySelector('#main .gnav [data-guide-sec="' + secs.at(-2).id.slice(3) + '"]').click(); await wait(); out.picked = cur(); out.pickedId = secs.at(-2).id.slice(3);
+      scrollTo(0, 0); await wait(); return out; })()`);
+    check('…and marks the section being read as the page scrolls, the last at the end, a picked one at once', spy.top === 'g-run' && spy.third === spy.thirdId && spy.end === spy.lastId && spy.picked === spy.pickedId, JSON.stringify(spy));
   });
 
   await section('Needs you, Settings and the sidebar', async () => {

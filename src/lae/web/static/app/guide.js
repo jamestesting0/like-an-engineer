@@ -3,6 +3,14 @@
 'use strict';
 
 const ORIGIN = {'Read in the code':'muted','Said in a past session':'info','From git history':'muted','Agent assumption':'warn'};
+// A branch's changes: the first 8, the rest folded under one line that opens in place (web-app.md §12); the server
+// sends at most 50, so past that the count says the rest.
+function branchList(side, xs, n){
+  const li = x => `<li>${rich(x)}</li>`, ul = items => `<ul style="margin:4px 0 0;padding-left:18px">${items}</ul>`;
+  const rest = xs.slice(8), key = 'guide:branch-' + side, unlisted = n - xs.length;
+  return ul(xs.slice(0, 8).map(li).join('')) + (rest.length ? `<details class="more" data-keep="${key}" ${UI.openGroups[key] ? 'open' : ''}><summary>The other ${plural(n - 8, 'change')}</summary>${ul(rest.map(li).join('') + (unlisted ? `<li class="soft">and ${unlisted} more</li>` : ''))}</details>` : '');
+}
+
 function vGuide(sub){
   if (sub === 'learned') return vLearned();
   const A = D.adoption, G = D.guide;
@@ -43,8 +51,8 @@ function vGuide(sub){
     topParts.length && card('', 'How it fits together', fitsLine(topParts)),
     D.features.length && card('', 'Features', featuresLine()),
     G.branch && card('', `This branch compared with ${esc(G.branch.base.split('/').pop())}`, `<p class="small soft">You’re working on <span class="mono">${esc(G.branch.name)}</span>.</p>
-      ${G.branch.hereN ? `<p style="margin-top:8px">${plural(G.branch.hereN, 'change')} here that ${esc(G.branch.base.split('/').pop())} doesn’t have yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.here.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.hereN > G.branch.here.length ? `<li class="soft">and ${G.branch.hereN - G.branch.here.length} more</li>` : ''}</ul>` : ''}
-      ${G.branch.thereN ? `<p style="margin-top:8px">${plural(G.branch.thereN, 'change')} on ${esc(G.branch.base.split('/').pop())} that aren’t here yet:</p><ul style="margin:4px 0 0;padding-left:18px">${G.branch.there.map(x => `<li>${rich(x)}</li>`).join('')}${G.branch.thereN > G.branch.there.length ? `<li class="soft">and ${G.branch.thereN - G.branch.there.length} more</li>` : ''}</ul>` : ''}`),
+      ${G.branch.hereN ? `<p style="margin-top:8px">${plural(G.branch.hereN, 'change')} here that ${esc(G.branch.base.split('/').pop())} doesn’t have yet:</p>${branchList('here', G.branch.here, G.branch.hereN)}` : ''}
+      ${G.branch.thereN ? `<p style="margin-top:8px">${plural(G.branch.thereN, 'change')} on ${esc(G.branch.base.split('/').pop())} that aren’t here yet:</p>${branchList('there', G.branch.there, G.branch.thereN)}` : ''}`),
     milestones.length && card('', 'How it got here', `${earlier.length ? `<details class="more" data-keep="guide:tl" ${UI.openGroups['guide:tl'] ? 'open' : ''}><summary>Earlier milestones ${countBadge(earlier.length, 'milestone')}</summary><ol class="steps" style="margin-top:8px">${earlier.map(tlItem).join('')}</ol></details>` : ''}<ol class="steps">${recent.map(tlItem).join('')}</ol>`),
     D.playbook && (D.playbook.exists || D.playbook.proposals.length) && card('g-play', 'How your agent works here', `${D.playbook.exists ? '' : '<p class="small soft">No playbook yet.</p>'}<div class="pbgroup">${[['Where things go', D.playbook.where],['Always', D.playbook.always],['Never', D.playbook.never],['Checks before saving', D.playbook.checks]].filter(([, xs]) => xs.length).map(([h, xs]) => `<h4>${h}</h4><ul>${xs.map(([t, w, note]) => `<li>${rich(t)} <span class="small muted">· ${h === 'Where things go' ? w.split(', ').map(x => codeHtml(esc(x))).join(' ') + (note ? ` · ${rich(note)}` : '') : esc(w)}</span></li>`).join('')}</ul>`).join('')}</div>${D.playbook.proposals.some(p => p.state === 'open') ? `<p style="margin-top:8px">${action('Review', { aria: `Review ${plural(D.playbook.proposals.filter(p => p.state === 'open').length, 'suggested change')}`, href: '#/guide/playbook' })}</p>` : ''}`),
     (D.decisions.length || D.prefs.length) && card('', 'Things to know', `<ul style="margin:0;padding-left:18px">${D.decisions.filter(d => d.status === 'accepted').slice(0,3).map(d => `<li><a class="tl" href="#/decisions/${d.id}">${rich(d.title)}</a></li>`).join('')}${adoptedP.slice(0, 6).map(p => `<li>${rich(p.plain || p.text)} <span class="small muted">(${p.rule ? 'house rule' : 'preference'})</span></li>`).join('')}</ul>${adoptedP.length > 6 ? `<p style="margin-top:6px">${action('See all', { aria: `See all ${adoptedP.length} preferences and house rules`, href: '#/decisions/preferences' })}</p>` : ''}`),
@@ -64,7 +72,7 @@ function vGuide(sub){
   const one = matchMedia('(max-width: 760px)').matches, cur = secs.some(([id]) => id === UI.guideSec) ? UI.guideSec : secs[0]?.[0];
   // What waits for the owner in a section shows beside its name in the list (things LAE learned to check, suggested changes).
   const waiting = { 'g-learned': D.adoption ? D.adoption.learned.filter(l => l.state === 'open').length : 0, 'g-play': D.playbook ? D.playbook.proposals.filter(p => p.state === 'open').length : 0 };
-  const item = (id, label) => `${label}${waiting[id] ? countBadge(waiting[id], 'to check') : ''}`;
+  const item = (id, label) => `${label}${waiting[id] ? countBadge(waiting[id], ['to check', 'to check']) : ''}`;
   // On a phone the list is one Sections button naming the section shown; it opens the whole list.
   const curLabel = (secs.find(([id]) => id === cur) || [])[1] || '';
   const phoneNav = `<div class="gsel">${popover('gsecpop', `${icon('list')}<span class="gsel-k">Sections</span><span class="gsel-cur">${curLabel}</span>${icon('down', 'i gsel-chev')}`, `<ul class="gseclist">${secs.map(([id, label]) => `<li><button type="button" data-guide-sec="${id}"${id === cur ? ' aria-current="true"' : ''}>${item(id, label)}</button></li>`).join('')}</ul>`, { cls: 'btn gsel-btn', label: `Sections: ${curLabel}` })}</div>`;
@@ -124,7 +132,7 @@ function coveragePanel(){
     <p class="small soft" style="padding:0 20px 14px">Counted from the project’s history and your agents’ conversations on this computer, not from what an agent chose to write down. Your agent catches up on anything listed here ${catchUp}.</p></section>`;
 }
 // A health finding's next step: a page in the app, a plan's key (shown as that plan), or a plain instruction.
-const healthNext = next => { if (!next) return ''; if (next.startsWith('#')) return `<br>${action('Open', { href: next })}`;
+const healthNext = next => { if (!next) return ''; if (next.startsWith('#')) return `<br>${action(next.startsWith('#/decisions/review') ? 'Add reasons' : 'Open', { href: next })}`;
   const p = D.plans.find(x => x.key === next); return p ? `<br>${action('Open plan', { aria: `Open plan: ${rich(p.title)}`, href: `#/plans/${p.key}` })}` : `<br><span class="small soft">${esc(next)}</span>`; };
 /* Code health: the project's own formatter, linter, type and architecture checks, as last run by `lae quality`. */
 function qualityPanel(){
@@ -162,3 +170,25 @@ function vReport(){
   <form class="actions" id="sent-form" novalidate style="margin-top:14px;gap:8px 12px"><span class="lbl" id="sent-via" style="margin:0">Sent it?</span>${segc('via', 'email', [['email', 'By email'], ['message', 'By message'], ['in person', 'In person']], 'sent-via')}<button class="btn" type="submit">Mark sent</button></form>
   ${(D.reports || []).length ? `<section class="panel" style="margin-top:22px;max-width:760px">${cardHead('Earlier updates')}<ul class="list">${D.reports.map(x => `<li>${fmtShort(x.date)} · to ${esc(x.to)} by ${esc(x.via)}${x.version !== '—' ? ` · version ${esc(x.version)} was live` : ''}</li>`).join('')}</ul></section>` : ''}</div>`;
 }
+// The section being read is marked in the list beside it as the reader scrolls (aria-current, styled like a selected
+// row): the last one whose top has passed a third of the way down the window, or the last section once the page can
+// scroll no further. A section picked in the list stays marked while the jump's own scrolling runs, even if it is too
+// short to reach that line; the reader's next scroll lets the position decide again.
+let guideJumped = null, guideTick = false;
+function markGuideSection(){
+  guideTick = false;
+  const nav = document.querySelector('.gnav'); if (!nav) return;
+  const secs = [...document.querySelectorAll('.gread .gsect')]; if (!secs.length) return;
+  const line = innerHeight / 3, atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+  let cur = secs.filter(s => s.getBoundingClientRect().top <= line).at(-1) || secs[0];
+  if (atEnd) cur = secs.at(-1);
+  const picked = guideJumped && document.getElementById(guideJumped);
+  if (picked) { const r = picked.getBoundingClientRect(); if (r.top < innerHeight && r.bottom > 0) cur = picked; }
+  nav.querySelectorAll('button[data-jump]').forEach(b => {
+    if (b.dataset.jump === cur.id) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+  });
+}
+addEventListener('scroll', () => { if (!guideTick) { guideTick = true; requestAnimationFrame(markGuideSection); } }, {passive:true});
+addEventListener('resize', () => markGuideSection(), {passive:true});
+for (const ev of ['wheel', 'touchstart', 'keydown']) addEventListener(ev, () => { guideJumped = null; }, {passive:true, capture:true});
+

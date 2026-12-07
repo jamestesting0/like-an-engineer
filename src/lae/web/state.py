@@ -1148,7 +1148,7 @@ def branch_state(store: Store) -> dict | None:
     here, there = side(f"{base}..HEAD"), side(f"HEAD..{base}")
     if not here and not there:
         return None
-    return {"name": current, "base": base, "here": here[:8], "hereN": len(here), "there": there[:8], "thereN": len(there)}
+    return {"name": current, "base": base, "here": here[:50], "hereN": len(here), "there": there[:50], "thereN": len(there)}
 
 
 def health(store: Store, engine: Engine, results: dict, decisions: list[dict]) -> list:

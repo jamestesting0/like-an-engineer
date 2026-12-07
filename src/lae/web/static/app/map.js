@@ -108,11 +108,12 @@ function entryTable(rows){
   if (!groups.get('').length) groups.delete('');
   // The columns' widths are set once, for every group: a group's heading row spans them all, so the table can't take
   // its widths from the rows (an owner's review: what each command does was squeezed beside an empty gap).
-  // The first column as wide as its longest command (code: about 8.2 px a character with its chip, in a table about 740 px wide)
-  // between 32 % and 48 %, so a route keeps its method and path on one line where there's room. A column takes no
-  // min() or max() in Chrome, so the share is worked out here.
+  // The first column as wide as its longest command (code: about 8.4 px a character, plus its chip and the cell's
+  // padding), between 32 % and 55 % of the narrowest table it appears in (about 580 px, a part's page beside its
+  // details), so a command such as `python tools/print_settings.py` stays on one line where there's room. A column
+  // takes no min() or max() in Chrome, so the share is worked out here.
   const longest = Math.max(...rows.map(r => plain(r.what).length));
-  const share = Math.round(Math.min(48, Math.max(32, (longest * 8.2 + 32) / 740 * 100)));
+  const share = Math.round(Math.min(55, Math.max(32, (longest * 8.4 + 40) / 580 * 100)));
   const colgroup = `<colgroup><col class="ccw" style="width:${share}%"><col>${who ? '<col class="ccwho">' : ''}</colgroup>`;
   if (rows.length <= 12 || groups.size < 2) return `<table class="ctable">${colgroup}<tbody>${rows.map(row).join('')}</tbody></table>`;
   return `<table class="ctable">${colgroup}${[...groups].map(([k, rs]) => `<tbody>${k || base ? `<tr class="csub"><th colspan="${cols}" scope="rowgroup"><code>${esc(k || base)}</code></th></tr>` : ''}${rs.map(row).join('')}</tbody>`).join('')}</table>`;
@@ -123,7 +124,7 @@ function entryAll(c){
   const R = entryRuns(c);
   if (!R) return `<div class="prose">${prose(c.canDo)}</div>`;
   const notes = entryNotes(c.canDo), named = (R.people.length > 0) + (R.jobs.length > 0) + (R.scripts.length > 0) > 1;
-  return `${notes.length ? `<div class="prose">${prose(notes.join('\n'))}</div>` : ''}${R.people.length ? `${named ? '<h4 class="crun">People use</h4>' : ''}${entryTable(R.people)}` : ''}${R.jobs.length ? `${named ? '<h4 class="crun">Runs by itself</h4>' : ''}${entryTable(R.jobs)}` : ''}${R.scripts.length ? disclosure(`Maintainers run by hand ${countBadge(R.scripts.length, 'command')}`, entryTable(R.scripts), 'more crun') : ''}`;
+  return `${notes.length ? `<div class="prose">${prose(notes.join('\n'))}</div>` : ''}${R.people.length ? `${named ? '<h4 class="crun">People use</h4>' : ''}${entryTable(R.people)}` : ''}${R.jobs.length ? `${named ? '<h4 class="crun">Runs by itself</h4>' : ''}${entryTable(R.jobs)}` : ''}${R.scripts.length ? disclosure(`Maintainers run by hand ${countBadge(R.scripts.length, 'command')}`, entryTable(R.scripts), 'more crun technical-toggle') : ''}`;
 }
 // The short version, for the details beside a diagram: the first five commands people use as a plain list (a command
 // shown as code in its line, however long the line), what else there is in a sentence, and a link to all of it.

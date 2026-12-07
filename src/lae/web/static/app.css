@@ -130,6 +130,9 @@ nav .sep{height:1px;background:var(--line);margin:10px 8px}
 .page:has(>.mapgrid){max-width:1560px}
 .head{display:flex;align-items:flex-start;gap:16px;justify-content:space-between;margin-bottom:24px}
 .head .lede{margin-top:8px;color:var(--ink2);max-width:68ch;font-size:16px}
+/* A page's own actions stay one row (Home's three wrapped, leaving one alone below): beside the title when both fit,
+   otherwise together under it. On a phone the header stacks and they may wrap. */
+@media (min-width:761px){.head{flex-wrap:wrap}.head>:first-child{flex:1 1 420px;min-width:0}.head>.actions{flex:none}}
 .crumb{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--ink2);text-decoration:none;margin-bottom:12px}
 .crumb:hover{color:var(--accent-ink)}
 
@@ -799,8 +802,8 @@ details.under ul{margin:4px 0 0;padding-left:18px}
 .mhead h2{font-size:26px;letter-spacing:-.015em;margin:0 0 4px}
 .mhead .soft{max-width:72ch}
 /* What people can do: the runs after the first under small headings; maintainers' commands folded away. */
-.mcando .crun{font-size:13px;color:var(--ink3);font-weight:600;margin:16px 0 2px}
-.mcando details.crun{margin:12px 0 0}
+.mcando h4.crun{font-size:13px;color:var(--ink3);font-weight:600;margin:16px 0 2px}
+.mcando details.crun{margin:16px 0 0}
 .mcando details.crun>summary{color:var(--ink2)}
 /* Beside a part's own page the details start with its connections (their name is for screen readers). */
 #compdetail>h2.sr+section{margin-top:0}
@@ -836,7 +839,7 @@ ul.cando>li::before{content:'·';display:inline-block;width:12px;text-indent:0;c
 .flist>li{border-top:1px solid var(--line2)}
 /* A file's row and its map button: the button sits on the row's first line, however far the row wraps. */
 .fline{display:flex;align-items:flex-start;gap:8px}
-.frow{position:relative;display:grid;flex:1;min-width:0;min-height:var(--ctl);grid-template-columns:minmax(170px,300px) minmax(0,1fr);align-content:center;align-items:baseline;gap:4px 18px;padding:12px 30px 12px 0;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.frow{position:relative;display:grid;flex:1;min-width:0;min-height:var(--ctl);grid-template-columns:minmax(150px,min(300px,36%)) minmax(0,1fr);align-content:center;align-items:baseline;gap:4px 18px;padding:12px 30px 12px 0;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
 .frow:hover{background:var(--neutral-soft)}
 .frow .fcopy{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);color:var(--ink2)}
 .frow.done .fcopy{color:var(--ok)}
@@ -1264,7 +1267,18 @@ table.reqs tr[data-href]{cursor:pointer}
 .risks .proofline>span:first-child svg{display:none}
 .risks .risk-d{margin:2px 14px 0 30px!important;color:var(--ink2)}
 .risks .risk-n{margin:6px 14px 0 30px!important}
-.risks>li>.risk-n{margin:6px 0 0 16px!important}
+.risks>li>.risk-n{margin:8px 0 0 16px!important}
+/* A risk's next step is a small outlined button under its words, so it never reads as a stray word. */
+.risks .risk-n .btn.quiet{border:1px solid var(--field);background:var(--raise)}
+.risks .risk-n .btn.quiet:hover{border-color:var(--ink3);background:var(--neutral-soft)}
+/* The guide's own disclosures ("Details", "Earlier milestones", "All words") are compact toggles beside the words
+   they open, not full-width rows that read as sections of their own. */
+.gsect details.more:not(.technical-toggle){margin-top:8px}
+.gsect details.more:not(.technical-toggle)>summary{display:inline-flex!important;width:fit-content!important;align-items:center;gap:6px;padding:4px 10px!important;margin-left:-10px!important;font-size:14px;color:var(--ink2)}
+.gsect details.more:not(.technical-toggle)>summary::after{margin:0 0 3px 2px}
+.gsect details.more:not(.technical-toggle)[open]>summary::after{margin:3px 0 0 2px}
+.gsect details.more:not(.technical-toggle):has(>summary:hover){background:none}
+.gsect details.more:not(.technical-toggle)>summary:hover{background:var(--neutral-soft);color:var(--ink)}
 .gbody{padding:0 20px 18px}
 /* On a phone a card's words start where its heading does (the header's padding narrows to 16px there). */
 @media (max-width:760px){.gbody{padding-inline:16px}}

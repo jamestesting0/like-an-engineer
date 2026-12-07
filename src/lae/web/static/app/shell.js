@@ -109,6 +109,7 @@ function render(keep){
   if (keep || route === 'problem') restoreDrafts();
   initCanvas();
   initWorkflow();
+  markGuideSection();
   // A flow wider than its panel fades at the edge it continues past, so a cut-off step reads as "scroll for more",
   // and it can be dragged sideways, with the lane names staying in view; a press that doesn't move still follows a step's link.
   document.querySelectorAll('.flowwrap').forEach(w => { const edge = () => { w.classList.toggle('more', w.scrollLeft + w.clientWidth < w.scrollWidth - 2); w.querySelector('.lanelab')?.setAttribute('transform', `translate(${w.scrollLeft} 0)`); };
