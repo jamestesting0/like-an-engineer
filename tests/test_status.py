@@ -630,3 +630,19 @@ def test_the_client_update_lists_built_work_and_says_who_tried_it(repo):
     assert "Built, not checked yet:\n- A customer can pick a cake (built, not checked yet)" in out, out
     assert "The bakery gets an email (tried by Sam, waiting for them to confirm)" in out, out
     assert "not yet tried by a person" not in out
+
+
+def test_a_feature_left_at_building_with_everything_built_says_built(repo):
+    """Gate B m3: every adopted feature created at stage `building` read "Being built" though all its requirements
+    were built and the page said "Built before LAE"."""
+    from lae.status import Engine, feature_chip
+    write_code(repo)
+    log = new_log(repo, "Order page")
+    set_log(repo, log, outcome="done", delivers=["ORD-1", "ORD-2"])
+    repo.git("add", "shop", "tests_shop")
+    repo.lae("checkpoint", log)
+    repo.lae("stage", "ORD", "building", "--by", "owner", *SESSION)
+    store = repo.store()
+    f = store.feature("ORD")
+    engine = Engine(store)
+    assert feature_chip(f, [engine.status(f, r) for r in f.reqs()])[0] == "Built · 2 not fully checked"

@@ -112,7 +112,7 @@ The target is to assert these in tests with the **two-year profile** from `web-a
 | Hook in a project without `.lae/` | < 50 ms |
 | UserPromptSubmit with nothing new | < 50 ms |
 | SessionEnd, UserPromptSubmit with events | < 100 ms |
-| SessionStart | < 300 ms |
+| SessionStart | < 300 ms target. `lae doctor --host` fails only past 1.5 s, the point where the start is broken rather than slow; between the two, the scale tests and `lae stats` show it |
 | `lae context`, `lae status` | < 300 ms |
 | `lae check` | < 2 s |
 | Web app first view | < 1 s |

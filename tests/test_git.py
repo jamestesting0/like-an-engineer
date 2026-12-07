@@ -891,6 +891,13 @@ def test_checkpoint_says_when_the_same_job_was_done_before(repo):
     set_log(repo, other, outcome="done", type=["docs-and-tests"])
     repo.git("add", "docs/opening-hours.md")
     assert "job done before" not in repo.lae("checkpoint", other), "different files: a different job"
+    # Gate B m14: the same files changed for a different kind of work (a bug fix after a feature) is not the job again.
+    repo.write("shop/orders.py", "def summary(cake):\n    return f'{cake} ordered.'\n")
+    repo.write("tests_shop/test_orders.py", "from shop.orders import summary\n\n\ndef test_summary():\n    assert summary('Tart').endswith('.')\n")
+    fix = new_log(repo, "Fix the summary's full stop")
+    set_log(repo, fix, outcome="done", type=["bug-fix"], delivers=["ORD-1"])
+    repo.git("add", "shop", "tests_shop")
+    assert "job done before" not in repo.lae("checkpoint", fix), "a bug fix to the same files is a different job"
     covered = repo.root / ".lae" / "workflows" / "add-a-cake" / "workflow.md"
     covered.parent.mkdir(parents=True)
     covered.write_text(f"---\nkind: workflow\nid: add-a-cake\ntitle: Add a cake\nstatus: in-use\nevidence: [{second}]\n"

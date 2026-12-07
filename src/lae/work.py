@@ -320,7 +320,11 @@ def job_hint(store: Store, log_id: str, sha: str) -> str | None:
         m = d.meta
         if m.get("id") in covered or m.get("id") == log_id or m.get("outcome") not in ("done", "partial"):
             continue
-        if alike(files_of(d)):
+        # The same kind of work on the same feature, not only the same files (Gate B m14: two unrelated changes to
+        # the same two files were called the same job).
+        same_kind = set(listed(m.get("type"))) & set(listed(doc.meta.get("type")))
+        same_feature = set(listed(m.get("features"))) == set(listed(doc.meta.get("features")))
+        if alike(files_of(d)) and same_kind and same_feature:
             return (f"This looks like a job done before: “{m.get('title')}” ({m['id']}). If the owner will keep asking "
                     "for it, offer in one line to save it as a workflow, unless they already said no "
                     "(lae-workflows, references/capture.md).")

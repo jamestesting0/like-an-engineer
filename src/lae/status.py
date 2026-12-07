@@ -447,6 +447,8 @@ def feature_chip(feature: Feature, results: list[Result]) -> tuple[str, str]:
         if any(k in ("confirmed", "stillpassing") for k in keys):
             return "Done", "ok"
         return "Built and auto-checked · nobody has tried it", "warn"
-    if feature.stage == "building" or any(k in ("building", "planned", "notstarted") for k in keys):
+    # The stage alone doesn't make it "Being built" (Gate B m3: every adopted feature left at `building` read so,
+    # though all their requirements were built): only a requirement still to build does.
+    if any(k in ("building", "planned", "notstarted") for k in keys):
         return "Being built", "info"
     return f"Built · {len(keys) - strong} not fully checked", "warn"

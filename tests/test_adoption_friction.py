@@ -58,8 +58,11 @@ def test_the_baseline_leaves_open_the_steps_still_waiting_for_the_owner(repo):
     log = new_log(repo, "LAE learned this project")
     set_log(repo, log, outcome="no-code-change", type=["research"])
     repo.lae("checkpoint", log, "--adopt")
-    done = repo.lae("adopt", "status").split("Done:", 1)[1].split("\n", 1)[0]
+    status = repo.lae("adopt", "status")
+    done = status.split("Done:", 1)[1].split("\n", 1)[0]
     assert "baseline" in done and "review" not in done and "playbook" not in done
+    # Gate B m2: "Next: review" with nothing left for the agent; it names what waits for the owner instead.
+    assert "Waiting for the owner: LEARN-1 to confirm or correct" in status and "Next: review" not in status
 
 
 def test_the_playbook_draft_is_short_by_area_and_repeats_nothing_the_project_says(repo):

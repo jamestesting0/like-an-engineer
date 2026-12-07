@@ -384,8 +384,28 @@ def next_step(proj: Project) -> str:
     data = progress(proj)
     for step in STEPS:
         if step not in data["done"]:
+            waiting = owner_waiting(proj, step)
+            if waiting:
+                return waiting
             return f"Next: {step}. {STEP_HELP[step]}"
     return "Adoption is finished."
+
+
+def owner_waiting(proj: Project, step: str) -> str | None:
+    """After the baseline, a step still open only because the owner hasn't answered says so, naming what waits
+    (Gate B m2: both adoptions read "Next: review" with nothing left for the agent to do)."""
+    doc = proj.lae / "adoption.md"
+    if not (doc.is_file() and gitops.has_head(proj.root) and any(c.trailers("LAE-Adopt") for c in gitops.history(proj.root))):
+        return None
+    from .records import load
+    if step == "review":
+        open_ids = [b.id for b in load(doc).blocks("Learned") if b.get("state") in ("open", None, "")]
+        if open_ids:
+            return (f"Waiting for the owner: {', '.join(open_ids)} to confirm or correct (Needs you in the web app, or "
+                    "their answer in chat). Nothing else to do for this step.")
+    if step == "playbook":
+        return "Waiting for the owner to decide the playbook proposal (Needs you in the web app, or their yes in chat)."
+    return None
 
 
 def status_text(proj: Project) -> str:

@@ -92,7 +92,10 @@ def draft_text(store: Store) -> str:
     must = [r for _f, r in store.all_reqs() if r.get("must") == "true"] + [d for d in store.decisions if d.meta.get("must")]
     if must:
         lines += ["", "## Rules that matter"] + [f"- {getattr(m, 'title', None) or m.meta.get('title')}" for m in must]
-    commands = sorted({r["command"] for r in store.receipts if r.get("runner")}, key=len)[:3]
+    # Only runs that worked: a counted runner that passed with tests (Gate B m7: runs that couldn't run, and runs of
+    # test folders since deleted, were proposed as the project's checks).
+    commands = sorted({r["command"] for r in store.receipts if r.get("runner") and r.get("exit") == 0 and (r.get("tests") or 0) > 0
+                       and not r.get("unrun")}, key=len)[:3]
     if commands:
         lines += ["", "## Checking a change"] + [f"- `{c}`" for c in commands]
     run = commands_in(p.section("How to run it"))
