@@ -129,6 +129,7 @@ class Engine:
         self._blob_cache: dict[tuple, dict] = {}
         self._recorded: dict[tuple, gitops.Commit | None] = {}
         self._released: dict[str, set[str]] = {}
+        self._by_req: dict[str, list] | None = None
         self._live = self._live_commits()
 
     # ----- helpers -----
@@ -170,6 +171,18 @@ class Engine:
                 out.append(c)
         return out
 
+    def _logs_naming(self, rid: str) -> list:
+        """The log entries that deliver or check `rid`, in the log's order. Every status is decided by these only
+        (checks by a test run are of delivered requirements); scanning every entry for each requirement made the
+        digest take seconds two years in (430 requirements × 2,000 entries)."""
+        if self._by_req is None:
+            self._by_req = {}
+            for doc in self.store.log:
+                m = doc.meta
+                for r in dict.fromkeys([*(m.get("delivers") or []), *(m.get("checked") or [])]):
+                    self._by_req.setdefault(r, []).append(doc)
+        return self._by_req.get(rid, [])
+
     def _tested(self, meta: dict) -> list[str]:
         """Delivered requirements a passing test run in the entry's evidence covers (work.tested_and_delivered)."""
         from .work import tested_and_delivered
@@ -199,13 +212,20 @@ class Engine:
     def _live_commits(self) -> dict:
         """The newest release to each place: its tag's commit and when."""
         live = {}
-        for doc in self.store.log:
-            rel = doc.meta.get("release") or {}
-            tag, place = rel.get("tag"), rel.get("place", "live")
-            if not tag:
-                continue
-            sha = gitops.git(self.root, "rev-parse", "-q", "--verify", f"{tag}^{{commit}}", check=False,
-                             steady="refs").strip()
+        releases = [doc for doc in self.store.log if (doc.meta.get("release") or {}).get("tag")]
+        if not releases:
+            return live
+        # Every tag's commit in one git run (a run per release took seconds with fifty of them); an annotated
+        # tag's commit is its peeled object.
+        tags = {}
+        for line in gitops.git(self.root, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)",
+                               "refs/tags", check=False, steady="refs").splitlines():
+            ref, obj, peeled = line.split("\0")
+            tags[ref.removeprefix("refs/tags/")] = peeled or obj
+        for doc in releases:
+            rel = doc.meta["release"]
+            tag, place = rel["tag"], rel.get("place", "live")
+            sha = tags.get(tag, "")
             when = ids.parse_time(str(doc.meta.get("started")))
             if sha and (place not in live or when > live[place]["when"]):
                 live[place] = {"sha": sha, "when": when, "version": tag.lstrip("v"), "log": doc.meta["id"],
@@ -230,7 +250,7 @@ class Engine:
         last_conf = confirmations[-1] if confirmations else None
 
         checks, unsaved, delivering, in_progress = [], [], [], False
-        for doc in self.store.log:
+        for doc in self._logs_naming(rid):
             m = doc.meta
             if rid in (m.get("delivers") or []) and m.get("outcome") == "in-progress":
                 in_progress = True

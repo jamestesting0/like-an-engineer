@@ -6,6 +6,8 @@ Edits are surgical: a block or section is replaced in place, so text people wrot
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -206,8 +208,63 @@ def parse_block(block_id: str, title: str, lines: list[str], path: Path, lineno:
     return block
 
 
+# Frontmatter kept between LAE's runs, in the project's local folder: the session-start digest reads every record,
+# and parsing two years of them (2,400 files) took half a second each time. Keyed by the record's path, used only
+# while the hash of its frontmatter text matches, so an edit by anyone is simply parsed again.
+_DISK: dict[str, list] = {}
+_DISK_FILE: Path | None = None
+_DISK_DIRTY = False
+
+
+def use_cache(file: Path) -> None:
+    global _DISK, _DISK_FILE, _DISK_DIRTY
+    if file == _DISK_FILE:
+        return
+    _DISK_FILE, _DISK_DIRTY = file, False
+    try:
+        _DISK = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # not written yet, or cut short: it is rebuilt as records are read
+        _DISK = {}
+
+
+def save_cache() -> None:
+    global _DISK_DIRTY
+    if not (_DISK_DIRTY and _DISK_FILE):
+        return
+    keep = {k: v for k, v in _DISK.items() if Path(k).is_file()}
+    tmp = _DISK_FILE.with_name(_DISK_FILE.name + ".tmp")
+    try:
+        tmp.write_text(json.dumps(keep, ensure_ascii=False), encoding="utf-8")
+        replace_file(tmp, _DISK_FILE)
+    except OSError:  # only speed is lost: the next run parses again
+        return
+    _DISK_DIRTY = False
+
+
+def _cacheable(value) -> bool:
+    """Values JSON gives back unchanged (an unquoted date in YAML is a date object, which JSON can't hold)."""
+    try:
+        return json.loads(json.dumps(value)) == value
+    except (TypeError, ValueError):
+        return False
+
+
 def load(path: Path) -> Doc:
-    return parse(path, path.read_text(encoding="utf-8"))
+    global _DISK_DIRTY
+    text = path.read_text(encoding="utf-8")
+    end = text.find("\n---", 4) if _DISK_FILE and text.startswith("---\n") else -1
+    if end < 0:
+        return parse(path, text)
+    head, key = text[4:end], str(path)
+    digest = hashlib.sha1(head.encode("utf-8")).hexdigest()
+    hit = _DISK.get(key)
+    if hit and hit[0] == digest:
+        _FRONTMATTER.setdefault(head, hit[1])
+    doc = parse(path, text)
+    if not (hit and hit[0] == digest) and _cacheable(_FRONTMATTER.get(head)):
+        _DISK[key] = [digest, _FRONTMATTER[head]]
+        _DISK_DIRTY = True
+    return doc
 
 
 def parse(path: Path, text: str) -> Doc:

@@ -12,7 +12,7 @@ import yaml
 
 from . import ids
 from .paths import LaeError, Project
-from .records import Block, Doc, frontmatter, load, new_doc
+from .records import Block, Doc, frontmatter, load, new_doc, save_cache, use_cache
 
 
 def listed(value) -> list[str]:
@@ -119,6 +119,7 @@ class Store:
     def __init__(self, proj: Project):
         self.p = proj.require()
         self.lae = proj.lae
+        use_cache(self.p.local / "records.json")
 
     # ----- settings and project -----
     @cached_property
@@ -174,7 +175,9 @@ class Store:
         raise LaeError(f"No plan with key `{key}`.")
 
     def _docs(self, pattern: str) -> list[Doc]:
-        return [load(p) for p in sorted(self.lae.glob(pattern))]
+        docs = [load(p) for p in sorted(self.lae.glob(pattern))]
+        save_cache()
+        return docs
 
     @cached_property
     def decisions(self) -> list[Doc]:

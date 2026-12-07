@@ -552,3 +552,16 @@ def test_a_built_feature_with_a_new_requirement_agreed_says_so_not_approved_not_
     assert feature_chip(f, [Engine(store).status(f, b) for b in f.reqs()])[0] == "Built · 1 more to build"
     from lae.web.state import build
     assert next(x for x in build(store)["features"] if x["key"] == "ORD")["status"] == "partly"
+
+
+def test_a_record_edited_between_runs_is_read_as_it_now_is(repo):
+    """Parsed records are kept between LAE's runs (the session-start digest reads them all). An edit by anyone, at
+    the same path and even the same size, must be read fresh, never served from that cache."""
+    from lae import records
+    feature = repo.root / ".lae" / "features" / "order-a-cake" / "feature.md"
+    assert repo.store().feature("ORD").title == "Order a cake"
+    feature.write_text(feature.read_text(encoding="utf-8").replace("title: Order a cake", "title: Order a tart"),
+                       encoding="utf-8")
+    records._FRONTMATTER.clear()  # a new run: only the cache on disk remains
+    records._DISK_FILE = None
+    assert repo.store().feature("ORD").title == "Order a tart"

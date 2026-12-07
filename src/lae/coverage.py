@@ -99,8 +99,8 @@ def report(store: Store) -> dict:
     current = gitops.git(root, "branch", "--show-current", check=False, steady="head").strip()
     start = joined(root)
     since = start.time.timestamp() if start else 0.0
-    commits = []
-    for c in gitops.history(root):
+    commits, full = [], gitops.history(root)
+    for c in full:
         commits.append(c)
         if start and c.sha == start.sha:
             break
@@ -109,7 +109,8 @@ def report(store: Store) -> dict:
     installed = own_paths(store)
     by_lae = [c for c in commits if any(c.trailers(t) for t in LAE_TRAILERS) or (start and c.sha == start.sha)
               or own_commit(store, c, installed)]
-    others = [c for c in commits if c not in by_lae and not all(f.startswith(".lae/") for f in c.files)]
+    lae_made = {c.sha for c in by_lae}
+    others = [c for c in commits if c.sha not in lae_made and not all(f.startswith(".lae/") for f in c.files)]
     named = written_up_commits(store) if others else set()
     status = gitops.git(root, "status", "--porcelain", "--untracked-files=all", check=False).splitlines()
     changed = {line[3:].split(" -> ")[-1].strip('"') for line in status if line[3:]}
@@ -124,7 +125,7 @@ def report(store: Store) -> dict:
         if m.get("outcome") not in ("done", "partial") or m.get("delivers") or m.get("origin") == "history" \
                 or set(m.get("type") or []) & {"undo", "release"}:
             continue
-        c = gitops.checkpoint_of(root, m["id"], store.p.rel(d.path))
+        c = gitops.checkpoint_of(root, m["id"], store.p.rel(d.path), full)
         if c and any(not f.startswith(".lae/") for f in c.files):
             no_requirement.append({"id": m["id"], "title": m.get("title")})
     return {"since": start.time.isoformat() if start else None,
