@@ -15,7 +15,9 @@ CAP = 40_000
 
 
 def home() -> Path:
-    return Path(os.environ.get("LAE_HOME") or Path.home())
+    # Normalised (`a/../home` → `home`): install receipts compare paths as text, so one spelling of the same folder
+    # must not read as files someone changed.
+    return Path(os.path.abspath(os.environ.get("LAE_HOME") or Path.home()))
 
 
 def encode(path: Path) -> str:

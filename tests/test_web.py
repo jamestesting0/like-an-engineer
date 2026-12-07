@@ -158,6 +158,10 @@ def test_an_incident_is_acknowledged_with_its_id_and_keeps_impact_separate_from_
     log = incident()
     assert log["incident"]["on"] == "live"
     assert log["incident"]["diagnosis"] == "unknown" and not log["incident"]["closed"]
+    # S14: it reached the agent as a plain "problem", so the agent fixed it as a bug and left the live site broken
+    # meanwhile; and the digest called it work a cut-off session left unfinished.
+    assert "Incident on the live version: The order did not appear" in repo.lae("inbox", "list", "--json")
+    assert "Unfinished" not in repo.lae("digest")
     doc.meta.update(type=["bug-fix", "incident"], affected_requirements=["ORD-1"], affected_flow="orders@v1",
                     diagnosis="supported", outcome="inconclusive")
     doc.set_section("Who was affected and for how long", "Two customers did not see the receipt.")

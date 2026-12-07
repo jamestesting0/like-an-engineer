@@ -219,7 +219,10 @@ def run(store: Store, data: dict) -> str | dict[str, str]:
         doc.set_section("What happened", text)
         doc.save()
         record = doc.meta["id"]
-        st.inbox_add(store, "problem", text, "owner", record, image or "")
+        # It reaches the agent as what it is: an incident, and where (S14: as a plain "problem" it was fixed like any bug,
+        # the live site left broken until then).
+        where = {"live": "on the live version", "unsure": "not sure where, maybe the live version"}.get(data.get("on") or "unsure", f"on {data.get('on')}")
+        st.inbox_add(store, "incident", f"Incident {where}: {text}", "owner", record, image or "")
         msg = queued
     elif a == "report-sent":
         from ..views import save_sent_report

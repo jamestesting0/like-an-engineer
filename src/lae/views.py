@@ -717,8 +717,10 @@ def digest(store: Store, host: str = "", session: str = "") -> str:
                           + (f" ({', '.join(hosts)})" if len(hosts) > 1 else ""))
     if cov["commits"]["not_written_up"]:
         unrecorded.append(f"{plural(len(cov['commits']['not_written_up']), 'change')} made outside LAE")
+    # An open incident is the owner's report, not work a session left: the inbox line says it (lae-record, incidents).
     unfinished = [f'{d.meta["id"]} "{d.meta.get("title")}"' for d in store.log
-                  if d.meta.get("outcome") == "in-progress" and f"{host}:{session}" not in (d.meta.get("sessions") or [])]
+                  if d.meta.get("outcome") == "in-progress" and "incident" not in (d.meta.get("type") or [])
+                  and f"{host}:{session}" not in (d.meta.get("sessions") or [])]
     if unfinished or cov["unsaved"]:
         what = (["in progress " + ", ".join(unfinished[:3]) + (f" and {len(unfinished) - 3} more" if len(unfinished) > 3 else "")]
                 if unfinished else []) + \

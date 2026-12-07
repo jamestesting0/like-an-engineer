@@ -399,3 +399,12 @@ def test_strict_quality_fails_when_nothing_checked_the_code(repo, manifest):
     repo.git("add", "shop")
     out = repo.lae("quality", "--strict", ok=False)
     assert "No checks ran" in out and "No code here" not in out, out
+
+
+def test_one_folder_spelled_two_ways_is_one_home(monkeypatch, tmp_path):
+    """Updating LAE refused with "Someone changed LAE's skills" when LAE_HOME was given as `project/../home`: the
+    install receipt compares paths as text, and the same folder spelled another way didn't match."""
+    from lae.sessions import home
+    (tmp_path / "project").mkdir()
+    monkeypatch.setenv("LAE_HOME", str(tmp_path / "project" / ".." / "home"))
+    assert home() == tmp_path / "home"
