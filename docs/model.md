@@ -546,9 +546,12 @@ workflow:
   checkpoints: auto          # auto | ask | off: when the agent runs `lae checkpoint`
   push: false                # true: push after each checkpoint (the owner turns this on; harness.md §4)
   plan_for: medium           # plans for changes of this size and up: small | medium | large
+  guard_git: true            # refuse git by hand that discards work, pointing to `lae undo` (harness.md §3)
 recording:
   mode: assisted             # assisted | on-request | paused (harness.md §3)
   digest_max_chars: 2500
+chat:
+  plain_words: true          # the Stop hook sends a reply with record IDs, commands or file names back once (harness.md §3)
 staleness:
   global_paths: ["**/*.lock", "pyproject.toml", "package.json", "**/migrations/**", "**/settings.*"]
   confirm_max_age_days: 180  # older confirmations go amber after project-wide changes

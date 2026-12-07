@@ -10,7 +10,7 @@ The agent keeps implementation, tools, tests, permissions, delegation and comple
 The harness has five parts:
 1. **the engineer's loop**, the working agreement;
 2. **an instruction block** that keeps it in front of the agent;
-3. **three hooks** that inform each session, pass on the owner's web-app actions, and catch sessions that weren't written up;
+3. **hooks** that inform each session, pass on the owner's web-app actions, check each reply for words the owner can't act on, and catch sessions that weren't written up;
 4. **six skills** for work that needs judgement;
 5. **the `lae` CLI** for everything that must be exact.
 
@@ -99,6 +99,16 @@ It's been 24 days since the last session: offer the owner a check-up.
 ### UserPromptSubmit: the owner's actions, mid-session
 
 When the owner answers or approves something in the web app while a session is open, the next message they send carries it. This hook prints one line of context, only when `events.jsonl` has events the session hasn't seen ("New from the web app: you approved the Payments plan v1"). It then marks them seen. It never blocks or rewrites the prompt, and it exits in under 50 ms when there's nothing new.
+
+### Stop: the plain-words check
+
+Claude Code and Codex run this hook when the agent finishes a reply, the one the owner is about to read. It looks for words a non-coder can't act on: the project's record IDs (`ORD-2`, `RULE-1`, `LOG-…`), commands (`` `lae open` ``, a fenced `git …`), file names, commit numbers, and account and tooling words ("API key", "DNS", "environment variable", "commit", "repository", "pull request", "endpoint", "stack trace"). Web addresses and email addresses don't count, and neither does any word the owner used in their own message. When it finds some, it sends the reply back to the agent once (`{"decision": "block", "reason": …}`), naming each word with how to say it plainly; the host marks the second stop `stop_hook_active`, and that reply reaches the owner as it is. It stays silent while recording is paused and when `lae.yaml` sets `chat: {plain_words: false}` (an owner who reads code). Each check that found words is logged to `plain-checks.jsonl` in the local folder.
+
+**Why:** three samples of 20 owner-facing texts stalled at 17 followable, and every miss broke a rule the skills already state ("No internal words in chat", "Steps only the owner can take"). This is the one hook that sends anything back to the agent; the others only add context.
+
+### PreToolUse: git by hand (Claude Code)
+
+Before each shell command the agent runs, this hook refuses git that discards or rewrites work: `revert`, `reset`, `clean`, `rebase`, `stash`, `restore` (not `--staged`), `checkout -- <files>` or `checkout .`, `show <rev>:<file> > <file>`, `commit --amend` and force pushes. The reason it gives points to `lae undo <LOG-ID>` (and `lae undo` on an "Undid" entry to bring work back), and to staging only one's own files for `lae checkpoint`. Each refusal is logged to `guarded.jsonl` in the local folder; `workflow: {guard_git: false}` in `lae.yaml` turns it off for an owner who works with git themselves. **Why:** the instruction block forbids restoring or resetting files by hand, and agents did it anyway (S12 twice; in S6 a `git revert` by hand took the records and receipts with it).
 
 ### SessionEnd: the queue
 
@@ -236,8 +246,8 @@ Removal takes out only the rules setup inserted; a rule the person had before LA
 
 | Host | Skills | Hooks | Session files | Allow rule | Status |
 |---|---|---|---|---|---|
-| **Claude Code** | `~/.claude/skills/lae-*/` | `~/.claude/settings.json`: SessionStart (`startup\|resume\|clear\|compact`, `timeout: 10`), UserPromptSubmit, SessionEnd. Plain-text output becomes context. | `~/.claude/projects/<encoded-cwd>/<id>.jsonl`, read directly (D32) | `permissions.allow` entries per subcommand | Run live (Claude Code 2.1.326, Dec 2026): skills, hooks and the allow rule. Project-level `.claude/settings.json` isn't loaded in untrusted folders, which is why `setup` writes the user-level file. |
-| **Codex** | `~/.agents/skills/lae-*/` | `~/.codex/hooks.json` (SessionStart, UserPromptSubmit, SessionEnd `timeout: 3`). Each changed hook needs re-approval in `/hooks`, and `setup` says so. | `~/.codex/sessions/YYYY/MM/DD/rollout-…-<id>.jsonl` (format not stable; version-gated) | The host's command approval rules, if available; otherwise explained | Run live (Codex 0.172, Dec 2026). Its workspace-write sandbox keeps `.git` read-only: LAE then keeps local state in a temporary folder, records still go into `.lae/`, and commands that commit say to re-run with approval. Adding the project's `.git` to `sandbox_workspace_write.writable_roots` (shown by `lae doctor --host codex`) removes those prompts; verified live. |
+| **Claude Code** | `~/.claude/skills/lae-*/` | `~/.claude/settings.json`: SessionStart (`startup\|resume\|clear\|compact`, `timeout: 10`), UserPromptSubmit, Stop (the plain-words check), PreToolUse on Bash (git by hand), SessionEnd. Plain-text output becomes context. | `~/.claude/projects/<encoded-cwd>/<id>.jsonl`, read directly (D32) | `permissions.allow` entries per subcommand | Run live (Claude Code 2.1.326, Dec 2026): skills, hooks and the allow rule. Project-level `.claude/settings.json` isn't loaded in untrusted folders, which is why `setup` writes the user-level file. |
+| **Codex** | `~/.agents/skills/lae-*/` | `~/.codex/hooks.json` (SessionStart, UserPromptSubmit, Stop, SessionEnd `timeout: 3`). Each changed hook needs re-approval in `/hooks`, and `setup` says so. | `~/.codex/sessions/YYYY/MM/DD/rollout-…-<id>.jsonl` (format not stable; version-gated) | The host's command approval rules, if available; otherwise explained | Run live (Codex 0.172, Dec 2026). Its workspace-write sandbox keeps `.git` read-only: LAE then keeps local state in a temporary folder, records still go into `.lae/`, and commands that commit say to re-run with approval. Adding the project's `.git` to `sandbox_workspace_write.writable_roots` (shown by `lae doctor --host codex`) removes those prompts; verified live. |
 | **Antigravity** | `~/.gemini/config/skills/lae-*/` (workspace `.agents/skills/` also works) | `~/.gemini/config/hooks.json`: a named `lae` definition whose SessionStart (output as an injected system message) and Stop list their handlers directly, the shape Antigravity's hooks reference gives those events (no matcher, no nested `hooks`). There is no prompt or session-end event: Stop stands in for the end, and the digest carries what's new. | `~/.gemini/antigravity*/brain/<id>/.system_generated/logs/transcript.jsonl` | Explained | Built from Antigravity's hooks reference (antigravity.google/docs/hooks, checked Dec 2026); not run here (not installed) |
 | **Cursor** | `~/.cursor/skills/lae-*/` (Cursor also reads `~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`) | `~/.cursor/hooks.json` (`version: 1`): `sessionStart` and `beforeSubmitPrompt` answer with `additional_context`; `sessionEnd` | The hook's `transcript_path`, kept in the session queue | Explained | Formats checked against the installed `cursor-agent` 2026.11.05; a live run needs the owner's Cursor login |
 

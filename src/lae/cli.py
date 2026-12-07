@@ -1698,7 +1698,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--records", nargs="*")
     p("digest", cmd_digest, help="what the session-start hook shows")
     s = p("hook", cmd_hook, help="internal: called by host hooks")
-    s.add_argument("kind", choices=["session-start", "prompt", "stop", "session-end"])
+    s.add_argument("kind", choices=["session-start", "prompt", "stop", "pre-tool", "session-end"])
     s.add_argument("--host", required=True)
     s = p("map", cmd_map, help="map freshness and coverage, the entry points pages name, the code's imports; rename or "
                                "remove a part", formatter_class=argparse.RawDescriptionHelpFormatter, epilog="""\

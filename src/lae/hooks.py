@@ -122,6 +122,39 @@ def stop(root: Path, local: Path, host: str, payload: dict) -> None:
         print(json.dumps({"decision": "block", "reason": plain.reason(found)}, ensure_ascii=False))
 
 
+# Git run by hand that discards or rewrites work: what the instruction block forbids ("Never restore or reset files
+# with git by hand"). Agents did it anyway (S12 twice, S6), and a revert by hand took the records and receipts with it.
+GIT = r"\bgit(?:\s+-[Cc]\s+\S+)*\s+"
+GIT_BY_HAND = re.compile("|".join([
+    GIT + r"(?:revert|reset|clean|rebase)\b",
+    GIT + r"stash(?!\s+(?:list|show)\b)",
+    GIT + r"restore\b(?![^;&|\n]*--staged)",
+    GIT + r"checkout\b[^;&|\n]*(?:\s--(?:\s|$)|\s\.(?:\s|$|[;&|]))",
+    GIT + r"show\b[^;&|\n]*\S:\S[^;&|\n]*>\s*\S",
+    GIT + r"commit\b[^;&|\n]*--amend",
+    GIT + r"push\b[^;&|\n]*\s(?:--force(?:-with-lease)?|-f)\b"]))
+
+
+def pre_tool(root: Path, local: Path, host: str, payload: dict) -> None:
+    """Refuses git by hand that discards or rewrites work, pointing to `lae undo`; off with
+    `workflow: {guard_git: false}` in lae.yaml for an owner who works with git themselves."""
+    command = str((payload.get("tool_input") or {}).get("command") or "")
+    m = GIT_BY_HAND.search(command)
+    if not m:
+        return
+    settings = root / ".lae" / "lae.yaml"
+    if settings.is_file() and re.search(r"^\s+guard_git:\s*(false|no|off)\b", settings.read_text(encoding="utf-8"), re.M):
+        return
+    reason = (f"LAE: `{m.group(0).strip()}` by hand can discard work and the records and receipts saved with it. To take "
+              "work back, `lae undo <LOG-ID>` (it shows what it will change and keeps the records); to bring undone work "
+              "back, `lae undo` on its \"Undid\" entry. To leave out files that belong to other work, stage only yours "
+              "for `lae checkpoint`. If the owner asked for this exact git command, tell them what it does and that LAE "
+              "stops it unless lae.yaml sets workflow: guard_git: false.")
+    append(local / "guarded.jsonl", {"time": now(), "host": host, "command": command[:300]})
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                             "permissionDecisionReason": reason}}))
+
+
 def normalise(payload: dict) -> dict:
     """The hosts name the same things differently: Claude Code and Codex send `session_id`, `cwd` and
     `transcript_path`; Cursor sends `session_id`/`conversation_id`, `workspace_roots` and `transcript_path`;
@@ -226,6 +259,8 @@ def run(kind: str, host: str) -> int:
             session_end(root, local, host, payload)
         elif kind == "stop":
             stop(root, local, host, payload)
+        elif kind == "pre-tool":
+            pre_tool(root, local, host, payload)
     except Exception:  # A hook must never break the host session; the failure is logged for `lae doctor`.
         if local is None:
             return 0

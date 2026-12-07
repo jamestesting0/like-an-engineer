@@ -84,14 +84,18 @@ def hook_entries(host: str, command: str) -> dict:
     start = {"hooks": [entry("session-start", 10)]}
     if host == "claude-code":
         start["matcher"] = "startup|resume|clear|compact"
-    # Stop: the plain-words check on each reply before the owner reads it (plain.py).
-    return {"SessionStart": [start], "UserPromptSubmit": [{"hooks": [entry("prompt", 5)]}],
-            "Stop": [{"hooks": [entry("stop", 5)]}],
-            "SessionEnd": [{"hooks": [entry("session-end", 3 if host == "codex" else 2)]}]}
+    # Stop: the plain-words check on each reply before the owner reads it (plain.py). PreToolUse (Claude Code): git
+    # by hand that discards work is refused, pointing to `lae undo` (hooks.pre_tool).
+    entries = {"SessionStart": [start], "UserPromptSubmit": [{"hooks": [entry("prompt", 5)]}],
+               "Stop": [{"hooks": [entry("stop", 5)]}],
+               "SessionEnd": [{"hooks": [entry("session-end", 3 if host == "codex" else 2)]}]}
+    if host == "claude-code":
+        entries["PreToolUse"] = [{"matcher": "Bash", "hooks": [entry("pre-tool", 5)]}]
+    return entries
 
 
 def is_ours(item: dict) -> bool:
-    hook = r'hook (session-start|prompt|stop|session-end) --host (' + "|".join(HOSTS) + ')$'
+    hook = r'hook (session-start|prompt|stop|pre-tool|session-end) --host (' + "|".join(HOSTS) + ')$'
     commands = [h.get("command", "") for h in item.get("hooks", [])] + ([item["command"]] if "command" in item else [])
     # Case-insensitive: Windows reports the program as `lae.EXE`.
     return any(re.search(r'(^|[/\\\s"])lae(\.exe)?"? ' + hook + r'|-m lae ' + hook, c, re.I) for c in commands)
@@ -474,7 +478,7 @@ def hooks_installed(host: str) -> bool:
 
 
 # hooks.py writes this line above each traceback in hook-errors.log.
-ERROR_ENTRY = re.compile(r"^(\d{4}-\d\d-\d\dT\S+) (session-start|prompt|stop|session-end) (\S+)$")
+ERROR_ENTRY = re.compile(r"^(\d{4}-\d\d-\d\dT\S+) (session-start|prompt|stop|pre-tool|session-end) (\S+)$")
 
 
 def hook_errors(local: Path) -> list[tuple[str, str, str]]:

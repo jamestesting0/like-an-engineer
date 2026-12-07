@@ -27,7 +27,7 @@ def listed(value) -> list[str]:
 
 DEFAULT_SETTINGS = {
     "schema": 1,
-    "workflow": {"checkpoints": "auto", "push": False, "plan_for": "medium"},
+    "workflow": {"checkpoints": "auto", "push": False, "plan_for": "medium", "guard_git": True},
     "recording": {"mode": "assisted", "digest_max_chars": 2500},
     # The Stop hook's plain-words check on each reply (plain.py); false for an owner who reads code.
     "chat": {"plain_words": True},

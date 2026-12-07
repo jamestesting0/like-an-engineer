@@ -21,7 +21,8 @@ like-an-engineer/
     merge.py                # the record merger git calls (model.md §18)
     views.py  stats.py      # status, lists, context, trace, impact, reports, guide, digest; lae stats
     check.py                # lae check (model.md §17)
-    hooks.py  sessions.py   # SessionStart / UserPromptSubmit / SessionEnd; transcript readers and condenser
+    hooks.py  sessions.py   # SessionStart / UserPromptSubmit / Stop / SessionEnd; transcript readers and condenser
+    plain.py                # the Stop hook's plain-words check on each reply
     setup.py  init.py       # host install, receipts, backups, allow rule, doctor; lae init and the block
     adopt.py  mapping.py    # survey, history episodes, adoption progress; map freshness and coverage
     playbook.py  studies.py # the project playbook; studies

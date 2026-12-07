@@ -127,6 +127,31 @@ def test_the_plain_words_check_can_be_turned_off_for_an_owner_who_reads_code(rep
     assert hook(repo.root, "stop", {"session_id": "s1", "cwd": str(repo.root), "transcript_path": str(t)}).stdout == ""
 
 
+@pytest.mark.parametrize("command, refused", [
+    ("git revert 8a683d2", True), ("git checkout -- shop/orders.py", True), ("git show HEAD:shop/admin.py > shop/admin.py", True),
+    ("git stash", True), ("git commit --amend -m 'better'", True), ("git push --force", True),
+    ("git status && git diff", False), ("git restore --staged shop/orders.py", False), ("git checkout -b pickup", False),
+    ("lae undo LOG-261207-AB12", False)])
+def test_git_by_hand_that_discards_work_is_refused_pointing_to_lae_undo(repo, command, refused):
+    """S6 on the research codebase: asked to undo a change, the agent ran `git revert` by hand, which took the records
+    and receipts with it; S12's agents restored files with git twice. The instruction block forbids it; now a hook does."""
+    out = hook(repo.root, "pre-tool", {"session_id": "s1", "cwd": str(repo.root), "tool_name": "Bash",
+                                       "tool_input": {"command": command}})
+    if refused:
+        decision = json.loads(out.stdout)["hookSpecificOutput"]
+        assert decision["permissionDecision"] == "deny" and "lae undo" in decision["permissionDecisionReason"]
+    else:
+        assert out.stdout == ""
+
+
+def test_the_git_guard_can_be_turned_off_for_an_owner_who_works_with_git(repo):
+    settings = repo.root / ".lae" / "lae.yaml"
+    settings.write_text(settings.read_text(encoding="utf-8").replace("workflow:\n", "workflow:\n  guard_git: false\n", 1), encoding="utf-8")
+    assert "guard_git: false" in settings.read_text(encoding="utf-8")
+    out = hook(repo.root, "pre-tool", {"session_id": "s1", "cwd": str(repo.root), "tool_name": "Bash", "tool_input": {"command": "git reset --hard"}})
+    assert out.stdout == ""
+
+
 def test_a_problem_screenshot_reaches_the_agent(repo):
     """Trial 2: the owner reported a problem with a screenshot in the web app; the screenshot was saved, but neither
     the inbox, the digest nor the prompt hook named it, so the agent would fix it from the words alone."""
