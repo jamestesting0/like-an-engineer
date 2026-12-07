@@ -171,15 +171,15 @@ function vReport(){
   ${(D.reports || []).length ? `<section class="panel" style="margin-top:22px;max-width:760px">${cardHead('Earlier updates')}<ul class="list">${D.reports.map(x => `<li>${fmtShort(x.date)} · to ${esc(x.to)} by ${esc(x.via)}${x.version !== '—' ? ` · version ${esc(x.version)} was live` : ''}</li>`).join('')}</ul></section>` : ''}</div>`;
 }
 // The section being read is marked in the list beside it as the reader scrolls (aria-current, styled like a selected
-// row): the last one whose top has passed a third of the way down the window, or the last section once the page can
-// scroll no further. A section picked in the list stays marked while the jump's own scrolling runs, even if it is too
+// row): the last one whose top has reached the top of the window (within 80 px: further down, a short section above
+// a longer one would hand the mark on while still on screen), or the last section once the page can scroll no further. A section picked in the list stays marked while the jump's own scrolling runs, even if it is too
 // short to reach that line; the reader's next scroll lets the position decide again.
 let guideJumped = null, guideTick = false;
 function markGuideSection(){
   guideTick = false;
   const nav = document.querySelector('.gnav'); if (!nav) return;
   const secs = [...document.querySelectorAll('.gread .gsect')]; if (!secs.length) return;
-  const line = innerHeight / 3, atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+  const line = 80, atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
   let cur = secs.filter(s => s.getBoundingClientRect().top <= line).at(-1) || secs[0];
   if (atEnd) cur = secs.at(-1);
   const picked = guideJumped && document.getElementById(guideJumped);

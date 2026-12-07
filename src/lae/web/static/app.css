@@ -1274,7 +1274,7 @@ table.reqs tr[data-href]{cursor:pointer}
 /* The guide's own disclosures ("Details", "Earlier milestones", "All words") are compact toggles beside the words
    they open, not full-width rows that read as sections of their own. */
 .gsect details.more:not(.technical-toggle){margin-top:8px}
-.gsect details.more:not(.technical-toggle)>summary{display:inline-flex!important;width:fit-content!important;align-items:center;gap:6px;padding:4px 10px!important;margin-left:-10px!important;font-size:14px;color:var(--ink2)}
+.gsect details.more:not(.technical-toggle)>summary{display:inline-flex!important;width:fit-content!important;align-items:center;gap:6px;padding-block:4px;font-size:15px;color:var(--ink2)}
 .gsect details.more:not(.technical-toggle)>summary::after{margin:0 0 3px 2px}
 .gsect details.more:not(.technical-toggle)[open]>summary::after{margin:3px 0 0 2px}
 .gsect details.more:not(.technical-toggle):has(>summary:hover){background:none}
