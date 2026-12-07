@@ -82,4 +82,4 @@ Look at, and report in plain words:
 - dependency age, backups (`workflow.push`, the remote), renewals in **Accounts and costs**;
 - unmerged branches holding the owner's statements.
 
-Offer `lae verify --recheck` (it runs the project's checks), and propose system plans for real risks. Never run check-ups on your own schedule.
+The reply has one short part for each of these, even when it is "nothing to report": what works (with proof) and what is only built; what is waiting for the owner; risks (backups, unknown reasons, health); and **what in the records may be out of date** (map pages, the playbook, workflows, sessions not written up), each with what you'll do about it ("I'll bring the map pages of the job scripts up to date"). Offer `lae verify --recheck` (it runs the project's checks), and propose system plans for real risks. Never run check-ups on your own schedule.
