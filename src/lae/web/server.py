@@ -140,7 +140,8 @@ class Handler(BaseHTTPRequestHandler):
             body = STATIC.joinpath(*SCRIPTS[url.path]).read_bytes()
             self._send(200, body, "text/css; charset=utf-8" if url.path.endswith(".css") else "text/javascript; charset=utf-8")
         elif url.path == "/api/state":
-            self._send(200, state_body(self.root, store), "application/json; charset=utf-8")
+            from .state import safe_build
+            self._json(200, safe_build(store))
         elif url.path == "/api/version":
             self._json(200, {"v": fingerprint(store)})
         elif url.path == "/api/served":
@@ -232,36 +233,6 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"ok": True} | (message if isinstance(message, dict) else {"message": message}))
 
 
-# The state document, kept while the records and the commit are as they were (the fingerprint the page polls to know
-# when to refresh), for at most STATE_TTL_S so relative dates and unsaved code changes show soon; built once when the
-# server starts, so the owner's first view finds it ready (a project two years in took 0.6 s to build).
-STATE_TTL_S = 30
-_STATE: dict = {"key": None, "at": 0.0, "body": b"", "refreshing": False}
-_STATE_LOCK = threading.Lock()
-
-
-def _rebuild(root: Path, store: Store, key) -> bytes:
-    from .state import safe_build
-    body = json.dumps(safe_build(store), ensure_ascii=False, default=str).encode()
-    with _STATE_LOCK:
-        _STATE.update(key=key, at=time.monotonic(), body=body, refreshing=False)
-    return body
-
-
-def state_body(root: Path, store: Store | None = None) -> bytes:
-    """The state document. Records or commit changed: built now. Unchanged but older than STATE_TTL_S: the kept copy at
-    once, refreshed in the background for the next request (only dates and unsaved code can have moved)."""
-    store = store or Store(Project(root))
-    key = (str(root), fingerprint(store))
-    with _STATE_LOCK:
-        if _STATE["key"] == key:
-            if time.monotonic() - _STATE["at"] >= STATE_TTL_S and not _STATE["refreshing"]:
-                _STATE["refreshing"] = True
-                threading.Thread(target=_rebuild, args=(root, Store(Project(root)), key), daemon=True).start()
-            return _STATE["body"]
-    return _rebuild(root, store, key)
-
-
 def fingerprint(store: Store) -> str:
     """Changes whenever a record changes or a commit lands, so open pages know to refresh."""
     h = hashlib.sha256()
@@ -286,7 +257,6 @@ def serve(root: Path, port: int, token: str) -> None:
                 httpd.shutdown()
                 return
     threading.Thread(target=idle_watch, daemon=True).start()
-    threading.Thread(target=state_body, args=(root,), daemon=True).start()  # ready before the browser asks
     try:
         httpd.serve_forever()
     finally:
