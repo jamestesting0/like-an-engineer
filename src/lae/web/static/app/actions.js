@@ -19,7 +19,8 @@ function toast(msg, undo){ const t = document.getElementById('toast'); t.textCon
 // What the owner says here (an answer, a confirmation, an approval) reaches the main project only when this branch is
 // merged: the first such save on another branch asks first (web-app.md, Another branch), once a visit.
 const SAID_HERE = new Set(['answer', 'self', 'confirm', 'problem', 'agree', 'approve-plan', 'approve-flow', 'ack', 'decision-accept',
-  'workflow-approve', 'study-adopt', 'learn', 'feature-stage']);
+  'workflow-approve', 'study-adopt', 'learn', 'feature-stage', 'takeback', 'withdraw-agree', 'withdraw-plan', 'withdraw-flow',
+  'plan-changes', 'pref', 'playbook']);
 function branchOk(){
   return new Promise(done => {
     const d = document.createElement('dialog'); d.className = 'bdialog';
