@@ -604,7 +604,8 @@ try {
     const secCount = await run(`document.querySelectorAll('#main .gread > .gsect').length`);
     check('phone: the guide names its section on one Sections button, whose list holds every section', gsel.cur === 'How to run it' && gsel.items > 3 && gsel.inView && !gsel.strip && secCount === 1, JSON.stringify(gsel));
     await press('#main .gsel-btn'); await press('#gsecpop [data-guide-sec="g-health"]');
-    await sleep(300);
+    // Windows CI once needed longer than a fixed 300 ms to re-render: wait for the page, up to 3 s.
+    for (let i = 0; i < 30 && await run(`document.querySelector('#main .gsel-cur')?.textContent`) !== 'Risks'; i++) await sleep(100);
     check('…choosing one shows it, names it on the button and puts it in the address', await run(`document.querySelector('#main .gsel-cur')?.textContent`) === 'Risks' && await run(`!!document.querySelector('#main #gs-g-health')`) && await run('location.hash') === '#/guide/g-health');
     await wide();
     await go('#/guide');
