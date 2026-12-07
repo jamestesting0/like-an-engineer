@@ -9,6 +9,7 @@ enough to catch a lookup per record."""
 from __future__ import annotations
 
 import subprocess
+import sys
 import time
 
 import pytest
@@ -54,7 +55,10 @@ def test_two_years_in_the_session_start_digest_stays_short_and_quick(at_project,
     assert len(text) <= at_project().settings["recording"]["digest_max_chars"]
     assert "Live: version 50.0.0" in text  # the newest of fifty releases, found by its tag
     assert git_runs <= 15, git_runs
-    assert elapsed < 0.9, f"session start took {elapsed:.2f} s (budget 0.3 s)"
+    # Windows starts git and opens files several times slower (CI: 1.56 s where a Mac takes 0.29 s); the old
+    # per-requirement scan took 1.85 s on that Mac, so either limit still catches it.
+    limit = 2.7 if sys.platform == "win32" else 0.9
+    assert elapsed < limit, f"session start took {elapsed:.2f} s (budget 0.3 s)"
 
 
 def test_two_years_in_the_web_app_state_builds_within_its_budget(at_project, monkeypatch):
