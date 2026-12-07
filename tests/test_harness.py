@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import SESSION
+from conftest import SESSION, new_log, write_code
 
 
 def hook(root: Path, kind: str, payload, env=None, host: str = "claude-code") -> subprocess.CompletedProcess:
@@ -49,6 +49,23 @@ def test_a_crashed_session_is_reconciled_and_queued(repo):
     ended = [e for e in events(repo) if e["event"] == "ended"]
     assert ended and ended[0]["session_id"] == "crashed" and ended[0]["unexpected"]
     assert "crashed" in repo.lae("session", "list", "--pending")
+
+
+def test_the_next_session_is_told_what_a_cut_off_session_left_and_finishing_it_counts_as_its_work(repo):
+    """Trial 2, S7: a session killed mid-task left an open log entry and changed code. The next session's digest
+    named neither (only the host's own git summary led the agent there), and the session that finished the entry
+    was then listed as never written up."""
+    write_code(repo)
+    log = new_log(repo, "Monday orders are refused", sessions=["claude-code:first"])
+    first = {"event": "started", "session_id": "first", "host": "claude-code", "time": "2026-01-01T09:00:00+01:00"}
+    (repo.root / ".git" / "lae").mkdir(exist_ok=True)
+    (repo.root / ".git" / "lae" / "sessions.jsonl").write_text(json.dumps(first) + "\n", encoding="utf-8")
+    digest = hook(repo.root, "session-start", {"session_id": "second", "cwd": str(repo.root)}).stdout
+    unfinished = next(line for line in digest.splitlines() if line.startswith("Unfinished:"))
+    assert log in unfinished and "shop/orders.py" in unfinished
+    repo.lae("log", "set", log, "--summary", "Orders for a Monday are refused.")
+    assert "claude-code:second" in repo.lae("show", log)
+    assert "second" not in repo.lae("coverage")
 
 
 def test_prompt_hook_tells_the_agent_about_new_owner_actions_once(repo):
@@ -586,6 +603,19 @@ def test_doctor_host_marks_antigravitys_missing_prompt_event_not_applicable(repo
     rows, out = capability(repo, "antigravity")
     assert rows["a message reached the prompt hook"] == "n/a"
     assert "not yet" not in rows.values() and "To complete the check" not in out
+
+
+def test_doctor_host_asks_to_make_codexs_git_folder_writable_only_when_it_isnt(repo):
+    """S8: Codex already ran with full access, and `lae doctor --host codex` still told the person to list the git
+    folder as writable in its settings."""
+    home = Path(repo.root.parent / "home")
+    (home / ".codex").mkdir(parents=True)
+    repo.lae("setup", "--host", "codex")
+    _, out = capability(repo, "codex")
+    assert "writable_roots" in out
+    (home / ".codex" / "config.toml").write_text('sandbox_mode = "danger-full-access"\n', encoding="utf-8")
+    _, out = capability(repo, "codex")
+    assert "writable_roots" not in out
 
 
 def test_cursor_prompt_and_session_end_payloads(repo):

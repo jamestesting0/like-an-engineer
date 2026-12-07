@@ -295,7 +295,24 @@ def by_folder(store) -> dict:
                 "services": services_of(set().union(*[outside[f] for f in code if unit[f] == u] or [set()])),
                 "imports": {b: n for (a, b), n in links.most_common() if a == u},
                 "importedBy": sum(n for (a, b), n in links.items() if b == u)} for u in names}
-    return {"layers": rows, "support": support, "loops": loops, "folders": info}
+    # Folders that import each other often do so through one file nothing imports: a script, such as a database seed
+    # importing the app's services. Named with the folders it alone pulls into the loop, the agent can map it apart;
+    # a folder name doesn't show it (Express trial).
+    imported = {b for targets in edges.values() for b in targets}
+    scripts = []
+    for loop in loops:
+        inside = set(loop)
+        crossing = {a for a, targets in edges.items() if unit.get(a) in inside and a not in imported
+                    and any(unit.get(b) in inside and unit[b] != unit[a] for b in targets)}
+        rest = Counter()
+        for a, targets in edges.items():
+            for b, n in targets.items():
+                if a not in crossing and unit.get(a) in inside and unit.get(b) in inside and unit[a] != unit[b]:
+                    rest[(unit[a], unit[b])] += n
+        still = {u for c in layers(loop, rest)[1] for u in c}
+        freed = sorted({unit[f] for f in crossing} - still, key=loop.index)
+        scripts.append({"files": sorted(f for f in crossing if unit[f] in freed), "freed": freed})
+    return {"layers": rows, "support": support, "loops": loops, "scripts": scripts, "folders": info}
 
 
 def by_folder_text(report: dict) -> str:
@@ -323,9 +340,14 @@ def by_folder_text(report: dict) -> str:
     if report["support"]:
         out.append("  Tests, docs and examples:")
         out += [line(u) for u in report["support"]]
-    for loop in report["loops"]:
-        out.append(f"  These import each other, so they share a layer: {', '.join(loop)}. Say which one the other "
-                   "relies on when you map them.")
+    for loop, script in zip(report["loops"], report["scripts"]):
+        line = f"  These import each other, so they share a layer: {', '.join(loop)}."
+        if script["files"]:
+            files = script["files"]
+            line += (f" {' and '.join(script['freed'])} {'is' if len(script['freed']) == 1 else 'are'} in it only through "
+                     f"{', '.join(files[:3])}{' …' if len(files) > 3 else ''}, which nothing imports (a starting file, a "
+                     f"script or tests): map {'it' if len(files) == 1 else 'them'} apart, as setup, a script or tests.")
+        out.append(line + " Say which folder the other relies on when you map them.")
     return "\n".join(out)
 
 

@@ -291,7 +291,7 @@ def cmd_new(args):
 def cmd_log(args):
     """`lae log set <LOG-ID> …`: fill in a log entry's fields without hand-editing its YAML."""
     from .paths import LaeError
-    from .store import OUTCOMES
+    from .store import OUTCOMES, listed
     store = store_here()
     doc = store.find_doc(args.id)
     if doc.meta.get("kind") != "log":
@@ -318,10 +318,14 @@ def cmd_log(args):
         doc.meta["summary"] = args.summary
     if args.title:
         doc.meta["title"] = args.title
-    doc.save()
     from . import gitops
     from .work import FINISHED, refresh_saved
     saved = gitops.checkpoint_of(store.p.root, args.id, store.p.rel(doc.path))
+    here = current_session(store)
+    if here and not saved and here not in listed(doc.meta.get("sessions")):
+        # A session that finishes another's entry (one cut off mid-task) is part of that write-up.
+        doc.meta["sessions"] = listed(doc.meta.get("sessions")) + [here]
+    doc.save()
     if saved and doc.meta.get("outcome") in FINISHED:
         refresh_saved(store, doc, saved)  # already-saved work: its proof follows the corrected record at once
     given = [name for name, value in lists.items() if value is not None] + \
@@ -560,6 +564,20 @@ def cmd_report(args):
         print(text)
 
 
+def codex_can_write_git(root) -> bool:
+    """Whether Codex's own settings already let it write the project's git folder (full access, or the folder listed
+    as writable), so `lae doctor --host codex` needn't tell the person to add it."""
+    import tomllib
+    from .paths import git_local
+    from .sessions import home
+    try:
+        conf = tomllib.loads((home() / ".codex" / "config.toml").read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return False
+    roots = (conf.get("sandbox_workspace_write") or {}).get("writable_roots") or []
+    return conf.get("sandbox_mode") == "danger-full-access" or str(git_local(root).parent) in roots
+
+
 def cmd_export(args):
     from pathlib import Path
     from .views import export_feature
@@ -603,6 +621,11 @@ def attach_receipt(store, receipt: dict) -> str | None:
         return None
     features = {x for f in (store.feature_of(rid) for rid in receipt["covers"]) if f for x in (f.slug, f.key)}
     open_ = [d for d in store.log if d.meta.get("outcome") == "in-progress" and features & set(listed(d.meta.get("features")))]
+    # An entry already delivering other requirements is other work (Trial 2's S7: a fix for ORD-3 joined the
+    # unfinished ORD-2 email entry); one delivering a covered requirement wins, else one that names none yet.
+    covers = set(receipt["covers"])
+    open_ = ([d for d in open_ if covers & set(listed(d.meta.get("delivers")))]
+             or [d for d in open_ if not listed(d.meta.get("delivers"))])
     if len(open_) != 1:
         return None
     doc = open_[0]
@@ -1085,7 +1108,7 @@ def cmd_doctor(args):
         elif any(state == "not yet" for state, _n in rows):
             print("To complete the check: start a session in the host here, send one message, end the session, run this again."
                   + (" Codex runs the hooks only after you approve them with /hooks." if args.host == "codex" else ""))
-        if args.host == "codex" and root:
+        if args.host == "codex" and root and not codex_can_write_git(root):
             from .paths import git_local
             print("\nCodex's workspace-write sandbox keeps the git folder read-only, so saving checkpoints asks for approval "
                   "each time. To let LAE save them in this project without asking, add its git folder to "
@@ -1543,7 +1566,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--affected", action="store_true")
     s.add_argument("--allow-any", action="store_true")
     s.add_argument("command", nargs=argparse.REMAINDER)
-    s = p("checkpoint", cmd_checkpoint, help="save the work and its record as one git commit")
+    s = p("checkpoint", cmd_checkpoint, help="save the staged code, the log entry and every changed record in .lae/ as one git commit")
     s.add_argument("log_id")
     s.add_argument("--adopt", action="store_true")
     s.add_argument("--no-commit", action="store_true")

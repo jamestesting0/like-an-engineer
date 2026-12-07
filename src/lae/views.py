@@ -693,6 +693,15 @@ def digest(store: Store, host: str = "", session: str = "") -> str:
                           + (f" ({', '.join(hosts)})" if len(hosts) > 1 else ""))
     if cov["commits"]["not_written_up"]:
         unrecorded.append(f"{plural(len(cov['commits']['not_written_up']), 'change')} made outside LAE")
+    unfinished = [f'{d.meta["id"]} "{d.meta.get("title")}"' for d in store.log
+                  if d.meta.get("outcome") == "in-progress" and f"{host}:{session}" not in (d.meta.get("sessions") or [])]
+    if unfinished or cov["unsaved"]:
+        what = (["in progress " + ", ".join(unfinished[:3]) + (f" and {len(unfinished) - 3} more" if len(unfinished) > 3 else "")]
+                if unfinished else []) + \
+               ([f"unsaved changes to {', '.join(cov['unsaved'][:4])}" + (" …" if len(cov["unsaved"]) > 4 else "")]
+                if cov["unsaved"] else [])
+        lines.append("Unfinished: " + "; ".join(what) + ". Look at it before new work (a session may have been cut off): "
+                     "finish and checkpoint it, or ask the owner.")
     if unrecorded:
         lines.append("Not written up: " + "; ".join(unrecorded) + ". Write them up at the next natural handoff, "
                      "after the owner's request (`lae coverage` lists each one).")

@@ -566,3 +566,24 @@ def test_an_app_factory_and_imports_for_types_dont_fold_the_layers_together(repo
     layer = {u: i for i, row in enumerate(report["layers"]) for u in row}
     assert not report["loops"], report["loops"]
     assert layer[above] < layer[below], report["layers"]
+
+
+def test_a_folder_loop_names_the_few_files_that_make_it(repo):
+    """Express trial: a database seed script inside `src/prisma` imports the app's services, which import the
+    database client beside it, so `lae map imports` said the two folders import each other and left the agent to
+    work out why. The report names the script that alone pulls the folder in."""
+    import json
+    code = {"src/app/routes.ts": "import { save } from './service';\nimport { all } from './admin';\nimport { u } from '../lib/util';\nexport const r = save;\n",
+            "src/app/service.ts": "import { db } from '../prisma/client';\nexport const save = () => db;\n",
+            "src/app/admin.ts": "import { db } from '../prisma/client';\nexport const all = () => db;\n",
+            "src/prisma/client.ts": "export const db = 1;\n",
+            "src/prisma/seed.ts": "import { save } from '../app/service';\nsave();\n",
+            "src/lib/util.ts": "export const u = 1;\n"}
+    for path, text in code.items():
+        repo.write(path, text)
+    repo.git("add", *code)
+    report = json.loads(repo.lae("map", "imports", "--json"))
+    assert report["loops"] == [["src/app", "src/prisma"]], report["loops"]
+    assert report["scripts"] == [{"files": ["src/prisma/seed.ts"], "freed": ["src/prisma"]}], report["scripts"]
+    assert "src/prisma is in it only through src/prisma/seed.ts, which nothing imports" in repo.lae("map", "imports")
+

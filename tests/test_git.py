@@ -290,6 +290,16 @@ def test_a_passing_check_joins_the_open_log_entry(repo):
     assert repo.status("ORD-1") == "evidence"
 
 
+def test_a_check_for_one_requirement_never_joins_open_work_on_another(repo):
+    """Trial 2, S7: a fix for one requirement was checked while another requirement's entry was still open; the
+    test result joined that other entry, and the agent had to take it off by hand."""
+    write_code(repo)
+    new_log(repo, "Order email", delivers=["ORD-2"])
+    assert "Added to" not in repo.lae("verify", "--covers", "ORD-1", *check_cmd())
+    mine = new_log(repo, "Order page")
+    assert f"Added to {mine}" in repo.lae("verify", "--covers", "ORD-1", *check_cmd())
+
+
 def test_updating_a_saved_entry_makes_a_record_commit_not_a_second_checkpoint(repo):
     log = deliver(repo)
     repo.lae("log", "set", log, "--summary", "Customers can now order a cake.")
