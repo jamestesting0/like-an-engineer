@@ -83,6 +83,13 @@ def run(store: Store, data: dict) -> str | dict[str, str]:
         if not live:
             raise LaeError("There's nothing to take back.")
         st.retract(store, data["id"], live[-1].split(" ")[0], data.get("why") or "taken back in the web app", owner())
+        # The "It works" still waiting for the agent goes, and the take back takes its place (S9: a check-up reported
+        # an "It works" the owner had taken back).
+        for item in store.inbox:
+            if item.meta.get("status") == "open" and item.meta.get("request") == "works" and item.meta.get("ref") == data["id"]:
+                st.inbox_done(store, item.meta["id"])
+        st.inbox_add(store, "takeback", f"You took back \u201cIt works\u201d: {block.title}", "owner", data["id"])
+        msg = queued
     elif a == "ack":
         st.ack(store, data["id"], owner())
     elif a == "ack-wrong":

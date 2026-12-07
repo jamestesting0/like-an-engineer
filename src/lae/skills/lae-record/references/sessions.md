@@ -23,6 +23,7 @@ They arrive in the digest at the start of a session, or as one line on the owner
 - a reason request → draft the reason, labelled *Agent draft · added later*;
 - a learned item corrected → fix the record it points to;
 - "It works", or a learned item confirmed → nothing to change: say in your reply that you saw it ("you confirmed the order email works");
+- "It works" taken back → it no longer counts; say you saw that, and ask what they saw if a problem is likely;
 - an undo request → say what it would take back and what depends on it, and undo with `lae undo` once that's clear (ask first when it conflicts with something else the owner asked);
 - a study question → `lae study answer`.
 

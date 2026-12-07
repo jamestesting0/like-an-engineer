@@ -189,6 +189,10 @@ def test_every_web_action_reaches_the_agent_even_one_that_needs_nothing(repo):
     run(repo.store(), {"action": "confirm", "id": "ORD-1", "note": "works on my phone"})
     items = _json.loads(repo.lae("inbox", "list", "--json"))["items"]
     assert any(i["request"] == "works" and "It works: A customer can pick a cake (works on my phone)" in i["text"] for i in items), items
+    # Taken back before the agent handled it: the agent hears of the take back, never of a works that no longer stands.
+    run(repo.store(), {"action": "takeback", "id": "ORD-1"})
+    items = _json.loads(repo.lae("inbox", "list", "--json"))["items"]
+    assert [i["request"] for i in items if i["ref"] == "ORD-1"] == ["takeback"], items
 
 
 def test_an_incident_is_saved_even_when_its_checkpoint_is_deferred(server, monkeypatch):
