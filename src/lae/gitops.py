@@ -132,11 +132,12 @@ def commit_dates(root: Path, shas: list[str]) -> dict[str, str]:
 _CHECKPOINTS: dict[tuple[str, str], tuple[dict[str, Commit], dict[str, Commit]]] = {}
 
 
-def _checkpoint_index(root: Path) -> tuple[dict[str, Commit], dict[str, Commit]]:
+def _checkpoint_index(root: Path, commits: list[Commit] | None = None) -> tuple[dict[str, Commit], dict[str, Commit]]:
     """Per history (keyed by HEAD): each log ID's newest commit with its `LAE-Log` trailer, and each file's oldest
     commit that isn't a record commit. Built once: looking each entry up by walking the history made the web app's
-    state take a second at 2,000 entries (Gate B's scale probe)."""
-    commits = history(root)
+    state take a second at 2,000 entries (Gate B's scale probe). A caller holding the history passes it, which saves
+    asking git for HEAD on every lookup."""
+    commits = history(root) if commits is None else commits
     key = (str(root), commits[0].sha if commits else "")
     if key not in _CHECKPOINTS:
         by_log: dict[str, Commit] = {}
@@ -153,10 +154,11 @@ def _checkpoint_index(root: Path) -> tuple[dict[str, Commit], dict[str, Commit]]
     return _CHECKPOINTS[key]
 
 
-def checkpoint_of(root: Path, log_id: str, log_path: str) -> Commit | None:
+def checkpoint_of(root: Path, log_id: str, log_path: str, commits: list[Commit] | None = None) -> Commit | None:
     """The commit that saved a log entry: by its `LAE-Log` trailer, else the first commit containing the file, unless
-    LAE made it as a record commit (those carry records only, so they can't be the work's checkpoint)."""
-    by_log, by_file = _checkpoint_index(root)
+    LAE made it as a record commit (those carry records only, so they can't be the work's checkpoint). `commits`: the
+    history from HEAD, when the caller already has it."""
+    by_log, by_file = _checkpoint_index(root, commits)
     return by_log.get(log_id) or by_file.get(log_path)
 
 

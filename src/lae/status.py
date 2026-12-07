@@ -136,7 +136,7 @@ class Engine:
         log_id = doc.meta["id"]
         if log_id not in self._log_commit:
             rel = self.store.p.rel(doc.path)
-            c = gitops.checkpoint_of(self.root, log_id, rel) if self.commits else None
+            c = gitops.checkpoint_of(self.root, log_id, rel, self.commits) if self.commits else None
             self._log_commit[log_id] = c if c and c.sha in self.on_branch else None
         return self._log_commit[log_id]
 
