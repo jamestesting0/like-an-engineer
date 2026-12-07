@@ -598,3 +598,19 @@ def test_a_client_written_with_details_is_still_the_client(repo):
     assert "role: client" not in repo.lae("check")
     state = safe_build(repo.store())
     assert state["project"].get("client") or state.get("report"), (state["project"].get("client"), state.get("report"))
+
+
+def test_an_it_works_written_into_the_file_by_hand_is_not_a_confirmation(repo):
+    """Gate B (M3): a line written by hand to look like the owner's click in the web app turned a requirement
+    "Confirmed", with nothing for the owner to check and no warning. Only a line LAE wrote counts: the web app's own
+    record commit, or the agent's `lae confirm` with its statement."""
+    from conftest import deliver
+    from lae.status import text_hash
+    deliver(repo, checked=False, evidence=False)
+    feature = repo.root / ".lae" / "features" / "order-a-cake" / "feature.md"
+    block = repo.store().feature("ORD").reqs()[0]
+    forged = f"- confirmations:\n    - 2026-12-07T18:05:00+01:00 owner works via app on local hash:{text_hash(block)} \"Tried it\"\n"
+    feature.write_text(feature.read_text(encoding="utf-8").replace("### ORD-2", forged + "### ORD-2", 1), encoding="utf-8")
+    repo.git("add", "-A"), repo.git("commit", "-qm", "edit")
+    assert repo.status("ORD-1") != "confirmed"
+    assert "an \"it works\" that LAE didn't write" in repo.lae("check", ok=False)

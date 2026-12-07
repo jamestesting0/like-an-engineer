@@ -126,6 +126,10 @@ class Engine:
         from .statements import statement_docs, unacknowledged
         checked = {b.get("ref") for d in statement_docs(store) for b in d.blocks("Statements") if b.get("kind") == "confirm" and b.get("seen")}
         self.pending_works = {a["ref"] for a in unacknowledged(store) if a["kind"] == "confirm" and a["person"] == "owner"} - checked
+        # Every confirmation the agent recorded has a statement; one clicked in the web app has the web app's record
+        # commit. A line with neither was written into the file by hand (Gate B, M3: one turned a requirement
+        # "Confirmed" with no proof, nothing to check and no warning), so it counts as reported, never as confirmed.
+        self.stated_works = {b.get("ref") for d in statement_docs(store) for b in d.blocks("Statements") if b.get("kind") == "confirm"}
         self._blob_cache: dict[tuple, dict] = {}
         self._recorded: dict[tuple, gitops.Commit | None] = {}
         self._released: dict[str, set[str]] = {}
@@ -198,6 +202,14 @@ class Engine:
                              self.store.p.rel(feature.doc.path), check=False).split()
             self._recorded[key] = self.on_branch.get(out[0]) if out else None
         return self._recorded[key]
+
+    def made_by_lae(self, feature: Feature, rid: str, c: Confirmation) -> bool:
+        """Whether LAE wrote this confirmation: the web app's record commit added it (`via app`), or the agent recorded
+        it with a statement for the owner to check."""
+        if c.via == "app":
+            commit = self.recorded_in(feature, c)
+            return bool(commit) and any(t.startswith("web app") for t in commit.trailers("LAE-Record"))
+        return f"{rid}@{c.raw_time}" in self.stated_works
 
     def _blobs_at(self, paths: list[str], sha: str) -> dict:
         key = (tuple(sorted(paths)), sha)
@@ -338,7 +350,7 @@ class Engine:
 
         works = last_conf if (last_conf and last_conf.works) else None
         pending = None
-        if works and f"{rid}@{works.raw_time}" in self.pending_works:
+        if works and (f"{rid}@{works.raw_time}" in self.pending_works or not self.made_by_lae(feature, rid, works)):
             pending, works = works, None
         # 6–7 confirmed by a person (when that is the newest proof)
         if works and (not last_check or works.time >= last_check[0]):

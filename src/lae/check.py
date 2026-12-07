@@ -57,6 +57,13 @@ def run(store: Store, full: bool = False) -> tuple[list[str], list[str]]:
         seen_ids.setdefault(item_id, where)
 
     keys = {}
+    _engine = []
+
+    def engine():
+        if not _engine:
+            from .status import Engine
+            _engine.append(Engine(store))
+        return _engine[0]
     for f in store.features:
         where = store.p.rel(f.doc.path)
         if f.key in keys:
@@ -84,6 +91,10 @@ def run(store: Store, full: bool = False) -> tuple[list[str], list[str]]:
                     errors.append(f"{where}: {b.id} confirmation by `{c.person}`, who isn't in project.md.")
                 if c.via not in CHANNELS:
                     errors.append(f"{where}: {b.id} confirmation via unknown channel `{c.via}`.")
+                if c.works and not c.retracted and not engine().made_by_lae(f, b.id, c):
+                    errors.append(f"{where}: {b.id} has an \"it works\" that LAE didn't write: no web-app save added it and "
+                                  "no statement was recorded for it, so it counts as reported, not confirmed. If the person "
+                                  f"said it, record it with `lae confirm {b.id} works --by … --via …`; otherwise remove the line.")
         for q in f.questions():
             note_id(q.id, where)
             if q.get("status") == "open" and not q.items("options"):
