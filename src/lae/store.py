@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -64,6 +65,12 @@ LOG_TYPES = {"feature", "quality-of-life", "bug-fix", "performance", "refactor",
 OUTCOMES = {"in-progress", "done", "partial", "abandoned", "inconclusive", "no-code-change"}
 STAGES = {"idea", "defining", "agreed", "planned", "building", "paused", "dropped", "done"}
 CHANNELS = {"app", "chat", "email", "call", "message", "in-person"}
+
+
+def is_client(person: dict) -> bool:
+    """Whether a person in project.md is the client. Agents write the role in their own words ("client (owner of
+    Corner Bakery)"), and an exact match missed it in both Gate B S0 runs: the client's questions read as the owner's."""
+    return bool(re.match(r"\s*client\b", str(person.get("role") or ""), re.IGNORECASE))
 
 
 def merge_defaults(defaults: dict, actual: dict) -> dict:

@@ -11,7 +11,7 @@ from .. import gitops, ids
 from ..paths import LaeError, git_snapshot, read_json, read_jsonl
 from ..records import Block, Doc, outside_fences, unquote_all
 from ..status import Engine, parse_confirmation
-from ..store import Store, listed
+from ..store import Store, is_client, listed
 
 TYPE_LABELS = {"feature": "New feature", "quality-of-life": "Improvement", "bug-fix": "Bug fix", "performance": "Speed",
                "refactor": "Tidy-up", "migration": "Data change", "research": "Research", "experiment": "Experiment",
@@ -69,7 +69,7 @@ class People:
     def __init__(self, store: Store):
         from ..statements import unacknowledged
         self.people = store.people()
-        self.client = next((pid for pid, p in self.people.items() if p.get("role") == "client"), None)
+        self.client = next((pid for pid, p in self.people.items() if is_client(p)), None)
         self.acks = unacknowledged(store)
         # Statements the owner hasn't checked yet, by what they're about (`ORD-1@<time>`, `ORD:spec:2`, `ORD-Q1`).
         self.unchecked = {a["ref"] for a in self.acks}
@@ -1273,7 +1273,7 @@ def _build(store: Store) -> dict:
         "live": live,
         "reports": [{"date": local(d.meta.get("sent")), "to": people.name(d.meta.get("to")).capitalize(), "via": d.meta.get("via"),
                      "version": d.meta.get("version") or "—"} for d in store.reports],
-        "report": report_state(store) if any(p.get("role") == "client" for p in store.people().values()) else None,
+        "report": report_state(store) if any(is_client(p) for p in store.people().values()) else None,
         "studies": [study_state(store, d, flows) for d in store.studies],
         "playbook": playbook_state(store, people),
         "lastSeen": web.get("lastSeen"),

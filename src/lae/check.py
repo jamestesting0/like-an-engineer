@@ -44,6 +44,11 @@ def run(store: Store, full: bool = False) -> tuple[list[str], list[str]]:
         return errors, warnings
 
     people = set(store.people()) | {"owner", "agent", "team", "unknown"}
+    from .store import is_client
+    if store.project_doc.meta.get("built_for") == "client" and not any(is_client(p) for p in store.people().values()):
+        errors.append(".lae/project.md: the project is built for a client, but nobody under `people:` has `role: client`, "
+                      "so the web app shows the client's questions and answers as the owner's. Give the client "
+                      "`role: client` (their business goes in `org:`).")
     seen_ids: dict[str, str] = {}
 
     def note_id(item_id: str, where: str) -> None:

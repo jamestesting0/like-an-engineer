@@ -579,3 +579,22 @@ def test_a_record_edited_between_runs_is_read_as_it_now_is(repo):
     records._FRONTMATTER.clear()  # a new run: only the cache on disk remains
     records._DISK_FILE = None
     assert repo.store().feature("ORD").title == "Order a tart"
+
+
+def test_a_client_written_with_details_is_still_the_client(repo):
+    """Gate B (M1): both S0 runs wrote `role: client (owner of Corner Bakery)`; an exact match missed it, so the web
+    app showed the client's questions as the owner's and hid the client update. A client project with no client at
+    all is an error in `lae check`."""
+    import yaml
+    from lae.web.state import safe_build
+    brief = repo.root / ".lae" / "project.md"
+    _, front, body = brief.read_text(encoding="utf-8").split("---\n", 2)
+    meta = yaml.safe_load(front)
+    meta["built_for"] = "client"
+    brief.write_text("---\n" + yaml.safe_dump(meta, sort_keys=False) + "---\n" + body, encoding="utf-8")
+    assert "nobody under `people:` has `role: client`" in repo.lae("check", ok=False)
+    meta["people"].append({"id": "lena", "name": "Lena Brandt", "role": "client (owner of Corner Bakery)", "approves": ["requirements"]})
+    brief.write_text("---\n" + yaml.safe_dump(meta, sort_keys=False) + "---\n" + body, encoding="utf-8")
+    assert "role: client" not in repo.lae("check")
+    state = safe_build(repo.store())
+    assert state["project"].get("client") or state.get("report"), (state["project"].get("client"), state.get("report"))

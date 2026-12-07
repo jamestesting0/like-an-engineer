@@ -11,7 +11,7 @@ from .. import ids, playbook, statements as st, studies, workflows
 from ..paths import LaeError, git, read_json, write_json
 from ..statements import Said
 from ..status import parse_confirmation
-from ..store import Store, create_feature
+from ..store import Store, create_feature, is_client
 from ..work import record_commit, record_files
 
 CHANNELS = {"email", "call", "message", "in-person", "chat"}
@@ -414,7 +414,7 @@ def shown_version(store: Store, key: str, kind: str, data: dict) -> int:
 
 
 def store_client(store: Store) -> str:
-    return next((pid for pid, p in store.people().items() if p.get("role") == "client"), "owner")
+    return next((pid for pid, p in store.people().items() if is_client(p)), "owner")
 
 
 def free_key(store: Store, title: str) -> str:

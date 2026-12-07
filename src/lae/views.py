@@ -13,7 +13,7 @@ from .paths import LaeError, read_jsonl
 from .records import Doc
 from .statements import plan_gaps, unacknowledged
 from .status import WORKING, Engine, feature_chip
-from .store import Store, listed
+from .store import Store, is_client, listed
 
 
 def plural(n: int, one: str, many: str | None = None) -> str:
@@ -57,7 +57,7 @@ def open_questions(store: Store) -> list[tuple]:
 
 def client_questions(store: Store) -> list[tuple]:
     """Open questions for the client. A teammate's question, or one with no `for:`, is the owner's, as the app shows it."""
-    clients = {pid for pid, p in store.people().items() if p.get("role") == "client"}
+    clients = {pid for pid, p in store.people().items() if is_client(p)}
     return [(f, q) for f, q in open_questions(store) if q.get("for") in clients]
 
 
@@ -558,7 +558,7 @@ def last_report_sent(store: Store, by: datetime | None = None) -> Doc | None:
 def report_text(store: Store, for_client: bool, last: Doc | None, data: dict | None = None) -> str:
     from .web.state import short_name
     data = data or report_data(store, last)
-    client = next((p for p in store.people().values() if p.get("role") == "client"), None)
+    client = next((p for p in store.people().values() if is_client(p)), None)
     lines = [f"Hi {short_name(client['name'])}," if (for_client and client) else "Progress report", "",
              f"Here’s where {store.project_doc.meta.get('name')} stands."]
     if data["live"]:
