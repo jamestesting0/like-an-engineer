@@ -20,9 +20,9 @@ SKIP = re.compile(r"(^|/)(node_modules|vendor|dist|build|\.venv|venv|site-packag
 NOTE = ("Found with patterns for common stacks: slash and text commands (interactions.py, discord.py, py-cord), web "
         "routes and pages (Flask, FastAPI, Django, Express, Next.js), command-line commands (click, typer, argparse), "
         "scheduled jobs, buttons and forms, and package scripts. Read the code for anything else people or other "
-        "systems start: message or event handlers, webhooks in other frameworks, queues. Routes show the address their "
-        "own file gives; a prefix added where they're mounted (Flask's url_prefix, Express's app.use('/api', …)) "
-        "isn't, so write the full address on the page.")
+        "systems start: message or event handlers, webhooks in other frameworks, queues. Routes show their full address "
+        "where the prefix they're mounted under is written out (Flask's url_prefix, Express's app.use('/api', …)); "
+        "one built while the app runs isn't, so check an address that looks short and write the full one on the page.")
 
 
 def sources(root: Path, files: list[str] | None = None) -> dict[str, str]:
@@ -163,8 +163,12 @@ def _event(name: str) -> str:
 
 
 def _python(rel: str, text: str, groups_of: dict[str, dict], consts_of: dict[str, dict],
-            used: set[tuple[str, str]]) -> list[dict]:
+            used: set[tuple[str, str]], prefixes: dict[tuple[str, str], str] | None = None) -> list[dict]:
     found: list[dict] = []
+    prefixes = prefixes or {}
+    # A route's blueprint, defined here or imported, and the prefix it's mounted under.
+    mounted = {var: (rel, var) for (source, var) in prefixes if source == rel} | \
+        _imported(rel, text, {source: {var: 1} for (source, var) in prefixes})
     consts = dict(consts_of.get(rel, {}))
     consts |= {local: consts_of[source][name] for local, (source, name) in _imported(rel, text, consts_of).items()}
 
@@ -247,7 +251,8 @@ def _python(rel: str, text: str, groups_of: dict[str, dict], consts_of: dict[str
                 method = method or "GET"
             else:
                 method = "WEBSOCKET" if last == "websocket" else "GET" if last == "api_route" else last.upper()
-            add("route", f"{method} {path}", m.start())
+            prefix = prefixes.get(mounted.get(head), "")
+            add("route", f"{method} {prefix}{path}", m.start(), **({"declared": path} if prefix else {}))
     for m in re.finditer(r"^[ \t]*@(\w+)\.event\s*$", text, re.M):  # discord.py: `@bot.event` over `async def on_…`
         add("event", _event(_def_after(text, m.end()) or "event"), m.start())
     if rel.rsplit("/", 1)[-1] == "urls.py":
@@ -267,12 +272,81 @@ def _python(rel: str, text: str, groups_of: dict[str, dict], consts_of: dict[str
 ROUTER = r"(?:app|router|server|fastify|routes|\w*Router|\w*App)"
 
 
-def _javascript(rel: str, text: str) -> list[dict]:
+def _javascript(rel: str, text: str, prefix: str = "") -> list[dict]:
     found = []
     for m in re.finditer(rf"\b{ROUTER}\.(get|post|put|patch|delete|all)\(\s*[\"'`](/[^\"'`]*)[\"'`]", text):
-        found.append({"kind": "route", "name": f"{m.group(1).upper().replace('ALL', 'ANY')} {m.group(2)}", "file": rel,
-                      "line": _line(text, m.start())})
+        path = m.group(2)
+        found.append({"kind": "route", "name": f"{m.group(1).upper().replace('ALL', 'ANY')} {prefix}{path}", "file": rel,
+                      "line": _line(text, m.start()), **({"declared": path} if prefix else {})})
     return found
+
+
+PREFIX_ARG = re.compile(r"url_prefix\s*=\s*[\"']([^\"']*)[\"']")
+
+
+def _flask_prefixes(python: dict[str, str]) -> dict[tuple[str, str], str]:
+    """Each Flask blueprint mounted under a prefix: (its file, its name) → `/auth`. Set where the blueprint is made
+    (`Blueprint(…, url_prefix=…)`) or, overriding it, where it's registered (`app.register_blueprint(bp, url_prefix=…)`),
+    usually in another file that imports it."""
+    made = {rel: {m.group(1): m for m in re.finditer(r"^[ \t]*(\w+)\s*=\s*(?:flask\.)?Blueprint\(", text, re.M)}
+            for rel, text in python.items()}
+    out = {}
+    for rel, found in made.items():
+        for var, m in found.items():
+            if p := PREFIX_ARG.search(_args(python[rel], m.end() - 1)[0]):
+                out[(rel, var)] = p.group(1).rstrip("/")
+    known = {rel: found for rel, found in made.items() if found}
+    for rel, text in python.items():
+        names = {var: (rel, var) for var in made[rel]} | _imported(rel, text, known)
+        for m in re.finditer(r"\.register_blueprint\(\s*([\w.]+)", text):
+            if (p := PREFIX_ARG.search(_args(text, text.index("(", m.start()))[0])) and m.group(1) in names:
+                out[names[m.group(1)]] = p.group(1).rstrip("/")
+    return out
+
+
+JS_IMPORT = re.compile(r"""(?:\bimport\s+(\w+)[^'"\n]*\bfrom\s*|\b(?:const|let|var)\s+(\w+)\s*=\s*require\(\s*)["'](\.[^"'\n]+)["']""")
+
+
+def _express_prefixes(js: dict[str, str]) -> dict[str, str]:
+    """Each file's routes' prefix from where its router is mounted (`app.use('/api', api)`), along the chain of files
+    mounting each other's routers. A file mounted in two places, or under a prefix built at run time, gets none."""
+    def resolve(rel: str, spec: str) -> str | None:
+        base = "/".join(p for p in (rel.rsplit("/", 1)[0] if "/" in rel else "", spec) if p)
+        parts: list[str] = []
+        for seg in base.split("/"):
+            if seg == "..":
+                if parts:
+                    parts.pop()
+            elif seg not in (".", ""):
+                parts.append(seg)
+        stem = "/".join(parts)
+        return next((stem + x for x in ("", ".ts", ".js", ".mjs", ".tsx", ".jsx", "/index.ts", "/index.js") if stem + x in js), None)
+
+    mounts: dict[str, set[tuple[str, str]]] = {}  # child file → {(parent file, prefix)}
+    for rel, text in js.items():
+        imported = {m.group(1) or m.group(2): f for m in JS_IMPORT.finditer(text) if (f := resolve(rel, m.group(3)))}
+        uses = [(m.group(1) or "", m.group(2)) for m in
+                re.finditer(r"\.use\(\s*(?:[\"'`](/[^\"'`$]*)[\"'`]\s*,\s*)?(?:[\w.]+\s*,\s*)*(\w+)\s*\)", text)]
+        # A router built in this file and mounted under a prefix here (`Router().use('/api', api)`) carries the
+        # file's imported routers with it.
+        local = next((p for p, name in uses if p and name not in imported), "")
+        for p, name in uses:
+            if name in imported:
+                mounts.setdefault(imported[name], set()).add((rel, (p or local).rstrip("/")))
+    prefix: dict[str, str] = {}
+
+    def of(rel: str, seen: frozenset = frozenset()) -> str | None:
+        if rel in prefix:
+            return prefix[rel]
+        parents = mounts.get(rel)
+        if not parents:
+            return ""
+        found = {(of(parent, seen | {rel}) if parent not in seen else None, p) for parent, p in parents}
+        whole = {None if above is None else above + p for above, p in found}
+        prefix[rel] = whole.pop() if len(whole) == 1 and None not in whole else None
+        return prefix[rel]
+    return {rel: p for rel in js if (p := of(rel))}
+
 
 
 def _files_as_routes(rel: str) -> dict | None:
@@ -299,11 +373,13 @@ def find_entry_points(texts: dict[str, str], files: list[str]) -> list[dict]:
                                                        in _imported(rel, text, consts_of).items()})
                  for rel, text in python.items()}
     used: set[tuple[str, str]] = set()
+    flask = _flask_prefixes(python)
+    express = _express_prefixes({rel: text for rel, text in texts.items() if rel.endswith(CODE) and not rel.endswith(".py")})
     for rel, text in texts.items():
         if rel.endswith(".py"):
-            found += _python(rel, text, groups_of, consts_of, used)
+            found += _python(rel, text, groups_of, consts_of, used, flask)
         elif rel.endswith(CODE):
-            found += _javascript(rel, text)
+            found += _javascript(rel, text, express.get(rel, ""))
         elif rel.rsplit("/", 1)[-1] == "package.json":
             try:
                 scripts = json.loads(text).get("scripts") or {}
@@ -337,11 +413,14 @@ def _normal(text: str) -> str:
 
 
 def is_named(entry: dict, text: str) -> bool:
-    key = _normal(_key(entry))
-    # A route is declared without the prefix it's mounted under (Flask's `url_prefix`, Express's `app.use('/api', …)`),
-    # so a page that writes its full address (`/api/articles`) names it too.
-    prefix = r"(?:/[^\s/]+)*" if key.startswith("/") and len(key) > 1 else ""
-    return bool(re.search(rf"(?<![\w/-]){prefix}{re.escape(key)}(?![\w-])", text))
+    keys = {_normal(_key(entry))} | ({_normal(entry["declared"])} if entry.get("declared") else set())
+    # A route's prefix may be added where it's mounted in ways LAE doesn't read, so a page that writes a longer
+    # address (`/api/articles`) names it too; one written before LAE read the prefix (`/articles`) still does.
+    for key in keys:
+        prefix = r"(?:/[^\s/]+)*" if key.startswith("/") and len(key) > 1 else ""
+        if re.search(rf"(?<![\w/-]){prefix}{re.escape(key)}(?![\w-])", text):
+            return True
+    return False
 
 
 # Who starts an entry point, the order a part page lists them in: commands people use (and the buttons and forms they

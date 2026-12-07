@@ -670,6 +670,41 @@ def test_routes_under_a_mount_prefix_and_flask_commands_are_named_as_people_type
     assert "flask translate init" not in out, out
 
 
+FLASK_MOUNTED = {
+    "app/__init__.py": "from flask import Flask\n\n\ndef create_app():\n    app = Flask(__name__)\n"
+                       "    from app.auth import bp as auth_bp\n    app.register_blueprint(auth_bp, url_prefix='/auth')\n"
+                       "    from app.main import bp as main_bp\n    app.register_blueprint(main_bp)\n    return app\n",
+    "app/auth/__init__.py": "from flask import Blueprint\nbp = Blueprint('auth', __name__)\n",
+    "app/auth/routes.py": "from app.auth import bp\n\n\n@bp.route('/login')\ndef login():\n    ...\n",
+    "app/main/__init__.py": "from flask import Blueprint\nbp = Blueprint('main', __name__)\n",
+    "app/main/routes.py": "from app.main import bp\n\n\n@bp.route('/')\ndef index():\n    ...\n",
+    "app/admin.py": "from flask import Blueprint\nbp = Blueprint('admin', __name__, url_prefix='/admin/')\n\n\n"
+                    "@bp.route('/orders')\ndef orders():\n    ...\n"}
+EXPRESS_MOUNTED = {
+    "src/main.ts": "import express from 'express';\nimport routes from './routes';\nconst app = express();\n"
+                   "app.use(routes);\napp.get('/', (req, res) => res.json({}));\n",
+    "src/routes.ts": "import { Router } from 'express';\nimport articles from './articles/articles.controller';\n"
+                     "import shop from './shop';\nconst api = Router().use(articles);\n"
+                     "export default Router().use('/api', api).use('/shop', shop);\n",
+    "src/articles/articles.controller.ts": "const router = Router();\nrouter.get('/articles', list);\nexport default router;\n",
+    "src/shop.js": "const router = express.Router();\nrouter.post('/orders', save);\nmodule.exports = router;\n"}
+
+
+@pytest.mark.parametrize("code, full", [
+    (FLASK_MOUNTED, {"GET /auth/login", "GET /", "GET /admin/orders"}),
+    (EXPRESS_MOUNTED, {"GET /api/articles", "POST /shop/orders", "GET /"})], ids=["Flask", "Express"])
+def test_a_route_is_listed_at_the_address_its_mount_prefix_gives_it(repo, code, full):
+    """Map trials: `lae map entrypoints` listed `/login` and `/articles` though people reach them at `/auth/login` and
+    `/api/articles`; each agent had to find the prefix by hand. A page that wrote the short address still names it."""
+    add(repo, code)
+    found = {e["name"]: e for e in json.loads(repo.lae("map", "entrypoints", "--json"))["entrypoints"] if e["kind"] == "route"}
+    assert set(found) == full, sorted(found)
+    part_page(repo, "site", ["app/**", "src/**"], can_do="- `GET /login` — signs someone in (Anyone)\n"
+                                                         "- `GET /articles` — lists the articles (Anyone)\n")
+    found = {e["name"]: e for e in json.loads(repo.lae("map", "entrypoints", "--json"))["entrypoints"]}
+    assert found.get("GET /auth/login", found.get("GET /api/articles"))["named"]
+
+
 def test_a_link_to_a_tutorial_isnt_a_secret_and_a_tests_file_counts_as_tests(tmp_path):
     """The survey called a README holding the link text "flask-mega-tutorial-part-i-hello-world" a secret (it holds
     "sk-mega-tutorial…"), and counted no tests in a project whose tests sit in one `tests.py`."""
