@@ -1726,6 +1726,8 @@ def test_the_guides_where_things_go_keeps_an_areas_note_apart_from_its_paths(rep
     repo.write(".lae/map/parts/orders.md", "---\nkind: part\nid: orders\ntitle: Orders\nrole: internal\n"
                "summary: Takes orders, sends the email, and keeps the list.\npaths: ['shop/**']\ndepends_on: []\n---\n")
     doc = playbook.draft(repo.store())
+    doc.meta["summary"] = "Agents follow the shop's rules."
+    doc.save()
     playbook.set_status(repo.store(), doc.meta["id"], "approved")
     playbook.apply(repo.store(), doc.meta["id"])
     row = next(r for r in build(repo.store())["playbook"]["where"] if r[0] == "Orders")

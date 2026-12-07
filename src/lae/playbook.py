@@ -168,7 +168,7 @@ def draft(store: Store) -> Doc:
     folder = store.lae / "playbook" / "proposals"
     diff = "\n".join(difflib.unified_diff(current.splitlines(), proposed.splitlines(), "current", "proposed", lineterm=""))
     doc = Doc(folder / f"{pb_id}.md", {"id": pb_id, "kind": "playbook-proposal", "status": "open", "created": ids.now_iso(),
-                                       "summary": "Edit this line: what changes for the owner, in one plain sentence."},
+                                       "summary": PLACEHOLDER},
               # Fenced, so the proposal's own `##` headings stay part of it and don't become sections of this file.
               ["## Proposed section", "", FENCE + "markdown", proposed, FENCE, "", "## Changes", "", "```diff", diff, "```"])
     doc.save()
@@ -220,10 +220,18 @@ def apply(store: Store, pb_id: str) -> str:
     return pb_id
 
 
+PLACEHOLDER = "Edit this line: what changes for the owner, in one plain sentence."
+
+
 def set_status(store: Store, pb_id: str, status: str, why: str = "") -> Doc:
     doc = next((d for d in proposals(store) if d.meta["id"] == pb_id), None)
     if not doc:
         raise LaeError(f"No playbook proposal {pb_id}.")
+    if status == "approved" and str(doc.meta.get("summary") or "").strip() in ("", PLACEHOLDER):
+        # The owner says yes to what the summary tells them: an unedited draft told them nothing (and its placeholder
+        # became the playbook's commit message).
+        raise LaeError(f"{pb_id}'s summary is still the draft's placeholder. Write what changes for the owner in one "
+                       "plain sentence (its `summary:`), show them, then record their yes.")
     doc.meta["status"] = status
     if why:
         doc.meta["reason"] = why

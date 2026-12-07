@@ -200,6 +200,10 @@ def test_the_owners_yes_to_a_playbook_change_is_kept_with_their_words_and_can_be
     from lae.statements import dispute, unacknowledged
     pb = playbook.draft(repo.store()).meta["id"]
     assert "--by" in repo.lae("playbook", "approve", pb, ok=False)
+    # S12: an unedited draft's placeholder summary was approved and became the playbook's commit message.
+    assert "placeholder" in repo.lae("playbook", "approve", pb, "--by", "owner", *SESSION, ok=False)
+    path = next((repo.root / ".lae/playbook/proposals").glob(f"{pb}*.md"))
+    path.write_text(path.read_text(encoding="utf-8").replace(playbook.PLACEHOLDER, "Agents now follow two house rules."), encoding="utf-8")
     repo.lae("playbook", "approve", pb, "--by", "owner", *SESSION)
     mine = [b for b in unacknowledged(repo.store()) if b["kind"] == "playbook-approve"]
     assert len(mine) == 1 and mine[0]["ref"] == pb and mine[0]["quote"]
@@ -216,6 +220,8 @@ def test_applying_the_playbook_commits_only_the_playbook(repo):
     repo.write("shop/wip.py", "unfinished = True\n")
     repo.git("add", "shop/wip.py")
     doc = playbook.draft(repo.store())
+    doc.meta["summary"] = "Agents follow the shop's rules."
+    doc.save()
     playbook.set_status(repo.store(), doc.meta["id"], "approved")
     # Records the agent is still writing: applying committed the whole .lae folder, these included.
     feature = repo.root / ".lae/features/order-a-cake/feature.md"
@@ -277,6 +283,8 @@ def test_an_applied_playbook_contains_the_whole_proposal(repo):
     repo.lae("rule", "propose", "Prices are stored in cents", "--source", "code shop/orders.py", "--plain", "Prices are kept as whole cents, so totals never round wrongly")
     repo.lae("rule", "adopt", "RULE-1", "--by", "owner", *SESSION)
     doc = playbook.draft(repo.store())
+    doc.meta["summary"] = "Agents follow the shop's rules."
+    doc.save()
     playbook.set_status(repo.store(), doc.meta["id"], "approved")
     playbook.apply(repo.store(), doc.meta["id"])
     agents = (repo.root / "AGENTS.md").read_text(encoding="utf-8")
