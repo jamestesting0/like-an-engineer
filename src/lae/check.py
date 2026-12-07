@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import re
 
 from . import gitops, ids
@@ -102,10 +104,17 @@ def run(store: Store, full: bool = False) -> tuple[list[str], list[str]]:
         # One that git has seen (another branch, an undo, a rewind) isn't lost; only one that never reached git is.
         seen = git(store.p.root, "log", "--all", "--reflog", "--format=", "--name-only", "--", ".lae/evidence", check=False)
         gone = [g for g in gone if f"/{g}.json" not in seen]
+    lost_file = store.lae / "evidence" / "lost.json"
+    known_lost = {x["id"]: x for x in json.loads(lost_file.read_text(encoding="utf-8"))} if lost_file.is_file() else {}
+    for x in known_lost.values():
+        warnings.append(f"{x['id']}: a test run's receipt is recorded as lost ({x.get('why')}).")
+    gone = [g for g in gone if g not in known_lost]
     if gone:
         errors.append(f"{plural(len(gone), 'test run')} lost {'its' if len(gone) == 1 else 'their'} receipt "
                       f"({', '.join(gone[:5])}): receipts are evidence, a failed run too. Put {'it' if len(gone) == 1 else 'them'} "
-                      "back with `git checkout -- .lae/evidence` if committed, otherwise run the check again; never delete one.")
+                      "back with `git checkout -- .lae/evidence` if committed; never delete one. If it can't be found, run "
+                      "the check again for new evidence, tell the owner, and record what happened with `lae receipt lost "
+                      "<EV-ID> --why \"<what happened>\"` (it is then listed as lost, not as an error).")
     for r in store.receipts:
         if str(r.get("cwd", ".")).startswith(("/", "..")):
             errors.append(f"{r['id']}: the receipt's folder leaves the project.")

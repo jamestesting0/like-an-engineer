@@ -724,6 +724,25 @@ def incident_open_items(store, log_id: str) -> list[str]:
     return items
 
 
+def cmd_receipt(args):
+    """A receipt that is gone for good, with what happened: kept beside the receipts, so `lae check` lists it as lost
+    instead of an error nothing can clear (S10, S14: receipts removed outside the agent's work)."""
+    from . import ids
+    from .paths import LaeError, write_json
+    store = store_here()
+    output = store.p.local / "evidence" / f"{args.id}.txt"
+    if store.receipt(args.id):
+        raise LaeError(f"{args.id} has its receipt; nothing is lost.")
+    if not output.is_file():
+        raise LaeError(f"No test run {args.id} on this computer.")
+    path = store.lae / "evidence" / "lost.json"
+    lost = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+    lost = [x for x in lost if x["id"] != args.id] + [{"id": args.id, "why": args.why, "at": ids.now_iso()}]
+    write_json(path, lost)
+    committed(store, [path], f"receipt {args.id} lost")
+    print(f"Recorded {args.id} as lost: {args.why}")
+
+
 def cmd_allow_once(args):
     from .work import allow_once
     allow_once(store_here(), args.path, args.by)
@@ -1652,6 +1671,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("log_id")
     s.add_argument("--adopt", action="store_true")
     s.add_argument("--no-commit", action="store_true")
+    s = p("receipt", cmd_receipt, help="record that a test run's receipt is gone for good, and what happened")
+    s.add_argument("action", choices=["lost"])
+    s.add_argument("id")
+    s.add_argument("--why", required=True)
     s = p("allow-once", cmd_allow_once, help="let the next checkpoint include one refused file")
     s.add_argument("path")
     s.add_argument("--by", required=True)

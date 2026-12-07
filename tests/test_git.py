@@ -985,6 +985,19 @@ def test_an_incident_waiting_in_the_inbox_asks_first_for_the_way_back(repo):
         assert "Change nothing live until they say yes" in out
 
 
+def test_a_receipt_gone_for_good_can_be_recorded_as_lost_with_what_happened(repo):
+    """S10 and S14: a receipt removed outside the agent's work stayed an error nothing could clear; running the check
+    again made new evidence but not the error go away."""
+    write_code(repo)
+    ev = repo.lae("verify", "--covers", "ORD-1", *check_cmd()).split(":")[0]
+    receipt = next((repo.root / ".lae" / "evidence").rglob(f"{ev}.json"))
+    receipt.unlink()  # never committed, so git can't bring it back
+    assert "lost its receipt" in repo.lae("check", ok=False)
+    out = repo.lae("receipt", "lost", receipt.stem, "--why", "the trial harness reset the project")
+    check = repo.lae("check")
+    assert "lost its receipt" not in check and "recorded as lost (the trial harness reset the project)" in check, (out, check)
+
+
 def test_a_receipt_on_another_branch_is_not_lost(repo):
     """S14's fourth run: after the history was rewound, `lae check` called receipts on the old line of work lost."""
     deliver(repo)
