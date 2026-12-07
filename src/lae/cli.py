@@ -648,7 +648,17 @@ def cmd_checkpoint(args):
             print(f"{c.sha[:7]} {c.time:%Y-%m-%d %H:%M} {c.subject} ({', '.join(c.trailers('LAE-Log'))})")
         return
     sha = checkpoint(store, args.log_id, adopt=args.adopt, no_commit=args.no_commit)
-    print(f"Saved checkpoint {sha[:7]}." if sha else "Stamped (not committed: checkpoints are off or --no-commit).")
+    from . import gitops
+    saved_before = sha and gitops.git(store.p.root, "log", "-1", "--format=%(trailers:key=LAE-Record,valueonly)", sha).strip()
+    if saved_before:
+        # A saved entry's record changed: say so, and what is still unsaved, rather than "Saved checkpoint" (S12: the
+        # agent told the owner its work was saved when only the record was).
+        unsaved = [f for f in gitops.unstaged_changes(store.p.root) + gitops.staged_files(store.p.root) if not f.startswith(".lae/")]
+        print(f"Updated the record of {args.log_id} ({sha[:7]}); its work was saved earlier."
+              + (f" Not saved by this: {', '.join(sorted(set(unsaved))[:8])} (another piece of work's, or stage them "
+                 "and save a new entry)." if unsaved else ""))
+    else:
+        print(f"Saved checkpoint {sha[:7]}." if sha else "Stamped (not committed: checkpoints are off or --no-commit).")
     open_items = incident_open_items(store, args.log_id)
     if open_items:
         print("Before this incident is closed: " + "; ".join(open_items) + ".")

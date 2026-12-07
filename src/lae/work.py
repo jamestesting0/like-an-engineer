@@ -432,15 +432,43 @@ def release(store: Store, version: str, place: str, verified_by: str | None, log
         raise LaeError(f"The tag {tag} already exists.")
     if verified_by and not store.receipt(verified_by):
         raise LaeError(f"No evidence receipt {verified_by}.")
+    carried = released_work(store, root)  # before this release's own entry exists
     doc = create_dated(store, "LOG", "log", f"Version {version.lstrip('v')} went live",
                        {"kind": "log", "type": ["release"], "outcome": "done", "origin": "work",
                         "summary": f"Version {version.lstrip('v')} is live ({place}).", "features": [], "delivers": [],
                         "checked": [], "evidence": [verified_by] if verified_by else [], "started": ids.now_iso(),
                         "release": {"place": place, "tag": tag, "verified": verified_by or None, "follows": log_id}},
                        LOG_SECTIONS, monthly=True)
+    doc.set_section("What changed", carried)
+    receipt = store.receipt(verified_by) if verified_by else None
+    doc.set_section("How it was checked", f"Checked on {place} after it went up: {receipt.get('summary') or verified_by}."
+                    if receipt else f"Not checked on {place} yet.")
+    doc.save()
     record_commit(store, [doc.path], f"release {tag}")
     git(root, "tag", "-a", tag, "-m", f"Release {tag} ({place})")
     return doc
+
+
+def released_work(store: Store, root) -> str:
+    """What this release carries: the pieces of work saved since the last release, by title (S14: the release's own
+    entry said nothing, so it read as empty beside the incident it closed)."""
+    last = [(d.meta.get("release") or {}).get("tag") for d in store.log if (d.meta.get("release") or {}).get("tag")]
+    since = git(root, "rev-parse", "-q", "--verify", f"refs/tags/{last[-1]}^{{commit}}", check=False).strip() if last else ""
+    titles = []
+    for c in gitops.history(root):
+        if c.sha == since:
+            break
+        for log_id in c.trailers("LAE-Log"):
+            try:
+                title = store.find_doc(log_id).meta.get("title") or log_id
+            except LaeError:
+                continue
+            if title not in titles:
+                titles.append(title)
+    if not titles:
+        return "No new piece of work since the last release; the same version went up again."
+    shown = "\n".join(f"- {t}" for t in titles[:15])
+    return f"What went live{' since the last release' if last else ''}:\n{shown}" + (f"\n- and {len(titles) - 15} more" if len(titles) > 15 else "")
 
 
 def push(store: Store, yes_public: bool = False) -> str:

@@ -184,7 +184,9 @@ def _checkpoint_index(root: Path, commits: list[Commit] | None = None) -> tuple[
                 by_log.setdefault(log_id, c)
         by_file: dict[str, Commit] = {}
         for c in reversed(commits):  # oldest first
-            if not c.trailers("LAE-Record"):
+            # Another entry's checkpoint carries this entry's record along (a checkpoint commits every changed
+            # record) but isn't its save: S12 took one for it, and the entry's own code went unsaved.
+            if not c.trailers("LAE-Record") and not c.trailers("LAE-Log"):
                 for f in c.files:
                     by_file.setdefault(f, c)
         _CHECKPOINTS.clear()
@@ -194,7 +196,7 @@ def _checkpoint_index(root: Path, commits: list[Commit] | None = None) -> tuple[
 
 def checkpoint_of(root: Path, log_id: str, log_path: str, commits: list[Commit] | None = None) -> Commit | None:
     """The commit that saved a log entry: by its `LAE-Log` trailer, else the first commit containing the file, unless
-    LAE made it as a record commit (those carry records only, so they can't be the work's checkpoint). `commits`: the
+    LAE made it as a record commit or another entry's checkpoint (those carry it along, so they aren't its save). `commits`: the
     history from HEAD, when the caller already has it."""
     by_log, by_file = _checkpoint_index(root, commits)
     return by_log.get(log_id) or by_file.get(log_path)

@@ -346,10 +346,30 @@ def test_files_running_the_code_makes_never_block_a_checkpoint_or_get_into_one(r
 def test_updating_a_saved_entry_makes_a_record_commit_not_a_second_checkpoint(repo):
     log = deliver(repo)
     repo.lae("log", "set", log, "--summary", "Customers can now order a cake.")
-    repo.lae("checkpoint", log)
+    repo.write("shop/other.py", "x = 1\n")
+    out = repo.lae("checkpoint", log)
     assert "LAE-Record:" in repo.git("log", "-1", "--format=%B")
+    # Said as what it is, with what it left unsaved (S12: "saved" was reported for a records-only commit).
+    assert "Updated the record of" in out and "Not saved by this: shop/other.py" in out and "Saved checkpoint" not in out
     checkpoints = repo.git("log", "--format=%(trailers:key=LAE-Log,valueonly)").split()
     assert checkpoints.count(log) == 1
+
+
+def test_an_entry_carried_along_in_another_checkpoint_is_not_taken_as_saved(repo):
+    """S12's fourth run: the next request's entry, still in progress, went into the first request's checkpoint (a
+    checkpoint commits every changed record). Its own checkpoint, code changed but not staged, was then taken for an
+    update of an already saved entry: LAE made a records-only commit and said "Saved checkpoint"."""
+    from conftest import set_log
+    later = new_log(repo, "Order email")
+    deliver(repo)
+    repo.write("shop/orders.py", "def summary(cake):\n    return f'{cake} ordered, email sent'\n")
+    set_log(repo, later, outcome="done", delivers=["ORD-2"])
+    out = repo.lae("checkpoint", later, ok=False)
+    assert "Nothing is staged" in out and "shop/orders.py" in out
+    repo.git("add", "shop")
+    repo.lae("checkpoint", later)
+    assert later in repo.git("log", "-1", "--format=%(trailers:key=LAE-Log,valueonly)")
+    assert "shop/orders.py" in repo.git("show", "--stat", "--format=", "HEAD")
 
 
 def test_a_decision_reason_given_in_words_is_kept_as_the_reason(repo):
@@ -992,3 +1012,15 @@ def test_a_history_kept_between_runs_is_read_again_once_it_was_rewritten(repo):
     repo.git("add", "more.txt")
     repo.git("commit", "-qm", "Second note")
     assert [c.subject for c in new_run()[:2]] == ["Second note", "The note, renamed"]
+
+
+def test_a_release_entry_says_what_went_live(repo):
+    """S14's fifth run: the release's own entry had every section empty, so on its own it said nothing."""
+    deliver(repo, title="Order page")
+    out = repo.lae("release", "1.0.0", "--place", "live")
+    entry = next(d for d in repo.store().log if (d.meta.get("release") or {}).get("tag") == "v1.0.0")
+    assert "- Order page" in entry.section("What changed") and "Not checked on live yet" in entry.section("How it was checked"), out
+    deliver(repo, rid="ORD-2", title="Order email")
+    repo.lae("release", "1.0.1", "--place", "live")
+    second = next(d for d in repo.store().log if (d.meta.get("release") or {}).get("tag") == "v1.0.1")
+    assert "- Order email" in second.section("What changed") and "Order page" not in second.section("What changed")
