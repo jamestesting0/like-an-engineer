@@ -933,10 +933,10 @@ def test_history_reads_when_the_work_was_written_and_leaves_laes_own_commits_out
 
 def test_a_receipt_deleted_by_hand_is_caught(repo):
     """S14: the agent deleted the receipt of a live check it didn't like; receipts are evidence, a failed run too."""
-    deliver(repo)
-    receipt = next((repo.root / ".lae/evidence").rglob("EV-*.json"))
-    receipt.unlink()
-    assert f"lost its receipt ({receipt.stem})" in repo.lae("check", ok=False)
+    write_code(repo)
+    ev = repo.lae("verify", "--covers", "ORD-1", *check_cmd()).split(":")[0]
+    next((repo.root / ".lae/evidence").rglob(f"{ev}.json")).unlink()  # never committed: nothing else would know
+    assert f"lost its receipt ({ev})" in repo.lae("check", ok=False)
 
 
 def test_saving_an_incident_says_what_it_still_needs(repo):
@@ -952,3 +952,11 @@ def test_saving_an_incident_says_what_it_still_needs(repo):
                     "## How we'll stop it happening again\nA test now checks the page.\n"), encoding="utf-8")
     repo.lae("release", "1.0.1", "--place", "live", "--log", log_id)
     assert incident_open_items(repo.store(), log_id) == []
+
+
+def test_a_receipt_on_another_branch_is_not_lost(repo):
+    """S14's fourth run: after the history was rewound, `lae check` called receipts on the old line of work lost."""
+    deliver(repo)
+    repo.git("branch", "-q", "elsewhere")
+    repo.git("reset", "-q", "--hard", repo.git("rev-parse", "HEAD~1").strip())
+    assert "lost" not in repo.lae("check")

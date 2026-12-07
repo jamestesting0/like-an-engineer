@@ -99,6 +99,10 @@ def run(store: Store, full: bool = False) -> tuple[list[str], list[str]]:
     outputs = sorted((store.p.local / "evidence").glob("EV-*.txt")) if (store.p.local / "evidence").is_dir() else []
     gone = [o.stem for o in outputs if o.stem not in receipt_ids]
     if gone:
+        # One that git has seen (another branch, an undo, a rewind) isn't lost; only one that never reached git is.
+        seen = git(store.p.root, "log", "--all", "--reflog", "--format=", "--name-only", "--", ".lae/evidence", check=False)
+        gone = [g for g in gone if f"/{g}.json" not in seen]
+    if gone:
         errors.append(f"{plural(len(gone), 'test run')} lost {'its' if len(gone) == 1 else 'their'} receipt "
                       f"({', '.join(gone[:5])}): receipts are evidence, a failed run too. Put {'it' if len(gone) == 1 else 'them'} "
                       "back with `git checkout -- .lae/evidence` if committed, otherwise run the check again; never delete one.")
