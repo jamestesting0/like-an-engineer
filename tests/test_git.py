@@ -901,3 +901,23 @@ def test_answers_kept_between_page_loads_follow_every_change_to_the_repository(r
     repo.write("shop/menu.py", "MENU = ['tart']\n")
     repo.git("add", "-A")
     assert staged() != was and gitops.blobs(root, ["shop/menu.py"])["shop/menu.py"] in staged()
+
+
+def test_history_reads_when_the_work_was_written_and_leaves_laes_own_commits_out(repo):
+    """Gate B: on an adopted project whose history had been rebased, every episode read 2024-2025 for work done in
+    2017 and 2023, and the last episode took in LAE's own setup commit, ending "today"."""
+    import json, os
+    from lae import gitops
+    for i, (written, moved) in enumerate([("2017-03-01T10:00:00", "2024-05-01T10:00:00"),
+                                          ("2017-03-02T10:00:00", "2024-05-01T10:00:01")]):
+        repo.write(f"old{i}.txt", "x\n")
+        repo.git("add", f"old{i}.txt")
+        env = {**os.environ, "GIT_AUTHOR_DATE": written, "GIT_COMMITTER_DATE": moved}
+        import subprocess
+        subprocess.run(["git", "commit", "-qm", f"Old work {i}"], cwd=repo.root, env=env, check=True)
+    gitops._KNOWN.clear()
+    eps = json.loads(repo.lae("history", "git", "--json"))
+    eps = eps.get("episodes", eps) if isinstance(eps, dict) else eps
+    assert all(not e["to"].startswith("2024") for e in eps), eps
+    assert any(e["from"] == "2017-03-01" for e in eps), eps
+    assert not any("LAE" in s for e in eps for s in e["subjects"]), eps

@@ -33,6 +33,9 @@ class Commit:
     message: str
     files: list[str] = field(default_factory=list)
     author: str = ""
+    # When the work was first written (`%aI`): a rebase or cherry-pick moves `time`, the commit date, to the day it
+    # ran, so history of work done before LAE reads from this (Gate B: 2017 work shown as 2024).
+    written: datetime | None = None
 
     @property
     def subject(self) -> str:
@@ -55,16 +58,17 @@ def has_head(root: Path) -> bool:
     return bool(head_commit(root))
 
 
-LOG_FORMAT = "--format=%x1e%H%x1f%P%x1f%cI%x1f%an%x1f%B%x1d"
+LOG_FORMAT = "--format=%x1e%H%x1f%P%x1f%cI%x1f%aI%x1f%an%x1f%B%x1d"
 
 
 def _commits(out: str) -> tuple[Commit, ...]:
     commits = []
     for chunk in out.split("\x1e")[1:]:
         head_part, _, files_part = chunk.partition("\x1d")
-        sha, parents, when, author, message = head_part.split("\x1f", 4)
+        sha, parents, when, written, author, message = head_part.split("\x1f", 5)
         files = [line for line in files_part.splitlines() if line.strip()]
-        commits.append(Commit(sha, parents.split(), datetime.fromisoformat(when), message.strip(), files, author))
+        commits.append(Commit(sha, parents.split(), datetime.fromisoformat(when), message.strip(), files, author,
+                              datetime.fromisoformat(written)))
     return tuple(commits)
 
 
@@ -104,12 +108,13 @@ _KNOWN: dict[tuple[str, str], tuple[str, str]] = {}  # a commit, once git knows 
 
 
 def known_commits(root: Path, shas: list[str]) -> dict[str, tuple[str, str]]:
-    """Each of these shas (short or full) that names a commit, with its full sha and when it was made (`%cI`), in
-    one git run for those not found before. Anything else that looks like a sha is left out."""
+    """Each of these shas (short or full) that names a commit, with its full sha and when its work was written (`%aI`:
+    a rebase moves the commit date, not this), in one git run for those not found before. Anything else that looks
+    like a sha is left out."""
     wanted = sorted(set(shas))
     todo = [sha for sha in wanted if (str(root), sha) not in _KNOWN]
     if todo:
-        out = git(root, "log", "--no-walk=unsorted", "--ignore-missing", "--format=%H %cI", *todo, check=False,
+        out = git(root, "log", "--no-walk=unsorted", "--ignore-missing", "--format=%H %aI", *todo, check=False,
                   steady="refs")
         found = [line.split(" ", 1) for line in out.splitlines() if " " in line]
         for sha in todo:
@@ -120,7 +125,7 @@ def known_commits(root: Path, shas: list[str]) -> dict[str, tuple[str, str]]:
 
 
 def commit_dates(root: Path, shas: list[str]) -> dict[str, str]:
-    """When each of these commits was made (`%cI`), by the sha as given; those that name no commit are left out."""
+    """When each of these commits' work was written (`%aI`), by the sha as given; those that name no commit are left out."""
     return {sha: when for sha, (_full, when) in known_commits(root, shas).items()}
 
 

@@ -236,9 +236,12 @@ def episodes(root: Path, since: str | None = None, target: int | None = None) ->
     before the next commit. The highest-scoring boundaries split the history into about `target` episodes
     (by default one per 15 commits, between 1 and 40), so a long history stays something one can write up.
     """
-    commits = list(reversed(gitops.history(root)))
+    # LAE's own commits aren't the project's history; the work's dates are when it was written, not when a rebase
+    # last moved it (Gate B, m1).
+    commits = [c for c in reversed(gitops.history(root)) if not any(c.trailers(t) for t in LAE_TRAILERS)]
+    when = lambda c: c.written or c.time
     if since:
-        commits = [c for c in commits if c.time.date().isoformat() >= since]
+        commits = [c for c in commits if when(c).date().isoformat() >= since]
     if not commits:
         return []
     tags = {}
@@ -250,7 +253,7 @@ def episodes(root: Path, since: str | None = None, target: int | None = None) ->
     scores = []
     for i in range(len(commits) - 1):
         a, b = commits[i], commits[i + 1]
-        gap_days = (b.time - a.time).total_seconds() / 86400
+        gap_days = (when(b) - when(a)).total_seconds() / 86400
         score = (1000 if a.sha in tags else 0) + (100 if len(b.parents) > 1 else 0) + min(gap_days, 365)
         scores.append((score, i))
     cut = sorted(i for _score, i in sorted(scores, reverse=True)[:target - 1] if _score > 0)
@@ -262,7 +265,7 @@ def episodes(root: Path, since: str | None = None, target: int | None = None) ->
     result = []
     for group in groups:
         areas = Counter(f.split("/")[0] for c in group for f in c.files)
-        result.append({"from": group[0].time.date().isoformat(), "to": group[-1].time.date().isoformat(),
+        result.append({"from": min(when(c) for c in group).date().isoformat(), "to": max(when(c) for c in group).date().isoformat(),
                        "commits": len(group), "range": f"{group[0].sha[:7]}..{group[-1].sha[:7]}",
                        "areas": [a for a, _ in areas.most_common(4)],
                        "subjects": [c.subject for c in group if not c.subject.lower().startswith("merge")][:6],

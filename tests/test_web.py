@@ -1706,3 +1706,17 @@ def test_files_a_folder_line_covers_and_files_that_need_no_line_are_told_apart_f
     # The page and `lae map files` agree on which files still need a line.
     rows = json.loads(repo.lae("map", "files", "shop", "--json"))["files"]
     assert [r["path"] for r in rows if r["status"] == "undescribed"] == waiting
+
+
+def test_the_guides_where_things_go_keeps_an_areas_note_apart_from_its_paths(repo):
+    """Gate B: "How your agent works here" showed each area's note as code, its commas removed ("talks to the search
+    email and translation services"), because the note was joined to the paths and the page split them on commas."""
+    from lae import playbook
+    from lae.web.state import build
+    repo.write(".lae/map/parts/orders.md", "---\nkind: part\nid: orders\ntitle: Orders\nrole: internal\n"
+               "summary: Takes orders, sends the email, and keeps the list.\npaths: ['shop/**']\ndepends_on: []\n---\n")
+    doc = playbook.draft(repo.store())
+    playbook.set_status(repo.store(), doc.meta["id"], "approved")
+    playbook.apply(repo.store(), doc.meta["id"])
+    row = next(r for r in build(repo.store())["playbook"]["where"] if r[0] == "Orders")
+    assert row[1] == "shop/**" and row[2] == "Takes orders, sends the email, and keeps the list.", row

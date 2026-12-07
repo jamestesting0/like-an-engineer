@@ -525,3 +525,14 @@ def test_a_recheck_of_affected_work_includes_a_requirement_on_an_area(repo, chan
         repo.git("rm", "-q", "shop/orders.py")
     out = repo.lae("verify", "--recheck", "--affected", ok=change == "edit")  # with the file gone, the test fails
     assert "Re-running for ORD-2" in out
+
+
+def test_the_client_update_keeps_what_the_work_says_it_didnt_check(repo):
+    """Gate B: "The bakery gets an email for each new order (checked with automated tests)" when no mailbox existed;
+    the work's own "Not checked:" line never reached the client update."""
+    log = deliver(repo)
+    path = next((repo.root / ".lae/log").rglob(f"{log}*.md"))
+    path.write_text(path.read_text(encoding="utf-8").replace("## How it was checked\n", "## How it was checked\n"
+                    "The order tests pass.\n\nNot checked: no real customer has placed an order yet.\n"), encoding="utf-8")
+    out = repo.lae("report", "--for-client")
+    assert "(checked with automated tests; not checked: no real customer has placed an order yet)" in out, out

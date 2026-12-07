@@ -994,7 +994,8 @@ def playbook_state(store: Store, people: People) -> dict:
         for line in body.splitlines()[3:]:
             cells = [c.strip() for c in line.strip("|").split("|")]
             if len(cells) >= 2 and cells[0]:
-                where.append([cells[0], cells[1] + (f"; {cells[2]}" if len(cells) > 2 and cells[2] else "")])
+                # Paths and the note apart: only the paths are code (Gate B: the note showed as code, commas gone).
+                where.append([cells[0], cells[1], cells[2] if len(cells) > 2 else ""])
     proposals = []
     for d in playbook.proposals(store):
         if d.meta.get("status") in ("open", "approved"):

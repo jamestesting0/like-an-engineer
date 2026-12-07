@@ -472,6 +472,19 @@ def report_live(store: Store, engine: Engine) -> str:
             + ("" if rel["verified"] else " (reported, not checked)"))
 
 
+def not_checked_by_requirement(store: Store) -> dict[str, str]:
+    """What the latest finished work on each requirement says it didn't check ("Not checked: no real email was
+    sent"), so a client update never turns "checked with automated tests" into more than it was (Gate B)."""
+    from .web.state import NOT_CHECKED
+    out: dict[str, str] = {}
+    done = [d for d in store.log if d.meta.get("outcome") in ("done", "partial")]
+    for d in sorted(done, key=lambda d: str(d.meta.get("started"))):
+        gap = next((p.strip() for p in d.section("How it was checked").split("\n\n") if NOT_CHECKED.match(p.strip())), "")
+        for rid in listed(d.meta.get("delivers")):
+            out[rid] = NOT_CHECKED.sub("", gap, count=1).strip().rstrip(".") if gap else ""
+    return out
+
+
 def report_data(store: Store, last: Doc | None) -> dict:
     """The client update, one version for every place it's shown, copied, saved or archived (web-app.md, Progress
     report). A requirement is listed as working or being built when what `last`, the update this one follows, said
@@ -498,24 +511,26 @@ def report_data(store: Store, last: Doc | None) -> dict:
         else:
             continue
         changed = told is None or told.get(r.id) != res.key or live != (r.id in told_live)
-        g[section].append((r.title, res.key, changed))
+        g[section].append((r.title, res.key, changed, r.id))
     sections = ("working_live", "working_next", "building")
-    if sum(changed for g in groups.values() for s in sections for _t, _k, changed in g[s]) > 15:
+    if sum(changed for g in groups.values() for s in sections for _t, _k, changed, _r in g[s]) > 15:
         # Each line counts all of its feature's items in that section, so "n of total" stays true.
         for g in groups.values():
             title = g["feature"].title
             for s in ("working_live", "working_next"):
-                if any(changed for _t, _k, changed in g[s]):
-                    counts = Counter(PROOF_COUNTED[k] for _t, k, _c in g[s])
+                if any(changed for _t, _k, changed, _r in g[s]):
+                    counts = Counter(PROOF_COUNTED[k] for _t, k, _c, _r in g[s])
                     proof = ", ".join(f"{counts[w]} {w}" for w in dict.fromkeys(PROOF_COUNTED.values()) if counts[w])
                     out[s].append(f"{title}: {len(g[s])} of {g['total']} working ({proof})")
-            if any(changed for _t, _k, changed in g["building"]):
+            if any(changed for _t, _k, changed, _r in g["building"]):
                 out["building"].append(f"{title}: {plural(len(g['building']), 'item')} being built or checked")
     else:
+        gaps = not_checked_by_requirement(store)
         for g in groups.values():
             for s in ("working_live", "working_next"):
-                out[s] += [f"{t} ({PROOF[k]})" for t, k, changed in g[s] if changed]
-            out["building"] += [t for t, _k, changed in g["building"] if changed]
+                out[s] += [f"{t} ({PROOF[k]}" + (f"; not checked: {gaps[rid]}" if k == "evidence" and gaps.get(rid) else "") + ")"
+                           for t, k, changed, rid in g[s] if changed]
+            out["building"] += [t for t, _k, changed, _rid in g["building"] if changed]
     client = client_questions(store)
     out["waiting"] = [q.title for _f, q in client[:5]] + ([f"and {plural(len(client) - 5, 'more question')}"] if len(client) > 5 else [])
     return out
