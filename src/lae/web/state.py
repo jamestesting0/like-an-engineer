@@ -479,6 +479,19 @@ def work_date(text: str, dates: dict[str, str]) -> str | None:
     return max(found, key=ids.parse_time) if found else None
 
 
+_CODE_FILES: dict[str, list[str]] = {}
+
+
+def code_files(commit) -> list[str]:
+    """A commit's files outside `.lae/`, worked out once per commit (a commit never changes): entries that share one
+    large commit filtered its whole list each time."""
+    if not commit:
+        return []
+    if commit.sha not in _CODE_FILES:
+        _CODE_FILES[commit.sha] = [f for f in commit.files if not f.startswith(".lae/")]
+    return _CODE_FILES[commit.sha]
+
+
 def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str], dates: dict[str, str] | None = None) -> dict:
     m = doc.meta
     types = listed(m.get("type")) or ["feature"]
@@ -518,7 +531,7 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str], dates: di
            "notCheckedWhat": NOT_CHECKED.sub("", not_checked, count=1).rstrip(".") if not_checked else None,
            "tryIt": doc.section("Try it yourself").strip() or None, "details": doc.section("Technical details").strip() or None,
            "followUps": doc.section("Problems and follow-ups").strip() or None,
-           "checkpoint": commit.sha[:7] if commit else None, "files": [f for f in (commit.files if commit else []) if not f.startswith(".lae/")],
+           "checkpoint": commit.sha[:7] if commit else None, "files": code_files(commit),
            "stamped": bool(m.get("stamp")), "flow": m.get("flow"), "image": m.get("image")}
     if is_incident:
         out["incident"] = incident_state(store, doc)

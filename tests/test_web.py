@@ -1730,3 +1730,17 @@ def test_the_guides_where_things_go_keeps_an_areas_note_apart_from_its_paths(rep
     playbook.apply(repo.store(), doc.meta["id"])
     row = next(r for r in build(repo.store())["playbook"]["where"] if r[0] == "Orders")
     assert row[1] == "shop/**" and row[2] == "Takes orders, sends the email, and keeps the list.", row
+
+
+def test_the_state_is_kept_while_nothing_changed_and_built_again_when_a_record_does(repo):
+    """Gate B's scale probe: at 2,000 pieces of work every page load built the whole state again (1.1-1.3 s), over the
+    1 s budget for the first view. It's kept while the records and the commit are as they were, and built again the
+    moment either changes, so the owner never sees an old answer after a save."""
+    import json as _json
+    from lae.web import server
+    server._STATE.update(key=None)
+    first = server.state_body(repo.root)
+    assert server.state_body(repo.root) is first, "nothing changed: the same document"
+    repo.lae("pref", "add", "Keep it short", "--by", "owner", *SESSION)
+    again = server.state_body(repo.root)
+    assert again is not first and any(p["text"] == "Keep it short" for p in _json.loads(again)["prefs"])

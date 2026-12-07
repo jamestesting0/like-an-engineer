@@ -129,18 +129,35 @@ def commit_dates(root: Path, shas: list[str]) -> dict[str, str]:
     return {sha: when for sha, (_full, when) in known_commits(root, shas).items()}
 
 
-def checkpoint_of(root: Path, log_id: str, log_path: str) -> Commit | None:
-    """The commit that saved a log entry: by its `LAE-Log` trailer, else the first commit containing the file."""
+_CHECKPOINTS: dict[tuple[str, str], tuple[dict[str, Commit], dict[str, Commit]]] = {}
+
+
+def _checkpoint_index(root: Path) -> tuple[dict[str, Commit], dict[str, Commit]]:
+    """Per history (keyed by HEAD): each log ID's newest commit with its `LAE-Log` trailer, and each file's oldest
+    commit that isn't a record commit. Built once: looking each entry up by walking the history made the web app's
+    state take a second at 2,000 entries (Gate B's scale probe)."""
     commits = history(root)
-    for c in commits:
-        if log_id in c.trailers("LAE-Log"):
-            return c
-    # Without a trailer: the first commit that contains the log file, unless LAE made it as a record commit
-    # (those carry records only, so they can't be the work's checkpoint).
-    for c in reversed(commits):
-        if log_path in c.files and not c.trailers("LAE-Record"):
-            return c
-    return None
+    key = (str(root), commits[0].sha if commits else "")
+    if key not in _CHECKPOINTS:
+        by_log: dict[str, Commit] = {}
+        for c in commits:  # newest first: the newest checkpoint of an entry wins
+            for log_id in c.trailers("LAE-Log"):
+                by_log.setdefault(log_id, c)
+        by_file: dict[str, Commit] = {}
+        for c in reversed(commits):  # oldest first
+            if not c.trailers("LAE-Record"):
+                for f in c.files:
+                    by_file.setdefault(f, c)
+        _CHECKPOINTS.clear()
+        _CHECKPOINTS[key] = (by_log, by_file)
+    return _CHECKPOINTS[key]
+
+
+def checkpoint_of(root: Path, log_id: str, log_path: str) -> Commit | None:
+    """The commit that saved a log entry: by its `LAE-Log` trailer, else the first commit containing the file, unless
+    LAE made it as a record commit (those carry records only, so they can't be the work's checkpoint)."""
+    by_log, by_file = _checkpoint_index(root)
+    return by_log.get(log_id) or by_file.get(log_path)
 
 
 def blob_hash(root: Path, rel: str) -> str | None:

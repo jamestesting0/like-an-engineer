@@ -180,6 +180,13 @@ class Project:
         return local_dir(self.root) == git_local(self.root)
 
     def rel(self, path: Path) -> str:
+        # Records are read from under the root as plain absolute paths: those need no trip to the disk (resolving
+        # each one took a quarter of the web app's state at 2,000 entries). Anything else is resolved as before.
+        if path.is_absolute() and ".." not in path.parts:
+            try:
+                return path.relative_to(self.root).as_posix()
+            except ValueError:
+                pass
         return path.resolve().relative_to(self.root).as_posix()
 
     def exists(self) -> bool:
