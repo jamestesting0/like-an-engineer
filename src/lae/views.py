@@ -684,6 +684,14 @@ def guide_markdown(store: Store) -> str:
     return "\n".join(lines) + "\n"
 
 
+def short_command() -> str:
+    """How the agent should call LAE: plain `lae` when it is on the PATH (Gate B m11: the full path in the digest led
+    agents to keep it in a shell variable, which the coding app's permission rule can't match, so it asked each time)."""
+    import shutil
+    from .init import lae_command
+    return "lae" if shutil.which("lae") else lae_command() + " (call it as written, never through a shell variable)"
+
+
 def digest(store: Store, host: str = "", session: str = "") -> str:
     """What every session starts with (harness.md §3), within the character budget."""
     from .init import lae_command
@@ -693,8 +701,8 @@ def digest(store: Store, host: str = "", session: str = "") -> str:
     mode = settings["recording"]["mode"]
     engine = Engine(store)
     lines = [f"LAE · {p.get('name')}: {p.get('summary') or '(no summary yet)'}",
-             f"This session: {host}:{session}   Recording: {mode}   LAE command: {lae_command()}" if session else
-             f"Recording: {mode}   LAE command: {lae_command()}"]
+             f"This session: {host}:{session}   Recording: {mode}   LAE command: {short_command()}" if session else
+             f"Recording: {mode}   LAE command: {short_command()}"]
     if mode == "paused":
         lines.append("Recording paused: don't write records unless the owner asks.")
     live = live_line(engine)

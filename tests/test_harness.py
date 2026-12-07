@@ -144,6 +144,19 @@ def test_git_by_hand_that_discards_work_is_refused_pointing_to_lae_undo(repo, co
         assert out.stdout == ""
 
 
+def test_lae_through_a_shell_variable_is_sent_back_and_the_digest_says_plain_lae(repo):
+    """Gate B m11: agents kept LAE's full path in a shell variable (`LAE=…; $LAE status`), which the coding app's
+    permission rule can't match, so the owner approved every call; the digest's full path invited it."""
+    out = hook(repo.root, "pre-tool", {"session_id": "s1", "cwd": str(repo.root), "tool_name": "Bash",
+                                       "tool_input": {"command": "LAE=/opt/venv/bin/lae; $LAE status"}})
+    assert "call `lae` directly" in json.loads(out.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+    assert hook(repo.root, "pre-tool", {"session_id": "s1", "cwd": str(repo.root), "tool_name": "Bash",
+                                        "tool_input": {"command": "LAE_HOME=../home lae status"}}).stdout == ""
+    import shutil
+    if shutil.which("lae"):
+        assert "LAE command: lae" in repo.lae("digest")
+
+
 def test_the_git_guard_can_be_turned_off_for_an_owner_who_works_with_git(repo):
     settings = repo.root / ".lae" / "lae.yaml"
     settings.write_text(settings.read_text(encoding="utf-8").replace("workflow:\n", "workflow:\n  guard_git: false\n", 1), encoding="utf-8")

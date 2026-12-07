@@ -135,10 +135,21 @@ GIT_BY_HAND = re.compile("|".join([
     GIT + r"push\b[^;&|\n]*\s(?:--force(?:-with-lease)?|-f)\b"]))
 
 
+# `LAE=/path/to/lae; $LAE status` (Gate B m11: 35 of 140 calls in one set of sessions, each one an approval).
+LAE_IN_VARIABLE = re.compile(r"(?:^|[;&|(]\s*|\bexport\s+)[A-Za-z_]+=(?:'[^']*\blae'|\"[^\"]*\blae\"|[^\s;'\"]*/lae)(?=[\s;&|]|$)"
+                             r"|\$\{?LAE\b")
+
+
 def pre_tool(root: Path, local: Path, host: str, payload: dict) -> None:
     """Refuses git by hand that discards or rewrites work, pointing to `lae undo`; off with
     `workflow: {guard_git: false}` in lae.yaml for an owner who works with git themselves."""
     command = str((payload.get("tool_input") or {}).get("command") or "")
+    if LAE_IN_VARIABLE.search(command):
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                 "permissionDecisionReason": "LAE: call `lae` directly (`lae status`), "
+                                                 "not through a shell variable: the coding app's permission rule matches "
+                                                 "the command as written, so a variable makes the owner approve every call."}}))
+        return
     m = GIT_BY_HAND.search(command)
     if not m:
         return
