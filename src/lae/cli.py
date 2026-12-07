@@ -659,6 +659,9 @@ def cmd_checkpoint(args):
                  "and save a new entry)." if unsaved else ""))
     else:
         print(f"Saved checkpoint {sha[:7]}." if sha else "Stamped (not committed: checkpoints are off or --no-commit).")
+    unagreed = drafts_delivered(store, args.log_id) if sha and not args.adopt else []
+    if unagreed:
+        print(unagreed_note(store, unagreed))
     open_items = incident_open_items(store, args.log_id)
     if open_items:
         print("Before this incident is closed: " + "; ".join(open_items) + ".")
@@ -675,6 +678,28 @@ def cmd_checkpoint(args):
             print(f"Note: this work changed {len(code)} file(s) but delivers no requirement, so the owner won't see it in "
                   f"Features and it can't show as checked. If it answers a request, add its requirements and "
                   f"`lae log set {args.log_id} --delivers <IDs>`.")
+
+
+def drafts_delivered(store, log_id: str) -> list[str]:
+    """Requirements this work built that nobody has agreed yet (S1-S5 on the research codebase: the supervisor's wish
+    was built straight away, and its requirements stayed drafts the supervisor approves)."""
+    from .paths import LaeError
+    out = []
+    for rid in store.find_doc(log_id).meta.get("delivers") or []:
+        try:
+            _doc, block = store.find_block(rid)
+        except LaeError:
+            continue
+        if (block.get("agreement") or "draft") in ("draft", "proposed"):
+            out.append(rid)
+    return out
+
+
+def unagreed_note(store, rids: list[str]) -> str:
+    who = [p.get("name") or pid for pid, p in store.people().items() if pid != "owner" and "requirements" in (p.get("approves") or [])]
+    agree = " or ".join(who + ["the owner"]) if who else "the owner"
+    return (f"Built but not agreed yet: {', '.join(rids)}. Show them to {agree} in plain words; on their yes, record it "
+            "(`lae freeze <KEY> spec` with what they said). Until then the web app shows them as proposals.")
 
 
 def incident_open_items(store, log_id: str) -> list[str]:

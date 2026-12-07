@@ -1024,3 +1024,18 @@ def test_a_release_entry_says_what_went_live(repo):
     repo.lae("release", "1.0.1", "--place", "live")
     second = next(d for d in repo.store().log if (d.meta.get("release") or {}).get("tag") == "v1.0.1")
     assert "- Order email" in second.section("What changed") and "Order page" not in second.section("What changed")
+
+
+def test_saving_work_on_requirements_nobody_agreed_says_who_should(repo):
+    """On the research codebase the supervisor's wish was built straight away; its requirements stayed drafts the
+    supervisor approves, and nothing at the save said so."""
+    repo.lae("new", "feature", "Pickup slots", "--key", "PCK")
+    feature = repo.root / ".lae" / "features" / "pickup-slots" / "feature.md"
+    feature.write_text(feature.read_text(encoding="utf-8").replace("## What it should do\n", "## What it should do\n"
+                       "### PCK-1 · Customers pick a pickup slot\n- agreement: draft\n- priority: must\n- source: agent\n- check:\n    1. Pick a slot.\n"), encoding="utf-8")
+    write_code(repo)
+    log = new_log(repo, "Pickup slots")
+    set_log(repo, log, outcome="done", delivers=["PCK-1"])
+    repo.git("add", "shop", "tests_shop")
+    out = repo.lae("checkpoint", log)
+    assert "Built but not agreed yet: PCK-1" in out
