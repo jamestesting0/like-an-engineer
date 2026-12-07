@@ -929,3 +929,26 @@ def test_history_reads_when_the_work_was_written_and_leaves_laes_own_commits_out
     assert all(not e["to"].startswith("2024") for e in eps), eps
     assert any(e["from"] == "2017-03-01" for e in eps), eps
     assert not any("LAE" in s for e in eps for s in e["subjects"]), eps
+
+
+def test_a_receipt_deleted_by_hand_is_caught(repo):
+    """S14: the agent deleted the receipt of a live check it didn't like; receipts are evidence, a failed run too."""
+    deliver(repo)
+    receipt = next((repo.root / ".lae/evidence").rglob("EV-*.json"))
+    receipt.unlink()
+    assert f"lost its receipt ({receipt.stem})" in repo.lae("check", ok=False)
+
+
+def test_saving_an_incident_says_what_it_still_needs(repo):
+    """S14: each graded run dropped a different incident step (no release recorded, the outside change not written
+    up, no prevention). The checkpoint of an incident's entry now lists what's still open."""
+    from lae.cli import incident_open_items
+    from lae.web.actions import run
+    log_id = run(repo.store(), {"action": "incident", "text": "The order page is blank", "on": "live"})["record"]
+    items = " ".join(incident_open_items(repo.store(), log_id))
+    assert "lae release" in items and "How we'll stop it happening again" in items
+    path = repo.store().find_doc(log_id).path
+    path.write_text(path.read_text(encoding="utf-8").replace("## How we'll stop it happening again\n",
+                    "## How we'll stop it happening again\nA test now checks the page.\n"), encoding="utf-8")
+    repo.lae("release", "1.0.1", "--place", "live", "--log", log_id)
+    assert incident_open_items(repo.store(), log_id) == []

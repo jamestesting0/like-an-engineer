@@ -7,6 +7,7 @@ import re
 from . import gitops, ids
 from .mapping import flow_recovery, flow_steps
 from .paths import LaeError, git
+from .views import plural
 from .records import load
 from .statements import body_hash
 from .status import parse_confirmation
@@ -93,6 +94,14 @@ def run(store: Store, full: bool = False) -> tuple[list[str], list[str]]:
             note_id(b.id, where)
 
     receipt_ids = {r["id"] for r in store.receipts}
+    # `lae verify` keeps each run's output in local state beside its receipt: output with no receipt means the receipt
+    # was deleted by hand (S14: a failed live check's receipt removed). A run that failed is evidence too.
+    outputs = sorted((store.p.local / "evidence").glob("EV-*.txt")) if (store.p.local / "evidence").is_dir() else []
+    gone = [o.stem for o in outputs if o.stem not in receipt_ids]
+    if gone:
+        errors.append(f"{plural(len(gone), 'test run')} lost {'its' if len(gone) == 1 else 'their'} receipt "
+                      f"({', '.join(gone[:5])}): receipts are evidence, a failed run too. Put {'it' if len(gone) == 1 else 'them'} "
+                      "back with `git checkout -- .lae/evidence` if committed, otherwise run the check again; never delete one.")
     for r in store.receipts:
         if str(r.get("cwd", ".")).startswith(("/", "..")):
             errors.append(f"{r['id']}: the receipt's folder leaves the project.")

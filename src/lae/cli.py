@@ -649,6 +649,9 @@ def cmd_checkpoint(args):
         return
     sha = checkpoint(store, args.log_id, adopt=args.adopt, no_commit=args.no_commit)
     print(f"Saved checkpoint {sha[:7]}." if sha else "Stamped (not committed: checkpoints are off or --no-commit).")
+    open_items = incident_open_items(store, args.log_id)
+    if open_items:
+        print("Before this incident is closed: " + "; ".join(open_items) + ".")
     from .work import job_hint
     hint = job_hint(store, args.log_id, sha) if sha and not args.adopt else None
     if hint:
@@ -662,6 +665,28 @@ def cmd_checkpoint(args):
             print(f"Note: this work changed {len(code)} file(s) but delivers no requirement, so the owner won't see it in "
                   f"Features and it can't show as checked. If it answers a request, add its requirements and "
                   f"`lae log set {args.log_id} --delivers <IDs>`.")
+
+
+def incident_open_items(store, log_id: str) -> list[str]:
+    """For an incident's entry, what lae-record's incident steps still ask for: a release for what went live, outside
+    changes written up, and how it won't happen again. Said at the checkpoint, when the agent is about to call it done
+    (S14: each run dropped a different step of the list)."""
+    from . import coverage
+    doc = store.find_doc(log_id)
+    m = doc.meta
+    if "incident" not in (m.get("type") or []):
+        return []
+    items = []
+    started = str(m.get("started") or "")
+    if m.get("on") in ("live", "unsure") and not any((d.meta.get("release") or {}) and str(d.meta.get("started") or "") >= started
+                                                      for d in store.log):
+        items.append("what went live (the last good version or the fix) is recorded with `lae release` after `lae verify --on live`")
+    outside = coverage.report(store)["commits"]["not_written_up"]
+    if outside:
+        items.append(f"{len(outside)} change(s) made outside LAE written up (`lae history outside`), the cause among them if it was one")
+    if not doc.section("How we'll stop it happening again").strip():
+        items.append("**How we'll stop it happening again** written, with a rule proposed for the owner if one would have prevented it")
+    return items
 
 
 def cmd_allow_once(args):
