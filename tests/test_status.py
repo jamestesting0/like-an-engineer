@@ -533,6 +533,8 @@ def test_the_client_update_keeps_what_the_work_says_it_didnt_check(repo):
     log = deliver(repo)
     path = next((repo.root / ".lae/log").rglob(f"{log}*.md"))
     path.write_text(path.read_text(encoding="utf-8").replace("## How it was checked\n", "## How it was checked\n"
-                    "The order tests pass.\n\nNot checked: no real customer has placed an order yet.\n"), encoding="utf-8")
+                    "The order tests pass.\n\nNot checked: no real customer has placed an order yet. The project quality "
+                    "command found no configured code checkers.\n"), encoding="utf-8")
     out = repo.lae("report", "--for-client")
     assert "(checked with automated tests; not checked: no real customer has placed an order yet)" in out, out
+    assert "quality command" not in out, "only the first sentence, which the skill asks to be in the client's words"

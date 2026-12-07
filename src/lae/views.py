@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import html
+import re
 from collections import Counter
 from datetime import datetime
 
@@ -480,8 +481,11 @@ def not_checked_by_requirement(store: Store) -> dict[str, str]:
     done = [d for d in store.log if d.meta.get("outcome") in ("done", "partial")]
     for d in sorted(done, key=lambda d: str(d.meta.get("started"))):
         gap = next((p.strip() for p in d.section("How it was checked").split("\n\n") if NOT_CHECKED.match(p.strip())), "")
+        # The first sentence only: the rest is for the owner, and often technical (S2 texts: "The project quality
+        # command found no configured code checkers" reached a client).
+        first_sentence = re.split(r"(?<=[.!?])\s", NOT_CHECKED.sub("", gap, count=1).strip(), maxsplit=1)[0] if gap else ""
         for rid in listed(d.meta.get("delivers")):
-            out[rid] = NOT_CHECKED.sub("", gap, count=1).strip().rstrip(".") if gap else ""
+            out[rid] = first_sentence.rstrip(".")
     return out
 
 

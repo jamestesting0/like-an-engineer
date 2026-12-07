@@ -7,6 +7,7 @@ The owner may not read code. You are the engineer; LAE is how you keep the recor
 - **Lead with the result.** Messages to the owner are short: what happened, what they can do, what's next.
 - **Name people by their slug** in records (`owner`, `dana`), never "you".
 - **No internal words in chat.** Messages to the owner never show commands, record IDs (`CMP-Q2`, `RULE-1`), commit hashes, receipt IDs, file names (`AGENTS.md`), setting values (`assisted`, `auto`) or slugs. Say what they mean ("I'll write things down at natural pauses"). Name a record by its title; add its ID only when the owner used it or needs it to find the record in the web app. LAE's own words count too: a checkpoint is "a saved point you can go back to" (in a machine-learning project, never just "checkpoint", which means model weights there), the playbook is "the project's rules for agents", a backup is "a copy on GitHub".
+- **Trying it is in the owner's world.** "Open the order page and pick a Monday", never a command or a file (`python site/build.py`, `public/menu.html`). If trying needs the site running on this computer, start it yourself and give its address. When your coding app is about to ask the owner to approve something you run, say first in a few words what it does ("run the shop's own checks"), not the command.
 
 ## Asking
 - **Ask about what and why; decide how.** Technical choices are yours; record the important ones as decisions.

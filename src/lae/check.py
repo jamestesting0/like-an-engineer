@@ -595,7 +595,7 @@ def wording(line: str, words: str, packages: set[str]) -> dict[str, list[str]]:
     if "owner" in words:
         found["owner"] = re.findall(r"\b[Tt]he owner(?:'s|’s)?(?![\w-])", plain)
     if "title" in words:
-        found["file"] = CODE_FILE.findall(plain)
+        found["file"] = CODE_FILE.findall(plain) + re.findall(r"\bREADME\b", plain)
         found["package"] = [w for w in re.findall(r"[A-Za-z][\w.-]*[A-Za-z0-9]", plain)
                             if w.lower() in packages and not CODE_FILE.fullmatch(w)]
     if "brief" in words:
@@ -674,6 +674,12 @@ def owner_text_findings(store: Store) -> tuple[list[dict], list[dict], list[dict
             look(f"{store.p.rel(store.project_doc.path)} {b.id} plain", b.get("plain"), "owner")
     for d in store.decisions:
         look(f"{store.p.rel(d.path)} title", d.meta.get("title"), "owner title")
+    # A requirement's title is what the client update lists, word for word (S2 texts: "The README lists the opening
+    # hours" reached a client).
+    for f in store.features:
+        for r in f.reqs():
+            if r.get("agreement") != "dropped":
+                look(f"{store.p.rel(f.doc.path)} {r.id} title", r.title, "owner title")
     return hits, unsaid, tagged
 
 

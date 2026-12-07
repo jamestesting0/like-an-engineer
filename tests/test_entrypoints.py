@@ -598,6 +598,14 @@ def test_how_it_was_checked_is_read_as_owner_text(repo):
     assert "How it was checked: `lae verify --covers ORD-1`, test_summary" in out
 
 
+def test_a_requirements_title_is_read_as_owner_text_because_the_client_update_lists_it(repo):
+    """Owner-facing texts sample: "The README lists the bakery's opening hours" reached a client update word for word;
+    requirement titles weren't checked at all."""
+    feature = repo.root / ".lae/features/order-a-cake/feature.md"
+    feature.write_text(feature.read_text(encoding="utf-8").replace("### ORD-1 · ", "### ORD-1 · The README says "), encoding="utf-8")
+    assert "ORD-1 title: README" in repo.lae("check")
+
+
 def test_owner_text_speaks_to_the_owner_and_names_no_files_or_libraries_in_titles(repo):
     """A review found text the owner reads calling them "the owner" ("With the owner's approval, run the quick
     tests…"), decision titles named by library and file ("Bake the site on cakekit.py and Crumbly"), and History
