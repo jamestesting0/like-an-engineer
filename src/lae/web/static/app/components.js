@@ -114,12 +114,13 @@ function seg(f){
   const label = f.reqs.length ? `${working(c)} of ${f.reqs.length} working` : 'No requirements yet';
   return `<div class="seg" role="img" aria-label="${esc(bare(f.title))}: ${label}">${ORDER.map(k => c[k] ? `<span class="s-${k}" style="width:${c[k]/n*100}%"></span>` : '').join('')}</div>`;
 }
-const FSTATUS = {done:['Done','ok'], built:['Built','warn'], building:['Being built','info'], defining:['Agreeing what to build','warn'], agreed:['Agreed','ok'], planned:['Approved · not started','info'], idea:['Idea','muted'], paused:['Paused','muted'], dropped:['Dropped','muted']};
+const FSTATUS = {done:['Done','ok'], built:['Built','warn'], partly:['Built · more to build','info'], building:['Being built','info'], defining:['Agreeing what to build','warn'], agreed:['Agreed','ok'], planned:['Approved · not started','info'], idea:['Idea','muted'], paused:['Paused','muted'], dropped:['Dropped','muted']};
 function fchip(f){
   if (badFeature(f)) return chip('Couldn’t read', 'bad');
-  if (['done','building','built'].includes(f.status) && f.reqs.length) { const c = counts(f), strong = c.confirmed + c.stillpassing + c.evidence;
+  if (['done','building','built','partly'].includes(f.status) && f.reqs.length) { const c = counts(f), strong = c.confirmed + c.stillpassing + c.evidence;
     if (c.problem) return chip('Problem reported', 'bad');
     if (c.failing) return chip('Check now fails', 'bad');
+    if (f.status === 'partly') return chip(...FSTATUS.partly);  // built work and newly agreed requirements not started
     if (strong === f.reqs.length) return c.confirmed + c.stillpassing ? chip('Done', 'ok') : chip('Built and auto-checked · nobody has tried it', 'warn');
     if (f.status === 'building' || c.building + c.planned + c.notstarted) return chip('Being built', 'info');
     const weak = f.reqs.length - strong; // The same words as the list's line under it ("1 of 3 working"): the chip says the state, the line the numbers.

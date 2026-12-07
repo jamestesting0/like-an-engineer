@@ -42,6 +42,8 @@ def test_history_entries_carry_the_date_of_the_work(repo):
     log = {e["id"]: e for e in build(repo.store())["log"]}
     assert log[listed]["date"].startswith("2024-03-05")
     assert log[dated]["date"].startswith("2024-02-20")
+    # Gate B (m11): the skill had the agent set `origin: history` by hand; a dated entry is one.
+    assert repo.store().find_doc(dated).meta["origin"] == "history" and log[dated].get("origin") == "From project history"
 
 
 def test_the_baseline_leaves_open_the_steps_still_waiting_for_the_owner(repo):

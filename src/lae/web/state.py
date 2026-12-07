@@ -266,7 +266,8 @@ def feature_state(store: Store, feature, people: People, baseline: Baseline, sta
     # Once every requirement is built, the feature is built whatever its stage says (an adopted project's features
     # stay `defining`): a problem report or a failing check is shown on the requirement, never as "Agreeing".
     built = bool(results) and not any(r.key in ("building", "planned", "notstarted", "undone") for r in results)
-    status = ("done" if chip == "Done" else "built" if built and feature.stage not in ("building", "paused", "dropped")
+    status = ("done" if chip == "Done" else "partly" if chip.startswith("Built · ") and chip.endswith("more to build")
+              else "built" if built and feature.stage not in ("building", "paused", "dropped")
               else "agreed" if chip == "Agreed" else "planned" if chip == "Approved · not started" else feature.stage)
     every = feature.versions("spec")
     agreed = standing(every)

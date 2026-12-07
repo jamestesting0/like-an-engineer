@@ -538,3 +538,17 @@ def test_the_client_update_keeps_what_the_work_says_it_didnt_check(repo):
     out = repo.lae("report", "--for-client")
     assert "(checked with automated tests; not checked: no real customer has placed an order yet)" in out, out
     assert "quality command" not in out, "only the first sentence, which the skill asks to be in the client's words"
+
+
+def test_a_built_feature_with_a_new_requirement_agreed_says_so_not_approved_not_started(repo):
+    """Gate B (m2): after a new requirement was agreed on a built feature, it read "Approved · not started" with
+    "5 of 6 working" under it."""
+    from lae.status import Engine, feature_chip
+    deliver(repo)  # ORD-1 built; ORD-2 agreed, not built
+    feature = repo.root / ".lae/features/order-a-cake/feature.md"
+    feature.write_text(feature.read_text(encoding="utf-8").replace("stage: building", "stage: agreed"), encoding="utf-8")
+    store = repo.store()
+    f = store.feature("ORD")
+    assert feature_chip(f, [Engine(store).status(f, b) for b in f.reqs()])[0] == "Built · 1 more to build"
+    from lae.web.state import build
+    assert next(x for x in build(store)["features"] if x["key"] == "ORD")["status"] == "partly"

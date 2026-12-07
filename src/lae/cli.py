@@ -188,7 +188,9 @@ def cmd_new(args):
         if unknown:
             raise LaeError(f"Unknown type {', '.join(unknown)}. Types: {', '.join(sorted(LOG_TYPES))} (or x-<your own>).")
         doc = create_dated(store, "LOG", "log", args.title,
-                           {"kind": "log", "type": types, "outcome": "in-progress", "origin": "work",
+                           # An entry dated by --date is written from history (Gate B, m11: the skill had the agent set
+                           # `origin: history` by hand).
+                           {"kind": "log", "type": types, "outcome": "in-progress", "origin": "history" if args.date else "work",
                             "summary": args.summary or "", "features": [store.feature(args.feature).slug] if args.feature else [],
                             "delivers": [], "checked": [], "evidence": [], "steps": [], "decisions": [], "parts": [],
                             "sessions": [s for s in [args.session or current_session(store)] if s],

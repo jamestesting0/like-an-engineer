@@ -387,6 +387,10 @@ def feature_chip(feature: Feature, results: list[Result]) -> tuple[str, str]:
         # agent starts, the word says what's agreed rather than "Agreeing what to build".
         standing = lambda kind: any(not v.meta.get("withdrawn") for v in feature.versions(kind))
         stage = "planned" if standing("plan") and standing("spec") else "agreed" if standing("spec") else stage
+    unbuilt = sum(r.key in ("building", "planned", "notstarted", "undone") for r in results)
+    if stage in ("idea", "defining", "agreed", "planned") and 0 < unbuilt < len(results):
+        # Built work and a newly agreed requirement: the feature isn't "Approved · not started" (Gate B, m2).
+        return f"Built · {unbuilt} more to build", "info"
     if stage in ("paused", "dropped") or not results or (stage in ("idea", "defining", "agreed", "planned") and not built):
         words = {"idea": "Idea", "defining": "Agreeing what to build", "agreed": "Agreed", "planned": "Approved · not started",
                  "paused": "Paused", "dropped": "Dropped", "building": "Being built", "done": "Done"}
