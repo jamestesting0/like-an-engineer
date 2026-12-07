@@ -64,6 +64,11 @@ def run(store: Store, data: dict) -> str | dict[str, str]:
     elif a == "confirm":
         said = person_said(store, data.get("who", "owner"), data.get("via", ""), data.get("note") or "it works")
         st.confirm(store, data["id"], True, data.get("note", ""), said, data.get("on") or "local")
+        # Every action reaches the agent (S10: an "It works" never did, so the next reply didn't mention it).
+        _doc, block = store.find_block(data["id"])
+        st.inbox_add(store, "works", f"It works: {block.title}" + (f" ({data['note']})" if data.get("note") else ""),
+                     said.by, data["id"])
+        msg = queued
     elif a == "problem":
         image = save_image(store, data["id"], data.get("image"))
         on = data.get("on") or "local"
@@ -168,7 +173,10 @@ def run(store: Store, data: dict) -> str | dict[str, str]:
         st.learned(store, data["id"], data["to"], data.get("note", ""), owner())
         if data["to"] == "corrected":
             st.inbox_add(store, "learned-corrected", f"{data['id']} isn't quite right", "owner", data["id"])
-            msg = queued
+        elif data["to"] in ("right", "adopted", "rejected"):
+            verdict = {"right": "is right", "adopted": "becomes a house rule", "rejected": "isn't a rule to keep"}[data["to"]]
+            st.inbox_add(store, "learned", f"What LAE learned ({data['id']}) {verdict}", "owner", data["id"])
+        msg = queued if data["to"] != "open" else msg
     elif a == "playbook":
         playbook.set_status(store, data["id"], "approved" if data["to"] == "approved" else "later")
         if data["to"] == "approved":

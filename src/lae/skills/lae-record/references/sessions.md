@@ -22,8 +22,10 @@ They arrive in the digest at the start of a session, or as one line on the owner
 - a new idea → draft it (`lae-draft`);
 - a reason request → draft the reason, labelled *Agent draft · added later*;
 - a learned item corrected → fix the record it points to;
+- "It works", or a learned item confirmed → nothing to change: say in your reply that you saw it ("you confirmed the order email works");
+- an undo request → say what it would take back and what depends on it, and undo with `lae undo` once that's clear (ask first when it conflicts with something else the owner asked);
 - a study question → `lae study answer`.
 
-Then `lae inbox done <IN-ID>`.
+Then `lae inbox done <IN-ID>`. Your reply covers every item, the ones that needed nothing included.
 
 Statements you recorded from chat appear to the owner as "check what your agent recorded"; the digest says how many are waiting. You never acknowledge them yourself.

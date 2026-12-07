@@ -179,6 +179,18 @@ def test_an_incident_is_acknowledged_with_its_id_and_keeps_impact_separate_from_
     assert log["delivers"] == [] and repo.status("ORD-1") == "notstarted"
 
 
+def test_every_web_action_reaches_the_agent_even_one_that_needs_nothing(repo):
+    """S10: the owner's "It works" and a confirmed learned item were recorded, but nothing told the agent, so its
+    next reply said it had handled "three of your five updates" when the owner had made seven."""
+    import json as _json
+    from conftest import deliver
+    from lae.web.actions import run
+    deliver(repo)
+    run(repo.store(), {"action": "confirm", "id": "ORD-1", "note": "works on my phone"})
+    items = _json.loads(repo.lae("inbox", "list", "--json"))["items"]
+    assert any(i["request"] == "works" and "It works: A customer can pick a cake (works on my phone)" in i["text"] for i in items), items
+
+
 def test_an_incident_is_saved_even_when_its_checkpoint_is_deferred(server, monkeypatch):
     from lae.paths import LaeError, read_json
     from lae.web import actions
