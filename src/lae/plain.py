@@ -24,7 +24,11 @@ FENCE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 # Account and tooling words a non-coder can't act on without help ("Steps only the owner can take").
 JARGON = {"API key": r"\bAPI[- ]keys?\b", "DNS": r"\bDNS\b", "environment variable": r"\benvironment variables?\b|\benv vars?\b",
           "commit": r"\b(?:un)?commit(?:s|ted|ting)?\b", "repository": r"\brepo(?:sitory|sitories|s)?\b",
-          "pull request": r"\bpull requests?\b", "endpoint": r"\bendpoints?\b", "stack trace": r"\bstack traces?\b"}
+          "pull request": r"\bpull requests?\b", "endpoint": r"\bendpoints?\b", "stack trace": r"\bstack traces?\b",
+          "dashboard": r"\bdashboards?\b"}
+# LAE's own words, with what the owner calls them (UI-CLARITY-REQUIREMENTS.md: the owner's vocabulary).
+OWN_WORDS = {r"\bproject brief\b|\bthe brief\b": "the project guide", r"\bcheckpoints?\b": "a saved point you can go back to",
+             r"\blog entr(?:y|ies)\b": "the write-up of that work"}
 
 
 def feature_keys(root: Path) -> list[str]:
@@ -65,6 +69,10 @@ def internal_words(text: str, owner: str, keys: list[str]) -> dict[str, list[str
         m = re.search(pattern, prose, re.IGNORECASE)
         if m and not re.search(pattern, owner, re.IGNORECASE):
             add("tool and account words", m.group(0))
+    for pattern, plain in OWN_WORDS.items():
+        m = re.search(pattern, prose, re.IGNORECASE)
+        if m and not re.search(pattern, owner, re.IGNORECASE):
+            add("LAE's own words", f"{m.group(0)} (say: {plain})")
     return {k: v for k, v in found.items() if v}
 
 
@@ -72,7 +80,8 @@ HOW = {"record IDs": "name each by its title",
        "commands": "do it yourself and give them what it shows (the web app's address, the result), or the plain clicks",
        "file names": "say what that part of the project does",
        "commit numbers": "say which saved point you mean, by what it holds and when",
-       "tool and account words": "give the plain clicks and what to tell you back, or say in a few words what it is"}
+       "tool and account words": "give the plain clicks and what to tell you back, or say in a few words what it is",
+       "LAE's own words": "use the owner's word"}
 
 
 def reason(found: dict[str, list[str]]) -> str:

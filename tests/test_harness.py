@@ -98,12 +98,13 @@ def test_a_reply_with_words_the_owner_cant_act_on_goes_back_once(repo, tmp_path)
     """Three samples of owner-facing texts stalled at 17 of 20: replies showed record IDs, `lae open`, file names and
     "an API key" with no clicks, though the shared rules forbid each. The Stop hook sends such a reply back once."""
     reply = ("Two things need you. ORD-2 waits on a question: open the app (`lae open`) to answer it. "
-             "The email code is in `shop/email.py`, and I need a Resend API key.")
+             "The email code is in `shop/email.py`, and I need a Resend API key. "
+             "The plan is on the Render dashboard; I noted it in the project brief.")
     t = transcript(tmp_path / "t.jsonl", "Can you set up the order email?", reply)
     out = hook(repo.root, "stop", {"session_id": "s1", "cwd": str(repo.root), "transcript_path": str(t)})
     decision = json.loads(out.stdout)
     assert decision["decision"] == "block", out.stdout
-    for word in ("ORD-2", "`lae open`", "shop/email.py", "API key"):
+    for word in ("ORD-2", "`lae open`", "shop/email.py", "API key", "dashboard", "say: the project guide"):
         assert word in decision["reason"], (word, decision["reason"])
     # Answering the check, the agent stops again: that reply reaches the owner as it is.
     again = hook(repo.root, "stop", {"session_id": "s1", "cwd": str(repo.root), "transcript_path": str(t), "stop_hook_active": True})
