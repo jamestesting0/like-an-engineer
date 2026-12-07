@@ -101,10 +101,30 @@ def hooks_of(settings: dict, host: str) -> dict:
     return settings.get("lae", {}) if host == "antigravity" else settings.get("hooks") or {}
 
 
+def lae_forms(command: str) -> list[str]:
+    """Every way an agent may start this same LAE: the command setup recorded, plain `lae`, the `lae` script beside
+    the Python that runs it, and `python -m lae`. The digest names the form found when the agent runs, which can
+    differ from the one found at setup (S8/M6: every LAE command prompted the owner because the two differed)."""
+    import sys
+    here = Path(sys.executable).parent
+    script = next((str(here / name) for name in ("lae", "lae.exe") if (here / name).is_file()), None)
+    forms = [command, "lae", script, f"{sys.executable} -m lae"]
+    return list(dict.fromkeys(f for f in forms if f))
+
+
+def help_forms() -> list[str]:
+    """`lae help` in any form, and `lae <command> --help` for every command: help never runs anything (M6: an agent
+    checking `lae verify --help` before using it had to ask the owner)."""
+    from .cli import build_parser
+    commands = build_parser()._subparsers._group_actions[0].choices
+    return [f"{c} --help" for c in sorted(commands)]
+
+
 def our_rules(command: str) -> set[str]:
-    """Exactly the permission rules LAE adds for a given `lae` command (and for plain `lae`)."""
-    return {rule for prog in (command, "lae") for rule in
-            [f"Bash({prog} {cmd}:*)" for cmd in ALLOWED] + [f"Bash({prog} {cmd})" for cmd in ALLOWED_EXACT]}
+    """Exactly the permission rules LAE adds for a given `lae` command, in each form it can be started by."""
+    exact = ALLOWED_EXACT + help_forms()
+    return {rule for prog in lae_forms(command) for rule in
+            [f"Bash({prog} {cmd}:*)" for cmd in ALLOWED + ["help"]] + [f"Bash({prog} {cmd})" for cmd in exact]}
 
 
 def without_ours(entries: list) -> list:

@@ -393,6 +393,25 @@ def test_every_command_is_documented_and_classified_for_the_allow_rule():
     assert not unclassified, unclassified
 
 
+def test_the_allow_rule_covers_lae_however_the_agent_is_told_to_start_it(monkeypatch):
+    """M6, a live session in the default permission mode: setup found LAE as `python -m lae`, the digest told the agent
+    the `lae` script's path, and every LAE command, `lae context` included, stopped to ask the owner."""
+    import sys
+    from pathlib import Path
+    from lae import init, setup
+    script = Path(sys.executable).parent / "lae"
+    monkeypatch.setattr(init.shutil, "which", lambda name: None)
+    at_setup = init.lae_command()
+    assert at_setup.endswith("-m lae")
+    rules = setup.our_rules(at_setup)
+    told = [str(script)] if script.is_file() else []
+    for prog in told + ["lae", f"{sys.executable} -m lae"]:
+        assert f"Bash({prog} context:*)" in rules and f"Bash({prog} --help)" in rules, prog
+        # Help never runs anything: `lae help all` and each command's own --help (cli.md: help is Read, covered).
+        assert f"Bash({prog} help:*)" in rules and f"Bash({prog} verify --help)" in rules, prog
+        assert f"Bash({prog} verify:*)" not in rules, "verify runs the project's code: it asks"
+
+
 def test_the_allow_rule_never_covers_commands_the_table_says_must_ask():
     from lae.setup import ALLOWED, ALLOWED_EXACT
     never = {"undo", "allow-once", "push", "release", "verify", "checkpoint", "ack", "setup", "init", "migrate",
