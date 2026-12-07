@@ -66,8 +66,11 @@ def run(store: Store, data: dict) -> str | dict[str, str]:
         st.confirm(store, data["id"], True, data.get("note", ""), said, data.get("on") or "local")
     elif a == "problem":
         image = save_image(store, data["id"], data.get("image"))
-        st.confirm(store, data["id"], False, data["text"], owner(), data.get("on") or "local", image)
-        st.inbox_add(store, "problem", f"{data['id']}: {data['text']}", "owner", data["id"], image or "")
+        on = data.get("on") or "local"
+        st.confirm(store, data["id"], False, data["text"], owner(), on, image)
+        # Where the owner saw it reaches the agent: one on the live version is an incident (stabilise first).
+        where = {"live": " (seen on the live version)", "unsure": " (not sure where: maybe the live version)"}.get(on, "")
+        st.inbox_add(store, "problem", f"{data['id']}: {data['text']}{where}", "owner", data["id"], image or "")
         msg = queued
     elif a == "takeback":
         _doc, block = store.find_block(data["id"])

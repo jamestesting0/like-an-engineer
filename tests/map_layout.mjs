@@ -285,7 +285,7 @@ if (LARGE) {
   }
 }
 // A map sorted into layers (map.md, Shape), as the page draws its whole system: one row per lane, top to bottom, each
-// lane's boxes level with one another and right of the titles' gutter, only lines to the next lane down drawn, and
+// lane's boxes level with one another and right of the lane icons' gutter, only lines to the next lane down drawn, and
 // those as cleanly as any level's; it shows on a 1440 × 900 window's canvas without focus mode's grid.
 {
   const part = (layer, deps = [], role = 'internal') => ({title: layer, parent: null, layer, role, support: layer === 'support', deps});
@@ -313,7 +313,7 @@ if (LARGE) {
       const next = G.lanes[i + 1];
       if (next && Math.max(...l.ids.map(id => L.boxes[id].y + L.boxes[id].h)) >= Math.min(...next.ids.map(id => L.boxes[id].y))) fail.push(`lane ${l.key} runs into the next`);
     });
-    if (Object.values(L.boxes).some(b => b.x < 80)) fail.push('a box sits in the titles\' gutter');
+    if (Object.values(L.boxes).some(b => b.x < 44)) fail.push('a box sits in the lane icons\' gutter');  // 48 px: a 32 px icon and its margin
     if ((L.lanes || []).map(l => l.title).join('|') !== 'Ways in|What it does|Storage and connections|Outside services|Behind the scenes') fail.push(`lane titles ${JSON.stringify(L.lanes)}`);
   }
   report.lanes = {zoom: L.zoom, focus: L.focus};

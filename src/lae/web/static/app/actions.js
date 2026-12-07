@@ -301,7 +301,7 @@ document.addEventListener('submit', async e => {
     const open = UI.fmenu; UI.fmenu = null;  // the menu closes with the save's redraw, and opens again if it's refused
     if (!await act({action:'feature-stage', key:f.dataset.fstage, to, why}, null, by)) { UI.fmenu = open; render(true); } return; }
   if (f.dataset.problem) { const text = said('textarea', 'Say what happened.'); if (!text) return;
-    act({action:'problem', id:f.dataset.problem, text, image:UI.shots['p:' + f.dataset.problem] || null, on:'local'}, null, by); return; }
+    act({action:'problem', id:f.dataset.problem, text, image:UI.shots['p:' + f.dataset.problem] || null, on:f.querySelector('[name=where]:checked')?.value || 'local'}, null, by); return; }
   if (f.dataset.changesForm) { const text = said('textarea', 'Say what should change.'); if (!text) return; const p = D.plans.find(x => x.feature === f.dataset.changesForm || x.key === f.dataset.changesForm);
     act({action:'plan-changes', key:p ? p.key : f.dataset.changesForm, text}, null, by); return; }
   if (f.id === 'review-form') { const reasons = {}; f.querySelectorAll('[data-reason]').forEach(ta => { const v = ta.value.trim(); if (v) reasons[ta.dataset.reason] = v; });

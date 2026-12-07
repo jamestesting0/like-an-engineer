@@ -249,7 +249,7 @@ function reqItem(r, same, standalone = false){
       ${['evidence','reported','built','recheck','stale','unsaved'].includes(k) ? `<div class="actions" style="margin-top:12px"><button class="btn primary small" type="button" data-works="${r.id}" aria-expanded="false">It works</button><button class="btn small" type="button" data-wrong="${r.id}">Something’s wrong</button></div>
       <form data-works-form="${r.id}" hidden novalidate class="actions" style="margin-top:12px;gap:10px 12px">${D.project.client ? `<label class="lbl" for="ww-${r.id}" style="margin:0">Who tried it?</label><select id="ww-${r.id}" name="who"><option value="you">I did</option><option value="client · email">${esc(D.project.client)}, by email</option><option value="client · call">${esc(D.project.client)}, on a call</option><option value="client · message">${esc(D.project.client)}, by message</option><option value="client · in-person">${esc(D.project.client)}, in person</option></select>` : '<input type="hidden" name="who" value="you">'}
         <span class="lbl" id="wo-${r.id}" style="margin:0">Where?</span>${segc('on', D.live ? 'live' : 'local', [['live', 'On the live version'], ['local', 'On my computer']], 'wo-' + r.id)}<button class="btn primary" type="submit">Save</button></form>
-      <form data-problem="${r.id}" hidden novalidate style="margin-top:12px;max-width:640px"><label class="lbl" for="p-${r.id}">What happened?</label>${shotBox('p:' + r.id, 'p-' + r.id, 'e.g. I pressed Cancel but the booking is still there')}<div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Report problem</button></div></form>` : ''}</dd>
+      <form data-problem="${r.id}" hidden novalidate style="margin-top:12px;max-width:640px"><label class="lbl" for="p-${r.id}">What happened?</label>${shotBox('p:' + r.id, 'p-' + r.id, 'e.g. I pressed Cancel but the booking is still there')}${hasLive() ? `<div class="problem-field"><span class="lbl" id="pw-${r.id}">Where?</span>${segc('where', 'unsure', [['unsure', 'Not sure'], ['live', 'Live version'], ['local', 'My computer']], 'pw-' + r.id)}</div>` : ''}<div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Report problem</button></div></form>` : ''}</dd>
         <dt>Came from</dt><dd>${r.src.quote ? `<p class="quote">“${rich(r.src.quote)}”</p><p class="small soft" style="margin-top:4px">${sourceText(r.src)}</p>` : sourceText(r.src)}</dd>
         <dt>Proof</dt><dd>${proofText(r, k)}${showsConfirmation(r, k) ? `<div class="actions" style="margin-top:8px"><button class="btn small quiet" type="button" data-takeback="${r.id}">Take back</button></div>` : ''}</dd>
         ${D.live ? `<dt>Live</dt><dd>${liveText(r)}</dd>` : ''}
@@ -257,3 +257,6 @@ function reqItem(r, same, standalone = false){
       </dl>
     </div></div>`;
 }
+/* Whether the project is live somewhere (a release, a place, or the guide's Going live): then a problem report asks
+   where it was seen, because one on the live version is an incident for the agent (S14). */
+function hasLive(){ return !!(D.live || (D.settings.places || []).length || D.guide?.live); }

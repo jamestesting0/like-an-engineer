@@ -136,6 +136,12 @@ def test_the_owners_problem_report_is_recorded_committed_and_queued_for_the_agen
     assert "The page is blank" in inbox
     line = repo.store().feature("ORD").reqs()[0].items("confirmations")[-1]
     assert " via app " in line and " recorded " not in line, "the owner's own click needs no acknowledgement"
+    # S14: a problem seen on the live version reached the agent like any other, so it fixed it as a bug instead of
+    # stabilising the live site first. Where it was seen now travels with it.
+    status, body, _ = request(port, "POST", "/api/act", {"action": "problem", "id": "ORD-1", "text": "Prices show wrong",
+                                                         "on": "live"}, auth(port, token, post=True))
+    assert status == 200, body
+    assert "Prices show wrong (seen on the live version)" in repo.lae("inbox", "list", "--json")
 
 
 def test_an_incident_is_acknowledged_with_its_id_and_keeps_impact_separate_from_delivery(server):
