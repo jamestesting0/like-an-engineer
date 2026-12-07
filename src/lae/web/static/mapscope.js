@@ -32,6 +32,15 @@
   // The whole system's lanes (map.md, Shape), top to bottom, by the parts' `layer`.
   const LANES = ['entry', 'logic', 'data', 'service'];
   const LANE_TITLES = {entry: 'Ways in', logic: 'What it does', data: 'Storage and connections', service: 'Outside services'};
+  // What each lane means, for its icon's card on the canvas (the list view and the Key say the titles in full).
+  const LANE_HINTS = {
+    entry: 'Where people and other systems start something: pages, commands, jobs that run on a timer.',
+    logic: 'The project’s own work: the steps and rules that do what people asked for.',
+    data: 'Where things are kept, such as a database or files, and the code that reads and writes them.',
+    service: 'Services other companies run that the project uses, such as sending email or taking payments.',
+    support: 'Setup, tests and tools: they keep the project working, but nobody uses them directly.',
+    shared: 'Parts that many others use.'};
+  const LANE_ICONS = {entry: 'door', logic: 'act', data: 'db', service: 'service', support: 'tool', shared: 'map'};
   function tree(comps) {
     const parentOf = id => { const p = comps[id] && comps[id].parent; return p && comps[p] ? p : 'root'; };
     const kids = new Map();
@@ -164,5 +173,5 @@
       band, edges, lines, lead, through, usedBy: m => new Set([...ins(m), ...through(m).map(t => t.by)]).size, usedDirect: m => ins(m).length, outside: {uses: chips('uses'), usedBy: chips('usedBy')}};
   }
 
-  return {level, label, tree, LANE_TITLES};
+  return {level, label, tree, LANE_TITLES, LANE_HINTS, LANE_ICONS};
 });

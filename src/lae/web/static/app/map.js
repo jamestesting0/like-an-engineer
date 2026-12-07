@@ -298,7 +298,10 @@ function vMap(scope, sel, extra, part){
   // The key to the picture: what a line means, and how to move the map. The arrows' meaning only where tags show (on
   // the rows below the graph, and on any part in focus mode).
   const key = popover('keypop', `${icon('key')}<span class="bt">Key</span>`, `<p class="pop-h">Key</p><ul class="keylist">${[
-    G.lanes && ['<span class="keylane">Ways in</span>', 'Layers, top to bottom: each hands its work to the one below'],
+    // The layers' icons with their names: the gutter shows only the icons (each opens its meaning).
+    ...(G.lanes ? [['', 'Layers, top to bottom, each marked by its icon: each hands its work to the one below. Choose an icon to see what its layer holds.'],
+      ...G.lanes.map(l => [icon(MapScope.LANE_ICONS[l.key] || 'map', 'i keyicon'), esc(l.title)]),
+      ...(G.support.length ? [[icon('tool', 'i keyicon'), 'Behind the scenes']] : [])] : []),
     ['<svg width="30" height="10"><path d="M1 5h20" stroke="var(--ink3)" stroke-width="1.5"/><path d="M20 1.6 28 5 20 8.4z" fill="var(--ink3)"/></svg>', G.lanes ? 'Work handed to the next layer down; thicker for more links' : 'Thicker arrows show more links'],
     G.lines.some(e => e.planned) && ['<svg width="30" height="10"><path d="M1 5h26" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="5 4"/></svg>', 'Planned connection'],
     ['<svg width="30" height="10"><path d="M1 5h26" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="2 4" opacity=".7"/></svg>', G.lanes ? 'Dashed: the chosen part’s other connections, within its layer or past the next' : 'Quiet dashes: the chosen part’s connections to rows below the map'],
@@ -350,6 +353,41 @@ function partList(G, sel){
   return group('', G.core) + group(BAND.shared, G.shared) + group(BAND.support, G.support);
 }
 const BAND = {shared: 'Used across', support: 'Support: tests, checks and guides'};
+/* A lane's card: one popover in the top layer for every lane icon, so the canvas's zoom never shrinks it and its edge
+   never clips it (UI-CLARITY §2.5: the titles also head the list view and the Key explains the layers, so the card
+   isn't the only place the meaning is). Shown on hover or keyboard focus, kept on a click or tap; Escape, a click
+   elsewhere or moving the map closes it; the pointer can move onto it without it closing. */
+const LANETIP = {button: null, pinned: false, leave: 0};
+function laneTipEl(){
+  let tip = document.getElementById('lanetip');
+  if (!tip) { tip = document.createElement('div'); tip.id = 'lanetip'; tip.className = 'lanetip'; tip.setAttribute('popover', 'manual'); tip.setAttribute('role', 'tooltip');
+    tip.addEventListener('pointerenter', () => clearTimeout(LANETIP.leave)); tip.addEventListener('pointerleave', laneTipLeave);
+    document.body.append(tip); }
+  return tip;
+}
+function laneTipOf(){ return LANETIP.button && LANETIP.button.isConnected ? LANETIP.button : null; }
+function laneTipLeave(){ clearTimeout(LANETIP.leave); if (!LANETIP.pinned) LANETIP.leave = setTimeout(() => laneTip(null), 200); }
+function laneTip(button, pin){
+  clearTimeout(LANETIP.leave);
+  const tip = document.getElementById('lanetip');
+  if (LANETIP.button) LANETIP.button.setAttribute('aria-expanded', 'false');
+  if (!button) { LANETIP.button = null; LANETIP.pinned = false; if (tip?.matches(':popover-open')) tip.hidePopover(); return; }
+  const el = laneTipEl(), key = button.dataset.lane;
+  el.innerHTML = `<strong>${esc(button.dataset.laneTitle)}</strong><span>${esc(MapScope.LANE_HINTS[key] || '')}</span>`;
+  LANETIP.button = button; LANETIP.pinned = !!pin; button.setAttribute('aria-expanded', 'true');
+  if (!el.matches(':popover-open')) el.showPopover();
+  // Beside the icon: in the canvas's empty margin left of it when that fits, so it doesn't cover the parts it
+  // describes; otherwise right of it; never past the window's edge.
+  const r = button.getBoundingClientRect(), c = button.closest('#canvas')?.getBoundingClientRect(), gap = 8;
+  const margin = c ? r.left - gap - c.left - 8 : 0;
+  el.style.width = margin >= 180 ? Math.min(240, margin) + 'px' : '';  // narrower to fit the margin, never cramped
+  const w = el.offsetWidth, h = el.offsetHeight;
+  const left = margin >= 180 ? r.left - gap - w : r.right + gap + w <= innerWidth - 8 ? r.right + gap : Math.max(8, r.left - gap - w);
+  el.style.left = left + 'px'; el.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top + r.height / 2 - h / 2)) + 'px';
+}
+// Escape closes the card first, and only the card (not full screen as well).
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && laneTipOf()) { e.stopImmediatePropagation(); laneTip(null); } }, true);
+document.addEventListener('pointerdown', e => { if (LANETIP.button && !e.target.closest?.('.mlane-i, #lanetip')) laneTip(null); }, true);
 // Where the box that was opened sat on the canvas, so the next level grows out of it.
 function drillFrom(b){ const c = document.getElementById('canvas').getBoundingClientRect(), r = b.getBoundingClientRect();
   UI.drill = {to: b.dataset.part, x: r.left - c.left, y: r.top - c.top, w: r.width, h: r.height}; }
@@ -576,11 +614,13 @@ function initCanvas(){
   const at = (el, r) => { el.style.left = r.x + P + 'px'; el.style.top = r.y + P + 'px'; };
   boxes.forEach(b => { const r = L.boxes[b.dataset.part]; at(b, r); b.style.width = r.w + 'px'; });
   G.lines.forEach((e, i) => { const placed = byId.get(e.id); if (placed && placed.label) at(pills[i], placed.label); else pills[i].hidden = true; });
-  stage.querySelectorAll('.mband-t, .mlane-t, .mlane-sep').forEach(t => t.remove());
+  stage.querySelectorAll('.mband-t, .mlane-i, .mlane-sep').forEach(t => t.remove());
   L.titles.filter(t => t.title).forEach(t => stage.insertAdjacentHTML('beforeend', `<p class="mband-t" style="left:${t.x + P}px;top:${t.y + P}px">${esc(t.title)}</p>`));
-  // Each lane's title in the gutter, level with its first row, and a quiet rule between two lanes, under the lines.
+  // Each lane's icon in the gutter, level with its first row (its title and what it means open from it: laneTip), and
+  // a quiet rule between two lanes, under the lines.
+  laneTip(null);
   (L.lanes || []).forEach((l, i, all) => {
-    stage.insertAdjacentHTML('beforeend', `<p class="mlane-t" style="left:${P}px;top:${l.top + P + 10}px">${esc(l.title)}</p>`);
+    stage.insertAdjacentHTML('beforeend', `<button type="button" class="mlane-i" data-lane="${esc(l.key)}" data-lane-title="${esc(l.title)}" aria-label="${esc(l.title)}" aria-expanded="false" aria-controls="lanetip" style="left:${P}px;top:${l.top + P + 4}px">${icon(MapScope.LANE_ICONS[l.key] || 'map')}</button>`);
     if (i) stage.insertAdjacentHTML('afterbegin', `<span class="mlane-sep" aria-hidden="true" style="left:${P}px;width:${L.bounds.w}px;top:${Math.round((all[i - 1].bottom + l.top) / 2) + P}px"></span>`);
   });
   const svg = stage.querySelector('.medges'), arrow = (id, cls, s = 8) => `<marker id="${id}" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="${s}" markerHeight="${s}" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 1 10 5 0 9z" class="${cls}"/></marker>`;
@@ -602,7 +642,8 @@ function initCanvas(){
   if (!UI.fs && L.lanes && (L.tall || L.rowsOnly)) { const k1 = Math.min(1, (cv.clientWidth - 2 * PADF) / W);  // the canvas grows to fit, so only its width limits
     cv.style.height = Math.ceil(PADF + H * k1 + foot()) + 'px'; }
   const seen = (b, k, c) => k.x + (b.x + P) * k.k >= -1 && k.y + (b.y + P) * k.k >= -1 && k.x + (b.x + P + b.w) * k.k <= c.width + 1 && k.y + (b.y + P + b.h) * k.k <= c.height + 1;
-  const apply = () => { const k = UI.cam[scope], c = cv.getBoundingClientRect(), pct = Math.round(k.k * 100) + '%';
+  const apply = () => { if (laneTipOf()) laneTip(null);  // the card stays by its icon: moving the map closes it
+    const k = UI.cam[scope], c = cv.getBoundingClientRect(), pct = Math.round(k.k * 100) + '%';
     stage.style.transform = `translate(${k.x}px, ${k.y}px) scale(${k.k})`; zl.textContent = pct; fitBtn.setAttribute('aria-label', `Fit the map (now ${pct})`);
     k.cw = c.width; k.ch = c.height; };
   // When the canvas changes size (a resize, or a view kept from a wider window), what was in its middle stays there.
@@ -687,6 +728,15 @@ function initCanvas(){
     UI.cam[scope].x = drag.cx + dx; UI.cam[scope].y = drag.cy + dy; apply(); });
   const end = () => { if (drag && drag.moved) { UI.dragged = true; setTimeout(() => { UI.dragged = false; }); } drag = null; cv.classList.remove('dragging'); };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  // A lane's icon: its card shows on hover (after a moment) and keyboard focus, and stays on a click or tap.
+  let hover = 0;
+  cv.addEventListener('pointerover', e => { const b = e.target.closest?.('.mlane-i'); if (!b || e.pointerType !== 'mouse' || laneTipOf() === b) return;
+    clearTimeout(hover); hover = setTimeout(() => laneTip(b, false), 250); });
+  cv.addEventListener('pointerout', e => { const b = e.target.closest?.('.mlane-i'); if (!b || b.contains(e.relatedTarget)) return; clearTimeout(hover); laneTipLeave(); });
+  cv.addEventListener('focusin', e => { const b = e.target.closest?.('.mlane-i'); if (b && b.matches(':focus-visible')) laneTip(b, false); });
+  cv.addEventListener('focusout', e => { if (e.target.closest?.('.mlane-i')) laneTipLeave(); });
+  cv.addEventListener('click', e => { const b = e.target.closest('.mlane-i'); if (!b || UI.dragged) return;
+    clearTimeout(hover); laneTip(laneTipOf() === b && LANETIP.pinned ? null : b, true); });
   cv.addEventListener('wheel', e => { const r = cv.getBoundingClientRect();
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .0025), e.clientX - r.left, e.clientY - r.top); }
     else if (UI.mapActive) { e.preventDefault(); UI.cam[scope].x -= e.deltaX; UI.cam[scope].y -= e.deltaY; apply(); } }, {passive:false});

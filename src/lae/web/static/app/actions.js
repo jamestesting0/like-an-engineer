@@ -370,6 +370,7 @@ document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && 
 // While the records can't be read, every page shows that, never the last data that could be (it may be out of date).
 let FATAL = null;
 window.addEventListener('hashchange', () => {
+  if (typeof laneTip === 'function') laneTip(null);
   if (UI.answeredOn && location.hash !== UI.answeredOn) { UI.answeredHere.clear(); UI.answeredOn = ''; }
   if (FATAL) fatal(FATAL); else if (D) render(false); });
 function hydrate(){ NOW = Date.now(); D.errors = D.errors || {}; D.features.forEach(f => f.reqs.forEach(r => { r.feature = f; })); DC = new Map(); buildColl(); }

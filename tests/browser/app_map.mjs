@@ -109,6 +109,18 @@ try {
   check('the whole system shows the top-level parts, each once', JSON.stringify((await run(`[...document.querySelectorAll('#canvas .mbox')].map(b => b.dataset.part)`)).sort()) === JSON.stringify(areas.slice().sort()), JSON.stringify(areas));
   check('…with every part inside one of them reachable by opening it', (await run(`Object.keys(D.comps).filter(id => !children('root').includes(id) && !lineage(id).length)`)).length === 0);
   check('the breadcrumb says where you are', await crumbs() === 'Whole system', await crumbs());
+  // The lanes are marked by icons (owner's request, 7 Dec): each a button named by its lane, whose card says what the
+  // lane holds; a click keeps it, Escape closes it, and it never covers the canvas's parts when the margin has room.
+  const laneIcons = await run(`[...document.querySelectorAll('#canvas .mlane-i')].map(b => b.getAttribute('aria-label'))`);
+  if (laneIcons.length) {
+    check('each lane is an icon button named by its lane', laneIcons.every(Boolean) && laneIcons.includes('Ways in'), JSON.stringify(laneIcons));
+    await click('#canvas .mlane-i');
+    const tip = await run(`({open: document.getElementById('lanetip')?.matches(':popover-open'), text: document.getElementById('lanetip')?.innerText || '',
+      expanded: document.querySelector('#canvas .mlane-i')?.getAttribute('aria-expanded')})`);
+    check('…whose card opens on a click with the lane and what it holds', tip.open && tip.text.startsWith(laneIcons[0]) && tip.text.length > laneIcons[0].length + 20 && tip.expanded === 'true', JSON.stringify(tip));
+    await key('Escape', 'Escape', 27);
+    check('…and closes on Escape', !await run(`document.getElementById('lanetip')?.matches(':popover-open')`) && await run(`document.querySelector('#canvas .mlane-i').getAttribute('aria-expanded')`) === 'false');
+  }
   check('connections are labelled with what one part does with the other', (await run(`[...document.querySelectorAll('#canvas .mlabel')].map(l => l.textContent)`)).includes('saves orders in'));
   await click('[data-fit]');
   check('Fit shows every box at 1440×900', (await run(allInView)).length === 0, JSON.stringify(await run(allInView)));

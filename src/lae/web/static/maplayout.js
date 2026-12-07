@@ -443,7 +443,7 @@
     out.head = core.bounds.h;  // the graph's height: it's at the top
     return out;
   }
-  const LANE_GUTTER = 84;  // room for a lane's title, left of its parts
+  const LANE_GUTTER = 48;  // room for a lane's icon (its title and meaning open from it), left of its parts
   const LANE_SEP = 20;     // between boxes side by side in a lane
 
   // A level as the page shows it. Its graph is drawn whenever the graph's own parts and lines show at 85 % or more in

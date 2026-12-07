@@ -61,8 +61,7 @@ function flowList(fl, steps, branches, {base = null, sel = null, hi = null, reco
     return `${loopHead(n)}<li${inLoop(n) ? ' class="inloop"' : ''}>${step}${branchRows}</li>`; }).join('');
   // The journey at a glance: the parts it passes through, in order, each once.
   const path = people ? [] : [...new Set(steps.map(st => st.c).filter(Boolean))];
-  const longest = people ? 0 : Math.max(0, ...steps.map(st => name(st.c).length));
-  return `<div class="flowlist" style="--partw:${Math.min(240, Math.max(112, Math.round(longest * 6.9) + 28))}px"${base ? ` data-base="${base}"` : ''}>${path.length > 2 ? `<p class="fl-path"><span class="soft">Passes through</span>${path.map((c, i) => i ? `<span class="fl-next"><span class="fl-arrow" aria-hidden="true">→</span>${chip(c)}</span>` : chip(c)).join('')}</p>` : ''}<ol aria-label="${esc(bare(fl.title))}: ${plural(steps.length, 'step')}">${rows}</ol></div>`;
+  return `<div class="flowlist" style="--partw:${people ? 112 : partWidth(fl, steps)}px"${base ? ` data-base="${base}"` : ''}>${path.length > 2 ? `<p class="fl-path"><span class="soft">Passes through</span>${path.map((c, i) => i ? `<span class="fl-next"><span class="fl-arrow" aria-hidden="true">→</span>${chip(c)}</span>` : chip(c)).join('')}</p>` : ''}<ol aria-label="${esc(bare(fl.title))}: ${plural(steps.length, 'step')}">${rows}</ol></div>`;
 }
 /* Selecting a step marks it and keeps it in the address without a new history entry, as on a workflow's page. */
 function pickFlowStep(row){
@@ -184,8 +183,20 @@ function flowPanel(fl, extra){
   return `<section class="panel fullable flowcard${procedure ? '' : ' flow-system'}" aria-labelledby="fl-h"><div class="flowhead"><div class="flowhead-t"><h2 id="fl-h"${procedure ? ' class="sr fs-show"' : ''}>${rich(fl.title)}</h2>${ver ? `<p class="small soft">${ver}</p>` : ''}</div><span class="actions">${acts}${fullButton()}</span></div>
     ${fl.summary ? `<p class="fl-summary">${rich(fl.summary)}</p>` : ''}${rows}
     ${steps.length ? flowList(old ? {...fl, lanes:old.lanes} : fl, steps, branches, {base:want ? null : flowHref(fl), sel, recovery, recoveryHref}) : '<p class="soft" style="padding:4px 20px 18px">No steps yet. Your agent writes them when it describes how this works.</p>'}
-    ${recoveryPanel || notes ? `<div class="flow-recovery"><div class="flow-reading">${recoveryPanel}${notes ? disclosure('Notes', richBlock(notes), 'more flow-notes') : ''}</div></div>` : ''}
+    ${recoveryPanel || notes ? `<div class="flow-recovery">${recoveryPanel ? `<div class="flow-reading">${recoveryPanel}</div>` : ''}${notesBlock(notes, partWidth(fl, steps))}</div>` : ''}
   </section>`;
+}
+/* The part column's width: as wide as the flow's longest part name needs (up to 240 px; a longer one wraps). The
+   steps and the notes share it, so both line up. */
+function partWidth(fl, steps){
+  const longest = Math.max(0, ...steps.map(st => laneName(fl, st.c).length));
+  return Math.min(240, Math.max(112, Math.round(longest * 6.9) + 28));
+}
+/* A flow's notes are an aside to its steps, on the steps' own grid: the label where the part names sit, the note
+   where the steps' words start and to the same right edge, in quieter type, always shown in full. */
+function notesBlock(notes, partw){
+  if (!notes) return '';
+  return `<section class="flow-notes fl-row parts" style="--partw:${partw}px" aria-labelledby="fl-notes-h"><span class="stepcol" aria-hidden="true"></span><h3 id="fl-notes-h" class="flow-notes-h">Notes</h3><div class="flow-notes-b">${richBlock(notes)}</div></section>`;
 }
 function flowSource(source){
   const match = /^([\w./-]+)(?::\d+)?$/.exec(source);

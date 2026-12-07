@@ -458,9 +458,16 @@ details.entry{display:flow-root}
 #problem-form{padding:20px}
 #problem-form .problem-field{margin-top:14px}
 #problem-form .segc{max-width:100%;grid-auto-columns:auto}
-.flow-recovery{border-top:1px solid var(--line2);padding:14px 20px}
+.flow-recovery{border-top:1px solid var(--line2);padding:14px 20px 16px}
 .flow-reading{max-width:760px}
 .flow-recovery h3{margin-bottom:4px}
+.flow-reading+.flow-notes{margin-top:14px}
+/* Notes on the steps' grid (flows.js notesBlock): the label in the part column, the note in the steps' text column. */
+.flow-notes{align-items:baseline}
+.flow-notes-h{margin:0;font-size:var(--fs-meta);line-height:18px;font-weight:600;color:var(--ink3)}
+.flow-notes-b{padding-right:10px;font-size:14px;line-height:21px;color:var(--ink2);min-width:0}
+.flow-notes-b>*+*{margin-top:6px}
+@media (max-width:599px){.flow-recovery{padding:12px 16px 14px}.flow-notes .flow-notes-h,.flow-notes .flow-notes-b{grid-column:2}}
 .flow-case{scroll-margin-top:70px}
 .flow-case .disclosure-body{max-width:70ch;overflow-wrap:anywhere}
 .flow-case .disclosure-body>*+*,.flow-recovery-links{margin-top:8px}
@@ -647,7 +654,15 @@ details.tech{margin-top:20px}
 .keyused{flex:none;padding:0 6px;border-radius:9px;background:var(--sunk);color:var(--ink2);font-size:var(--fs-meta);white-space:nowrap}
 .mband-t{position:absolute;margin:0;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3);white-space:nowrap}
 /* The whole system's lanes (map.md, Shape): a title in the gutter left of each, a quiet rule between two. */
-.mlane-t{position:absolute;margin:0;width:78px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink3)}
+/* A lane's icon in the gutter; its title and meaning open in the card beside it (map.js laneTip). */
+.mlane-i{position:absolute;width:32px;height:32px;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink2);cursor:pointer}
+.keyicon{width:18px;height:18px;color:var(--ink2)}
+.mlane-i .i{width:18px;height:18px}
+.mlane-i:hover,.mlane-i[aria-expanded="true"]{color:var(--ink);background:var(--raise);border-color:var(--line2,var(--ink3))}
+.mlane-i:focus-visible{outline:2px solid var(--focus,var(--brand));outline-offset:2px}
+.lanetip{position:fixed;inset:auto;margin:0;max-width:240px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink2);font-size:13px;line-height:18px;box-shadow:0 6px 20px rgb(0 0 0 / .18)}
+.lanetip strong{display:block;margin-bottom:2px;color:var(--ink);font-weight:600}
+@supports not selector(:popover-open){.lanetip:not(.\:popover-open){display:none}}
 .mlane-sep{position:absolute;height:0;border-top:1px dashed var(--line)}
 .mbox.slim .ms{display:none}
 .mbox.lsvc .mk{display:none}
@@ -655,7 +670,6 @@ details.tech{margin-top:20px}
 .mapgrid:has(.mcards) .lanesnote{display:none}
 .ctable tr.csub th{padding:14px 0 4px;text-align:left;font-weight:600;font-size:13px;color:var(--ink3)}
 .ctable tbody:first-child tr.csub th{padding-top:2px}
-.keylane{font-size:12px;font-weight:600;color:var(--ink3);white-space:nowrap}
 /* What a part reaches, one column per lane (map.md, Shape). */
 .reach{margin:16px 0 4px}
 .reach h3{margin:0 0 8px}
