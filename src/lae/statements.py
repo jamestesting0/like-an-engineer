@@ -150,6 +150,23 @@ def ack(store: Store, st_id: str, said: Said) -> Doc:
     return doc
 
 
+def stage_without_disputed(store: Store, key: str, current: str) -> str:
+    """The stage a feature has once every stage change the owner disputed is taken out, in whatever order they
+    disputed them (Gate B m1: rejecting "paused" and then "moved back" left the feature paused). Each change keeps the
+    stage it replaced; the stage it set is the next change's `was`, the newest one's the stage now."""
+    changes = sorted((b for d in statement_docs(store) for b in d.blocks("Statements")
+                      if b.get("kind") == "stage" and str(b.get("ref")) == key and b.get("was")),
+                     key=lambda b: str(b.get("at")))
+    if not changes:
+        return current
+    tos = [str(b.get("was")) for b in changes[1:]] + [current]
+    stage = str(changes[0].get("was"))
+    for b, to in zip(changes, tos):
+        if not b.get("disputed"):
+            stage = to
+    return stage
+
+
 def dispute(store: Store, st_id: str) -> Doc:
     """The owner says a recorded statement wasn't said: undo what it did where that's still what stands (a study's
     adoption withdraws its decision and flags the plans that cite it, unless someone said to keep it later; a study's
@@ -208,8 +225,9 @@ def dispute(store: Store, st_id: str) -> Doc:
             _agreement_follows_versions(store, key)
     elif kind == "stage" and was:
         feature = store.feature(ref)
-        feature.doc.meta["stage"] = was
-        feature.doc.append_to_section("Change log", f"- {ids.now_iso()} stage back to {was} (the owner says the change wasn't asked for)")
+        stage = stage_without_disputed(store, ref, feature.stage)
+        feature.doc.meta["stage"] = stage
+        feature.doc.append_to_section("Change log", f"- {ids.now_iso()} stage back to {stage} (the owner says the change wasn't asked for)")
         feature.doc.save()
     elif kind == "drop" and was:
         if ids.KEY.match(ref):

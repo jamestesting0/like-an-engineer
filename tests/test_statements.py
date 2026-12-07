@@ -338,3 +338,20 @@ def test_only_the_owner_or_a_named_approver_agrees_approves_or_accepts(repo, are
     next(p for p in project.meta["people"] if p["id"] == "dana")["approves"].append(area)
     project.save()
     repo.lae(*args, *dana)
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+def test_disputing_two_stage_changes_in_either_order_puts_the_stage_back(repo, order):
+    """Gate B m1: an agent recorded "paused" and then "moved back to building" by mistake; rejecting them in the
+    other order left the feature paused, so the agent had to tell the owner which to click first."""
+    from lae.statements import dispute, unacknowledged
+    repo.lae("stage", "ORD", "building", "--by", "owner", *SESSION)
+    for st in [a for a in unacknowledged(repo.store()) if a["kind"] == "stage"]:
+        repo.lae("ack", st["id"], "--by", "owner", "--via", "chat", "--session", "claude-code:a-later-session", "--quote", "yes")
+    repo.lae("stage", "ORD", "paused", "--by", "owner", *SESSION)
+    repo.lae("stage", "ORD", "building", "--by", "owner", *SESSION)
+    mistakes = [a["id"] for a in unacknowledged(repo.store()) if a["kind"] == "stage"]
+    assert len(mistakes) == 2
+    for i in order:
+        dispute(repo.store(), mistakes[i])
+    assert repo.store().feature("ORD").stage == "building"
