@@ -140,6 +140,18 @@ LAE_IN_VARIABLE = re.compile(r"(?:^|[;&|(]\s*|\bexport\s+)[A-Za-z_]+=(?:'[^']*\b
                              r"|\$\{?LAE\b")
 
 
+# A shell script that writes into the records (Gate B and S0: map sections, log fields and statuses rewritten with
+# sed and Python heredocs, where `lae` has a command and the Edit tool is fine for prose).
+LAE_PATH = r"['\"]?(?:\./)?\.lae/"
+RECORDS_BY_SCRIPT = re.compile("|".join([
+    r"\bsed\s+(?:-[a-zA-Z]*i|--in-place)\b[^;&|\n]*" + LAE_PATH,
+    r"\bperl\s+-[a-zA-Z]*i[^;&|\n]*" + LAE_PATH,
+    r">>?\s*" + LAE_PATH,
+    r"\btee\b[^;&|\n]*" + LAE_PATH,
+    r"\.lae/[^\n]*\b(?:write_text|write_bytes)\(|open\([^)\n]*\.lae/[^)\n]*,\s*['\"][wa]",
+    r"\b(?:p|path)\s*=\s*['\"][^'\"\n]*\.lae/[^\n]*[\s\S]*?\bopen\(\s*(?:p|path)\s*,\s*['\"][wa]"]))
+
+
 def pre_tool(root: Path, local: Path, host: str, payload: dict) -> None:
     """Refuses git by hand that discards or rewrites work, pointing to `lae undo`; off with
     `workflow: {guard_git: false}` in lae.yaml for an owner who works with git themselves."""
@@ -150,6 +162,16 @@ def pre_tool(root: Path, local: Path, host: str, payload: dict) -> None:
                                                  "not through a shell variable: the coding app's permission rule matches "
                                                  "the command as written, so a variable makes the owner approve every call."}}))
         return
+    script = RECORDS_BY_SCRIPT.search(command)
+    if script:
+        settings = root / ".lae" / "lae.yaml"
+        if not (settings.is_file() and re.search(r"^\s+guard_git:\s*(false|no|off)\b", settings.read_text(encoding="utf-8"), re.M)):
+            append(local / "guarded.jsonl", {"time": now(), "host": host, "command": command[:300]})
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                "permissionDecisionReason": "LAE: records are changed with `lae` commands (`lae log set`, `lae map section`, "
+                "`lae answer`, `lae confirm`…), or for a prose section with your editor, never by a shell script: a script "
+                "can write a status or a statement no one made, and nothing checks it."}}))
+            return
     m = GIT_BY_HAND.search(command)
     if not m:
         return

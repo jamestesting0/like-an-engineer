@@ -157,6 +157,21 @@ def test_lae_through_a_shell_variable_is_sent_back_and_the_digest_says_plain_lae
         assert "LAE command: lae" in repo.lae("digest")
 
 
+@pytest.mark.parametrize("command, refused", [
+    ("sed -i '' 's/Done/Built/' .lae/map/parts/orders.md", True),
+    ("python3 - <<'EOF'\np='.lae/log/2026-12/LOG-1.md'\ns=open(p).read()\nopen(p,'w').write(s)\nEOF", True),
+    ("echo '- works' >> .lae/features/order-a-cake/feature.md", True),
+    ("cat .lae/project.md && grep -n ORD .lae/features/*/feature.md", False), ("lae map section orders Summary --file /tmp/s.md", False)])
+def test_a_shell_script_that_writes_records_is_sent_back(repo, command, refused):
+    """S0 and Gate B: agents rewrote map sections, log fields and statuses with sed and Python heredocs where LAE has a
+    command (dozens of times across runs); a script can write a status or a statement nobody made."""
+    out = hook(repo.root, "pre-tool", {"session_id": "s1", "cwd": str(repo.root), "tool_name": "Bash", "tool_input": {"command": command}})
+    if refused:
+        assert "records are changed with `lae` commands" in json.loads(out.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+    else:
+        assert out.stdout == ""
+
+
 def test_the_git_guard_can_be_turned_off_for_an_owner_who_works_with_git(repo):
     settings = repo.root / ".lae" / "lae.yaml"
     settings.write_text(settings.read_text(encoding="utf-8").replace("workflow:\n", "workflow:\n  guard_git: false\n", 1), encoding="utf-8")

@@ -18,7 +18,8 @@ RULE = re.compile(r"\bRULE-\d+\b")
 HASH = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b")
 FILE = re.compile(r"(?<![\w@/.:-])(?:[\w.-]+/)*[\w-]+\.(?:py|js|mjs|ts|tsx|jsx|html|css|md|json|toml|ya?ml|sh|sql|cfg|ini|lock)\b")
 URL = re.compile(r"\b(?:https?://|www\.)\S+|\b[\w.+-]+@[\w-]+\.[\w.]+")
-COMMAND = re.compile(r"^\$?\s*(?:lae|git|python3?|pytest|uv|pip|npm|npx|node|bash|sh|cd|curl|make|docker|brew)\b")
+COMMAND = re.compile(r"^\$?\s*(?:lae|git|python3?|pytest|uv|pip|npm|npx|node|bash|sh|cd|curl|make|docker|brew)\b"
+                     r"|^/(?:clear|compact|resume|hooks|init|config|permissions|model|status|login)\b")
 SPAN = re.compile(r"`([^`\n]+)`")
 FENCE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 # Account and tooling words a non-coder can't act on without help ("Steps only the owner can take").
