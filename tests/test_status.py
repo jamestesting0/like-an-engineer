@@ -263,13 +263,27 @@ def test_the_adoption_baseline_cannot_count_requested_work_as_built(repo):
     (["pytest", "-q"], "pytest"), (["uv", "run", "pytest"], "pytest"), (["uv", "run", "--frozen", "pytest"], "pytest"),
     (["python3", "-m", "pytest"], "pytest"), (["/usr/bin/python3.12", "-m", "unittest"], "unittest"),
     (["npx", "vitest", "run"], "vitest"), (["go", "test", "./..."], "go"), (["cargo", "test"], "cargo"),
-    (["CI=1", "jest"], "jest"),
+    (["CI=1", "jest"], "jest"), (["node", "--test"], "node"), (["node", "--test", "test/"], "node"),
+    (["bun", "test"], "bun"), (["deno", "test"], "deno"), (["node", "server.js"], None),
     (["echo", "===== 3 passed in 0.01s ====="], None), (["sh", "-c", "true; echo pytest"], None),
     (["bash", "-c", "pytest"], None), (["true"], None), (["python3", "-c", "print('Ran 3 tests in 0.1s')"], None),
 ])
 def test_a_test_runner_is_recognised_from_the_command_never_from_its_output(cmd, runner):
     from lae.verify import detect_runner
     assert detect_runner(cmd) == runner
+
+
+@pytest.mark.parametrize("runner, output, expected", [
+    ("node", "✔ a (0.8ms)\n✔ b (0.1ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\n", (2, "2 automated tests passed")),
+    ("node", "TAP version 13\nok 1 - a\n# tests 3\n# pass 3\n# fail 0\n", (3, "3 automated tests passed")),
+    ("bun", " 5 pass\n 0 fail\n 9 expect() calls\n", (5, "5 automated tests passed")),
+    ("deno", "ok | 4 passed | 0 failed (12ms)\n", (4, "4 automated tests passed")),
+])
+def test_javascript_runners_built_into_the_runtime_count_their_tests(runner, output, expected):
+    """Gate B: a plain Node project's `node --test` passed 23 tests and LAE called it a report, not evidence, so the
+    project showed 0 of 12 working. Node's, Bun's and Deno's own runners now count, from their own summary lines."""
+    from lae.verify import summarise
+    assert summarise(runner, output, 0) == expected
 
 
 def test_a_passing_command_that_is_not_a_test_runner_does_not_clear_a_failure(repo):

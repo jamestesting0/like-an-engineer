@@ -614,7 +614,8 @@ def cmd_verify(args):
               "again, or say in the log entry that it couldn't be checked here, and how to run it.")
     elif not receipt["runner"]:
         print("Note: this isn't a recognised test runner, so it counts as a report, not as evidence. Recognised: pytest, "
-              "python -m unittest (a tests.py file: python -m unittest tests), jest, vitest, go test, cargo test.")
+              "python -m unittest (a tests.py file: python -m unittest tests), jest, vitest, node --test, bun test, deno test, "
+              "go test, cargo test. Say so in your reply too: the owner sees it as reported, not checked.")
     return 1 if receipt["exit"] != 0 else 0
 
 

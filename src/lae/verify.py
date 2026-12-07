@@ -60,6 +60,11 @@ def detect_runner(cmd: list[str], root: Path | None = None) -> str | None:
         return {"pytest": "pytest", "unittest": "unittest"}.get(args[2])
     if exe == "go" and args[1:2] == ["test"]:
         return "go"
+    # JavaScript runners built into the runtime (Gate B: a plain Node project's 23 passing tests counted as a report).
+    if exe == "node" and "--test" in args[1:]:
+        return "node"
+    if exe in ("bun", "deno") and args[1:2] == ["test"]:
+        return exe
     if exe == "cargo" and args[1:2] == ["test"]:
         return "cargo"
     if exe in ("npm", "pnpm", "yarn", "bun") and args[1:] in (["test"], ["run", "test"]) and root:
@@ -86,7 +91,9 @@ def launch(cmd: list[str]) -> str:
             return shlex.join(words[:i + 1])
         if word == "-m" and after and after[0] in ("pytest", "unittest"):
             return shlex.join(words[:i + 2])
-        if name in ("go", "cargo", "npm", "pnpm", "yarn", "bun") and after == ["test"]:
+        if name == "node" and "--test" in words[i + 1:]:
+            return shlex.join(words[:i + 1] + ["--test"])
+        if name in ("go", "cargo", "npm", "pnpm", "yarn", "bun", "deno") and after == ["test"]:
             return shlex.join(words[:i + 2])
         if name in ("npm", "pnpm", "yarn", "bun") and words[i + 1:i + 3] == ["run", "test"]:
             return shlex.join(words[:i + 3])
@@ -114,6 +121,18 @@ def summarise(runner: str | None, output: str, exit_code: int) -> tuple[int, str
         m = re.search(r"Tests:?\s+(?:(\d+) failed[,| ]+)?(\d+) passed", output)
         if m:
             failed, passed = int(m.group(1) or 0), int(m.group(2))
+    elif runner == "node":
+        p = re.findall(r"^(?:ℹ|#)\s*pass (\d+)", output, re.M)
+        f = re.findall(r"^(?:ℹ|#)\s*fail (\d+)", output, re.M)
+        passed, failed = int(p[-1]) if p else 0, int(f[-1]) if f else 0
+    elif runner == "bun":
+        p = re.findall(r"^\s*(\d+) pass\b", output, re.M)
+        f = re.findall(r"^\s*(\d+) fail\b", output, re.M)
+        passed, failed = int(p[-1]) if p else 0, int(f[-1]) if f else 0
+    elif runner == "deno":
+        m = re.findall(r"\|\s*(\d+) passed\b[^|\n]*\|\s*(\d+) failed", output)
+        if m:
+            passed, failed = int(m[-1][0]), int(m[-1][1])
     elif runner == "go":
         passed = len(re.findall(r"^\s*--- PASS", output, re.M))
         failed = len(re.findall(r"^\s*--- FAIL", output, re.M))
