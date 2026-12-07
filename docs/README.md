@@ -29,6 +29,7 @@ A local web app shows all of it in plain language, and the owner can answer ques
 | [UI-CLARITY-REQUIREMENTS.md](UI-CLARITY-REQUIREMENTS.md) | The interface standard every UI change must meet |
 | [engineering.md](engineering.md) | How the code is organised, tested and released |
 | [real-use-trial.md](real-use-trial.md) | How LAE is tested for real before release: its developer's agent uses it on a new project and on complex existing ones, judged by people and agents who didn't do the work, with independent gate reviews before and after |
+| [trial-summary.md](trial-summary.md) | What the real-use trial has shown so far, what changed in LAE because of it, and what remains |
 | [roadmap.md](roadmap.md) | Phases, exit criteria and risks |
 
 At the repository root:
