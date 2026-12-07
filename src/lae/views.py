@@ -81,6 +81,16 @@ def live_line(engine: Engine) -> str:
     return f"Live: version {rel['version']} since {rel['when']:%d %b}" + ("" if rel["verified"] else " (reported, not checked)")
 
 
+def incident_first_step(engine: Engine) -> str:
+    """What an incident on the live version asks first (lae-record, incidents, step 2), said where the agent meets it
+    (S14: a run that read only the report went straight to a fix, leaving the live site broken until then)."""
+    rel = engine._live.get("live")
+    way = (f"the last release, version {rel['version']} from {rel['when']:%d %b}" if rel else
+           "no release is recorded, so the version before the change that broke it: `lae history outside`, `git log`")
+    return ("Incident: first tell the owner who is affected and since when, and offer to put the last good version back "
+            f"live ({way}) while you prepare the fix. Change nothing live until they say yes to that step.")
+
+
 def status_text(store: Store, feature_ref: str | None = None) -> str:
     engine = Engine(store)
     lines = [f"{store.project_doc.meta.get('name')}: {store.project_doc.meta.get('summary') or 'no summary yet'}"]
@@ -685,6 +695,8 @@ def digest(store: Store, host: str = "", session: str = "") -> str:
                           + ")" for d in requests[:4])
         more = f"; and {len(requests) - 4} more (lae inbox list)" if len(requests) > 4 else ""
         lines.append(f"From the owner (waiting for agent): {shown}{more}  → Handle these first, then `lae inbox done <id>`.")
+        if any(d.meta.get("request") == "incident" for d in requests):
+            lines.append(incident_first_step(engine))
     results = engine.all()
     building = []
     for f in store.features:

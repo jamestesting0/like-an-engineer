@@ -954,6 +954,17 @@ def test_saving_an_incident_says_what_it_still_needs(repo):
     assert incident_open_items(repo.store(), log_id) == []
 
 
+def test_an_incident_waiting_in_the_inbox_asks_first_for_the_way_back(repo):
+    """S14's fourth run read the owner's report and went straight to a fix, never offering to put the last good
+    version back live. Where the agent meets the incident, LAE says that step first, naming the last release."""
+    from lae.web.actions import run
+    repo.lae("release", "1.0.1", "--place", "live")
+    run(repo.store(), {"action": "incident", "text": "The order page is blank", "on": "live"})
+    for out in (repo.lae("digest"), repo.lae("inbox", "list")):
+        assert "offer to put the last good version back live (the last release, version 1.0.1" in out
+        assert "Change nothing live until they say yes" in out
+
+
 def test_a_receipt_on_another_branch_is_not_lost(repo):
     """S14's fourth run: after the history was rewound, `lae check` called receipts on the old line of work lost."""
     deliver(repo)

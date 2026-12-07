@@ -730,6 +730,10 @@ def cmd_incident(args):
     register(store, s, "incident", doc.meta["id"], f"reported something broken: {args.what}")
     committed(store, [store.lae], f"incident {doc.meta['id']}")
     print(f"Started incident {doc.meta['id']}.")
+    if args.on in ("live", "unsure"):
+        from .status import Engine
+        from .views import incident_first_step
+        print(incident_first_step(Engine(store)))
 
 
 def cmd_survey(args):
@@ -1006,6 +1010,10 @@ def cmd_inbox(args):
     for d in items:
         print(f"{d.meta['id']}  {d.meta.get('request'):<14} {d.meta.get('title')}  ({d.meta.get('ref') or ''})"
               + (f"\n    with a screenshot: {d.meta['image']} (look at it)" if d.meta.get("image") else ""))
+    if any(d.meta.get("request") == "incident" for d in items):
+        from .status import Engine
+        from .views import incident_first_step
+        print(incident_first_step(Engine(store)))
     if not items:
         print("Nothing waiting.")
 
