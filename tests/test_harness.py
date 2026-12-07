@@ -68,6 +68,14 @@ def test_the_next_session_is_told_what_a_cut_off_session_left_and_finishing_it_c
     assert "second" not in repo.lae("coverage")
 
 
+def test_a_session_never_reads_itself_as_an_earlier_one_not_written_up(repo):
+    """S19: every session's digest said "Not written up: 1 earlier session", and the agent told the owner so. It was
+    the session itself: when the start hook runs, Claude Code hasn't written the transcript yet."""
+    digest = hook(repo.root, "session-start", {"session_id": "new", "cwd": str(repo.root),
+                                               "transcript_path": str(repo.root.parent / "not-yet-written.jsonl")}).stdout
+    assert "LAE · Test shop" in digest and "Not written up" not in digest, digest
+
+
 def test_prompt_hook_tells_the_agent_about_new_owner_actions_once(repo):
     from lae.statements import inbox_add
     inbox_add(repo.store(), "problem", "The order button is hidden", "owner", "ORD-1")

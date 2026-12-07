@@ -68,6 +68,10 @@ def conversations(store: Store, since: float) -> dict[str, list[dict]]:
         elif path.is_file() and now - path.stat().st_mtime < RUNNING_S and (not ends or events[-1] == "started") \
                 and not finished(s.get("host") or "", path):
             out["running"].append(s)
+        elif events and events[-1] == "started" and not path.is_file():
+            # Just started: the host writes the transcript after the start hook has run. (One that crashed before
+            # writing anything gets its `ended` when the next session starts.)
+            out["running"].append(s)
         elif path.is_file() and not sessions.edited_files(s.get("host") or "", path):
             out["talk"].append(s)
         elif not path.is_file() and (copy := store.p.local / "sessions" / f"{sid}.txt").is_file() and \
