@@ -1,9 +1,11 @@
-"""Session hooks (harness.md §3). They never fail or block the host: always exit 0, errors go to a log."""
+"""Session hooks (harness.md §3). They never fail the host: always exit 0, errors go to a log. Only the Stop check
+sends anything back: a reply with words the owner can't act on goes back to the agent once (plain.py)."""
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -98,6 +100,26 @@ def session_start(root: Path, local: Path, host: str, payload: dict) -> None:
     from .store import Store
     from .views import digest
     emit(host, "session-start", digest(Store(Project(root)), host, sid))
+
+
+def stop(root: Path, local: Path, host: str, payload: dict) -> None:
+    """The plain-words check on the reply about to reach the owner, at most once a turn (the host sets
+    `stop_hook_active` while the agent answers a check), never while recording is paused or when the project turned
+    it off (`chat: {plain_words: false}` in lae.yaml, for an owner who reads code)."""
+    if payload.get("stop_hook_active") or mode(local) == "paused":
+        return
+    settings = root / ".lae" / "lae.yaml"
+    if settings.is_file() and re.search(r"^\s+plain_words:\s*(false|no|off)\b", settings.read_text(encoding="utf-8"), re.M):
+        return
+    from . import plain
+    transcript = Path(payload.get("transcript_path") or "")
+    reply, owner = plain.last_turn(transcript) if transcript.is_file() else ("", "")
+    reply = payload.get("last_assistant_message") or reply
+    found = plain.internal_words(reply, owner, plain.feature_keys(root)) if reply else {}
+    if found:
+        append(local / "plain-checks.jsonl", {"time": now(), "host": host, "session_id": payload.get("session_id", ""),
+                                             "found": found})
+        print(json.dumps({"decision": "block", "reason": plain.reason(found)}, ensure_ascii=False))
 
 
 def normalise(payload: dict) -> dict:
@@ -202,6 +224,8 @@ def run(kind: str, host: str) -> int:
             prompt(root, local, payload, host)
         elif kind == "session-end":
             session_end(root, local, host, payload)
+        elif kind == "stop":
+            stop(root, local, host, payload)
     except Exception:  # A hook must never break the host session; the failure is logged for `lae doctor`.
         if local is None:
             return 0

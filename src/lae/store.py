@@ -29,6 +29,8 @@ DEFAULT_SETTINGS = {
     "schema": 1,
     "workflow": {"checkpoints": "auto", "push": False, "plan_for": "medium"},
     "recording": {"mode": "assisted", "digest_max_chars": 2500},
+    # The Stop hook's plain-words check on each reply (plain.py); false for an owner who reads code.
+    "chat": {"plain_words": True},
     "staleness": {
         "global_paths": ["**/*.lock", "pyproject.toml", "package.json", "**/migrations/**", "**/settings.*"],
         "confirm_max_age_days": 180,

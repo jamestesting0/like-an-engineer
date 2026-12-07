@@ -66,7 +66,7 @@ def host_paths(host: str) -> dict:
 
 
 def hook_entries(host: str, command: str) -> dict:
-    """LAE's three hooks in each host's own format. Antigravity has no prompt or session-end event: its Stop
+    """LAE's hooks in each host's own format (Claude Code and Codex: four, with the Stop check). Antigravity has no prompt or session-end event: its Stop
     (the end of each run) stands in for the session's end, and the digest carries what the prompt hook would."""
     def call(kind: str) -> str:
         return f"{command} hook {kind} --host {host}"
@@ -84,12 +84,14 @@ def hook_entries(host: str, command: str) -> dict:
     start = {"hooks": [entry("session-start", 10)]}
     if host == "claude-code":
         start["matcher"] = "startup|resume|clear|compact"
+    # Stop: the plain-words check on each reply before the owner reads it (plain.py).
     return {"SessionStart": [start], "UserPromptSubmit": [{"hooks": [entry("prompt", 5)]}],
+            "Stop": [{"hooks": [entry("stop", 5)]}],
             "SessionEnd": [{"hooks": [entry("session-end", 3 if host == "codex" else 2)]}]}
 
 
 def is_ours(item: dict) -> bool:
-    hook = r'hook (session-start|prompt|session-end) --host (' + "|".join(HOSTS) + ')$'
+    hook = r'hook (session-start|prompt|stop|session-end) --host (' + "|".join(HOSTS) + ')$'
     commands = [h.get("command", "") for h in item.get("hooks", [])] + ([item["command"]] if "command" in item else [])
     # Case-insensitive: Windows reports the program as `lae.EXE`.
     return any(re.search(r'(^|[/\\\s"])lae(\.exe)?"? ' + hook + r'|-m lae ' + hook, c, re.I) for c in commands)
@@ -472,7 +474,7 @@ def hooks_installed(host: str) -> bool:
 
 
 # hooks.py writes this line above each traceback in hook-errors.log.
-ERROR_ENTRY = re.compile(r"^(\d{4}-\d\d-\d\dT\S+) (session-start|prompt|session-end) (\S+)$")
+ERROR_ENTRY = re.compile(r"^(\d{4}-\d\d-\d\dT\S+) (session-start|prompt|stop|session-end) (\S+)$")
 
 
 def hook_errors(local: Path) -> list[tuple[str, str, str]]:
