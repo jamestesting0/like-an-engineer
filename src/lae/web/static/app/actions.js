@@ -200,7 +200,7 @@ document.addEventListener('click', e => {
   if (t.dataset.refresh) { reload().then(() => toast('Up to date')); return; }
   if (t.dataset.incidentRefresh) { reload(true).catch(() => toast('The report is saved. Try refreshing again.')); return; }
   if (t.dataset.changes) { const f = document.querySelector(`[data-changes-form="${t.dataset.changes}"]`); f.hidden = false; f.querySelector('textarea').focus(); return; }
-  if (t.dataset.keepOpen) { act({action:'keep-open', id:t.dataset.keepOpen}, 'Kept open', t); return; }
+  if (t.dataset.keepOpen) { UI.answeredHere.add(t.dataset.keepOpen); UI.answeredOn = location.hash; act({action:'keep-open', id:t.dataset.keepOpen}, 'Kept open', t); return; }
   if (t.dataset.copyQ) { const q = openQs().find(x => x.q.id === t.dataset.copyQ).q; copy(`Hi ${D.project.client},\n\nA quick question about ${D.project.name}: ${q.text}\n\n${q.options.map(o => `- ${o.v}: ${o.c}`).join('\n')}\n\nMy suggestion: ${q.options.find(o => o.rec).v}.\n\nThanks!`, `Copied. Paste it into a message to ${D.project.client}.`); return; }
   if (t.dataset.draftRest) { act({action:'draft-reasons'}, null, t); return; }
   if (t.dataset.learn) { const id = t.dataset.learn, to = t.dataset.to; act({action:'learn', id, to}, to === 'open' ? 'Back in the review' : null, t, false, to === 'open' ? null : {action:'learn', id, to:'open'}); return; }
@@ -292,6 +292,8 @@ document.addEventListener('submit', async e => {
     if (!pick) return invalid(f.querySelector('input[type=radio]'), 'Choose an answer.');
     const answer = pick === '__own' ? said('input[type=text]', 'Write your answer.') : pick; if (!answer) return;
     const via = q.for === 'client' ? f.querySelector('select[name=via]').value : '';
+    // Shown as answered, "Waiting for agent", until the owner leaves this page (web-app.md, Needs you).
+    UI.answeredHere.add(q.id); UI.answeredOn = location.hash;
     act({action:'answer', id:q.id, answer, who: q.for === 'client' ? q.forSlug : 'owner', via, rev:featOfId(q.id)?.rev}, null, by); return; }
   if (f.dataset.fstage) { const to = (f.querySelector('input[name=to]:checked') || f.querySelector('input[name=to]')).value;
     const why = to === 'bring-back' ? f.querySelector('input[type=text]').value.trim() : said('input[type=text]', 'Say why in a few words.');
@@ -367,7 +369,9 @@ setTheme(new URLSearchParams(location.search).get('theme') || saved);
 document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.keep) UI.openGroups[d.dataset.keep] = d.open; }, true);
 // While the records can't be read, every page shows that, never the last data that could be (it may be out of date).
 let FATAL = null;
-window.addEventListener('hashchange', () => { if (FATAL) fatal(FATAL); else if (D) render(false); });
+window.addEventListener('hashchange', () => {
+  if (UI.answeredOn && location.hash !== UI.answeredOn) { UI.answeredHere.clear(); UI.answeredOn = ''; }
+  if (FATAL) fatal(FATAL); else if (D) render(false); });
 function hydrate(){ NOW = Date.now(); D.errors = D.errors || {}; D.features.forEach(f => f.reqs.forEach(r => { r.feature = f; })); DC = new Map(); buildColl(); }
 function fatal(s){ document.querySelectorAll('#nav [aria-current]').forEach(a => a.removeAttribute('aria-current')); document.getElementById('main').innerHTML = `<h1>LAE couldn’t read the records</h1><p>${esc(s.fatal)}</p><p class="small soft">Ask your agent: “Run lae check and fix what it reports.” This page updates by itself once it’s fixed.</p>`; }
 let version = null, firstLoad = true;

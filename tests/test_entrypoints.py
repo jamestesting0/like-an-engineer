@@ -400,6 +400,16 @@ def test_the_brief_says_once_where_needs_commands_and_going_live_go():
     assert "where it runs" not in inspect.getsource(check.check_coverage_of_what_it_does)
 
 
+def test_a_web_requests_own_environ_isnt_a_setting_anyone_sets(repo):
+    """Gate B: `lae check` asked for CONTENT_LENGTH, PATH_INFO and REQUEST_METHOD as settings the brief must name;
+    they're the request's own (WSGI's `environ`), so the warning could never be cleared truthfully."""
+    from lae.detect import environment
+    add(repo, {"shop/wsgi.py": "import os\nKEY = os.environ['SHOP_KEY']\n\n\ndef app(environ, start_response):\n"
+                               "    path = environ['PATH_INFO']\n    size = request.environ['CONTENT_LENGTH']\n",
+               "shop/conf.py": "from os import environ\nTOKEN = environ['SHOP_TOKEN']\n"})
+    assert [v["name"] for v in environment(repo.root)["variables"]] == ["SHOP_KEY", "SHOP_TOKEN"]
+
+
 def test_services_are_named_once_and_by_the_settings_that_set_them(repo):
     """The environment listed "MongoDB, a database" for one database, and missed the chat library's service and a
     service known only by its settings (`PRINTER_API_BASE_URL`, `PRINTER_API_KEY`)."""

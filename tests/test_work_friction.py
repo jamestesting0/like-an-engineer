@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import sys
 
+import pytest
 import yaml
 
 from conftest import SESSION, check_cmd, deliver, new_log, set_log, write_code
@@ -313,3 +314,43 @@ def test_context_finds_a_topic_in_the_agents_own_words(repo):
     for topic in ("rating calculation", "deploy", "results"):
         assert "## Part: Results and ratings" in repo.lae("context", topic), topic
     assert "Nothing in the records mentions `sum`" in repo.lae("context", "sum"), "a short word stays whole"
+
+
+@pytest.mark.parametrize("script, unrun", [
+    ("import flask_never_installed\n", "a library it needs isn't installed here (flask_never_installed)"),
+    ("import shop.orders\nraise SystemExit(1)\n", None),
+], ids=["a missing library", "the project's own code"])
+def test_a_check_that_couldnt_run_here_is_said_so_and_isnt_a_failing_check(repo, script, unrun):
+    """Gate B: on an adopted project whose libraries weren't installed, `lae verify` recorded the import error as a
+    failing check, and the owner's first visit showed "Check now fails" with no way to clear it. A run that couldn't
+    start proves nothing either way; a broken import of the project's own code is still a failure."""
+    import sys
+    from conftest import deliver
+    from lae.status import Engine
+    deliver(repo)
+    repo.write("check.py", script)
+    out = repo.lae("verify", "--covers", "ORD-1", "--", sys.executable, "check.py", ok=False)
+    store = repo.store()
+    f = next(x for x in store.features if x.key == "ORD")
+    status = Engine(store).status(f, next(b for b in f.reqs() if b.id == "ORD-1")).key
+    if unrun:
+        assert f"Couldn't run here: {unrun}" in out and "doesn't count as a failure" in out, out
+        assert status == "evidence", status
+    else:
+        assert "Couldn't run here" not in out and status == "failing", (out, status)
+
+
+def test_a_runner_that_finds_no_tests_or_a_missing_command_couldnt_run():
+    from pathlib import Path
+    from lae.verify import couldnt_run
+    assert couldnt_run(Path("."), "pytest", "no tests ran in 0.01s", 5) == "the test runner found no tests"
+    assert couldnt_run(Path("."), None, "zsh: command not found: npx", 127) == "the command isn't installed here"
+    assert couldnt_run(Path("."), "pytest", "1 passed, 1 failed\nNo module named 'x'", 1) is None
+
+
+def test_a_decision_with_no_known_reason_says_so_in_the_guide_and_in_context(repo):
+    """Gate B: the web app labels a decision whose reason nobody recorded; `lae guide` and `lae context` listed it
+    like any other, so an agent or owner reading them took it as considered."""
+    repo.lae("new", "decision", "Host the shop on Render", "--found", "--reason", "unknown")
+    assert "(reason unknown)" in repo.lae("context", "Render")
+    assert "Host the shop on Render (reason unknown)" in repo.lae("guide")

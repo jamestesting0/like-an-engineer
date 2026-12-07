@@ -219,7 +219,7 @@ RULES = [
     ("criterion-source", lambda s: s.update(Criteria=without(CRITERIA, "- source: agent\n")), "C3 needs `source:`"),
     ("criterion-source-missing-record", lambda s: s.update(Criteria=CRITERIA.replace("source: agent", "source: RULE-9")), "`RULE-9` isn't in the records"),
     ("criterion-source-is-a-question", lambda s: s.update(Criteria=CRITERIA.replace("source: agent", "source: ORD-Q1")),
-     "`ORD-Q1` isn't a requirement, a house rule or a decision"),
+     "`ORD-Q1` isn't a requirement, a house rule, a decision or a saved note"),
     ("criterion-brief-section-empty", lambda s: s.update(Criteria=CRITERIA.replace("brief Must-haves and limits", "brief Not doing")), "missing or empty"),
     ("one-option", lambda s: s.update(Options=OPTIONS.split("### O2")[0].replace("- recommended: yes\n", "- recommended: yes\n- baseline: yes\n")), "at least two options"),
     ("no-baseline", lambda s: s.update(Options=without(OPTIONS, "- baseline: yes\n")), "`baseline: yes`"),
@@ -433,10 +433,17 @@ def test_a_criterion_cites_a_requirement_a_house_rule_or_a_decision_not_a_prefer
     rule = re.search(r"RULE-\d+", shop.lae("rule", "propose", "Prices are stored in cents", "--plain", "Prices are kept as whole cents, so totals never round wrongly", "--source", "code shop/prices.py")).group()
     dec = json.loads(shop.lae("new", "decision", "Use SQLite", "--why", "One file.", "--json"))["id"]
     write_study(shop, {**parts(), "Criteria": CRITERIA.replace("source: agent", f"source: {pref}")})
-    assert f"`{pref}` isn't a requirement, a house rule or a decision" in ready(shop, ok=False)
+    assert f"`{pref}` isn't a requirement, a house rule, a decision or a saved note" in ready(shop, ok=False)
     edit_body(shop, f"source: {pref}", f"source: {rule}")
     edit_body(shop, "source: ORD-1", f"source: {dec}")
     assert "Ready for the owner" in ready(shop)
+    # S18: the owner's budget, said in chat and saved as a note, couldn't be cited, so the agent wrote it into the
+    # brief on its own to get the study through. The note with their words is a source.
+    note = json.loads(shop.lae("new", "source", "Deposit question", "--type", "chat", "--summary", "Budget about €20 a month", "--json"))["id"]
+    edit_body(shop, f"source: {rule}", f"source: {note}")
+    assert "Ready for the owner" in ready(shop)
+    from lae.web.state import criterion_source
+    assert criterion_source(shop.store(), note) == {"kind": "note", "ref": note, "text": "Deposit question"}
 
 
 def edit_body(repo, old: str, new: str) -> None:

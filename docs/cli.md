@@ -189,7 +189,7 @@ All of these are in the **Write records** group: the allow rule covers them, and
 |---|---|---|
 | `lae playbook status` | Stale rows, rules not yet in the playbook, lessons waiting, size against the budget | 2 |
 | `lae playbook draft` | Write a proposed first version, or proposed changes, from the records | 2 |
-| `lae playbook approve <id>` · `apply <id>` · `reject <id> "<why>"` | Record the owner's yes · apply an approved proposal (writes the files and commits) · decline it | 2 |
+| `lae playbook approve <id>` · `apply <id>` · `reject <id> "<why>"` | Record the owner's yes (`--by`, `--via`, `--session`, `--quote`, kept as a statement the owner checks) · apply an approved proposal (writes the files and commits) · decline it | 2 |
 | `lae playbook check` | Run the playbook's enforced checks through `lae verify` | 2 |
 
 ## Permissions

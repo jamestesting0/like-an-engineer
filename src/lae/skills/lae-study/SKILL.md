@@ -9,6 +9,7 @@ Read `references/shared-rules.md` first. A study is your research, laid out so s
 
 ## Before anything: route it
 - **A what/why question** (what the business wants, who it's for) → ask it as a question with your recommendation (`lae-draft`). A study that needs the answer waits on it.
+- **The answer turns on the owner's own numbers** (how often it happens, how much it costs them, which cases) → ask for them first, in one message, every question with your recommendation. Anything you recommend before they answer says it may change, and why.
 - **The records already answer it** (`lae context "<topic>"`: a house rule, an accepted decision, an agreed requirement) → follow them, or propose replacing them.
 - **"Why is it slow / broken?"** → `lae-engineer` measures first. It becomes a study only if the fix is a real choice.
 - **"Should we rewrite X?"** → the baseline is "keep it and change it in steps"; study it only if the owner wants the case made.

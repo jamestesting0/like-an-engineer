@@ -112,7 +112,7 @@ def run(store: Store, full: bool = False) -> tuple[list[str], list[str]]:
                 errors.append(f"{where}: cites evidence {ev}, which has no receipt.")
             else:
                 r = store.receipt(ev)
-                if r["exit"] != 0 and any(x in (m.get("checked") or []) for x in r.get("covers", {})):
+                if r["exit"] != 0 and not r.get("unrun") and any(x in (m.get("checked") or []) for x in r.get("covers", {})):
                     errors.append(f"{where}: cites {ev} as a check, but that run failed.")
                 if not r.get("runner") or not r.get("tests"):
                     warnings.append(f"{where}: {ev} isn't from a recognised test runner, so it counts as a report, not evidence.")

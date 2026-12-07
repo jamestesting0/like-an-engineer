@@ -58,7 +58,8 @@ def draft_text(store: Store) -> str:
     stack = list(data["languages"]) + data["frameworks"]
     if stack:
         lines.append("Built with " + ", ".join(stack[:6]) + ".")
-    parts = [d for d in store.parts if not d.meta.get("parent")]
+    # Outside services own no files: "Where to look" is about the project's own code (Gate B: "(no paths yet)").
+    parts = [d for d in store.parts if not d.meta.get("parent") and d.meta.get("role") != "service"]
     if parts:
         lines += ["", "## Where to look", "| Task | Location | Notes |", "|---|---|---|"]
         held = area_files(store)

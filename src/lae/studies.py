@@ -427,10 +427,10 @@ def reference_problems(store: Store, study: Study) -> list[str]:
         if not source or source == "agent" or source.lower().startswith("brief "):
             continue
         problem = ("isn't in the records" if not _exists(store, source) else
-                   "isn't a requirement, a house rule or a decision" if not _criterion_source(store, source) else "")
+                   "isn't a requirement, a house rule, a decision or a saved note" if not _criterion_source(store, source) else "")
         if problem:
             out.append(f"{c.id}'s source `{source}` {problem}: cite a requirement, `brief <section>`, a house rule "
-                       "(RULE-n), a decision, or `agent` for your own assumption.")
+                       "(RULE-n), a decision, the note with the owner's words (SRC-…), or `agent` for your own assumption.")
     evidence = {ev.id for ev in study.evidence}
     for o in study.options:
         missing = [e for e in o.evidence if e not in evidence]
@@ -453,7 +453,10 @@ def reference_problems(store: Store, study: Study) -> list[str]:
 
 
 def _criterion_source(store: Store, source: str) -> bool:
-    """A criterion comes from a requirement (or a system plan's goal), a house rule or a decision."""
+    """A criterion comes from a requirement (or a system plan's goal), a house rule, a decision, or a saved note of
+    what the owner or client said (a budget said in chat)."""
+    if source.startswith("SRC-"):
+        return any(d.meta.get("id") == source for d in store.sources)
     if source.startswith("RULE-"):
         return any(b.id == source for b in store.prefs())
     if source.startswith("DEC-"):

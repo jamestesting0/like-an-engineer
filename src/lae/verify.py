@@ -129,8 +129,28 @@ def summarise(runner: str | None, output: str, exit_code: int) -> tuple[int, str
         if failed > tests:  # unittest counts each failing subtest; "2 ran, 3 failed" read as nonsense
             return tests, (f"{tests} automated test{'s' if tests != 1 else ''} ran; {failed} checks inside them failed "
                            "(subtests counted)")
-        return tests, f"{tests} automated tests ran, {failed or 'some'} failed"
+        return tests, f"{tests} automated test{'s' if tests != 1 else ''} ran, {failed or 'some'} failed"
     return 0, "Check command succeeded" if exit_code == 0 else "Check command failed"
+
+
+def couldnt_run(root: Path, runner: str | None, output: str, exit_code: int) -> str | None:
+    """Why a check couldn't run here at all, or None: the command or a library it needs isn't installed, or the runner
+    found no tests. Such a run proves nothing either way, so it mustn't read as "Check now fails" (Gate B: an adopted
+    project whose libraries aren't installed showed red on the owner's first visit). Only when no test passed, and a
+    missing module counts only when it isn't one of the project's own (a broken import of its own code is a failure)."""
+    if exit_code == 0 or re.search(r"\b[1-9]\d* passed\b", output):
+        return None
+    if exit_code in (126, 127) or re.search(r"command not found|is not recognized as an internal or external command", output):
+        return "the command isn't installed here"
+    for name in re.findall(r"No module named '?([\w.]+)'?", output):
+        top = name.split(".")[0]
+        if not any((base / top).is_dir() or (base / f"{top}.py").is_file() for base in (root, root / "src")):
+            return f"a library it needs isn't installed here ({top})"
+    if m := re.search(r"Cannot find module '([^'./][^']*)'", output):
+        return f"a library it needs isn't installed here ({m.group(1)})"
+    if runner == "pytest" and exit_code == 5:
+        return "the test runner found no tests"
+    return None
 
 
 def interpreter(cmd: list[str]) -> str | None:
@@ -171,7 +191,8 @@ def run_check(store: Store, covers: list[str], cmd: list[str], steps: list[int] 
     root = store.p.root
     # A requirement gets its paths at its first checkpoint, after this check runs, so the receipt also keeps the
     # content of every changed file: status then compares exactly the files that were committed (status.py).
-    changed = [f for f in gitops.staged_files(root) + gitops.unstaged_changes(root) if not f.startswith(".lae/")]
+    changed = [f for f in gitops.staged_files(root) + gitops.unstaged_changes(root)
+               if not f.startswith(".lae/") and not gitops.generated(f)]
     covered = {}
     for rid in covers:
         doc, block = store.find_block(rid)
@@ -186,12 +207,15 @@ def run_check(store: Store, covers: list[str], cmd: list[str], steps: list[int] 
     output = (proc.stdout or "") + (proc.stderr or "")
     runner = detect_runner(cmd, root)
     tests, summary = summarise(runner, output, proc.returncode)
+    unrun = couldnt_run(root, runner, output, proc.returncode)
+    if unrun:
+        tests, summary = 0, f"Couldn't run here: {unrun}"
     ev_id = ids.dated("EV")
     month = f"20{ev_id.split('-')[1][:2]}-{ev_id.split('-')[1][2:4]}"
     receipt = {
         "id": ev_id, "command": redact(cmd), "cwd": ".", "runner": runner, "tests": tests,
         "started": started, "started_ns": time.time_ns(), "ended": ids.now_iso(), "seconds": round(time.monotonic() - t0, 2),
-        "exit": proc.returncode, "summary": summary,
+        "exit": proc.returncode, "summary": summary, **({"unrun": unrun} if unrun else {}),
         # Where it ran, never who: a git user name in a tracked receipt would publish it with the repository.
         "on": on if on != "local" else "this computer", "interpreter": interpreter(cmd),
         "covers": covered,

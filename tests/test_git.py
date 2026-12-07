@@ -193,6 +193,21 @@ def test_a_failed_undo_commit_leaves_nothing_behind(repo):
     assert not (repo.root / ".git" / "REVERT_HEAD").exists()
 
 
+def test_the_owners_yes_to_a_playbook_change_is_kept_with_their_words_and_can_be_taken_back(repo):
+    """Gate B: `lae playbook approve` took no who, how or quote and left nothing for the owner to check, so an agent
+    could approve its own rules in the owner's name."""
+    from lae import playbook
+    from lae.statements import dispute, unacknowledged
+    pb = playbook.draft(repo.store()).meta["id"]
+    assert "--by" in repo.lae("playbook", "approve", pb, ok=False)
+    repo.lae("playbook", "approve", pb, "--by", "owner", *SESSION)
+    mine = [b for b in unacknowledged(repo.store()) if b["kind"] == "playbook-approve"]
+    assert len(mine) == 1 and mine[0]["ref"] == pb and mine[0]["quote"]
+    assert next(d for d in playbook.proposals(repo.store()) if d.meta["id"] == pb).meta["status"] == "approved"
+    dispute(repo.store(), mine[0]["id"])
+    assert next(d for d in playbook.proposals(repo.store()) if d.meta["id"] == pb).meta["status"] == "open"
+
+
 def test_applying_the_playbook_commits_only_the_playbook(repo):
     from lae import playbook
     write_code(repo)
@@ -217,10 +232,10 @@ def test_the_playbook_draft_names_an_areas_code_and_the_briefs_commands(repo):
     """`lae playbook draft` said "(no paths yet)" for every area, which owns no files itself (its parts do), and read
     the brief's fenced command blocks with the pattern for inline code, so the Commands block held `bash` and prose."""
     from lae import playbook
-    for pid, parent, paths in (("ordering", None, []), ("order-server", "ordering", ["shop/orders.py"]),
-                               ("order-page", "ordering", ["shop/templates/**"])):
+    for pid, parent, paths, role in (("ordering", None, [], "internal"), ("order-server", "ordering", ["shop/orders.py"], "internal"),
+                                     ("order-page", "ordering", ["shop/templates/**"], "internal"), ("stripe", None, [], "service")):
         repo.write(f".lae/map/parts/{pid}.md", f"---\nkind: part\nid: {pid}\ntitle: {pid.title()}\nparent: {parent or ''}\n"
-                   f"role: internal\nsummary: Takes orders.\npaths: {paths}\ndepends_on: []\n---\n## What it does\n")
+                   f"role: {role}\nsummary: Takes orders.\npaths: {paths}\ndepends_on: []\n---\n## What it does\n")
     brief = repo.root / ".lae/project.md"
     brief.write_text(brief.read_text(encoding="utf-8").replace(
         "## How to run it\n", "## How to run it\nStart the shop on this computer:\n\n```bash\n# from the project folder\n"
@@ -228,6 +243,7 @@ def test_the_playbook_draft_names_an_areas_code_and_the_briefs_commands(repo):
     text = playbook.draft_text(repo.store())
     row = next(line for line in text.splitlines() if line.startswith("| Ordering |"))
     assert "shop/orders.py" in row and "shop/templates/**" in row
+    assert "| Stripe |" not in text and "(no paths yet)" not in text, "an outside service owns no files (Gate B)"
     assert text.split("## Commands\n", 1)[1] == "```bash\npython3 -m http.server 8000\npython3 -m unittest\n```"
 
 
@@ -298,6 +314,25 @@ def test_a_check_for_one_requirement_never_joins_open_work_on_another(repo):
     assert "Added to" not in repo.lae("verify", "--covers", "ORD-1", *check_cmd())
     mine = new_log(repo, "Order page")
     assert f"Added to {mine}" in repo.lae("verify", "--covers", "ORD-1", *check_cmd())
+
+
+def test_files_running_the_code_makes_never_block_a_checkpoint_or_get_into_one(repo):
+    """Gate B, S0: in a project started in an empty folder (no ignore lines for Python yet), the check recorded the
+    `__pycache__` files its run left, and every later checkpoint was refused until the agent found a way around it;
+    staging them instead committed them as part of the work."""
+    repo.write(".gitignore", ".DS_Store\n")
+    repo.git("add", ".gitignore")
+    repo.git("commit", "-qm", "No ignore lines for Python yet")
+    write_code(repo)
+    repo.write("shop/__pycache__/orders.cpython-313.pyc", "compiled")
+    log = new_log(repo, "Order page")
+    repo.lae("verify", "--covers", "ORD-1", *check_cmd())
+    repo.lae("log", "set", log, "--outcome", "done", "--delivers", "ORD-1")
+    repo.git("add", "shop", "tests_shop")
+    assert "is made by running the code" in repo.lae("checkpoint", log, ok=False)
+    repo.git("restore", "--staged", "shop/__pycache__", "tests_shop/__pycache__")
+    repo.lae("checkpoint", log)
+    assert "__pycache__" not in repo.git("show", "--stat", "HEAD")
 
 
 def test_updating_a_saved_entry_makes_a_record_commit_not_a_second_checkpoint(repo):

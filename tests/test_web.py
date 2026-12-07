@@ -245,6 +245,11 @@ def test_a_clients_answer_relayed_by_the_owner_names_its_channel(server):
     from lae.statements import unacknowledged
     assert not [w for w in unacknowledged(repo.store()) if w["kind"] == "answer"], \
         "the owner entered it themselves, so there's nothing for them to check"
+    from lae.web.state import build
+    assert next(x for f in build(repo.store())["features"] for x in f["questions"] if x["id"] == "ORD-Q1")["by"] == "dana"
+    # Gate B: the owner answering it for Dana in chat showed as "Dana's answer (chat)".
+    repo.lae("answer", "ORD-Q1", "1 day", "--by", "owner", *SESSION)
+    assert next(x for f in build(repo.store())["features"] for x in f["questions"] if x["id"] == "ORD-Q1")["by"] == "owner"
 
 
 def test_an_action_the_records_refuse_comes_back_in_plain_words(server):
@@ -1281,7 +1286,7 @@ def pages_extras(root):
          "## Cost\n- Money: about €1 a month.\n- Time: an hour of agent work.\n")
     # The playbook in force, and the project adopted after a first version built without LAE.
     proposal = next((root / ".lae/playbook/proposals").glob("PB-*.md")).name[:14]
-    lae("playbook", "approve", proposal)
+    lae("playbook", "approve", proposal, "--by", "owner", "--via", "chat", "--session", SESSION, "--quote", "Yes, use those rules.")
     lae("playbook", "apply", proposal)
     lae("survey")
     lae("adopt", "plan", "standard")

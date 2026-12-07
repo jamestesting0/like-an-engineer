@@ -98,6 +98,19 @@ await step('answer a client question (by email)', async () => {
   await submit('form[data-q="ORD-Q1"]');
 }, s => { const qq = feature(s).questions.find(x => x.id === 'ORD-Q1'); return qq.status === 'answered' && qq.answer === '2 days' && qq.via === 'email'; });
 
+// Gate B: every answered question stayed under "Answered · waiting for agent" for ever, long after the agent had
+// handled it; the spec keeps the card only until the page is left.
+await step('an answered card says “Waiting for agent” until the page is left, then only the answer stays', async () => {}, async () => {
+  await waitFor('#h-a');
+  const here = await run(`document.querySelector('#ORD-Q1')?.textContent.includes('Waiting for agent')`);
+  await go('#/home'); await waitFor('#h-needs');
+  await go('#/needs'); await waitFor('[data-need]');
+  const gone = !await run(`!!document.querySelector('#h-a')`);
+  await go('#/features/order-a-cake/questions'); await waitFor('#ORD-Q1');
+  const kept = await text('#ORD-Q1');
+  return here && gone && kept.includes('2 days') && !kept.includes('Waiting for agent') || console.log({here, gone, kept});
+});
+
 let waitingBefore = 0;
 await step('acknowledge what the agent recorded', async () => {
   waitingBefore = (await state()).acks.length;

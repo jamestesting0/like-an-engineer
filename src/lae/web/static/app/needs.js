@@ -70,8 +70,10 @@ function qCard({q, f}, need, compact, grouped, inFeature){
   if (compact && q.status === 'open' && !UI.openQ.has(q.id)) return `<article class="qcard qrow" id="${q.id}" ${need ? `data-need="question" data-card="question:${q.id}"` : ''}><button type="button" class="qtoggle" data-openq="${q.id}" aria-expanded="false"><span class="id">${esc(q.id)}</span><span class="t">${rich(q.text)}</span><span class="small muted">${rich(f.title)}</span>${icon('chev','i chev')}</button></article>`;
   const head = `<div class="qhead"><span class="id">${esc(q.id)}</span>${grouped ? '' : `<span class="kind">${q.for==='client' ? 'For ' + esc(D.project.client) : 'For you'}</span>`}<span class="small muted">${inFeature ? '' : rich(f.title)}${q.affects.length ? `${inFeature ? 'Affects' : ' · affects'} ${q.affects.map(reqLink).join(', ')}` : ''}</span></div><h3 style="font-size:16px">${rich(q.text)}</h3>`;
   if (q.status !== 'open') {
-    const label = q.status === 'kept-open' ? 'Kept open on purpose' : q.for === 'client' ? (q.via === 'self' ? `You answered for ${esc(D.project.client)}` : `${esc(D.project.client)}’s answer (${esc(q.via)})`) : 'Your answer';
-    return `<article class="qcard" id="${q.id}">${head}<p class="done-note">${icon(q.status==='kept-open' ? 'q' : 'check')}<span><strong>${label}</strong>${q.answer ? `: ${rich(q.answer)}` : ''}<br><span class="small soft">Waiting for agent</span></span></p></article>`;
+    const yours = q.via === 'self' || (q.by === 'owner' && q.forSlug !== 'owner');
+    const label = q.status === 'kept-open' ? 'Kept open on purpose' : q.for === 'client' ? (yours ? `You answered for ${esc(D.project.client)}${q.via && q.via !== 'self' && q.via !== 'app' ? ` (${esc(q.via)})` : ''}` : `${esc(D.project.client)}’s answer (${esc(q.via)})`) : 'Your answer';
+    const waiting = UI.answeredHere.has(q.id) ? '<br><span class="small soft">Waiting for agent</span>' : '';
+    return `<article class="qcard" id="${q.id}">${head}<p class="done-note">${icon(q.status==='kept-open' ? 'q' : 'check')}<span><strong>${label}</strong>${q.answer ? `: ${rich(q.answer)}` : ''}${waiting}</span></p></article>`;
   }
   return `<article class="qcard" id="${q.id}" ${need ? `data-need="question" data-card="question:${q.id}"` : ''}>${head}
     ${q.conflictShown ? `<p class="note-amber" style="display:block;margin:10px 0" role="status">This changed since you opened it: ${rich(q.latest)}. Your answer is kept below; save again to use it.</p>` : ''}
@@ -86,7 +88,7 @@ function qCard({q, f}, need, compact, grouped, inFeature){
     </form></article>`;
 }
 function vNeeds(){
-  const n = needs(), answered = D.features.flatMap(f => (f.questions||[]).filter(q => q.status !== 'open').map(q => ({q, f})));
+  const n = needs(), answered = D.features.flatMap(f => (f.questions||[]).filter(q => q.status !== 'open' && UI.answeredHere.has(q.id)).map(q => ({q, f})));
   const of = (...k) => n.filter(i => k.includes(i.kind));
   const blocked = of('blocked'), own = of('question'), appr = of('plan','agree','study','workflow','decision'), tries = of('retry','try','trygroup'), client = of('client')[0], review = of('flow','flows','proc','procs','ack','playbook','learned','reasons','read');
   const optionalOnly = !(blocked.length || own.length || client || appr.length || tries.length);

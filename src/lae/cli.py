@@ -607,8 +607,12 @@ def cmd_verify(args):
     attached = attach_receipt(store, receipt)
     if attached:
         print(f"Added to {attached}: evidence {receipt['id']}.")
-    if not receipt["runner"]:
-        print("Note: this isn't a recognised test runner, so it counts as a report, not as evidence.")
+    if receipt.get("unrun"):
+        print("It doesn't count as a failure: the requirements stay as they were. Install what's missing and run it "
+              "again, or say in the log entry that it couldn't be checked here, and how to run it.")
+    elif not receipt["runner"]:
+        print("Note: this isn't a recognised test runner, so it counts as a report, not as evidence. Recognised: pytest, "
+              "python -m unittest (a tests.py file: python -m unittest tests), jest, vitest, go test, cargo test.")
     return 1 if receipt["exit"] != 0 else 0
 
 
@@ -1161,7 +1165,15 @@ def cmd_playbook(args):
         committed(store, [store.lae], f"playbook {args.id} declined")
         print(f"Declined {args.id}.")
     elif args.action == "approve":
-        playbook.set_status(store, args.id, "approved")
+        # The owner's yes, from chat or a message: who, how and their words, kept as a statement they check (Gate B:
+        # the rules every agent reads could be approved in the owner's name with no trace).
+        from .statements import register
+        who = said(args)
+        before = next((d.meta.get("status") or "open" for d in playbook.proposals(store) if d.meta["id"] == args.id), "open")
+        doc = playbook.set_status(store, args.id, "approved")
+        what = str(doc.meta.get("summary") or "").strip().rstrip(".")
+        register(store, who, "playbook-approve", args.id, "approved the change to how agents work on this project"
+                 + (f": “{what}”" if what else ""), was=before)
         committed(store, [store.lae], f"playbook {args.id} approved")
         print(f"Approved {args.id}; the agent applies it with `lae playbook apply {args.id}`.")
     elif args.action == "check":
@@ -1695,6 +1707,7 @@ actions:
     s.add_argument("action", choices=["status", "draft", "apply", "reject", "approve", "check"])
     s.add_argument("id", nargs="?")
     s.add_argument("why", nargs="?")
+    add_said(s, by_required=False)  # approve: who said yes, how, and their words
     s = p("study", cmd_study, help="check, adopt, set aside or mark as read a study, and questions on its steps")
     actions = s.add_subparsers(dest="action", required=True, metavar="ready|adopt|set-aside|read|ask|answer")
 

@@ -170,8 +170,9 @@ def test_undoing_the_undo_puts_the_work_back(repo):
     log = deliver(repo)
     out = repo.lae("undo", log)
     undo_id = next(p.name[:15] for p in (repo.root / ".lae/log").rglob("LOG-*.md") if "undid" in p.name)
-    repo.lae("undo", undo_id)
+    said = repo.lae("undo", undo_id)
     assert (repo.root / "shop/orders.py").exists() and repo.status("ORD-1") == "evidence"
+    assert "shows as built again" in said and "shows as Undone" not in said, said  # Gate B: it said "Undone"
     redo_id = next(p.name[:15] for p in (repo.root / ".lae/log").rglob("LOG-*.md") if "put-back" in p.name)
     assert repo.git("log", "-1", "--format=%s").startswith("Put back: Order page")
     repo.lae("undo", redo_id)
@@ -224,6 +225,11 @@ def test_an_adopted_projects_existing_work_is_built_not_a_proposal(repo):
     store = repo.store()
     f = next(x for x in store.features if x.key == "STK")
     assert feature_chip(f, [Engine(store).status(f, b) for b in f.reqs()])[0].startswith("Built")
+    # Gate B: after the owner's "Something's wrong", the app showed the adopted feature as "Agreeing what to build"
+    # while `lae status` said "Problem reported".
+    from lae.web.actions import run
+    run(repo.store(), {"action": "problem", "id": "STK-1", "text": "It says in stock when it isn't"})
+    assert state()[0]["status"] == "built"
 
     # After the baseline, a new requirement and a changed flow are proposals for the owner.
     feature.write_text(feature.read_text(encoding="utf-8").replace("    1. Open the shop.\n", "    1. Open the shop.\n"

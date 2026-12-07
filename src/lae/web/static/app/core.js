@@ -261,7 +261,7 @@ const UI = {
     reqs:{q:'', sort:'id', dir:'asc', status:'all', feature:'all', agreement:'all'}
   },
   flowLimit:FLOWS_PER_PAGE, visit:false, since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, mapView:matchMedia('(max-width: 599px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, studyAll:{}, studyPick:{}, studyAside:null, decNot:null, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
-  openQ:new Set(), openGroups:{}, shots:{}, review:{}, collSheet:{}, reqFilter:{}, reqLimit:{}, actLimit:20, histLimit:30, incidentLimit:20, allLimit:50, decLimit:30, historyFilter:null, showReplaced:false, showRetired:false, learnedAll:false
+  openQ:new Set(), answeredHere:new Set(), answeredOn:'', openGroups:{}, shots:{}, review:{}, collSheet:{}, reqFilter:{}, reqLimit:{}, actLimit:20, histLimit:30, incidentLimit:20, allLimit:50, decLimit:30, historyFilter:null, showReplaced:false, showRetired:false, learnedAll:false
 };
 // A study's chosen step, and Show all steps, are kept in the browser tab: a refresh keeps them, as a workflow's page does.
 const STUDYKEEP = 'lae-studies';

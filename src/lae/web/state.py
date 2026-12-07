@@ -171,7 +171,9 @@ def question(block: Block, people: People) -> dict:
     return {"id": block.id, "for": people.who(block.get("for")) if block.get("for") != "team" else "team",
             "forSlug": block.get("for"), "status": block.get("status") or "open", "asked": local(asked) if asked else None,
             "text": block.title, "affects": block.items("affects"), "options": options, "answer": block.get("answer") or None,
-            "via": (answered.split(" via ")[1].split(" ")[0] if " via " in answered else None)}
+            "via": (answered.split(" via ")[1].split(" ")[0] if " via " in answered else None),
+            # Who answered: a client's question the owner answered for them is theirs, not the client's (Gate B).
+            "by": answered.split(" ")[1] if answered.count(" ") >= 1 else None}
 
 
 def standing(every: list[Doc]) -> list[Doc]:
@@ -259,8 +261,12 @@ def feature_state(store: Store, feature, people: People, baseline: Baseline, sta
     learned = [r for r in reqs if r["agreement"] == "learned"]
     # The same calculation as `lae status` (model.md §6): Done needs a person's confirmation, not only tests.
     from ..status import feature_chip
-    chip = feature_chip(feature, [res for _b, res in current])[0]
-    status = ("done" if chip == "Done" else "built" if chip.startswith("Built") and feature.stage != "building"
+    results = [res for _b, res in current]
+    chip = feature_chip(feature, results)[0]
+    # Once every requirement is built, the feature is built whatever its stage says (an adopted project's features
+    # stay `defining`): a problem report or a failing check is shown on the requirement, never as "Agreeing".
+    built = bool(results) and not any(r.key in ("building", "planned", "notstarted", "undone") for r in results)
+    status = ("done" if chip == "Done" else "built" if built and feature.stage not in ("building", "paused", "dropped")
               else "agreed" if chip == "Agreed" else "planned" if chip == "Approved · not started" else feature.stage)
     every = feature.versions("spec")
     agreed = standing(every)
@@ -763,7 +769,8 @@ def criterion_source(store: Store, source: str) -> dict:
     try:
         if ids.DATED.match(source):
             found = store.find_doc(source)
-            return {"kind": "decision" if source.startswith("DEC-") else "record", "ref": source, "text": found.meta.get("title") or source}
+            kind = "decision" if source.startswith("DEC-") else "note" if source.startswith("SRC-") else "record"
+            return {"kind": kind, "ref": source, "text": found.meta.get("title") or source}
         _doc, block = store.find_block(source)
     except LaeError:
         return {"kind": "record", "text": source}
@@ -1147,9 +1154,12 @@ def health(store: Store, engine: Engine, results: dict, decisions: list[dict]) -
     no_reason = [d for d in decisions if d["reason"] == "unknown"]
     if no_reason:
         items.append(["warn", f"{len(no_reason)} decision{'s have' if len(no_reason) != 1 else ' has'} no recorded reason.", "#/decisions/review"])
-    stale = [r for r in results.values() if r.key in ("stale", "failing")]
+    stale = [r for r in results.values() if r.key == "stale"]
     if stale:
         items.append(["warn", f"{len(stale)} requirement{'s' if len(stale) != 1 else ''} may no longer work: the code changed since they were checked.", "#/features/all"])
+    failing = [r for r in results.values() if r.key == "failing"]
+    if failing:
+        items.append(["bad", f"The check of {len(failing)} requirement{'s' if len(failing) != 1 else ''} now fails.", "#/features/all"])
     doc = store.adoption()
     for b in (doc.blocks("Health") if doc else []):
         if b.get("state") in ("open", None, ""):

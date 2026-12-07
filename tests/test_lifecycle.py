@@ -389,7 +389,13 @@ def test_quality_runs_the_projects_own_tools_and_says_what_is_missing(repo, monk
     assert "Found 1 error." in repo.lae("quality", "--strict", ok=False)
 
 
-def test_strict_quality_fails_when_nothing_checked_the_code(repo):
-    """A Python project with no formatter, linter or type checker set up: nothing ran, so nothing passed."""
-    repo.write("pyproject.toml", "[project]\nname = 'shop'\n")
-    assert "No checks ran" in repo.lae("quality", "--strict", ok=False)
+@pytest.mark.parametrize("manifest", [True, False], ids=["with pyproject.toml", "with only Python files"])
+def test_strict_quality_fails_when_nothing_checked_the_code(repo, manifest):
+    """A Python project with no formatter, linter or type checker set up: nothing ran, so nothing passed. Without a
+    pyproject.toml it's still Python (Gate B: "No code here that LAE knows how to check yet (Python, …)")."""
+    if manifest:
+        repo.write("pyproject.toml", "[project]\nname = 'shop'\n")
+    repo.write("shop/orders.py", "def total():\n    return 0\n")
+    repo.git("add", "shop")
+    out = repo.lae("quality", "--strict", ok=False)
+    assert "No checks ran" in out and "No code here" not in out, out

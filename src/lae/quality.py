@@ -78,10 +78,15 @@ TOOLS = [
 
 
 def ecosystems(root: Path) -> set[str]:
+    """The languages the project is written in: by its manifest, or by its source files when it has none (a small
+    Python project with no pyproject.toml is still Python; Gate B)."""
+    from . import gitops
+    code = {Path(f).suffix for f in gitops.tracked_files(root)} if (root / ".git").exists() else set()
     found = set()
-    if (root / "pyproject.toml").is_file() or any(root.glob("requirements*.txt")) or (root / "setup.py").is_file():
+    if (root / "pyproject.toml").is_file() or any(root.glob("requirements*.txt")) or (root / "setup.py").is_file() \
+            or ".py" in code:
         found.add("python")
-    if (root / "package.json").is_file():
+    if (root / "package.json").is_file() or code & {".js", ".ts", ".jsx", ".tsx", ".mjs"}:
         found.add("js")
     if (root / "go.mod").is_file():
         found.add("go")

@@ -651,8 +651,13 @@ def environment(root: Path, texts: dict[str, str] | None = None) -> dict:
                 if m := re.match(r"^\s*#?\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=", line):
                     variables.setdefault(m.group(1), []).append(f"{rel}:{i}")
             continue
+        # A bare `environ` is the process's only when imported from os: in a web app it's usually the request's own
+        # (WSGI's `environ["PATH_INFO"]`, `request.environ`), which nobody sets (Gate B).
+        own_environ = bool(re.search(r"^\s*from\s+os\s+import\s+[^\n]*\benviron\b", text, re.M))
         for pattern in READS:
             for m in pattern.finditer(text):
+                if "environ" in pattern.pattern and not own_environ and not text[max(0, m.start() - 3):m.start()] == "os.":
+                    continue
                 name = m.group(2) + ("*" if m.group(3) else "")
                 if name not in SYSTEM:
                     variables.setdefault(name, []).append(f"{rel}:{_line(text, m.start())}")

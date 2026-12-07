@@ -222,6 +222,14 @@ def dispute(store: Store, st_id: str) -> Doc:
             _history(item, "restored", note="the owner says it wasn't dropped")
             ddoc.put_block(item)
             ddoc.save()
+    elif kind == "playbook-approve":
+        from .playbook import proposals, set_status
+        found = next((d for d in proposals(store) if d.meta["id"] == ref), None)
+        if found and found.meta.get("status") == "approved":
+            set_status(store, ref, was or "open")
+        elif found:  # already in AGENTS.md: the agent asks before keeping it
+            inbox_add(store, "wrong-statement", f"You say you didn't approve the playbook change {ref}, which is "
+                      "already in AGENTS.md: your agent asks you before keeping it", "owner", ref)
     elif kind in ("pref", "learned", "must") and was is not None:
         pdoc, item = store.find_block(ref) if not ref.startswith("DEC-") else (store.find_doc(ref), None)
         if item is None:

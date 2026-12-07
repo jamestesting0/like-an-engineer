@@ -273,6 +273,8 @@ class Engine:
         # exists (it isn't "Check now fails"), and a passing one isn't saved work yet (nor "Not started").
         under_way = bool(receipts) and not (delivering or checks or confirmations)
         for r in reversed(receipts if not under_way else []):
+            if r.get("unrun"):  # it couldn't run here: it proves nothing either way
+                continue
             if r.get("exit") != 0:
                 ran = ids.parse_time(r["started"])
                 if not (last_conf and last_conf.works and last_conf.time > ran):

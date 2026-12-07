@@ -231,6 +231,11 @@ def search(store: Store, words: str) -> list[tuple[str, str, str]]:
 
 
 # How many of each kind `lae context` lists before saying how many more there are.
+def _no_reason(d) -> str:
+    """Said wherever a decision is listed, as the web app says it: nobody may read an unknown reason as a known one."""
+    return " (reason unknown)" if (d.meta.get("reason") or {}).get("origin") == "unknown" else ""
+
+
 CONTEXT_CAP = {"parts": 5, "requirements": 12, "decisions": 8, "work": 5}
 
 
@@ -277,7 +282,7 @@ def context(store: Store, topic: str, max_chars: int) -> str:
         out += [f"- Open question {q.id}: {q.title}" for q in feature.questions() if q.get("status") == "open"]
         if feature.plan():
             out.append(f"- Plan: {feature.plan().meta.get('title')}")
-        out += _capped("decisions", [f"- Decision {d.meta['id']}: {d.meta.get('title')}" for d in store.decisions
+        out += _capped("decisions", [f"- Decision {d.meta['id']}: {d.meta.get('title')}{_no_reason(d)}" for d in store.decisions
                                      if d.meta.get("status") == "accepted" and {feature.key, feature.slug} & set(listed(d.meta.get("features")))])
         out += context_workflows(store, feature.slug) + context_studies(store, feature.slug, {r.id for r in feature.reqs()})
         return _bounded("\n".join(out), max_chars)
@@ -321,7 +326,7 @@ def _matched(store: Store, engine: Engine, topic: str, topic_l: str, match) -> s
             reqs.append((-(n + 2 * match(r.title)), r.id, f, r))
     out += _capped("requirements", [f"- {r.id} {r.title} [{engine.status(f, r).label}]" + (" (must never break)" if r.get("must") else "")
                                     for _n, _i, f, r in sorted(reqs, key=lambda x: (x[0], x[1]))])
-    out += _capped("decisions", [f"- Decision {d.meta['id']}: {d.meta.get('title')} — {d.meta.get('summary', '')}" for d in store.decisions
+    out += _capped("decisions", [f"- Decision {d.meta['id']}: {d.meta.get('title')}{_no_reason(d)} — {d.meta.get('summary', '')}" for d in store.decisions
                                  if d.meta.get("status") == "accepted" and (match(d.meta.get("title", "")) or part_ids & set(listed(d.meta.get("parts"))))])
     rules = [b for b in store.prefs() if b.get("status") == "adopted"]
     if rules:
@@ -623,7 +628,7 @@ def guide_markdown(store: Store) -> str:
     accepted = [d for d in store.decisions if d.meta.get("status") == "accepted"]
     rules = [b for b in store.prefs() if b.get("status") == "adopted"]
     if accepted or rules:
-        lines += ["", "## Things to know", ""] + [f"- {d.meta.get('title')}: {d.meta.get('summary', '')}" for d in accepted[:8]]
+        lines += ["", "## Things to know", ""] + [f"- {d.meta.get('title')}{_no_reason(d)}: {d.meta.get('summary', '')}" for d in accepted[:8]]
         lines += [f"- {b.title}" for b in rules]
     words = p.section("Words we use")
     if words:

@@ -270,10 +270,22 @@ def dirty_tracked(root: Path) -> list[str]:
     return [line[3:] for line in out.splitlines() if line.strip()]
 
 
+# Files that running or building the code makes: never part of a piece of work, whatever .gitignore says (a project
+# started in an empty folder has no ignore lines for them yet).
+GENERATED = re.compile(r"(^|/)(__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|node_modules|\.next|\.tox)/|"
+                       r"\.py[cod]$|(^|/)\.DS_Store$")
+
+
+def generated(rel: str) -> bool:
+    return bool(GENERATED.search(rel))
+
+
 def refused_reason(root: Path, rel: str, large_mb: float) -> str | None:
     """Why a file must not go into a checkpoint without the owner's allowance, or None."""
     if matches(rel, SECRET_NAMES) and not rel.endswith((".example", ".sample", ".template")):
         return "looks like a file of secrets"
+    if generated(rel):
+        return "is made by running the code (add it to .gitignore)"
     path = root / rel
     if not path.is_file():
         return None

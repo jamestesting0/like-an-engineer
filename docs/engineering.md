@@ -99,12 +99,12 @@ Every test names the failure it catches. Expected values come from the specifica
 - before/after evidence kept in `local/reviews/`.
 
 **Quality and CI.**
-- `ruff` and `basedpyright`.
-- GitHub Actions matrix: macOS, Linux and Windows × Python 3.11 and 3.14.
+- GitHub Actions: the test suite on macOS, Linux and Windows with Python 3.13, plus Linux with Python 3.11 (the oldest supported); the browser tests on Linux and Windows; and an install of the package as published.
+- Not in CI yet: a linter and a type checker (`ruff` and `basedpyright` are the plan).
 
 ## Performance budgets
 
-These are asserted in tests with the **two-year profile** from `web-app.md` §12 (about 40 features, 430 requirements, 2,000 log entries, 300 decisions, 130 client notes, 80 parts, 30 flows), and again with a 10× stress profile where only the hook budgets must still hold. The web server computes statuses into the index and serves lists in pages, so no request returns every record.
+The target is to assert these in tests with the **two-year profile** from `web-app.md` §12 (about 40 features, 430 requirements, 2,000 log entries, 300 decisions, 130 client notes, 80 parts, 30 flows), and again with a 10× stress profile where only the hook budgets must still hold. **Where it stands:** the hook budgets are checked by `lae doctor --host` on every machine and by tests with set timings; the two-year fixture isn't built yet. One measurement at 2,000 log entries and 300 decisions (7 Dec 2026): session start 0.85 s, digest 869 characters, and the web app's first view 1.1–1.3 s, over its 1 s budget, because `/api/state` still returns every record (1.4 MB). Paging the web app's lists is open work.
 
 | Operation | Budget |
 |---|---|

@@ -126,6 +126,7 @@ function criteriaPanel(st){
     if (s.kind === 'brief') return `Project guide: ${rich(s.text)}`;
     if (s.kind === 'rule') return `House rule: <a href="#/decisions/preferences">${rich(s.text)}</a>`;
     if (s.kind === 'decision') return `Decision: <a href="#/decisions/${s.ref}">${rich(s.text)}</a>`;
+    if (s.kind === 'note') return `What was said: ${rich(s.text)}`;
     const f = s.kind === 'req' && featOfId(s.ref);
     return f ? `Requirement: <a class="tl" href="#/features/${f.slug}/req/${s.ref}">${rich(s.text)}</a>` : rich(s.text); };
   return `<section class="panel study-sec" id="study-criteria" aria-labelledby="h-crit">${cardHead('What matters here', '', 'h-crit')}<ul class="list">

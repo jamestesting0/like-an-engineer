@@ -221,7 +221,8 @@ def checkpoint(store: Store, log_id: str, adopt: bool = False, no_commit: bool =
             for cover in (receipt or {}).get("covers", {}).values():
                 tested = cover.get("files") or {}
                 staged_now = gitops.index_blobs(root, list(tested))
-                untested += [f for f, blob in tested.items() if staged_now.get(f) != blob and f not in untested]
+                untested += [f for f, blob in tested.items()
+                             if staged_now.get(f) != blob and f not in untested and not gitops.generated(f)]
         if untested:
             raise LaeError("The check ran with files that this checkpoint wouldn't save as they were tested:\n" +
                            "\n".join(f"  {f}" for f in untested[:20]) + "\nStage them if they belong to this work; "
@@ -366,7 +367,9 @@ def undo(store: Store, log_id: str, and_later: bool = False, dry_run: bool = Fal
                          ". If the undo conflicts, use --and-later.")
     if warnings:
         lines.append("Git can't undo: " + "; ".join(warnings) + ".")
-    lines.append("All records stay; what was built shows as Undone.")
+    putting_back = "undo" in (doc.meta.get("type") or []) and str(doc.meta.get("title", "")).startswith("Undid: ")
+    lines.append("All records stay; what the undo took back shows as built again." if putting_back else
+                 "All records stay; what was built shows as Undone.")
     summary = "\n".join(lines)
     if dry_run:
         return summary

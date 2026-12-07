@@ -16,7 +16,7 @@
 
 ## House rules and the playbook
 - A convention you noticed: `lae rule propose "<rule>" --source "code <file>" --seen-in "<files>" --plain "<what it means for the owner>"`. `--plain` is required: one line saying what it means for the owner, who confirms or adopts it, in their words ("Each part of the code only uses the parts below it, which keeps changes contained", not "strict layers: app, extensions, features")..
-- When the owner agrees: `lae rule adopt RULE-n --by owner --via chat …`, then `lae playbook draft` so the playbook says it too. Show the plain summary; on a yes, `lae playbook approve PB-…` and `lae playbook apply PB-…`.
+- When the owner agrees: `lae rule adopt RULE-n --by owner --via chat …`, then `lae playbook draft` so the playbook says it too. Show the plain summary; on a yes, `lae playbook approve PB-… --by owner --via chat --session <host:id> --quote "<their words>"` and `lae playbook apply PB-…`.
 - "This must never break": `lae rule must XX-3 --by owner --via chat …`.
 - Lessons: when the same kind of problem happens twice, or a bug fix names a cause a rule would have prevented, propose a *Don't* or *Rules that matter* line citing those problems.
 
