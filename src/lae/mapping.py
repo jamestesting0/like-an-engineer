@@ -558,8 +558,9 @@ def coverage(store: Store) -> list[str]:
     # Files not added to git yet count too, so a new file without a part shows before its checkpoint, not after it;
     # those a part's `paths:` would claim once added are covered.
     globs = [g for p in store.parts for g in p.meta.get("paths") or []]
+    # Generated files (bytecode, caches) are nobody's part, even before `.gitignore` names them (Gate B m8).
     new = [f for f in gitops.git(store.p.root, "ls-files", "--others", "--exclude-standard").splitlines()
-           if f and not any(claims(g, f) for g in globs)]
+           if f and not gitops.generated(f) and not any(claims(g, f) for g in globs)]
     # Hidden files at the top (.env.example, .editorconfig, tool settings) configure the project; they're no part of it.
     return [f for f in gitops.tracked_files(store.p.root) + new if f not in covered and not gitops.matches(f, ignore)
             and not f.startswith((".lae/", ".git")) and not (f.startswith(".") and "/" not in f)

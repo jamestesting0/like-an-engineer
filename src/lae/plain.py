@@ -25,7 +25,8 @@ FENCE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 JARGON = {"API key": r"\bAPI[- ]keys?\b", "DNS": r"\bDNS\b", "environment variable": r"\benvironment variables?\b|\benv vars?\b",
           "commit": r"\b(?:un)?commit(?:s|ted|ting)?\b", "repository": r"\brepo(?:sitory|sitories|s)?\b",
           "pull request": r"\bpull requests?\b", "endpoint": r"\bendpoints?\b", "stack trace": r"\bstack traces?\b",
-          "dashboard": r"\bdashboards?\b"}
+          "dashboard": r"\bdashboards?\b", "git": r"\bgit\b", "branch": r"\bbranch(?:es)?\b", "pushed": r"\bpush(?:ed|ing)?\b",
+          "linter": r"\blinters?\b|\bformatters?\b"}
 # LAE's own words, with what the owner calls them (UI-CLARITY-REQUIREMENTS.md: the owner's vocabulary).
 OWN_WORDS = {r"\bproject brief\b|\bthe brief\b": "the project guide", r"\bcheckpoints?\b": "a saved point you can go back to",
              r"\blog entr(?:y|ies)\b": "the write-up of that work"}

@@ -85,7 +85,7 @@ class People:
     def name(self, slug: str | None) -> str:
         if not slug or slug == "owner":
             return "you"
-        return (self.people.get(slug) or {}).get("name", slug).split(" ")[0]
+        return short_name((self.people.get(slug) or {}).get("name", slug))
 
 
 def source_of(block: Block, people: People) -> dict:

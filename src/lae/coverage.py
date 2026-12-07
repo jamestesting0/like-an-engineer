@@ -121,7 +121,7 @@ def report(store: Store) -> dict:
     named = written_up_commits(store, others) if others else set()
     status = gitops.git(root, "status", "--porcelain", "--untracked-files=all", check=False).splitlines()
     changed = {line[3:].split(" -> ")[-1].strip('"') for line in status if line[3:]}
-    unsaved = sorted(f for f in changed if not f.startswith(".lae/"))
+    unsaved = sorted(f for f in changed if not f.startswith(".lae/") and not gitops.generated(f))
     unsaved_records = sorted(f for f in changed if f.startswith(".lae/"))
     from .mapping import coverage
     tracked = [f for f in gitops.tracked_files(root) if not f.startswith((".lae/", ".git"))]
@@ -162,7 +162,8 @@ def text(r: dict) -> str:
     lines.append(f"  Changes        {plural(com['total'], 'commit')}: {com['by_lae']} saved by LAE, "
                  f"{len(com['written_up'])} made outside LAE and written up, {len(com['not_written_up'])} not written up")
     lines.append(f"  Unsaved work   {plural(len(r['unsaved']), 'file') if r['unsaved'] else 'none'}")
-    lines.append(f"  Code           {r['files'] - len(r['unmapped'])} of {r['files']} files belong to a part of the map")
+    lines.append(f"  Code           {max(0, r['files'] - len(r['unmapped']))} of {r['files']} files belong to a part of the map"
+                 + (f"; {len(r['unmapped'])} not added to git yet or in no part" if len(r['unmapped']) > r['files'] else ""))
     lines.append(f"  Work           " + (f"{plural(len(r['no_requirement']), 'saved piece', 'saved pieces')} of code work deliver no requirement"
                                        if r["no_requirement"] else "every saved piece of code work delivers a requirement"))
     if not gaps(r):

@@ -67,7 +67,9 @@ function reqList(f, sub){
   const chips = big ? `<div class="chips" role="group" aria-label="Show requirements">${[['all','All'],['attention','Needs attention'],['try','Ready to try'],['confirmed','Confirmed'],['progress','Being built or planned'],['notstarted','Not started']]
     .map(([k, l]) => [k, l, k === 'all' ? f.reqs.length : f.reqs.filter(r => BUCKET[k](delivery(r))).length]).filter(([k,, n]) => k === 'all' || n)
     .map(([k, l, n]) => `<button type="button" class="chipbtn" data-reqfilter="${sl}:${k}" aria-pressed="${cur === k}">${l}${countBadge(n, 'requirement')}</button>`).join('')}</div>` : '';
-  const same = plainOf(fchip(f));
+  // The header's status stands for the rows only when all of them have it (Gate B m5: the one row with the problem
+  // was the one without a chip).
+  const head = plainOf(fchip(f)), same = f.reqs.every(r => ST[delivery(r)]?.label === head) ? head : null;
   return `${chips}<section class="panel">${shown.map(r => reqItem(r, same)).join('') || emptyLine(`No requirements match.`)}</section>${moreRow('req:' + sl, shown.length, rs.length, 25)}${f.notIncluded.length ? `<div class="small soft notincl" style="margin-top:14px"><strong>Not included</strong>${f.notIncluded.length > 1 ? `<ul>${f.notIncluded.map(x => `<li>${rich(x)}</li>`).join('')}</ul>` : `<p>${rich(f.notIncluded[0])}</p>`}</div>` : ''}`;
 }
 // What a client said, quote by quote, and the requirement each became.

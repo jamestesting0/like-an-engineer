@@ -1259,6 +1259,7 @@ def cmd_playbook(args):
         # the rules every agent reads could be approved in the owner's name with no trace).
         from .statements import register
         who = said(args)
+        who.check(store)  # a chat yes needs its session and words, as `confirm` and `freeze` ask (Gate B m6)
         before = next((d.meta.get("status") or "open" for d in playbook.proposals(store) if d.meta["id"] == args.id), "open")
         doc = playbook.set_status(store, args.id, "approved")
         what = str(doc.meta.get("summary") or "").strip().rstrip(".")

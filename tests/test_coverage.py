@@ -158,3 +158,16 @@ def test_after_the_app_deletes_a_transcript_lae_judges_the_session_by_the_copy_i
     text = repo.lae("coverage")
     assert "codex:edited changed files" in text and "unknown host" not in text
     assert "codex:lost isn't linked to a write-up, and the coding app has deleted it with no copy kept" in text
+
+
+def test_bytecode_and_caches_are_neither_unsaved_work_nor_unmapped(repo):
+    """Gate B m8: a new Python project with no .gitignore lines for Python called __pycache__ "unsaved work" and
+    printed "Code -4 of 3 files belong to a part of the map"."""
+    from lae import coverage
+    repo.write("shop/__pycache__/orders.cpython-312.pyc", "x")
+    repo.write(".pytest_cache/v/cache/lastfailed", "{}")
+    (repo.root / ".gitignore").write_text("", encoding="utf-8")
+    r = coverage.report(repo.store())
+    assert not any("__pycache__" in f or ".pytest_cache" in f for f in r["unsaved"] + r["unmapped"]), r
+    assert "Code           -" not in coverage.text(r)
+

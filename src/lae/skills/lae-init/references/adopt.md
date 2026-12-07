@@ -5,7 +5,7 @@ Goal: LAE understands the project as it is today, with every learned fact honest
 ## Rules
 - **Change nothing** except the new `.lae/` files, the instruction block, playbook files the owner approved, and the final checkpoint. Don't install packages or run build scripts. Run tests only with permission.
 - **Look everywhere before saying something doesn't exist:** all branches (`git branch -a`), history (`git log --all -- <path>`), and ignored folders. "Results aren't on this branch, but `origin/main` has 50 of them" is the honest finding. LAE works out backups and remotes itself: don't write health items about them.
-- **Invent nothing.** A reason, an agreement or a passing check is recorded only from a stated source. Otherwise: *Agent assumption* (`source: agent`), *Original reason unknown* (`reason.origin: unknown`), *Reported*, *Built, not checked*.
+- **Invent nothing.** A reason, an agreement or a passing check is recorded only from a stated source. Otherwise: *Agent assumption* (`source: agent`), *Original reason unknown* (`reason.origin: unknown`; a nearby sentence about something else, such as a README line about other libraries, is quoted under Why as context, not taken as the reason), *Reported*, *Built, not checked*.
 - **Past claims aren't proof.** "All tests pass" in an old session is a report from that day.
 - **Only this project's sessions**, read with `lae session show <id> --condensed`. Never resume, continue or edit a session. Never copy raw transcripts into the repository.
 - **Partial is fine.** Stop after any step if the session runs long; say what wasn't read yet.

@@ -204,6 +204,8 @@ def test_the_owners_yes_to_a_playbook_change_is_kept_with_their_words_and_can_be
     assert "placeholder" in repo.lae("playbook", "approve", pb, "--by", "owner", *SESSION, ok=False)
     path = next((repo.root / ".lae/playbook/proposals").glob(f"{pb}*.md"))
     path.write_text(path.read_text(encoding="utf-8").replace(playbook.PLACEHOLDER, "Agents now follow two house rules."), encoding="utf-8")
+    # Gate B m6: a yes from chat needs its session and words, as `confirm` and `freeze` ask.
+    assert "session" in repo.lae("playbook", "approve", pb, "--by", "owner", "--via", "chat", ok=False)
     repo.lae("playbook", "approve", pb, "--by", "owner", *SESSION)
     mine = [b for b in unacknowledged(repo.store()) if b["kind"] == "playbook-approve"]
     assert len(mine) == 1 and mine[0]["ref"] == pb and mine[0]["quote"]
