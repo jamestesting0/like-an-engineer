@@ -73,12 +73,16 @@ function sinceItems(){
   const since = UI.since && Date.parse(UI.since); if (!since) return [];
   const after = t => !!t && Date.parse(t) > since, out = [];
   D.log.filter(l => after(l.at)).forEach(l => {
-    const verb = l.status === 'in-progress' ? 'Started' : l.type === 'Bug fix' ? 'Fixed' : 'Built';
-    const proof = l.status === 'in-progress' ? '' : l.evidence.length ? ' and checked' : l.how ? ' (reported working)' : ' (not checked)';
+    // Worded as the status engine judges proof (Gate B, M2): "checked" only for a run a recognised test runner
+    // counted; any other run or a hand check is reported; work that changed no code was recorded, not built.
+    const counted = l.evidence.some(r => r.runner && r.tests > 0 && r.exit === 0);
+    const verb = l.status === 'in-progress' ? 'Started' : l.status === 'no-code-change' ? 'Recorded' : l.type === 'Bug fix' ? 'Fixed' : 'Built';
+    const proof = l.status === 'in-progress' || l.status === 'no-code-change' ? '' : counted ? ' and checked'
+      : (l.evidence.length || l.how) ? ' (reported working, not checked by a test)' : ' (not checked)';
     out.push({at:l.date, title:l.title, state:`${lc(verb)}${proof}${l.status === 'done' && !l.checkpoint ? ', not saved yet' : ''}`, href:`#/activity/${l.id}`, when:fmtShort(l.date)});
   });
   D.plans.filter(p => p.status === 'waiting' && after(p.readyAt)).forEach(p => out.push({at:p.draftedAt, title:p.title, state:'new plan, waiting for you', href:`#/plans/${p.key}`, when:p.drafted}));
-  allReqs().filter(r => r.confirmed && after(r.confirmed.raw)).forEach(r => out.push({at:r.confirmed.date, title:`${r.id} ${r.text}`, state:r.confirmed.problem ? 'problem reported' : 'confirmed', href:`#/features/${r.feature.slug}/req/${r.id}`, when:fmtShort(r.confirmed.date)}));
+  allReqs().filter(r => r.confirmed && after(r.confirmed.raw)).forEach(r => out.push({at:r.confirmed.date, title:`${r.id} ${r.text}`, state:r.confirmed.problem ? 'problem reported' : r.status === 'reported' ? 'said to work, waiting for you to check' : 'confirmed', href:`#/features/${r.feature.slug}/req/${r.id}`, when:fmtShort(r.confirmed.date)}));
   return out.sort((a,b) => a.at < b.at ? 1 : -1);
 }
 function standLine(f){

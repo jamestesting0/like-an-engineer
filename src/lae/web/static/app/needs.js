@@ -71,7 +71,7 @@ function qCard({q, f}, need, compact, grouped, inFeature){
   const head = `<div class="qhead"><span class="id">${esc(q.id)}</span>${grouped ? '' : `<span class="kind">${q.for==='client' ? 'For ' + esc(D.project.client) : 'For you'}</span>`}<span class="small muted">${inFeature ? '' : rich(f.title)}${q.affects.length ? `${inFeature ? 'Affects' : ' · affects'} ${q.affects.map(reqLink).join(', ')}` : ''}</span></div><h3 style="font-size:16px">${rich(q.text)}</h3>`;
   if (q.status !== 'open') {
     const yours = q.via === 'self' || (q.by === 'owner' && q.forSlug !== 'owner');
-    const label = q.status === 'kept-open' ? 'Kept open on purpose' : q.for === 'client' ? (yours ? `You answered for ${esc(D.project.client)}${q.via && q.via !== 'self' && q.via !== 'app' ? ` (${esc(q.via)})` : ''}` : `${esc(D.project.client)}’s answer (${esc(q.via)})`) : 'Your answer';
+    const label = q.status === 'kept-open' ? 'Kept open on purpose' : q.status === 'assumed' ? 'Assumed: your agent’s suggestion, nobody answered yet' : q.for === 'client' ? (yours ? `You answered for ${esc(D.project.client)}${q.via && q.via !== 'self' && q.via !== 'app' ? ` (${esc(q.via)})` : ''}` : `${esc(D.project.client)}’s answer (${esc(q.via)})`) : 'Your answer';
     const waiting = UI.answeredHere.has(q.id) ? '<br><span class="small soft">Waiting for agent</span>' : '';
     return `<article class="qcard" id="${q.id}">${head}<p class="done-note">${icon(q.status==='kept-open' ? 'q' : 'check')}<span><strong>${label}</strong>${q.answer ? `: ${rich(q.answer)}` : ''}${waiting}</span></p></article>`;
   }

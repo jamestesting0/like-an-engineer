@@ -614,3 +614,19 @@ def test_an_it_works_written_into_the_file_by_hand_is_not_a_confirmation(repo):
     repo.git("add", "-A"), repo.git("commit", "-qm", "edit")
     assert repo.status("ORD-1") != "confirmed"
     assert "an \"it works\" that LAE didn't write" in repo.lae("check", ok=False)
+
+
+def test_the_client_update_lists_built_work_and_says_who_tried_it(repo):
+    """Gate B (M5): the update for the client left out every requirement built but not checked, and called the
+    owner's own unchecked "it works" "not yet tried by a person"."""
+    from conftest import built, set_log, write_code, new_log
+    write_code(repo)
+    log = new_log(repo, "Order page")
+    set_log(repo, log, outcome="done", delivers=["ORD-1", "ORD-2"])
+    repo.git("add", "shop", "tests_shop")
+    repo.lae("checkpoint", log)
+    repo.lae("confirm", "ORD-2", "works", "--by", "owner", "--on", "local", *SESSION)
+    out = repo.lae("report", "--for-client")
+    assert "Built, not checked yet:\n- A customer can pick a cake (built, not checked yet)" in out, out
+    assert "The bakery gets an email (tried by Sam, waiting for them to confirm)" in out, out
+    assert "not yet tried by a person" not in out

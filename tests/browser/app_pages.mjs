@@ -255,6 +255,18 @@ try {
   });
   // --- what an acceptance trial found on Home, a plan and the Project guide ---
   await section('Home, a plan and the guide', async () => {
+    // Gate B (M2): Home's "What changed" said "Built and checked" for a run LAE counts as a report, and "Confirmed"
+    // for an "it works" the owner hadn't checked. Every word there must agree with the records' own proof.
+    const words = await run(`(() => { const keep = UI.since; UI.since = '2000-01-01T00:00:00Z'; const items = sinceItems(); UI.since = keep;
+      const bad = [];
+      for (const x of items) {
+        const l = D.log.find(e => x.href === '#/activity/' + e.id), r = allReqs().find(q => x.href.endsWith('/req/' + q.id));
+        if (l && /and checked/.test(x.state) && !l.evidence.some(e => e.runner && e.tests > 0 && e.exit === 0)) bad.push(l.id + ': ' + x.state);
+        if (l && l.status === 'no-code-change' && /^built/.test(x.state)) bad.push(l.id + ': ' + x.state);
+        if (r && x.state === 'confirmed' && r.status === 'reported') bad.push(r.id + ': ' + x.state);
+      }
+      return { n: items.length, bad }; })()`);
+    check('Home names what changed only as the records prove it: checked by a counted test, confirmed by the owner', words.n > 0 && !words.bad.length, JSON.stringify(words));
     // One reply that settled several things was quoted in full under each of them: three times on a desktop, about
     // 30 lines on a phone (Home shows the same card as Needs you).
     await go('#/needs');

@@ -456,15 +456,17 @@ def questions_message(store: Store, person: str) -> str:
 
 
 REPORT_SECTIONS = (("Working on the live site", "working_live"), ("Ready for the next release", "working_next"),
-                   ("Being built or checked", "building"), ("Known problems, being fixed", "problems"),
+                   ("Built, not checked yet", "built"), ("Being built or checked", "building"), ("Known problems, being fixed", "problems"),
                    ("Waiting for you", "waiting"))
 
 
 PROOF = {"confirmed": "tried and confirmed", "stillpassing": "tried and confirmed",
-         "evidence": "checked with automated tests", "reported": "reported working; not yet tried by a person"}
+         "evidence": "checked with automated tests", "reported": "reported working by the agent; not yet tried by a person",
+         "tried": "tried by {owner}, waiting for them to confirm", "built": "built, not checked yet"}
 # Past 15 items, how a feature's line counts the proof of its items, strongest first (web-app.md, Progress report).
 PROOF_COUNTED = {"confirmed": "tried by a person", "stillpassing": "tried by a person",
-                 "evidence": "checked by automated tests", "reported": "reported by the agent"}
+                 "evidence": "checked by automated tests", "reported": "reported by the agent",
+                 "tried": "tried, waiting for confirmation", "built": "not checked yet"}
 
 
 def update_reqs(store: Store) -> list[tuple]:
@@ -508,10 +510,12 @@ def report_data(store: Store, last: Doc | None) -> dict:
     engine = Engine(store)
     told = last.meta.get("statuses") if last else None
     told_live = set(last.meta.get("live") or []) if last else set()
-    out = {"live": report_live(store, engine), "working_live": [], "working_next": [], "building": [], "problems": [], "waiting": []}
+    out = {"live": report_live(store, engine), "working_live": [], "working_next": [], "built": [], "building": [], "problems": [],
+           "waiting": []}
+    owner_name = (store.people().get("owner") or {}).get("name") or "the owner"
     groups: dict = {}
     for f, r in update_reqs(store):
-        g = groups.setdefault(f.slug, {"feature": f, "total": 0, "working_live": [], "working_next": [], "building": []})
+        g = groups.setdefault(f.slug, {"feature": f, "total": 0, "working_live": [], "working_next": [], "built": [], "building": []})
         g["total"] += 1
         res = engine.status(f, r)
         live = res.key in WORKING and bool(res.detail.get("live"))
@@ -520,19 +524,26 @@ def report_data(store: Store, last: Doc | None) -> dict:
             continue
         if res.key in WORKING:
             section = "working_live" if live else "working_next"
+        elif res.key == "built":
+            # Built but not checked (Gate B, M5: half of a project's built work was missing from the update).
+            section = "built"
         elif res.key in ("building", "unsaved", "recheck", "stale"):
             section = "building"
         else:
             continue
         changed = told is None or told.get(r.id) != res.key or live != (r.id in told_live)
-        g[section].append((r.title, res.key, changed, r.id))
-    sections = ("working_live", "working_next", "building")
+        # An "it works" the owner gave but hasn't checked yet is theirs, not the agent's report (Gate B, M5).
+        key = "tried" if res.key == "reported" and res.detail.get("pending") else res.key
+        g[section].append((r.title, key, changed, r.id))
+    sections = ("working_live", "working_next", "built", "building")
     if sum(changed for g in groups.values() for s in sections for _t, _k, changed, _r in g[s]) > 15:
         # Each line counts all of its feature's items in that section, so "n of total" stays true.
         for g in groups.values():
             title = g["feature"].title
-            for s in ("working_live", "working_next"):
-                if any(changed for _t, _k, changed, _r in g[s]):
+            for s in ("working_live", "working_next", "built"):
+                if any(changed for _t, _k, changed, _r in g[s]) and s == "built":
+                    out[s].append(f"{title}: {plural(len(g[s]), 'item')} built, not checked yet")
+                elif any(changed for _t, _k, changed, _r in g[s]):
                     counts = Counter(PROOF_COUNTED[k] for _t, k, _c, _r in g[s])
                     proof = ", ".join(f"{counts[w]} {w}" for w in dict.fromkeys(PROOF_COUNTED.values()) if counts[w])
                     out[s].append(f"{title}: {len(g[s])} of {g['total']} working ({proof})")
@@ -541,8 +552,8 @@ def report_data(store: Store, last: Doc | None) -> dict:
     else:
         gaps = not_checked_by_requirement(store)
         for g in groups.values():
-            for s in ("working_live", "working_next"):
-                out[s] += [f"{t} ({PROOF[k]}" + (f"; not checked: {gaps[rid]}" if k == "evidence" and gaps.get(rid) else "") + ")"
+            for s in ("working_live", "working_next", "built"):
+                out[s] += [f"{t} ({PROOF[k].format(owner=owner_name)}" + (f"; not checked: {gaps[rid]}" if gaps.get(rid) else "") + ")"
                            for t, k, changed, rid in g[s] if changed]
             out["building"] += [t for t, _k, changed, _rid in g["building"] if changed]
     client = client_questions(store)
