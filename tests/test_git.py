@@ -971,3 +971,24 @@ def test_a_receipt_on_another_branch_is_not_lost(repo):
     repo.git("branch", "-q", "elsewhere")
     repo.git("reset", "-q", "--hard", repo.git("rev-parse", "HEAD~1").strip())
     assert "lost" not in repo.lae("check")
+
+
+def test_a_history_kept_between_runs_is_read_again_once_it_was_rewritten(repo):
+    """LAE keeps the history it read in the local folder (two years in, asking git took a third of the session-start
+    digest). A rewritten commit, the same files under a new message, must still be seen in the next run."""
+    from lae import gitops
+
+    def new_run():
+        gitops._LATEST.clear(), gitops._SAVED.clear(), gitops._full_history.cache_clear()
+        return gitops.history(repo.root)
+    repo.write("notes.txt", "one\n")
+    repo.git("add", "notes.txt")
+    repo.git("commit", "-qm", "First note")
+    assert new_run()[0].subject == "First note"
+    assert (repo.root / ".git" / "lae" / "history.json").is_file()
+    repo.git("commit", "-q", "--amend", "-m", "The note, renamed")
+    assert new_run()[0].subject == "The note, renamed"
+    repo.write("more.txt", "two\n")
+    repo.git("add", "more.txt")
+    repo.git("commit", "-qm", "Second note")
+    assert [c.subject for c in new_run()[:2]] == ["Second note", "The note, renamed"]

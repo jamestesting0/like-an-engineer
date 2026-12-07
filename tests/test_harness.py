@@ -84,6 +84,48 @@ def test_prompt_hook_tells_the_agent_about_new_owner_actions_once(repo):
     assert "The order button is hidden" in first.stdout and second.stdout == ""
 
 
+def transcript(path: Path, owner: str, reply: str) -> Path:
+    """A Claude Code transcript of one turn: the owner's message, a tool call and its result, then the reply."""
+    lines = [{"type": "user", "message": {"role": "user", "content": owner}},
+             {"type": "assistant", "message": {"content": [{"type": "text", "text": "Looking."}, {"type": "tool_use", "name": "Bash", "input": {}}]}},
+             {"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}},
+             {"type": "assistant", "message": {"content": [{"type": "text", "text": reply}]}}]
+    path.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    return path
+
+
+def test_a_reply_with_words_the_owner_cant_act_on_goes_back_once(repo, tmp_path):
+    """Three samples of owner-facing texts stalled at 17 of 20: replies showed record IDs, `lae open`, file names and
+    "an API key" with no clicks, though the shared rules forbid each. The Stop hook sends such a reply back once."""
+    reply = ("Two things need you. ORD-2 waits on a question: open the app (`lae open`) to answer it. "
+             "The email code is in `shop/email.py`, and I need a Resend API key.")
+    t = transcript(tmp_path / "t.jsonl", "Can you set up the order email?", reply)
+    out = hook(repo.root, "stop", {"session_id": "s1", "cwd": str(repo.root), "transcript_path": str(t)})
+    decision = json.loads(out.stdout)
+    assert decision["decision"] == "block", out.stdout
+    for word in ("ORD-2", "`lae open`", "shop/email.py", "API key"):
+        assert word in decision["reason"], (word, decision["reason"])
+    # Answering the check, the agent stops again: that reply reaches the owner as it is.
+    again = hook(repo.root, "stop", {"session_id": "s1", "cwd": str(repo.root), "transcript_path": str(t), "stop_hook_active": True})
+    assert again.stdout == ""
+
+
+@pytest.mark.parametrize("owner, reply", [
+    ("Is the menu right now?", "Yes: the apple pie shows €3,50 again. Open http://127.0.0.1:8000/menu.html to see it."),
+    ("What did you do for ORD-2? Do we need an API key?", "ORD-2 is built; yes, it needs an API key from Resend."),
+])
+def test_a_plain_reply_or_the_owners_own_words_pass_the_check(repo, tmp_path, owner, reply):
+    t = transcript(tmp_path / "t.jsonl", owner, reply)
+    assert hook(repo.root, "stop", {"session_id": "s1", "cwd": str(repo.root), "transcript_path": str(t)}).stdout == ""
+
+
+def test_the_plain_words_check_can_be_turned_off_for_an_owner_who_reads_code(repo, tmp_path):
+    settings = repo.root / ".lae" / "lae.yaml"
+    settings.write_text(settings.read_text(encoding="utf-8") + "chat:\n  plain_words: false\n", encoding="utf-8")
+    t = transcript(tmp_path / "t.jsonl", "Status?", "Saved in `shop/email.py` for ORD-2.")
+    assert hook(repo.root, "stop", {"session_id": "s1", "cwd": str(repo.root), "transcript_path": str(t)}).stdout == ""
+
+
 def test_a_problem_screenshot_reaches_the_agent(repo):
     """Trial 2: the owner reported a problem with a screenshot in the web app; the screenshot was saved, but neither
     the inbox, the digest nor the prompt hook named it, so the agent would fix it from the words alone."""

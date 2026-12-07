@@ -236,9 +236,19 @@ class Engine:
         rel = self._live.get(place)
         if not rel:
             return False
-        # Everything the release contains, listed once: asking git per requirement made the state slow to build.
+        # Everything the release contains, listed once: asking git per requirement made the state slow to build. A
+        # release on this branch is walked in the history already read; one elsewhere is asked of git.
         if rel["sha"] not in self._released:
-            self._released[rel["sha"]] = set(gitops.git(self.root, "rev-list", rel["sha"], check=False).split())
+            if rel["sha"] in self.on_branch:
+                seen, todo = set(), [rel["sha"]]
+                while todo:
+                    sha = todo.pop()
+                    if sha not in seen and sha in self.on_branch:
+                        seen.add(sha)
+                        todo += self.on_branch[sha].parents
+                self._released[rel["sha"]] = seen
+            else:
+                self._released[rel["sha"]] = set(gitops.git(self.root, "rev-list", rel["sha"], check=False).split())
         return sha in self._released[rel["sha"]]
 
     # ----- the table -----

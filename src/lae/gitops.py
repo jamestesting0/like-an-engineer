@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import hashlib
+import json
 import os
 import re
 import tempfile
@@ -78,11 +79,47 @@ def _full_history(root: Path, head: str) -> tuple[Commit, ...]:
 
 
 _LATEST: dict[str, tuple[Commit, ...]] = {}  # each repository's history as last read
+_SAVED: set[str] = set()
+
+
+def _saved_file(root: Path) -> Path:
+    from .paths import local_dir
+    return local_dir(root) / "history.json"
+
+
+def _load_saved(root: Path) -> None:
+    """The history the last LAE run read, kept in the local folder: a history ending at a given commit never changes,
+    and reading two years of it from git (2,000 commits with their files) took a third of the session-start digest.
+    Only a start: `_history` checks it ends where HEAD is, or reads just the commits added since."""
+    if str(root) in _SAVED or str(root) in _LATEST:
+        return
+    _SAVED.add(str(root))
+    try:
+        data = json.loads(_saved_file(root).read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # not written yet, or cut short: git is asked instead
+        return
+    if data.get("format") != LOG_FORMAT or not data.get("commits"):
+        return
+    _LATEST[str(root)] = tuple(Commit(c[0], c[1], datetime.fromisoformat(c[2]), c[3], c[4], c[5],
+                                      datetime.fromisoformat(c[6]) if c[6] else None) for c in data["commits"])
+
+
+def _save(root: Path, commits: tuple[Commit, ...]) -> None:
+    rows = [[c.sha, c.parents, c.time.isoformat(), c.message, c.files, c.author, c.written.isoformat() if c.written else ""]
+            for c in commits]
+    path = _saved_file(root)
+    tmp = path.with_name(f"history.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps({"format": LOG_FORMAT, "commits": rows}), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:  # only speed is lost: the next run asks git
+        tmp.unlink(missing_ok=True)
 
 
 def _history(root: Path, head: str) -> tuple[Commit, ...]:
     """The history from `head`. When it is the last history read plus a straight line of new commits on top (a save
     in the web app adds one), only those are read: git lists a straight line in order, then the rest as before."""
+    _load_saved(root)
     last = _LATEST.get(str(root))
     if last and last[0].sha == head:
         return last
@@ -95,6 +132,7 @@ def _history(root: Path, head: str) -> tuple[Commit, ...]:
     if commits is None:
         commits = _full_history(root, head)
     _LATEST[str(root)] = commits
+    _save(root, commits)
     return commits
 
 

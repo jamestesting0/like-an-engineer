@@ -23,12 +23,19 @@ def joined(root: Path) -> gitops.Commit | None:
     return next((c for c in reversed(gitops.history(root)) if any(f.startswith(".lae/") for f in c.files)), None)
 
 
-def written_up_commits(store: Store) -> set[str]:
-    """Commits a log entry names, alone or as a range `a..b` (both ends included), as history entries do."""
+def written_up_commits(store: Store, among: list | None = None) -> set[str]:
+    """Commits a log entry names, alone or as a range `a..b` (both ends included), as history entries do. With
+    `among` (the commits in question), only their names are looked for: two years in, asking git about every
+    hex-looking word in 2,000 entries took a tenth of the session-start digest."""
     root, text = store.p.root, " ".join(d.path.read_text(encoding="utf-8") for d in store.log)
     shas = set()
-    named = gitops.known_commits(root, re.findall(r"\b[0-9a-f]{7,40}\b", text))  # one git run for them all
-    for a, b in re.findall(r"\b([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})\b", text):
+    if among is not None:
+        prefixes = sorted({c.sha[:7] for c in among})
+        words = re.findall(r"\b(?:%s)[0-9a-f]{0,33}\b" % "|".join(prefixes), text) if prefixes else []
+        named = {w: (c.sha, "") for w in words for c in among if c.sha.startswith(w)}
+    else:
+        named = gitops.known_commits(root, re.findall(r"\b[0-9a-f]{7,40}\b", text))  # one git run for them all
+    for a, b in re.findall(r"\b([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})\b", text) if ".." in text else []:
         listed = gitops.git(root, "rev-list", f"{a}..{b}", check=False, steady="refs").split()
         shas.update(listed)
         if listed and a in named:
@@ -111,7 +118,7 @@ def report(store: Store) -> dict:
               or own_commit(store, c, installed)]
     lae_made = {c.sha for c in by_lae}
     others = [c for c in commits if c.sha not in lae_made and not all(f.startswith(".lae/") for f in c.files)]
-    named = written_up_commits(store) if others else set()
+    named = written_up_commits(store, others) if others else set()
     status = gitops.git(root, "status", "--porcelain", "--untracked-files=all", check=False).splitlines()
     changed = {line[3:].split(" -> ")[-1].strip('"') for line in status if line[3:]}
     unsaved = sorted(f for f in changed if not f.startswith(".lae/"))
