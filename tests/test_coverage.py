@@ -138,3 +138,23 @@ def test_a_finished_adoption_reads_as_finished_on_a_second_computer(repo, tmp_pa
     local_dir.cache_clear()
     out = repo.lae("adopt", "status")
     assert "10 of 10 steps done" in out and "Adoption is finished" in out
+
+
+def test_after_the_app_deletes_a_transcript_lae_judges_the_session_by_the_copy_it_kept(repo, report):
+    """S16, six weeks away: once the transcripts were gone, a Codex session that only answered a question was listed
+    as having changed files, and both sessions as from an "unknown host", though LAE had kept a condensed copy of
+    each and the session log names its host."""
+    from lae import coverage
+    local = repo.store().p.local
+    (local / "sessions").mkdir(parents=True, exist_ok=True)
+    (local / "sessions" / "talked.txt").write_text("USER: Is it done yet?\nAGENT: Not yet.\n  [tool exec_command] git status\n", encoding="utf-8")
+    (local / "sessions" / "edited.txt").write_text("USER: Change the button.\n  [tool Edit] {\"file_path\": \"a.html\"}\n", encoding="utf-8")
+    events = [{"event": e, "session_id": sid, "host": "codex", "time": "2026-10-26T10:00:00+01:00",
+               "transcript_path": f"/gone/{sid}.jsonl"} for sid in ("talked", "edited", "lost") for e in ("started", "ended")]
+    (local / "sessions.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+    conv = coverage.conversations(repo.store(), 0)
+    assert [s["session_id"] for s in conv["talk"]] == ["talked"]
+    assert sorted(s["session_id"] for s in conv["open"]) == ["edited", "lost"]
+    text = repo.lae("coverage")
+    assert "codex:edited changed files" in text and "unknown host" not in text
+    assert "codex:lost isn't linked to a write-up, and the coding app has deleted it with no copy kept" in text

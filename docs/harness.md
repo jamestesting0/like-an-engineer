@@ -345,7 +345,7 @@ A record is only as good as what it leaves out, so LAE counts what happened inde
 | **Code** | Tracked files | Each belongs to exactly one part of the map (the most specific glob owns it, `model.md` §11) or to `map.ignore` (project documents such as the README and instruction files belong to no part) |
 | **Work** | Checkpoints | Each saved piece of code work delivers a requirement (a tidy-up may not; a request must) |
 
-Each gap is listed with the command that closes it, and the digest asks the agent to catch up at the next handoff. `lae coverage --strict` exits 1 while anything is unaccounted for, for a check before a release or a hand-over. Limits: only this computer's conversations can be found (another computer's are reported there); a session a host has already deleted (Claude Code keeps 30 days by default) can't be read, only its write-up remains.
+Each gap is listed with the command that closes it, and the digest asks the agent to catch up at the next handoff. `lae coverage --strict` exits 1 while anything is unaccounted for, for a check before a release or a hand-over. Limits: only this computer's conversations can be found (another computer's are reported there); a session a host has already deleted (Claude Code keeps 30 days by default) is judged from the condensed copy LAE kept when it ended (whether it changed files, what was said); a session with no copy (one cut off before its end, then deleted) is listed as such, for the agent to ask the owner about.
 
 ## 9. Archify
 

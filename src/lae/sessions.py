@@ -258,6 +258,18 @@ def edited_files(host: str, path: Path) -> bool:
     return False
 
 
+def edited_in_copy(text: str) -> bool:
+    """`edited_files` for LAE's condensed copy, once the host has deleted the transcript: the copy keeps each tool
+    call as `  [tool <name>] <arguments>`, cut to 200 characters."""
+    for m in re.finditer(r"^  \[tool ([^\]]+)\] (.*)$", text, re.M):
+        name, given = m.group(1), m.group(2)
+        if name in EDIT_TOOLS or "*** Begin Patch" in given or "apply_patch" in given:
+            return True
+        if name in ("Bash", "shell", "exec_command", "local_shell", "shell_command") and SHELL_WRITE.search(given):
+            return True
+    return False
+
+
 def main(argv: list[str]) -> int:
     """`python -m lae.sessions condense <host> <transcript> <out>`: run detached by the SessionEnd hook."""
     if len(argv) == 4 and argv[0] == "condense":

@@ -41,14 +41,17 @@ def conversations(store: Store, since: float) -> dict[str, list[dict]]:
     (a host without LAE's hooks, or a session from before they were set up, is still found)."""
     queue: dict[str, list[str]] = {}
     branch: dict[str, str] = {}
+    host: dict[str, str] = {}
     for e in read_jsonl(store.p.local / "sessions.jsonl"):
         if e.get("session_id"):
             queue.setdefault(e["session_id"], []).append(e.get("event") or "")
             if e.get("branch"):
                 branch[e["session_id"]] = e["branch"]
+            if e.get("host"):
+                host[e["session_id"]] = e["host"]
     found = {s["session_id"]: s for s in sessions.list_project(store.p.root) if s["modified"] >= since}
     for sid in queue:
-        found.setdefault(sid, {"session_id": sid, "host": "", "path": "", "modified": since})
+        found.setdefault(sid, {"session_id": sid, "host": host.get(sid, ""), "path": "", "modified": since})
     cited = {str(x).split(":")[-1] for d in store.log for x in (d.meta.get("sessions") or [])}
     out: dict[str, list[dict]] = {"recorded": [], "talk": [], "running": [], "open": []}
     now = time.time()
@@ -67,7 +70,11 @@ def conversations(store: Store, since: float) -> dict[str, list[dict]]:
             out["running"].append(s)
         elif path.is_file() and not sessions.edited_files(s.get("host") or "", path):
             out["talk"].append(s)
+        elif not path.is_file() and (copy := store.p.local / "sessions" / f"{sid}.txt").is_file() and \
+                not sessions.edited_in_copy(copy.read_text(encoding="utf-8", errors="replace")):
+            out["talk"].append(s)  # the host deleted it; LAE's copy, kept at its end, shows it only talked
         else:
+            s["gone"] = not path.is_file() and not (store.p.local / "sessions" / f"{sid}.txt").is_file()
             out["open"].append(s)
     return out
 
@@ -152,6 +159,11 @@ def text(r: dict) -> str:
     lines.append("To account for:")
     for s in conv["open"]:
         elsewhere = f" (it ended on branch {s['branch']}; its write-up may be there)" if s.get("branch") and s["branch"] != r["branch"] else ""
+        if s.get("gone"):
+            lines.append(f"  - session {s.get('host') or 'unknown host'}:{s['session_id']} isn't linked to a write-up, and the coding app "
+                         "has deleted it with no copy kept: ask the owner what it was for, then `lae session mark <id> recorded "
+                         "--records <LOG-ID>`, or `skipped`")
+            continue
         lines.append(f"  - session {s.get('host') or 'unknown host'}:{s['session_id']} changed files and isn't linked to a write-up{elsewhere}: "
                      "`lae session show <id> --condensed`, then `lae session mark <id> recorded --records <LOG-ID>` or a new log entry")
     for c in com["not_written_up"]:
