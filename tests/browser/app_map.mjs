@@ -18,14 +18,26 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const target = await launchChrome(9100 + Math.floor(Math.random() * 150), ['--window-size=1440,900']);
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise(r => ws.addEventListener('open', r));
-let seq = 0; const pending = new Map(); const errors = [];
+let seq = 0; const pending = new Map(); const errors = [], reads = [];
+const stateRequests = new Set();
 ws.addEventListener('message', ev => {
   const m = JSON.parse(ev.data);
+  if (m.method === 'Network.requestWillBeSent' && /\/api\/state(?:\?|$)/.test(m.params.request.url))
+    stateRequests.add(m.params.requestId);
+  if (m.method === 'Network.responseReceived' && stateRequests.has(m.params.requestId))
+    reads.push(`HTTP ${m.params.response.status}`);
+  if (m.method === 'Network.loadingFailed' && stateRequests.has(m.params.requestId))
+    reads.push(m.params.errorText);
   if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
   if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
 });
 const send = (method, params = {}) => new Promise(r => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
-const run = async expr => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
+const run = async expr => {
+  const {error, result} = await send('Runtime.evaluate', {expression: expr, awaitPromise: true, returnByValue: true});
+  if (error) throw new Error(`Chrome could not evaluate ${expr.slice(0, 100)}: ${error.message}`);
+  if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+  return result?.result?.value;
+};
 let fail = 0;
 // The Detail standard (DESIGN.md) on the map: one control height per row, and text at 4.5:1 against what is behind it.
 const heights = `[...document.querySelectorAll('.maptool, .zoomctl')].map(r => [...r.querySelectorAll('.btn, .search')].filter(e => e.offsetParent)
@@ -50,9 +62,40 @@ const contrastOf = sel => `(() => { const rgb = s => (s.match(/[\\d.]+/g) || [])
 const contrast = contrastOf('#canvas .mkt, #canvas .mt, #canvas .ms, #canvas .mtag, #canvas .mused, #canvas .mlabel, #canvas .mband-t, .mappanel .mchip, .mappanel .mchips-t, .maptool .chip, .zoomctl .zoom');
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) fail++; };
 const size = async (width, height, mobile = false) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
+const browserState = () => run(`({
+  location: location.origin + location.pathname + location.hash,
+  dom: document.readyState,
+  heading: document.querySelector('#main h1')?.textContent,
+  ready: typeof D !== 'undefined' && D !== null,
+  fatal: typeof FATAL !== 'undefined' && FATAL ? FATAL.fatal : null,
+  map: typeof children,
+  router: typeof lastRoute !== 'undefined' ? lastRoute : null
+})`);
+async function waitForPage(label, ready) {
+  // Time-based, with room for a slow Windows fixture to build its first state; healthy loads move on immediately.
+  const end = Date.now() + 60_000;
+  while (Date.now() < end) {
+    try {
+      if (await ready()) return;
+    } catch (e) {
+      // Navigation can briefly detach the old runtime context. Any other evaluation error is a test failure.
+      if (!/Cannot find context|Execution context was destroyed|Inspected target navigated/.test(e.message)) throw e;
+    }
+    await sleep(100);
+  }
+  const state = await browserState();
+  throw new Error(`Timed out waiting for ${label}: ${JSON.stringify(state)}; /api/state: ${reads.join(', ') || 'no response'}; page errors: ${errors.join('; ') || 'none'}`);
+}
 const load = async (url = login) => {
-  await send('Page.navigate', { url });
-  for (let i = 0; i < 300; i++) { await sleep(100); if (await run(`typeof D !== 'undefined' && D !== null && !!document.querySelector('#main h1')`)) break; }
+  const origin = new URL(url).origin;
+  reads.length = 0;
+  stateRequests.clear();
+  const nav = await send('Page.navigate', {url});
+  if (nav.error || nav.result?.errorText)
+    throw new Error(`Chrome could not open LAE at ${origin}: ${nav.error?.message || nav.result.errorText}`);
+  await waitForPage('the project records and route', () => run(`location.origin === ${JSON.stringify(origin)} &&
+    location.pathname === '/' && typeof children === 'function' &&
+    typeof D !== 'undefined' && D !== null && !FATAL && !!document.querySelector('#main h1')`));
 };
 // A level is ready once its boxes are placed (or, for a part's files, once the list is there).
 const go = async hash => { await run(`location.hash = ${JSON.stringify(hash)}`); await settle(); };
@@ -97,7 +140,7 @@ const overlaps = `(() => { const R = el => el.getBoundingClientRect(), hit = (a,
 const fits = `(() => { const p = document.querySelector('.mappanel').getBoundingClientRect(), t = document.querySelector('.maptool');
   return p.bottom <= innerHeight && t.getBoundingClientRect().height < 56; })()`;
 try {
-  await send('Runtime.enable'); await send('Page.enable');
+  await send('Runtime.enable'); await send('Page.enable'); await send('Network.enable');
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await size(1440, 900);
   if (login !== '-') {
@@ -105,7 +148,10 @@ try {
 
   // --- the whole system ---
   await go('#/map/root');
+  await waitForPage('the root map layout', () => run(`lastHash === '#/map/root' &&
+    !!document.querySelector('#canvas .mstage.placed')`));
   const areas = await run(`children('root')`);
+  if (!Array.isArray(areas) || !areas.length) throw new Error('The sample project has no top-level parts to compare.');
   check('the whole system shows the top-level parts, each once', JSON.stringify((await run(`[...document.querySelectorAll('#canvas .mbox')].map(b => b.dataset.part)`)).sort()) === JSON.stringify(areas.slice().sort()), JSON.stringify(areas));
   check('…with every part inside one of them reachable by opening it', (await run(`Object.keys(D.comps).filter(id => !children('root').includes(id) && !lineage(id).length)`)).length === 0);
   check('the breadcrumb says where you are', await crumbs() === 'Whole system', await crumbs());
@@ -535,10 +581,15 @@ try {
   check('phone: nothing is cut', (await run(cut)).length === 0, JSON.stringify(await run(cut)));
   // The owner found "Back to the map" under a part's details did nothing: it looked for a layout the page no longer has.
   const yWas = await run('scrollY');
+  // This control belongs to a selected part's inspector, not the unselected level overview.
+  await go('#/map/part/ordering-online/order-server');
   await run(`document.querySelector('[data-tomap]').scrollIntoView({block: 'center'})`); await settle();
-  await click('[data-tomap]'); await settle();
-  check('phone: "Back to the map" under the details brings the map back into view, below the top bar', await run(`(() => { const r = document.querySelector('.mappanel').getBoundingClientRect(), bar = document.querySelector('.topbar, header')?.getBoundingClientRect().bottom || 0; return r.top >= bar - 1 && r.top < innerHeight / 2; })()`),
-    await run(`document.querySelector('.mappanel').getBoundingClientRect().top`));
+  const backStartedBelow = await run(`document.querySelector('.mappanel').getBoundingClientRect().top < 0`);
+  const backPressed = await click('[data-tomap]'); await settle();
+  check('phone: "Back to the map" under the details brings the map back into view, below the top bar', backStartedBelow && backPressed &&
+    await run(`(() => { const r = document.querySelector('.mappanel').getBoundingClientRect(), bar = document.querySelector('.topbar, header')?.getBoundingClientRect().bottom || 0; return r.top >= bar - 1 && r.top < innerHeight / 2; })()`),
+    JSON.stringify([backStartedBelow, backPressed, await run(`document.querySelector('.mappanel').getBoundingClientRect().top`)]));
+  await go(level);
   await run(`scrollTo(0, ${yWas})`); await settle();
   check('phone: the toolbar and zoom controls are 44 px, one height per row', oneHeight(await run(heights), 44), JSON.stringify(await run(heights)));
   // Touch, as on a phone: one finger drags the map, a tap selects a part (not proven by mouse events alone).
