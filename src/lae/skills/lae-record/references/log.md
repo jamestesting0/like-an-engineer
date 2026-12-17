@@ -1,6 +1,17 @@
 # Log entries, checkpoints, releases and reports
 
+## Recording work without changing how it is done
+
+In a records-mode workspace, describe the work and link existing checks or their receipts. Use
+`lae verify` for fresh evidence only if the task calls for it; do not make verification or a
+checkpoint a prerequisite for implementing or finishing work. A check done outside LAE is
+reported, not evidence captured by LAE. Follow the user's checkpoint preference. Recording a
+problem, release or incident does not authorize fixing it or changing a live system.
+
 ## After a piece of work
+
+The full sequence below applies when the project's working agreement calls for it.
+For records mode, use only the steps relevant to what is being recorded.
 1. **Check the work** against each delivered requirement's check steps.
    - Automated checks run through LAE so they become evidence: `lae verify --covers XX-3 [--steps 1,2] -- <test command>` (for example `-- uv run pytest tests/test_cancel.py`). It keeps a receipt with the result and the content of the tested files; only recognised test runners that ran at least one test count as evidence: pytest, `python -m unittest`, Jest, Vitest, `node --test`, `bun test`, `deno test`, `go test`, `cargo test` (or `npm test` when its script is one of them). Choose one of these when you set up tests; when a check can't use one, tell the owner it counts as reported, not checked.
    - If the work touched files behind earlier requirements: `lae verify --recheck --affected`, so their proof stays current.

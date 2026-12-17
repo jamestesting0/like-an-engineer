@@ -59,10 +59,10 @@ def test_setup_finds_the_coding_apps_and_uninstall_puts_everything_back(machine,
     settings.write_bytes(original)
     out = lae(capsys, "setup")
     assert "claude-code, codex" in out and "cursor" not in out.split("found here:")[1].split("\n")[0]
-    assert (machine / ".claude" / "skills" / "lae-engineer" / "SKILL.md").is_file()
+    assert (machine / ".claude" / "skills" / "lae-record" / "SKILL.md").is_file()
     assert "Claude Code, Codex" in lae(capsys, "version")
     listed = lae(capsys, "skills")
-    assert listed.count("as shipped") == 12 and "lae-workflows" in listed
+    assert listed.count("as shipped") == 8 and "lae-workflows" in listed
     out = lae(capsys, "uninstall")
     assert settings.read_bytes() == original and not (machine / ".claude" / "skills" / "lae-init").exists()
     assert "records stay" in out
@@ -141,10 +141,10 @@ def test_skills_notices_a_changed_copy_and_shows_how(machine, capsys):
 def test_a_note_added_to_a_skill_is_shown_kept_on_update_and_left_on_uninstall(machine, capsys):
     """`skills` said changed, `skills diff` said exactly as shipped, and `update` refused to refresh anything."""
     lae(capsys, "setup", "--host", "claude-code")
-    note = machine / ".claude" / "skills" / "lae-engineer" / "owner-note.md"
+    note = machine / ".claude" / "skills" / "lae-record" / "owner-note.md"
     note.write_text("We deploy on Fridays only.\n", encoding="utf-8")
-    assert "owner-note.md" in lae(capsys, "skills", "diff", "lae-engineer", "--host", "claude-code")
-    assert "kept the files you added to lae-engineer in Claude Code: owner-note.md" in lae(capsys, "update", "--local")
+    assert "owner-note.md" in lae(capsys, "skills", "diff", "lae-record", "--host", "claude-code")
+    assert "kept the files you added to lae-record in Claude Code: owner-note.md" in lae(capsys, "update", "--local")
     lae(capsys, "uninstall")
     assert note.read_text(encoding="utf-8") == "We deploy on Fridays only.\n"
 
@@ -221,27 +221,28 @@ def test_an_edited_file_from_an_older_lae_counts_as_an_edit_and_an_unedited_one_
 
 
 def test_kept_files_are_only_the_persons_own_and_name_the_app(machine, capsys):
-    """The update printed "kept the files you added to lae-engineer: owner-note.md" twice without saying which app,
+    """The update printed "kept the files you added to lae-record: owner-note.md" twice without saying which app,
     and called Finder's .DS_Store a file the person added."""
     lae(capsys, "setup")
     for skills in (machine / ".claude" / "skills", machine / ".agents" / "skills"):
-        (skills / "lae-engineer" / "owner-note.md").write_text("We deploy on Fridays only.\n", encoding="utf-8")
+        (skills / "lae-record" / "owner-note.md").write_text("We deploy on Fridays only.\n", encoding="utf-8")
     (machine / ".claude" / "skills" / "lae-record" / ".DS_Store").write_bytes(b"\x00\x01")
     assert ".DS_Store" not in lae(capsys, "skills", "diff", "lae-record", "--host", "claude-code")
     out = lae(capsys, "update", "--local")
-    assert "kept the files you added to lae-engineer in Claude Code: owner-note.md" in out
-    assert "kept the files you added to lae-engineer in Codex: owner-note.md" in out
+    assert "kept the files you added to lae-record in Claude Code: owner-note.md" in out
+    assert "kept the files you added to lae-record in Codex: owner-note.md" in out
     assert ".DS_Store" not in out
     lae(capsys, "uninstall")
-    assert not (machine / ".claude" / "skills" / "lae-record").exists()
+    assert (machine / ".claude" / "skills" / "lae-record" / "owner-note.md").is_file()
+    assert not (machine / ".claude" / "skills" / "lae-record" / ".DS_Store").exists()
 
 
 def test_a_dry_run_says_what_the_real_run_would_keep_or_refuse(machine, capsys):
     """The dry run listed an install the real run refused, and never said which files would be kept."""
     lae(capsys, "setup")
-    (machine / ".claude" / "skills" / "lae-engineer" / "owner-note.md").write_text("We deploy on Fridays only.\n", encoding="utf-8")
+    (machine / ".claude" / "skills" / "lae-record" / "owner-note.md").write_text("We deploy on Fridays only.\n", encoding="utf-8")
     out = lae(capsys, "setup", "--dry-run")
-    assert "keep the files you added to lae-engineer in Claude Code: owner-note.md" in out
+    assert "keep the files you added to lae-record in Claude Code: owner-note.md" in out
     (machine / ".agents" / "skills" / "lae-draft" / "SKILL.md").write_text("my own rules\n", encoding="utf-8")
     out = lae(capsys, "setup", "--dry-run", ok=False)
     assert "Someone changed LAE's lae-draft skill in Codex" in out and "install the" not in out
@@ -357,10 +358,10 @@ def test_uninstall_says_what_it_removed_when_one_apps_settings_cant_be_read(mach
 
 def test_update_refreshes_every_connected_app(machine, capsys):
     lae(capsys, "setup", "--host", "claude-code")
-    (machine / ".claude" / "skills" / "lae-engineer" / "references" / "upkeep.md").unlink()  # an old install
+    (machine / ".claude" / "skills" / "lae-record" / "references" / "decisions.md").unlink()  # an old install
     out = lae(capsys, "update", "--local")
     assert "refreshed LAE's skills and hooks in Claude Code" in out
-    assert (machine / ".claude" / "skills" / "lae-engineer" / "references" / "upkeep.md").is_file()
+    assert (machine / ".claude" / "skills" / "lae-record" / "references" / "decisions.md").is_file()
 
 
 def fake_tool(folder: Path, name: str, exit_code: int, output: str) -> None:
@@ -408,3 +409,32 @@ def test_one_folder_spelled_two_ways_is_one_home(monkeypatch, tmp_path):
     (tmp_path / "project").mkdir()
     monkeypatch.setenv("LAE_HOME", str(tmp_path / "project" / ".." / "home"))
     assert home() == tmp_path / "home"
+
+
+def test_update_retires_only_receipted_unchanged_stock_folders(machine, capsys):
+    import hashlib
+    lae(capsys, "setup")
+    host = machine / ".claude/skills"
+    receipt = machine / ".lae/receipts/claude-code.json"
+    previous = json.loads(receipt.read_text(encoding="utf-8"))
+    untouched = host / "lae-engineer/SKILL.md"
+    changed = host / "lae-study/SKILL.md"
+    for path in (untouched, changed):
+        path.parent.mkdir()
+        path.write_bytes(b"old stock\n")
+        previous["files"][str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+    receipt.write_text(json.dumps(previous), encoding="utf-8")
+    changed.write_bytes(b"mine now\n")
+    kept = changed.parent / "notes.md"
+    kept.write_bytes(b"custom notes\n")
+    unknown = machine / ".agents/skills/lae-engineer/SKILL.md"
+    unknown.parent.mkdir()
+    unknown.write_bytes(b"some other skill\n")
+    assert "remove unchanged retired" in lae(capsys, "setup", "--dry-run")
+    assert untouched.is_file()
+    first = lae(capsys, "update", "--local")
+    assert "removed unchanged retired" in first and first.count("left retired skill") == 2
+    assert not untouched.parent.exists()
+    assert "left retired skill" in lae(capsys, "update", "--local")
+    lae(capsys, "uninstall")
+    assert [p.read_bytes() for p in (changed, kept, unknown)] == [b"mine now\n", b"custom notes\n", b"some other skill\n"]

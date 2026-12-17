@@ -88,6 +88,7 @@ def approved(repo, on_request: bool = False) -> None:
     new_workflow(repo, on_request=on_request)
     repo.lae("workflows", "propose", WF)
     repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
+    repo.lae("workflows", "install", WF, "1", "--by", "owner", *SESSION)
 
 
 def errors_of(repo) -> list[str]:
@@ -375,7 +376,7 @@ def test_propose_refuses_a_workflow_with_errors(repo):
     assert "Fix these first" in repo.lae("workflows", "propose", WF, ok=False)
 
 
-def test_approve_installs_two_copies_and_the_index_and_commits_only_lae_changes(repo):
+def test_explicit_install_writes_two_copies_and_the_index_and_commits_only_lae_changes(repo):
     """Someone's unsaved edit to AGENTS.md and the agent's staged code stay as they were: the commit holds only the
     new copies, the records and the index line, built from the committed AGENTS.md."""
     new_workflow(repo)
@@ -385,11 +386,16 @@ def test_approve_installs_two_copies_and_the_index_and_commits_only_lae_changes(
     repo.write("shop/orders.py", "x = 1\n")
     repo.git("add", "shop/orders.py")
     repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
+    frozen = set(repo.git("show", "--name-only", "--format=", "HEAD").split())
+    assert frozen and all(f.startswith(".lae/") for f in frozen)
+    assert not (repo.root / ".agents").exists() and not (repo.root / ".claude").exists()
+    assert WF not in repo.git("show", "HEAD:AGENTS.md")
+    repo.lae("workflows", "install", WF, "1", "--by", "owner", *SESSION)
     message = repo.git("log", "-1", "--format=%B")
     assert f"LAE-Workflow: {WF}@v1" in message
     files = set(repo.git("show", "--name-only", "--format=", "HEAD").split())
     assert {f".agents/skills/{WF}/SKILL.md", f".claude/skills/{WF}/SKILL.md", "AGENTS.md",
-            f".lae/workflows/{WF}/versions/v1/SKILL.md", f".lae/workflows/{WF}/versions/v1/workflow.md"} <= files
+            f".lae/workflows/{WF}/workflow.md"} <= files
     assert "shop/orders.py" not in files and "shop/orders.py" in repo.git("diff", "--cached", "--name-only")
     committed_agents = repo.git("show", "HEAD:AGENTS.md")
     assert f"Put a new version live: use the project's `{WF}` workflow." in committed_agents
@@ -456,13 +462,14 @@ def test_a_page_approval_is_bound_to_what_the_page_showed(repo):
         approve(repo.store(), WF, Said(by="owner"), moved)
     assert not (repo.root / ".claude" / "skills" / WF).exists()
     result = approve(repo.store(), WF, Said(by="owner"), Seen(**shown))
-    assert result["version"] == 1 and (repo.root / ".claude" / "skills" / WF / "SKILL.md").is_file()
+    assert result["version"] == 1 and not (repo.root / ".claude" / "skills" / WF / "SKILL.md").exists()
 
 
 def test_an_install_that_fails_halfway_leaves_nothing_installed(repo, monkeypatch):
     """A half-written install would leave copies the coding apps already read, without a commit or a record."""
     new_workflow(repo)
     repo.lae("workflows", "propose", WF)
+    repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
     agents_before = (repo.root / "AGENTS.md").read_bytes()
     record_before = (lae_dir(repo) / "workflow.md").read_bytes()
     before = head(repo)
@@ -472,24 +479,25 @@ def test_an_install_that_fails_halfway_leaves_nothing_installed(repo, monkeypatc
     def failing_commit(*_a, **_k):
         raise LaeError("simulated: the commit failed")
     monkeypatch.setattr(gitops, "commit_files", failing_commit)
-    assert "simulated" in repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION, ok=False)
+    assert "simulated" in repo.lae("workflows", "install", WF, "1", "--by", "owner", *SESSION, ok=False)
     assert head(repo) == before
     assert not (repo.root / ".claude").exists() and not (repo.root / ".agents").exists()
-    assert not (lae_dir(repo) / "versions").exists()
+    assert (lae_dir(repo) / "versions/v1/SKILL.md").is_file()
     assert (repo.root / "AGENTS.md").read_bytes() == agents_before
     assert (lae_dir(repo) / "workflow.md").read_bytes() == record_before
     from lae.statements import unacknowledged
-    assert not [a for a in unacknowledged(repo.store()) if a["kind"] == "workflow-approve"]
+    assert not [a for a in unacknowledged(repo.store()) if a["kind"] == "workflow-install"]
 
 
 def test_files_that_disagree_with_the_commit_take_the_commit_back(repo, monkeypatch):
     """Installed is said only when the commit and the files on disk agree."""
     new_workflow(repo)
     repo.lae("workflows", "propose", WF)
+    repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
     before = head(repo)
     from lae import workflows
     monkeypatch.setattr(workflows, "_agrees", lambda *_a: False)
-    assert "nothing was installed" in repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION, ok=False)
+    assert "nothing was installed" in repo.lae("workflows", "install", WF, "1", "--by", "owner", *SESSION, ok=False)
     assert head(repo) == before and not (repo.root / ".claude").exists()
     assert repo.git("diff", "--cached", "--name-only").strip() == ""
 
@@ -498,8 +506,9 @@ def test_lae_never_writes_into_a_folder_git_ignores(repo):
     """A copy in an ignored folder would never reach another clone, yet the page would say Installed."""
     new_workflow(repo)
     repo.lae("workflows", "propose", WF)
+    repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
     (repo.root / ".gitignore").write_text((repo.root / ".gitignore").read_text(encoding="utf-8") + ".claude/skills/\n", encoding="utf-8")
-    assert "Git ignores" in repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION, ok=False)
+    assert "Git ignores" in repo.lae("workflows", "install", WF, "1", "--by", "owner", *SESSION, ok=False)
     assert not (repo.root / ".agents").exists()
 
 
@@ -581,9 +590,10 @@ def test_a_file_where_a_skill_folder_belongs_is_refused_and_leaves_no_version_be
     """The rollback crashed on it and left an empty version 1 that broke the workflow's page and could be cited."""
     new_workflow(repo)
     repo.lae("workflows", "propose", WF)
+    repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
     repo.write(f".claude/skills/{WF}", "not a folder\n")
-    assert "is a file" in repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION, ok=False)
-    assert not (lae_dir(repo) / "versions").exists() and not (repo.root / ".agents").exists()
+    assert "is a file" in repo.lae("workflows", "install", WF, "1", "--by", "owner", *SESSION, ok=False)
+    assert (lae_dir(repo) / "versions/v1/SKILL.md").is_file() and not (repo.root / ".agents").exists()
 
 
 def test_the_rollback_never_crashes_and_removes_the_folders_it_made(repo):
@@ -606,7 +616,7 @@ def test_only_an_approved_version_counts_as_a_version(repo):
     from lae.workflows import page
     assert page(repo.store(), WF)["versions"] == []
     repo.lae("workflows", "propose", WF)
-    assert "Installed version 1" in repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
+    assert "Approved version 1" in repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
     for name in ("workflow.md", "SKILL.md"):
         (lae_dir(repo) / "versions" / "v2").mkdir(exist_ok=True)
         (lae_dir(repo) / "versions" / "v2" / name).write_bytes((lae_dir(repo) / "versions" / "v1" / name).read_bytes())
@@ -626,7 +636,8 @@ def test_a_hand_edit_is_reported_never_overwritten_and_can_become_the_next_draft
     assert "Changed outside LAE" in status and f".claude/skills/{WF}/SKILL.md" in status
     write_workflow(repo, skill=GOOD.replace("Clear the build cache", "Wipe the build cache"))
     repo.lae("workflows", "propose", WF)
-    assert "isn't a copy LAE installed" in repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION, ok=False)
+    repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
+    assert "isn't a copy LAE installed" in repo.lae("workflows", "install", WF, "2", "--by", "owner", *SESSION, ok=False)
     assert copy.read_text(encoding="utf-8") == edited, "the edit is never overwritten"
     write_workflow(repo)  # the agent puts its draft back to the installed version, as take-edit asks
     repo.lae("workflows", "take-edit", WF)
@@ -635,6 +646,7 @@ def test_a_hand_edit_is_reported_never_overwritten_and_can_become_the_next_draft
     write_workflow(repo, skill=revised)  # and makes its change again, on top of the edit
     repo.lae("workflows", "propose", WF)
     repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
+    repo.lae("workflows", "install", WF, "3", "--by", "owner", *SESSION)
     assert copy.read_text(encoding="utf-8") == revised, "an edit taken into the draft may be replaced by what's approved"
     assert (repo.root / f".agents/skills/{WF}/SKILL.md").read_text(encoding="utf-8") == revised
     assert "nothing to fix" in repo.lae("workflows", "status")
@@ -663,6 +675,7 @@ def test_a_windows_checkout_s_line_endings_are_not_an_edit(repo):
     write_workflow(repo, skill=GOOD.replace("Clear the build cache", "Wipe the build cache"))
     repo.lae("workflows", "propose", WF)
     repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
+    repo.lae("workflows", "install", WF, "2", "--by", "owner", *SESSION)
 
 
 def test_status_says_when_a_command_it_names_is_gone(repo):
@@ -910,6 +923,7 @@ def test_disputing_a_later_approval_puts_the_earlier_version_back_and_keeps_a_ha
     write_workflow(repo, skill=GOOD.replace("Clear the build cache", "Wipe the build cache"))
     repo.lae("workflows", "propose", WF)
     repo.lae("workflows", "approve", WF, "--by", "owner", "--via", "chat", "--session", "claude-code:s2", "--quote", "yes v2")
+    repo.lae("workflows", "install", WF, "2", "--by", "owner", *SESSION)
     edited = repo.root / f".claude/skills/{WF}/SKILL.md"
     edited.write_text(edited.read_text(encoding="utf-8") + "\nMy own note.\n", encoding="utf-8")
     from lae.statements import dispute, unacknowledged
@@ -978,7 +992,7 @@ def test_lae_s_own_skills_are_never_listed_as_the_project_s_other_skills(repo):
     """LAE's skills installed in the project's folders (not only the person's) were listed as "Your other skills ·
     hand-written", as if the owner had written them."""
     for folder in (".claude/skills", ".agents/skills"):
-        for name in ("lae-init", "lae-study", "lae-workflows"):
+        for name in ("lae-init", "lae-record", "lae-workflows"):
             repo.write(f"{folder}/{name}/SKILL.md", f"---\nname: {name}\ndescription: LAE's own\n---\n")
     repo.write(".agents/skills/brand-voice/SKILL.md", "---\nname: brand-voice\ndescription: by hand\n---\n")
     from lae.workflows import other_skills
@@ -1138,7 +1152,7 @@ def test_every_subcommand_says_what_it_does_and_reads_dont_take_the_write_lock(r
     workflows = build_parser()._subparsers._group_actions[0].choices["workflows"]
     actions = workflows._subparsers._group_actions[0].choices
     assert set(actions) == {"list", "candidates", "check", "status", "new", "propose", "approve", "decline", "not-now",
-                            "retire", "take-edit", "adopt"}
+                            "retire", "take-edit", "adopt", "install", "export"}
     for name, sub in actions.items():
         assert sub.description and sub.description.endswith(".") and sub.description.count(". ") == 0, name
     with write_lock(repo.store().p.local):
@@ -1542,3 +1556,83 @@ def test_an_expired_report_is_deleted_when_lae_lists_or_checks_workflows(repo):
         path.write_text(json.dumps({"generated": old, "candidates": []}), encoding="utf-8")
         repo.lae(*command)
         assert not path.exists(), command
+
+
+def test_uninstalled_approval_has_exact_export_and_never_touches_existing_install(repo):
+    from lae.statements import dispute, unacknowledged
+    approved(repo)
+    agents = repo.root / "AGENTS.md"
+    copies = [repo.root / directory / WF / "SKILL.md" for directory in (".claude/skills", ".agents/skills")]
+    before = {p: p.read_bytes() for p in (agents, *copies)}
+    revised = GOOD.replace("Clear the build cache", "Empty the build cache")
+    write_workflow(repo, skill=revised)
+    repo.lae("workflows", "propose", WF)
+    repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
+    rev = head(repo)
+    assert json.loads(repo.lae("workflows", "export", WF, "2", "--json"))["skill"] == revised
+    assert head(repo) == rev and all(p.read_bytes() == text for p, text in before.items())
+    said = next(item for item in unacknowledged(repo.store()) if item["ref"] == f"{WF}@v2")
+    dispute(repo.store(), said["id"])
+    assert all(p.read_bytes() == text for p, text in before.items())
+    assert "no standing approval" in repo.lae("workflows", "export", WF, "2", ok=False)
+
+
+def test_disputed_install_keeps_approval_and_never_restores_uninstalled_intermediate(repo):
+    from lae.statements import dispute, unacknowledged
+    from lae.workflows import find
+    approved(repo)
+    for n in (2, 3, 4):
+        write_workflow(repo, skill=GOOD.replace("Clear the build cache", f"Clear the build cache for revision {n}"))
+        repo.lae("workflows", "propose", WF)
+        repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
+        if n > 2:
+            repo.lae("workflows", "install", WF, str(n), "--by", "owner", *SESSION)
+    for n, restored in ((3, 4), (4, 1)):
+        said = next(item for item in unacknowledged(repo.store())
+                    if item["kind"] == "workflow-install" and item["ref"] == f"{WF}@v{n}")
+        dispute(repo.store(), said["id"])
+        workflow = find(repo.store(), WF)
+        assert workflow.installed()["version"] == restored
+        assert n in workflow.approved_versions()
+    assert GOOD == (repo.root / f".agents/skills/{WF}/SKILL.md").read_text(encoding="utf-8")
+
+
+def test_install_and_export_reject_tampered_frozen_version_and_install_checks_the_person(repo):
+    new_workflow(repo)
+    repo.lae("workflows", "propose", WF)
+    repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
+    assert "Only the owner installs" in repo.lae("workflows", "install", WF, "1",
+                                                *add_person(repo, ["requirements"]), ok=False)
+    frozen = lae_dir(repo) / "versions/v1/SKILL.md"
+    frozen.write_bytes(frozen.read_bytes() + b"\nThis wasn't approved.\n")
+    for action, args in [("export", []), ("install", ["--by", "owner", *SESSION])]:
+        assert "Approved version 1 was edited" in repo.lae("workflows", action, WF, "1", *args, ok=False)
+    assert not (repo.root / ".agents").exists()
+
+
+def test_retiring_approved_only_workflow_does_not_change_other_files(repo):
+    new_workflow(repo)
+    repo.lae("workflows", "propose", WF)
+    repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
+    repo.lae("workflows", "retire", WF, "--why", "No longer needed", "--by", "owner", *SESSION)
+    assert not (repo.root / ".agents").exists() and not (repo.root / ".claude").exists()
+    assert (lae_dir(repo) / "versions/v1/SKILL.md").is_file()
+    assert all(p.startswith(".lae/") for p in repo.git("show", "--name-only", "--format=", "HEAD").split())
+
+
+def test_disputed_install_removes_current_safe_copies_if_frozen_predecessor_cannot_be_restored(repo):
+    from lae.statements import dispute, unacknowledged
+    from lae.workflows import find
+    approved(repo)
+    write_workflow(repo, skill=GOOD.replace("Clear the build cache", "Clear the cache and warm it"))
+    repo.lae("workflows", "propose", WF)
+    repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
+    repo.lae("workflows", "install", WF, "2", "--by", "owner", *SESSION)
+    old = lae_dir(repo) / "versions/v1/SKILL.md"
+    old.write_bytes(old.read_bytes() + b"\nDo not restore this.\n")
+    receipt = next(item for item in unacknowledged(repo.store()) if item["kind"] == "workflow-install" and item["ref"] == f"{WF}@v2")
+    result = dispute(repo.store(), receipt["id"])
+    assert "Version 1 was not restored" in result.block(receipt["id"]).get("effect")
+    assert not find(repo.store(), WF).installed()
+    assert not any((repo.root / directory / WF).exists() for directory in (".claude/skills", ".agents/skills"))
+    assert WF not in "\n".join(line for line in (repo.root / "AGENTS.md").read_text().splitlines() if "workflow" in line)

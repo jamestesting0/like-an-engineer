@@ -181,9 +181,13 @@ def dispute(store: Store, st_id: str) -> Doc:
     kind, ref, was = block.get("kind"), str(block.get("ref") or ""), block.get("was")
     owner_click = Said(by="owner", via="app")
     done = ""
-    if kind == "workflow-approve" and "@v" in ref:
+    if kind in ("workflow-approve", "workflow-install") and "@v" in ref:
         from .workflows import approval_disputed
-        done = " " + approval_disputed(store, ref)
+        done = " " + approval_disputed(store, ref, st_id if kind == "workflow-install" else None)
+        if kind == "workflow-install":
+            block.fields["effect"] = done.strip()
+            doc.put_block(block)
+            doc.save()
     elif kind == "confirm" and "@" in ref:
         rid, when = ref.split("@", 1)
         _doc, req = store.find_block(rid)

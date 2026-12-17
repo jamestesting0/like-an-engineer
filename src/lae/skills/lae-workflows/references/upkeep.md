@@ -6,7 +6,7 @@
 - Cite it in the log entry: `lae log set <LOG-ID> --workflow <id>@v<n>`. If you had to depart from it, say how in the entry.
 
 ## When it's wrong
-- **A step had to change, the owner corrected you, or the run was undone:** after the second time, propose a revision. Edit `workflow.md` and `SKILL.md` (the installed version stays in use until the owner approves the new one), then `lae workflows propose <id>`.
+- **A step had to change, the owner corrected you, or the run was undone:** after the second time, propose a revision. Edit `workflow.md` and `SKILL.md` (the installed version stays in use until the owner explicitly installs another version), then `lae workflows propose <id>`.
 - **Someone edited an installed copy** (`lae workflows status` says *Changed outside LAE*): never overwrite it. `lae workflows take-edit <id>` turns the edit into a draft of the next version; check it against `writing.md` and propose it. If your draft already has changes of its own, take-edit refuses rather than replace them: keep a copy of your changes, put the draft back to the installed version, take the edit in, then make your changes again on top of it.
 - **A command or path it names is gone** (*May be out of date*): fix the draft and propose it.
 

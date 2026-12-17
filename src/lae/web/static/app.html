@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Like an Engineer</title>
 <link rel="stylesheet" href="static/app.css">
 </head>
@@ -53,20 +53,23 @@
 </defs></svg>
 <div class="app">
   <aside class="side" id="side" aria-label="Main">
-    <a class="brand" href="#/home" aria-label="Like an Engineer, home"><b>lae<span>↗</span></b><em>like an engineer.</em></a>
+    <a class="brand" href="#/home" aria-label="Like an Engineer, home"><b>lae<svg aria-hidden="true" class="brand-mark" viewBox="0 0 16 16"><path d="M3 13 13 3M4 3h9v9"/></svg></b><em>like an engineer.</em></a>
     <div class="proj"><strong id="proj-name"></strong><span class="small" id="proj-for"></span><span class="small branchline" id="proj-branch" hidden></span></div>
-    <form class="gsearch" id="gsearch" role="search"><label class="sr" for="gq">Search everything</label><input type="search" id="gq" placeholder="Search everything" autocomplete="off"></form>
+    <form class="gsearch" id="gsearch" role="search"><label class="sr" for="gq">Search everything</label><input type="search" id="gq" placeholder="Search everything" autocomplete="off" enterkeyhint="search"><button type="submit" class="btn small go-search">Search</button></form>
     <nav><ul id="nav"></ul></nav>
     <div class="side-foot"><div class="bridge" id="bridge" aria-live="polite"></div></div>
   </aside>
   <div class="scrim" id="scrim"></div>
   <div>
-    <header class="top">
-      <button type="button" id="menu" aria-label="Open menu" title="Menu" aria-controls="side" aria-expanded="false"><svg class="i"><use href="#i-menu"/></svg></button>
-      <strong id="top-title">Home</strong>
-      <a class="count" id="top-needs" href="#/needs"></a>
-    </header>
     <main class="main" id="main" tabindex="-1"></main>
+    <nav class="top" aria-label="Quick navigation">
+      <a id="dock-home" href="#/home"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a>
+      <a id="top-needs" href="#/needs"><svg class="i" aria-hidden="true"><use href="#i-needs"/></svg><span>Needs you</span></a>
+      <a id="top-map" href="#/map/root" data-open-map aria-label="Map of the system"><svg class="i" aria-hidden="true"><use href="#i-map"/></svg><span>Map</span></a>
+      <a id="dock-history" href="#/history"><svg class="i" aria-hidden="true"><use href="#i-activity"/></svg><span>History</span></a>
+      <button type="button" id="menu" aria-label="Open menu" aria-controls="side" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg><span>Menu</span></button>
+    </nav>
+
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -76,6 +79,7 @@
 <script src="static/mapscope.js"></script>
 <script src="static/app/core.js"></script>
 <script src="static/app/components.js"></script>
+<script src="static/app/insights.js"></script>
 <script src="static/app/home.js"></script>
 <script src="static/app/needs.js"></script>
 <script src="static/app/features.js"></script>

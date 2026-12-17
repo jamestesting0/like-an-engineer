@@ -213,6 +213,73 @@ def test_an_incident_is_saved_even_when_its_checkpoint_is_deferred(server, monke
     assert store.p.rel(doc.path) in read_json(store.p.local / "pending-records.json", [])
 
 
+def test_new_idea_resumes_its_notice_and_confirms_the_same_feature(server, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from lae import statements
+    from lae.paths import LaeError
+
+    repo, port, cookie = server
+    data = {"action": "idea", "text": "Add a saved pickup window", "submission": "a" * 32}
+    with monkeypatch.context() as transient:
+        def unavailable(*_):
+            raise LaeError("Notice could not be written")
+        transient.setattr(statements, "inbox_add", unavailable)
+        assert post_act(port, cookie, **data)[0] == 409
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: post_act(port, cookie, **data), range(2)))
+    assert all(code == 200 for code, _ in results)
+    key = results[0][1]["record"]
+    assert results[1][1]["record"] == key
+    assert len([f for f in repo.store().features if f.doc.meta.get("idea_submission") == "a" * 32]) == 1
+    assert len([n for n in repo.store().inbox if n.meta.get("request") == "idea" and n.meta.get("ref") == key]) == 1
+    assert post_act(port, cookie, **(data | {"text": "Another idea"}))[0] == 409
+    assert post_act(port, cookie, **(data | {"submission": "not-a-token"}))[0] == 409
+    assert post_act(port, cookie, **(data | {"text": "A different idea", "submission":"b" * 32}))[0] == 200
+
+
+def test_retrying_an_incident_returns_the_same_receipt_and_notifies_once(server):
+    from concurrent.futures import ThreadPoolExecutor
+
+    repo, port, token = server
+    report = {"action": "incident", "text": "The original report", "on": "local", "submission": "a" * 32}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        submits = list(pool.map(lambda _: post_act(port, token, **report), range(2)))
+    assert [code for code, _ in submits] == [200, 200]
+    one = submits[0][1]["record"]
+    assert submits[1][1]["record"] == one
+    assert len([d for d in repo.store().log if d.meta.get("incident_submission") == "a" * 32]) == 1
+    assert len([d for d in repo.store().inbox if d.meta.get("ref") == one]) == 1
+    state = request(port, "GET", "/api/state", headers=auth(port, token))[1]
+    assert b"incident_submission" not in state
+    conflict, _ = post_act(port, token, **(report | {"text": "An edited report"}))
+    assert conflict == 409
+    code, separate = post_act(port, token, **(report | {"submission": "b" * 32}))
+    assert code == 200 and separate["record"] != one
+
+
+def test_retry_can_complete_a_report_saved_before_its_inbox_notice(server, monkeypatch):
+    from lae import statements
+    from lae.paths import LaeError
+
+    repo, port, token = server
+    report = {"action": "incident", "text": "Report awaiting its notice", "submission": "c" * 32}
+    original = statements.inbox_add
+
+    def unavailable(*args):
+        raise LaeError("Could not save the notification.")
+
+    monkeypatch.setattr(statements, "inbox_add", unavailable)
+    code, _ = post_act(port, token, **report)
+    assert code == 409
+    initial = next(d for d in repo.store().log if d.meta.get("incident_submission") == "c" * 32)
+    assert initial.section("What happened") == report["text"]
+    assert not any(d.meta.get("ref") == initial.meta["id"] for d in repo.store().inbox)
+    monkeypatch.setattr(statements, "inbox_add", original)
+    code, caught_up = post_act(port, token, **report)
+    assert code == 200 and caught_up["record"] == initial.meta["id"]
+    assert len([d for d in repo.store().inbox if d.meta.get("ref") == initial.meta["id"]]) == 1
+
+
 def test_incident_evidence_keeps_output_out_of_the_state_until_requested(server):
     from conftest import check_cmd, write_code
 
@@ -521,7 +588,7 @@ def test_approving_a_workflow_on_its_page_is_bound_to_what_the_page_showed(serve
     assert repo.git("rev-parse", "HEAD") != head, "the request was committed, so the page's commit is out of date"
     status, body, _ = post({"action": "workflow-approve", "id": WF, "binding": shown["binding"]})
     error = json.loads(body)["error"]
-    assert status == 409 and "Other work was saved" in error and "approve again" in error and "changed since" not in error
+    assert status == 409 and "Other work was saved" in error and "review it again" in error and "changed since" not in error
     status, body, _ = post({"action": "workflow-approve", "id": WF, "binding": {**shown["binding"], "skill": "0" * 64}})
     error = json.loads(body)["error"]
     assert status == 409 and "This workflow changed since you opened it" in error and "look at it again" in error
@@ -531,7 +598,14 @@ def test_approving_a_workflow_on_its_page_is_bound_to_what_the_page_showed(serve
     assert status == 409 and "another copy of the project" in json.loads(body)["error"]
     assert not (repo.root / ".claude/skills" / WF).exists()
     status, body, _ = post({"action": "workflow-approve", "id": WF, "binding": latest["binding"]})
-    assert status == 200 and "nothing runs now" in json.loads(body)["message"]
+    assert status == 200 and json.loads(body)["message"] == "Version 1 approved."
+    approved = workflow_of(port, token, WF)
+    assert approved["installed"] is None and approved["latestApproved"] == 1
+    assert not (repo.root / ".claude/skills" / WF).exists()
+    version = approved["versions"][0]
+    assert version["exportText"] == (repo.root / f".lae/workflows/{WF}/versions/v1/SKILL.md").read_text(encoding="utf-8")
+    assert post({"action": "workflow-install", "id": WF, "version": 1, "binding": shown["binding"]})[0] == 409
+    assert post({"action": "workflow-install", "id": WF, "version": 1, "binding": version["binding"]})[0] == 200
     installed = workflow_of(port, token, WF)
     assert installed["installed"]["version"] == 1 and installed["waiting"] is None
     assert (repo.root / ".claude/skills" / WF / "SKILL.md").is_file()
@@ -557,7 +631,7 @@ def test_a_click_in_the_app_commits_only_what_it_wrote(server):
     assert post_act(port, token, action="workflow-approve", id=WF, binding=workflow_of(port, token, WF)["binding"])[0] == 200
     committed = repo.git("diff", "--name-only", before, "HEAD").split()
     assert study not in committed and ".lae/project.md" not in committed, committed
-    assert any(f.startswith(".lae/inbox/") for f in committed) and any(f.startswith(".claude/skills/") for f in committed)
+    assert any(f.startswith(".lae/inbox/") for f in committed) and not any(f.startswith(".claude/skills/") for f in committed)
     assert "An unsaved sentence." in (repo.root / study).read_text(encoding="utf-8")
     assert repo.git("diff", "--name-only").split() == [study]
     assert repo.git("diff", "--cached", "--name-only").split() == [".lae/project.md"]
@@ -736,10 +810,14 @@ def test_taking_back_a_chat_approval_says_what_it_did(repo, case):
     repo.lae("workflows", "propose", WF)
     if case == "earlier-version-in-use":
         act(repo, action="workflow-approve", id=WF, binding=wf_page(repo, WF)["binding"])
+        v1 = wf_page(repo, WF)["versions"][0]
+        act(repo, action="workflow-install", id=WF, version=1, binding=v1["binding"])
         write_workflow(repo, on_request=True, skill=SKILL.format(extra="disable-model-invocation: true\n")
                        .replace("Clear the build cache", "Wipe the build cache"))
         repo.lae("workflows", "propose", WF)
     repo.lae("workflows", "approve", WF, "--by", "owner", *SESSION)
+    v = wf_page(repo, WF)["versions"][0]
+    act(repo, action="workflow-install", id=WF, version=v["version"], binding=v["binding"])
     assert wf_page(repo, WF)["antigravity"]
     copy = repo.root / f".claude/skills/{WF}/SKILL.md"
     if case == "copy-edited-by-hand":
@@ -857,6 +935,42 @@ def test_a_flow_reads_as_whole_steps_and_every_branch(repo):
         (1, "order-pages", "Shows \"We're closed\".", None), (1, "", "back to 1", 1)]
 
 
+def test_work_links_only_to_decisions_that_exist_and_keeps_proposals_unapproved(repo):
+    from lae.web.state import build
+
+    decision = json.loads(repo.lae("new", "decision", "Offer two pickup times", "--feature", "ORD",
+                                   "--status", "proposed", "--why", "One time fills up.", "--json"))
+    did = decision["id"]
+    linked = new_log(repo, "Compare pickup times", decisions=[did, "DEC-260101-MISS", did])
+    other = new_log(repo, "Another question about pickup times")
+    data = build(repo.store())
+    entries = {e["id"]: e for e in data["log"]}
+    assert entries[linked]["decisions"] == [did]
+    assert "decisions" not in entries[other]
+    assert next(d for d in data["decisions"] if d["id"] == did)["status"] == "proposed"
+
+    Path(decision["path"]).unlink()
+    current = next(e for e in build(repo.store())["log"] if e["id"] == linked)
+    assert "decisions" not in current
+
+
+def test_history_distinguishes_an_unavailable_check_from_a_failing_one(repo):
+    import sys
+    from conftest import set_log
+    from lae.web.state import build
+
+    log = new_log(repo, "Run both checks")
+    repo.write("missing.py", "import missing_package_for_this_test\n")
+    repo.write("fail.py", "raise SystemExit(1)\n")
+    runs = [repo.lae("verify", "--covers", "ORD-1", "--", sys.executable, name, ok=False).split(":")[0]
+            for name in ("missing.py", "fail.py")]
+    set_log(repo, log, evidence=runs)
+    entry = next(e for e in build(repo.store())["log"] if e["id"] == log)
+    unavailable, failed = entry["evidence"]
+    assert unavailable["exit"] and unavailable["unrun"]
+    assert failed["exit"] and not failed.get("unrun")
+
+
 def test_a_piece_of_work_checked_in_several_runs_says_what_every_run_showed(repo):
     """The adoption baseline cited three test runs and the page said "22 automated tests passed": the first run's
     result only, though 32 tests had run across the three."""
@@ -900,6 +1014,20 @@ def test_the_saved_update_file_is_built_from_the_text_the_page_shows(server):
     from lae.views import to_html
     report = json.loads(request(port, "GET", "/api/state", headers=auth(port, token))[1])["report"]
     assert report["html"] == to_html("Progress report", report["text"])
+
+
+def test_guide_download_keeps_headings_first_bullet_and_cost_table(server):
+    repo, port, token = server
+    doc = repo.store().project_doc
+    doc.set_section("How to run it", "Run `shop --open`.\n- **First**: <shop>\n- Second")
+    doc.set_section("Accounts and costs", "| What | Cost |\n|---|---|\n| Domain | €12 & tax |")
+    doc.save()
+    status, content, headers = request(port, "GET", "/api/guide.html", headers=auth(port, token))
+    assert status == 200 and "project-guide.html" in headers["Content-Disposition"]
+    guide = content.decode()
+    assert "<h2>How to run it</h2>" in guide and "<code>shop --open</code>" in guide
+    assert "<ul><li><strong>First</strong>: &lt;shop&gt;</li><li>Second</li></ul>" in guide
+    assert '<th scope="col">What</th>' in guide and "<td>€12 &amp; tax</td>" in guide
 
 
 def test_a_state_build_asks_git_each_question_once(repo, monkeypatch):
@@ -1638,6 +1766,17 @@ def test_the_guide_counts_say_what_they_count(repo):
     assert cov["unsaved"] == 0 and cov["unsavedRecords"] == 1
     # README.md, .gitignore, and AGENTS.md and .gitattributes from `lae init`: files about the project, on no part.
     assert cov["filesTracked"] - cov["files"] == cov["filesOffMap"] == 4
+
+
+def test_decision_date_preserves_timezone_and_leaves_undated_records_undated():
+    from lae.web.state import decision_when
+
+    assert decision_when("2026-12-17T00:15:00+02:00") == "2026-12-17T00:15:00+02:00"
+    assert decision_when("2026-12-16T22:15:30Z") == "2026-12-16T22:15:30+00:00"
+    assert decision_when("2026-12-01") == "2026-12-01"
+    assert decision_when(None) is None
+    assert decision_when("2026-02-30") is None
+    assert decision_when("not recorded") is None
 
 
 def test_a_decision_keeps_technical_detail_apart_and_its_reasons_source_said_once(repo):

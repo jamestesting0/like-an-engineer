@@ -1,6 +1,6 @@
 ---
 name: lae-workflows
-description: Turn a job this project keeps needing into a workflow - written from the runs that actually worked here, approved by the owner as plain steps, then installed as a skill every coding app uses; keep workflows true as the project changes. Use when the owner says remember how we did this, make this a workflow, always do it like this, or keeps asking for or correcting the same job; right after a multi-step job that verifiably worked and took effort to work out; and when a check-up asks which workflows are stale or unused.
+description: "Inspect, record, version or explicitly publish the project's recurring jobs in LAE. Use when asked to work with those workflow records or a project agreement names the skill, not merely because the user asks to do a recurring job."
 ---
 
 # LAE workflows
@@ -13,9 +13,9 @@ Read `references/shared-rules.md` first. A workflow is a recurring job written d
 | Write or change the steps and the agent's instructions | `references/writing.md` |
 | Use a workflow, notice it's wrong or stale, take in a hand edit, or retire one | `references/upkeep.md` |
 
-**Before starting any recurring job**, run `lae workflows` and use a workflow that fits: say which one (and its version) in your first uses, and cite it in the log entry (`workflow: <id>@v<n>`).
+When asked to follow an installed workflow, or when the project’s working agreement requires one, find its version with `lae workflows`. Cite the version actually used in the log entry (`workflow: <id>@v<n>`). Browsing or documenting a workflow does not select it for execution.
 
-**Done when** the owner has approved the workflow in one plain message or on its page, `lae workflows status` shows it installed with nothing to fix, and `lae check` passes.
+**Done when** the owner has approved the workflow in one plain message or on its page, the approved record is saved without changing installed skills, and `lae check` passes.
 
 ## Rules that never bend
 - **Only from runs that worked here.** Never write a workflow from general knowledge, and never from a run that failed, was pushed back on or was undone; failures become *Watch out for* lines.

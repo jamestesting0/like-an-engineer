@@ -1,6 +1,6 @@
 ---
 name: lae-draft
-description: Draft and revise what the project should do and how it will be built - turn requests, chat messages and client notes (calls, emails, documents) into features and plain-language requirements with sources and check steps; ask the open what/why questions in one batch with recommendations; record answers; write feature and system plans with their cost for the owner's approval; draft system flows (how an action moves through the system); freeze agreed and approved versions and handle changes with their impact. Use when the user describes something they want, shares what a client said or sent, answers questions, saved an idea in the LAE web app, asks for or approves a plan, or asks how part of the system should behave step by step. For options and research use lae-study; for recurring jobs use lae-workflows.
+description: "Record or revise LAE requirements, approved versions, plans and system flows. Use when the task is to write or review an LAE record, or when project instructions explicitly call for it. Not required for ordinary planning or coding."
 ---
 
 # LAE drafting
@@ -10,10 +10,10 @@ Read `references/shared-rules.md` first. Then pick the mode and read its referen
 | The owner… | Mode | Read |
 |---|---|---|
 | wants something, shares what a client said, answers questions, saved an idea, agrees a version, changes their mind | requirements | `references/requirements.md` |
-| asks for a plan, approves one, or the change is bigger than a small fix | plans | `references/plans.md` |
+| asks for, reviews or approves an LAE plan; or the project's working agreement requires one | plans | `references/plans.md` |
 | asks how part of the system should behave, step by step | system flows | `references/flows.md` |
 
-Options, research and "explain how … would work" belong to `lae-study`. A recurring job done the project's way ("remember how we did this") belongs to `lae-workflows`.
+To record a study, see the studies reference in `lae-record`. To document a recurring job that worked in this project, see `lae-workflows`. Neither is needed simply to do the work.
 
 Before anything, run `lae context "<topic>"` to see what the records already say.
 

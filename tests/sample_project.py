@@ -494,7 +494,7 @@ def add_workflows(root: Path, verified_run: str) -> None:
     from lae.paths import Project
     from lae.statements import Said
     from lae.store import Store
-    from lae.workflows import approve
+    from lae.workflows import approve, install
 
     # Requested by the owner and never tried here: a consequential upload, a branch, and a loop back to the build.
     lae(root, "workflows", "new", "Put a new version live", "--when", "You ask to release, publish or put the latest version live",
@@ -553,6 +553,7 @@ def add_workflows(root: Path, verified_run: str) -> None:
     edit(path, "## Notes\n", "## Notes\n- Checked against the last 3 times: same steps.\n")
     lae(root, "workflows", "propose", "add-a-cake")
     approve(Store(Project(root.resolve())), "add-a-cake", Said(by="owner", via="app"))
+    install(Store(Project(root.resolve())), "add-a-cake", 1, Said(by="owner"))
     for title, outcome in (("Added the lemon tart", "done"), ("Added the carrot cake", "partial"), ("Added the plum cake", "done")):
         log = new_id(lae(root, "new", "log", title, "--type", "quality-of-life", "--feature", "ORD", "--session", SESSION, "--json"))
         lae(root, "log", "set", log, "--workflow", "add-a-cake@v1", "--outcome", outcome, "--summary", f"{title.split(' ', 1)[1].capitalize()} on the menu.")
@@ -591,7 +592,8 @@ def add_workflows(root: Path, verified_run: str) -> None:
         learned_from="You asked for this every Monday in November")
     lae(root, "workflows", "propose", "weekly-order-summary")
     lae(root, "workflows", "approve", "weekly-order-summary", "--by", "owner", "--via", "chat", "--session", SESSION,
-        "--quote", "Yes, use that for the weekly summary")
+        "--quote", "Yes, the workflow looks right")
+    install(Store(Project(root)), "weekly-order-summary", 1, Said(by="owner"))
 
 
 if __name__ == "__main__":

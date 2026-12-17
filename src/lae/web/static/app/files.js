@@ -19,7 +19,7 @@ function partFiles(id){
 // Which files still need a line is `lae map files`' rule (mapping.file_roles): a folder line that counts covers the
 // files under it (`covered`), and its words go once on the folder's heading; files that need no line (`noLine`: a
 // package file that only re-exports, anything that isn't code) say so quietly. Only the rest say "Not described yet".
-const fileRow = (f, body, href) => `<div class="fline"><button class="frow" type="button" title="Copy path" aria-label="Copy the path ${esc(f)}" data-copypath="${esc(f)}">${body}${icon('copy', 'i fcopy')}</button>${href ? iconLink('map', `Show the part ${esc(f)} belongs to on the map`, href, '', 'file-map') : ''}</div>`;
+const fileRow = (f, body, href) => `<div class="fline"><button class="frow" type="button" title="Copy path" aria-label="Copy the path ${esc(f)}" data-copypath="${esc(f)}">${body}${icon('copy', 'i fcopy')}</button>${D.measurements?.github ? publicSource(f, D.measurements.github.revision.slice(0,7)) : ''}${href ? iconLink('map', `Show the part ${esc(f)} belongs to on the map`, href, '', 'file-map') : ''}</div>`;
 document.addEventListener('click', e => { const m = e.target.closest?.('[data-filemore]'); if (m) { UI.fileHits = (UI.fileHits || 20) + 20; document.getElementById('filefind')?.dispatchEvent(new Event('input')); } });
 const NO_LINE = {'package file': 'Package file, nothing to describe', 'not code': 'Not code, no description needed'};
 function fileList(c, href, level, bare){
@@ -106,7 +106,7 @@ function vFiles(){
     `${fileList({files: M.unmapped, keyFiles: []}, '', 2, true)}${M.unmappedN > M.unmapped.length ? `<p class="small muted">and ${M.unmappedN - M.unmapped.length} more</p>` : ''}`, '') : '';
   return head + `<div class="fbar"><label class="sr" for="filefind">Find a file</label><input class="search" id="filefind" type="search" placeholder="Find a file, or what it does" autocomplete="off" value="${esc(UI.fileQ || '')}"><span class="small muted" id="filecount" aria-live="polite"></span></div>
     ${shown < total ? `<p class="small soft" style="margin:-6px 0 14px">Listing ${shown} of ${total} files; each part lists its described files first.</p>` : ''}
-    <div class="fsecs">${children('root').filter(id => allFiles(id)).map(section).join('')}${none}</div><section class="panel fresults" id="fresults" aria-label="Files that match" hidden></section><p class="panel empty" id="filenone" hidden>No file matches.</p></div>`;
+    <div class="fsecs">${children('root').filter(id => allFiles(id)).map(section).join('')}${none}</div><section class="panel fresults" id="fresults" aria-label="Files that match" hidden></section><p class="panel empty" id="filenone" hidden>No file matches. ${action('Clear', {attrs:'id="fileclear"', aria:'Clear file filter'})}</p></div>`;
 }
 // Wrap each place a word appears in an element's text in <mark>, leaving its markup (code, line breaks) as it is.
 function markWords(el, words){
@@ -153,6 +153,7 @@ function initFiles(){
       pt.querySelector('.fpart-b').hidden = !open; pt.classList.toggle('open', open); pt.querySelector('[data-fpart]').setAttribute('aria-expanded', open); });
   };
   q.addEventListener('input', apply);
+  document.getElementById('fileclear').onclick = () => { q.value = ''; apply(); q.focus(); };
   // A part's address opens its area at it.
   const part = /^#\/map\/files\/([^/]+)$/.exec(location.hash)?.[1];
   if (part && D.comps[part]) { UI.fileArea = lineage(part)[0]; UI.filePart = part; }

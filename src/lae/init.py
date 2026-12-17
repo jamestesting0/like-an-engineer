@@ -13,11 +13,11 @@ import yaml
 from . import __version__, ids
 from .paths import Project, git, write_json
 from .records import Doc
-from .store import DEFAULT_SETTINGS, PROJECT_SECTIONS
+from .store import PROJECT_SECTIONS, RECORDS_MODE, new_settings
 
 BEGIN = re.compile(r"<!-- lae:begin v(\d+)[^>]*-->")
 END = "<!-- lae:end -->"
-BLOCK_VERSION = 2
+BLOCK_VERSION = 3
 
 
 def lae_command() -> str:
@@ -40,10 +40,25 @@ def index_text(workflows) -> str:
     return ("\n" + INDEX_HEAD + "\n" + "\n".join(f"  - {line}" for line in workflows)) if workflows else ""
 
 
-def instruction_block(command: str = "lae", workflows: list[str] | tuple = ()) -> str:
+def instruction_block(command: str = "lae", workflows: list[str] | tuple = (), *, records_only: bool = True) -> str:
     """The working agreement, ending with the index of the project's approved workflows (`workflows.index_lines`)."""
     index = index_text(workflows)
-    return f"""<!-- lae:begin v{BLOCK_VERSION} (managed by Like an Engineer; edit outside this block) -->
+    if records_only:
+        return f"""<!-- lae:begin v{BLOCK_VERSION} (managed by Like an Engineer; edit outside this block) -->
+## Project records (Like an Engineer)
+LAE records what happened, why, and how it was checked. Follow the user's request and this
+repository's own instructions. Work with any agent or skill; LAE is not required for code changes,
+plans, tests, research or git. LAE command: `{command}`.
+
+- To look up the project's records, use `lae status`, `lae context "<topic>"` or `lae open`.
+- At a meaningful handoff, follow the recording setting. Record real changes, decisions and
+  evidence; say what wasn't checked and mark unknown reasons as unknown. Respect any plan review
+  or checkpoint preference the user turned on in `.lae/lae.yaml`. Nothing needs to be rerun just
+  to make a record.
+- When writing LAE records, use the commands for IDs and attribution; never invent somebody's
+  words or treat a recorded approval as permission to act.{index}
+{END}"""
+    return f"""<!-- lae:begin v2 (managed by Like an Engineer; edit outside this block) -->
 ## Working agreement (Like an Engineer)
 The owner may not read code. Work like a professional engineer on their behalf and keep `.lae/`
 current. Plain language; explain any technical word you can't avoid. LAE command: `{command}` (if it
@@ -53,10 +68,10 @@ isn't found, use the full path the session digest shows).
   draft requirements (lae-draft), even when you could answer straight away. Ask only what/why, all
   open questions in one message, each with your recommendation. Decide how yourself and record
   it as a decision.
-- Writing or changing code → work as lae-engineer says: follow the architecture and house rules, keep the
-  change small and clean, then the tests and `lae quality` (the project's own checks) before saying it's done.
-- Bigger than a small fix → plan with cost, and get the owner's go-ahead (lae-draft). Which tool,
-  service or approach to use, or "should we rewrite…" → research it in proportion and recommend (lae-study).
+- Writing or changing code → follow the project's architecture and house rules. Use the project's own
+  checks; `lae quality` can capture them when useful.
+- Bigger than a small fix → plan with cost, and get the owner's go-ahead (lae-draft). For a research
+  decision, capture the options and evidence as a study if useful (lae-record).
 - A job the owner keeps asking for, or "remember how we did this" → a workflow (lae-workflows). Before a
   recurring job, `lae workflows` lists this project's workflows; use the one that fits.
 - Before changing an agreed requirement → `lae impact <ID>`; tell the owner what else changes.
@@ -165,11 +180,18 @@ def gitignore_proposal(root: Path) -> list[str]:
     return lines + GITIGNORE["any"]
 
 
+def project_block(proj: Project) -> str:
+    from .workflows import index_lines
+    existing = proj.exists()
+    settings = (yaml.safe_load((proj.lae / "lae.yaml").read_text(encoding="utf-8")) or {}) if existing else {}
+    records_only = not existing or settings.get("workspace_mode") == RECORDS_MODE
+    return instruction_block(workflows=index_lines(proj.lae), records_only=records_only)
+
+
 def plan_init(proj: Project) -> list[str]:
     """What `lae init` would create or change, in plain words."""
-    from .workflows import index_lines
     actions = []
-    block = instruction_block(workflows=index_lines(proj.lae))
+    block = project_block(proj)
     if not proj.exists():
         actions.append("create .lae/ with lae.yaml (settings) and project.md (the project brief)")
     for name in ("AGENTS.md", "CLAUDE.md"):
@@ -178,9 +200,9 @@ def plan_init(proj: Project) -> list[str]:
             text = path.read_text(encoding="utf-8") if path.exists() else ""
             m = BEGIN.search(text)
             if not m:
-                actions.append(f"{'add' if path.exists() else 'create'} the working-agreement block in {name}")
-            elif int(m.group(1)) < BLOCK_VERSION or block not in text:
-                actions.append(f"refresh the working-agreement block in {name}")
+                actions.append(f"{'add' if path.exists() else 'create'} the LAE instruction block in {name}")
+            elif block not in text:
+                actions.append(f"refresh the LAE instruction block in {name}")
     if gitignore_proposal(proj.root):
         actions.append("create .gitignore (" + ", ".join(gitignore_proposal(proj.root)[:6]) + ", …)")
     attrs = proj.root / ".gitattributes"
@@ -197,7 +219,7 @@ def init(proj: Project, name: str = "", summary: str = "", owner_name: str = "")
     lae = proj.lae
     if not proj.exists():
         lae.mkdir(exist_ok=True)
-        settings = {k: v for k, v in DEFAULT_SETTINGS.items()}
+        settings = new_settings()
         (lae / "lae.yaml").write_text(yaml.safe_dump(settings, sort_keys=False, allow_unicode=True), encoding="utf-8")
         meta = {"kind": "project", "name": name or root.name, "summary": summary, "built_for": "myself",
                 "people": [{"id": "owner", "name": owner_name or "Owner", "role": "builder", "approves": ["plans", "requirements"]}],
@@ -224,12 +246,11 @@ def init(proj: Project, name: str = "", summary: str = "", owner_name: str = "")
     command = lae_command()
     # The tracked block names plain `lae`: a full path would publish this computer's user name with the repository.
     # Its workflow index is rebuilt from the approved records each time (`lae init`, and `lae update` through it).
-    from .workflows import index_lines
-    block = instruction_block(workflows=index_lines(lae))
+    block = project_block(proj)
     for name_ in ("AGENTS.md", "CLAUDE.md"):
         path = root / name_
         if (name_ == "AGENTS.md" or path.exists()) and write_block(path, block):
-            done.append(f"wrote the working agreement in {name_}")
+            done.append(f"wrote the LAE instruction block in {name_}")
     ignore = gitignore_proposal(root)
     if ignore:
         (root / ".gitignore").write_text("\n".join(ignore) + "\n", encoding="utf-8")

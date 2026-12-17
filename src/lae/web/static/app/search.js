@@ -57,15 +57,30 @@ const slugify = x => x.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 function searchAll(q){
   const t = q.toLowerCase().replace(/^\/+/, '').trim(), has = (...xs) => xs.some(x => String(x || '').toLowerCase().replace(/`/g, '').includes(t));
   const roleOf = (c, f) => (c.keyFiles.find(([p]) => p === f) || [])[1] || '';
-  const fileHref = f => `#/map/files/open/${encodeURIComponent(f)}`;
+  const fileHref = fileAddress;
   const files = Object.values(D.comps).flatMap(c => c.files.filter(f => has(f, roleOf(c, f))).map(f => ({href: fileHref(f), title: f, sub: `${c.title}${roleOf(c, f) ? ' · ' + roleOf(c, f) : ''}`})))
     .concat((D.mapFiles?.unmapped || []).filter(f => has(f)).map(f => ({href: fileHref(f), title: f, sub: 'Not in any part'})));
+  const places = [
+    ['System map','Architecture · How it works','#/map/root'],
+    ['Flows','How it works','#/map/flows'],
+    ['Files','How it works','#/map/files'],
+    ['Risks and safeguards','Project guide','#/guide/g-health']
+  ];
+  if (D.guide.quality) places.push(['Code health','Project guide','#/guide/g-quality']);
   return [
+    ['Pages', places.filter(([title,sub]) => has(title,sub)).map(([title,sub,href]) => ({title,sub,href}))],
+    ['Performance', seriesList().flatMap(s => {
+      if (has('Performance', s.name, s.kind)) return [{title:s.name,sub:perfSource(s),href:metricHref(s)}];
+      return s.points.filter(p => has(p.revision,p.change,p.workload)).map(p => ({
+        title:p.change,sub:`${s.name} · ${p.revision.slice(0,7)}`,href:metricHref(s,p)}));
+    })],
     ['Features', D.features.filter(f => has(f.title, f.summary, f.key)).map(f => ({href:`#/features/${f.slug}`, title:f.title, sub:f.summary}))],
     ['Requirements', allReqs().filter(r => has(r.id, r.text)).map(r => ({href:`#/features/${r.feature.slug}/req/${r.id}`, id:r.id, title:r.text, sub:`${r.feature.title} · ${ST[delivery(r)].label}`}))],
     ['Questions', D.features.flatMap(f => (f.questions || []).filter(x => has(x.id, x.text)).map(x => ({href:x.status === 'open' ? `#/needs/${x.id}` : `#/features/${f.slug}/questions`, id:x.id, title:x.text, sub:`${f.title} · ${x.status === 'open' ? 'open' : x.status}`})))],
     ['Plans', D.plans.filter(p => has(p.key, p.title, p.summary)).map(p => ({href:`#/plans/${p.key}`, title:p.title, sub:p.status === 'waiting' ? 'Waiting for you' : p.status === 'drafting' && !p.changedSince ? 'Being written' : `Approved ${p.approved}${p.changedSince ? ' · being changed' : ''}`}))],
-    ['Decisions', D.decisions.filter(d => has(d.id, d.title, d.summary)).map(d => ({href:`#/decisions/${d.id}`, title:d.title, sub:`${REASON[d.reason][0]} · ${d.date}`}))],
+    ['Studies', (D.studies || []).filter(st => has(st.id, st.question, st.short, ...(st.options || []).map(o => o.name))).map(st => ({
+      href:`#/studies/${st.slug}`, title:st.question, sub:st.short || (STUDY_STATE[st.status] || STUDY_STATE.draft)[0]}))],
+    ['Decisions', D.decisions.filter(d => has(d.id, d.title, d.summary)).map(d => ({href:`#/decisions/${d.id}`, title:d.title, sub:`${REASON[d.reason][0]} · ${decisionDateLabel(d)}`}))],
     ['Incidents', D.log.filter(l => l.incident && has(incidentText(l))).map(l => ({href:`#/activity/${l.id}`, title:l.title, sub:l.incident.closed ? 'Closed' : 'Open'}))],
     ['Work', D.log.filter(l => !l.incident && has(l.id, l.title, l.summary)).map(l => ({href:`#/activity/${l.id}`, title:l.title, sub:`${l.type} · ${fmtShort(l.date)}`}))],
     [notesHeading(D.sources), D.sources.filter(x => has(x.title, x.summary, ...x.quotes.map(y => y.q))).map(x => ({href:`#/notes/${x.id}`, title:x.title, sub:`${x.label || 'Note'} · ${x.type} · ${x.date}`}))],
@@ -85,7 +100,8 @@ function searchAll(q){
 function vSearch(raw, kind){
   const q = decodeURIComponent(raw || ''), groups = q ? searchAll(q) : [], total = groups.reduce((n, [, a]) => n + a.length, 0);
   const one = kind && groups.find(([k]) => slugify(k) === kind), list = one ? [one] : groups, cap = one ? 50 : 5;
-  return `<div class="page">${one ? `<a class="crumb" href="#/search/${encodeURIComponent(q)}">${icon('back')}All results</a>` : ''}<div class="head"><div><h1>Search</h1><p class="lede">${q ? `${plural(total,'result')} for “${esc(q)}”` : 'Type in the search box to find anything in the project.'}</p></div></div>
+  const refine = `<form class="search-refine" id="search-refine" role="search" aria-label="Refine results"><label class="sr" for="results-q">Search this project</label><input id="results-q" type="search" placeholder="Search this project" autocomplete="off" enterkeyhint="search" value="${esc(q)}"><button class="btn icon" type="submit" aria-label="Search" title="Search">${icon('search')}</button></form>`;
+  return `<div class="page search-page">${one ? `<a class="crumb" href="#/search/${encodeURIComponent(q)}">${icon('back')}All results</a>` : ''}<div class="head"><div><h1>Search</h1>${q ? `<p class="lede${total ? '' : ' search-empty-count'}">${plural(total,'result')}<span class="search-echo"> for “${esc(q)}”</span></p>` : '<p class="lede search-start">Use the sidebar search to find a feature, decision or file.</p>'}</div></div>${refine}
   ${list.length ? `<div class="panel sresults">${list.map(([k, a]) => `<section class="sgroup" aria-label="${k}"><h2>${k} ${countBadge(a.length, 'result')}</h2><ul class="list">${a.slice(0, cap).map(x => listRow({ href: x.href, id: x.id, title: rich(x.title), sub: rich(x.sub) })).join('')}</ul>
     ${!one && a.length > cap ? `<p class="smore">${action('Show all', { href: `#/search/${encodeURIComponent(q)}/${slugify(k)}` })}</p>` : one && a.length > cap ? `<p class="small soft smore">Showing the first ${cap}. Add words to narrow it down.</p>` : ''}</section>`).join('')}</div>` : q ? emptyCard(`Nothing matches. Try fewer or different words.`) : ''}</div>`;
 }
@@ -94,5 +110,7 @@ function resetLimits(k){ if (k === 'activity') UI.actLimit = 20; if (k === 'hist
 // a moment after the last key, keeping the box's focus; Enter still goes at once.
 let searchTimer;
 document.addEventListener('input', e => { if (e.target.id !== 'gq') return; clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => { const v = e.target.value.trim(), to = v ? '#/search/' + encodeURIComponent(v) : null;
+  // A phone's search box lives inside the menu. Don't close the keyboard between two words.
+  if (matchMedia(PHONE).matches) return;
+  searchTimer = setTimeout(() => { if (!e.target.matches(':focus')) return; const v = e.target.value.trim(), to = v ? '#/search/' + encodeURIComponent(v) : null;
     if (to && location.hash !== to) { if (location.hash.startsWith('#/search/')) { history.replaceState(null, '', to); lastHash = to; render(true); } else location.hash = to; } }, 250); });

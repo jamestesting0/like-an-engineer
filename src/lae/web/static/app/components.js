@@ -13,8 +13,10 @@ const boldSafe = text => `<span class="bs" data-t="${plainOf(text)}">${text}</sp
 const tabBar = (label, items, cur, cls = '') => `<nav class="tabs${cls ? ' ' + cls : ''}" aria-label="${label}">${items.map(([key, href, text, extra = '']) => `<a href="${href}" ${cur === key ? 'aria-current="page"' : ''}>${boldSafe(text)}${extra}</a>`).join('')}</nav>`;
 // A card's heading row: its title, and what sits at the row's end (a count, a date, an action).
 const cardHead = (title, end = '', id = '') => `<div class="panel-h"><h2${id ? ` id="${id}"` : ''}>${title}</h2>${end}</div>`;
-// A disclosure: a summary that opens to more.
-const disclosure = (summary, body, cls = 'more') => `<details class="${cls}"><summary>${summary}</summary><div class="disclosure-body">${body}</div></details>`;
+// Only opt in when the user can leave a detail (e.g. to inspect a file) and come back.
+// The existing toggle handler keeps this per tab. Use the record, not its position in a list.
+const keepDisclosure = key => key ? ` data-keep="${esc(key)}"${UI.openGroups[key] ? ' open' : ''}` : '';
+const disclosure = (summary, body, cls = 'more', key = '') => `<details class="${cls}"${keepDisclosure(key)}><summary>${summary}</summary><div class="disclosure-body">${body}</div></details>`;
 const technicalDetail = body => disclosure('Technical detail', body, 'more technical-toggle');
 // An empty state: what will appear here and how, in one quiet sentence, with an action when there's one to take. A
 // card of its own (`emptyCard`) where a whole view is empty; a line (`emptyLine`) inside a card or list that has none.
@@ -80,10 +82,10 @@ addEventListener('resize', () => document.querySelectorAll('.pop:popover-open').
 const segc = (name, cur, opts, labelledby, attrs = '') => `<div class="segc" role="radiogroup" aria-labelledby="${labelledby}">${opts.map(([v, l, , dis]) => `<label><input type="radio" name="${name}" value="${esc(v)}" ${cur === v ? 'checked' : ''} ${dis ? 'disabled' : ''} ${attrs}>${boldSafe(l)}</label>`).join('')}</div>`;
 // A field that takes a screenshot: pasted or dropped into the box, or chosen with "Add a picture". The picture is kept
 // in UI.shots under the form's key until the form is saved, so a redraw keeps it.
-const shotBox = (k, id, placeholder, label = '') => { const img = UI.shots[k];
+const shotBox = (k, id, placeholder, label = '', opts = {}) => { const img = UI.shots[k];
   const attach = label ? `<button type="button" class="btn small" data-shot-add="${esc(k)}">${esc(label)}</button>`
     : `${iconButton('plus', 'Add picture', `data-shot-add="${esc(k)}"`)}<span class="hint-mouse">or paste a screenshot into the box</span>`;
-  return `<div class="dropzone" data-shot="${esc(k)}"><textarea id="${id}" rows="4" placeholder="${placeholder}"></textarea>
+  return `<div class="dropzone" data-shot="${esc(k)}"><textarea id="${id}" rows="4" placeholder="${placeholder}"${opts.required ? ' aria-required="true"' : ''}></textarea>
     <div class="attach">${img ? `<span class="shotprev"><button type="button" class="shotzoom" data-shot-zoom="1" aria-expanded="false" aria-label="Show the picture larger"><img src="${esc(img)}" alt="The picture you added"></button>${iconButton('close', 'Remove picture', `data-shot-remove="${esc(k)}"`)}</span>`
       : attach}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden data-shot-file="${esc(k)}"></div></div>`; };
 const icon = (n, cls='i') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -132,15 +134,26 @@ const errRow = f => { const u = D.errors.unreadable; return `<div class="errrow"
 // Accept, on its own page.
 const decStateChip = d => d.status === 'replaced' ? chip('Replaced') : d.status === 'withdrawn' ? chip('Withdrawn') : '';
 
+function collectionFilter(kind, state, key, label, options) {
+  const id = 'f-'+kind+'-'+key, attr = `data-coll="${kind}" data-key="${key}"`, decision = kind === 'decisions';
+  if (options.length <= 4) {
+    const short = {all:'All', given:'At the time', study:'Study', unknown:'Unknown', 'agent-draft':'Agent draft'};
+    const choices = decision ? options.map(([v,t]) => [v, v === 'all' || key === 'reason' ? short[v] || t : t]) : options;
+    const labelNode = `<span class="${decision ? 'lbl' : 'sr'}" id="${id}">${label}</span>`;
+    const control = labelNode + segc(id, state[key], choices, id, attr);
+    return decision ? `<div class="decision-facet">${control}</div>` : control;
+  }
+  return `<label class="sr" for="${id}">${label}</label><select id="${id}" ${attr}>${options.map(([v,t]) => `<option value="${esc(v)}" ${state[key]===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
+}
 function collBar(kind, shown, total){
+
   const s = UI.coll[kind], spec = COLL[kind];
   const few = total < 10 && !spec.alwaysFilter;
   const active = s.q || spec.filters.some(([k]) => s[k] !== 'all'), nActive = spec.filters.filter(([k]) => s[k] !== 'all').length;
-  return `<div class="coll" role="search" aria-label="Filter ${spec.label}">
+  return `<div class="coll${kind === 'decisions' ? ' coll-decisions' : ''}" role="search" aria-label="Filter ${spec.label}">
     <label class="sr" for="q-${kind}">Search ${spec.label}</label><input class="search" type="search" id="q-${kind}" data-coll="${kind}" data-key="q" value="${esc(s.q)}" placeholder="Search ${spec.label}">
-    ${few ? '' : `<button class="btn icon collbtn" type="button" data-coll-sheet="${kind}" aria-expanded="${!!UI.collSheet[kind]}" aria-controls="cf-${kind}" title="Filter${nActive ? ` (${nActive} on)` : ''}" aria-label="Filter${nActive ? ` (${nActive} on)` : ''}">${icon('filter')}${nActive ? `<span class="cnt" aria-hidden="true">${nActive}</span>` : ''}</button><span class="collfilters${UI.collSheet[kind] ? ' open' : ''}" id="cf-${kind}"><span class="sortgrp">${spec.sorts.length <= 4 ? `<span class="lbl" id="sort-l-${kind}">Sort</span>${segc(`sort-${kind}`, s.sort, spec.sorts, `sort-l-${kind}`, `data-coll="${kind}" data-key="sort"`)}` : `<label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select>`}<button class="btn icon" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>`}
-    ${few ? '' : `${spec.filters.filter(([k]) => !(kind === 'activity' && ['month','feature'].includes(k) && D.log.length < 30)).map(([k,l,opts,asSelect]) => !asSelect && opts.length <= 4 ? `<span class="sr" id="f-${kind}-${k}">${l}</span>${segc(`f-${kind}-${k}`, s[k], opts, `f-${kind}-${k}`, `data-coll="${kind}" data-key="${k}"`)}`
-      : `<label class="sr" for="f-${kind}-${k}">${l}</label><select id="f-${kind}-${k}" data-coll="${kind}" data-key="${k}">${opts.map(([v,t]) => `<option value="${esc(v)}" ${s[k]===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`).join('')}</span>`}
+    ${few ? '' : `<button class="btn${kind === 'decisions' ? '' : ' icon'} collbtn" type="button" data-coll-sheet="${kind}" aria-expanded="${!!UI.collSheet[kind]}" aria-controls="cf-${kind}" aria-label="${kind === 'decisions' ? 'Filters' : 'Filter'}${nActive ? ` (${nActive} on)` : ''}"${kind === 'decisions' ? '' : ` title="Filter${nActive ? ` (${nActive} on)` : ''}"`}>${icon('filter')}${kind === 'decisions' ? '<span>Filters</span>' : ''}${nActive ? `<span class="cnt" aria-hidden="true">${nActive}</span>` : ''}</button><span class="collfilters${UI.collSheet[kind] ? ' open' : ''}" id="cf-${kind}"><span class="sortgrp">${spec.sorts.length <= 4 ? `<span class="lbl" id="sort-l-${kind}">Sort</span>${segc(`sort-${kind}`, s.sort, spec.sorts, `sort-l-${kind}`, `data-coll="${kind}" data-key="sort"`)}` : `<label class="sr" for="sort-${kind}">Sort by</label><select id="sort-${kind}" data-coll="${kind}" data-key="sort">${spec.sorts.map(([v,l]) => `<option value="${v}" ${s.sort===v?'selected':''}>Sort: ${l}</option>`).join('')}</select>`}<button class="btn icon" type="button" data-coll-dir="${kind}" aria-label="${s.dir==='asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}">${icon('up', 'i')}</button></span>`}
+    ${few ? '' : `${spec.filters.filter(([k]) => !(kind === 'activity' && ['month','feature'].includes(k) && D.log.length < 30)).map(([k,l,opts]) => collectionFilter(kind,s,k,l,opts)).join('')}</span>`}
     ${active ? '' : `<span class="count">${countBadge(total, spec.noun)}</span>`}
     ${active ? `<span class="collend"><span class="count">${shown} of ${total}</span><button class="btn quiet" type="button" data-coll-clear="${kind}">Clear filters</button></span>` : ''}
   </div><style>[data-coll-dir="${kind}"] svg{transform:rotate(${s.dir==='asc'?0:180}deg)}</style>`;

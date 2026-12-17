@@ -19,7 +19,7 @@ const plain = s => String(s).replace(/`/g, '');
 function allFiles(id, seen = new Set()){ if (seen.has(id)) return 0; seen.add(id); return D.comps[id].fileCount + children(id).reduce((n, k) => n + allFiles(k, seen), 0); }
 const canOpen = id => children(id).length > 0 || D.comps[id].fileCount > 0;
 // "Open" alone: the kind line beside it already says how many parts or files (a count said once, DESIGN.md).
-const openLabel = () => 'Open';
+const openLabel = id => children(id).length ? 'Open parts' : 'Open overview';
 // Whether the project's ways in are slash commands (a chat bot's `/orders list`): only then is a lone `/word` a
 // command; a web shop's `/checkout` is a page.
 const slashCommands = () => Object.values(D.comps).some(c => (c.canDoLines || []).some(l => /^`\/[^`\s/]+ [^`]+`/.test(l.text)));
@@ -64,7 +64,7 @@ function connRow(id, other, es){
   const each = es.flatMap(e => e.under.map(u => `<li>${u.a === id ? me : rich(D.comps[u.a].title)} ${u.b === id ? into(said(u.label)) : `${esc(said(u.label))}\u00a0${rich(D.comps[u.b].title)}`}</li>`)).join('');
   // Said in words (a judge: arrows and bare numbers were cryptic): which way, and how many links.
   const way = out && inn ? 'both ways' : out ? 'uses' : 'used by';
-  return `<details class="card crow"><summary><span class="tname"><strong class="cname">${rich(D.comps[other].title)}</strong><span class="small soft cway">${way} · ${plural(n, 'link')}</span></span></summary><ul>${each}</ul>${iconLink('map', `Show ${bare(D.comps[other].title)} on the map`, partHref(other), '', 'cmap')}</details>`;
+  return `<details class="card crow"${keepDisclosure(JSON.stringify(['connection',id,other]))}><summary><span class="tname"><strong class="cname">${rich(D.comps[other].title)}</strong><span class="small soft cway">${way} · ${plural(n, 'link')}</span></span></summary><ul>${each}</ul><a class="btn quiet cmap" href="${partHref(other)}" aria-label="Show ${esc(bare(D.comps[other].title))} on the map">${icon('map')}Show part</a></details>`;
 }
 // A part's "What people can do here", one entry point a line: "- `/data reset` — what it does (senior staff)". The
 // trailing "(…)" is who can use it. A sentence among the lines is a note, said above them (entryNotes). Null when the
@@ -154,7 +154,7 @@ function partStory(c, named){
 function authoredSections(c, id, side){
   // The page's "How it works" is shown as "Inside the code": on the How it works page its own name read as a link back.
   return [['Inside the code', c.details], ['Watch out for', c.watch], ...(c.more || [])].filter(([, text]) => text)
-    .map(([head, text]) => `<details class="tech authored"><summary>${esc(head)}</summary>${side ? proseCap(text, id) : `<div class="prose">${prose(text)}</div>`}</details>`).join('');
+    .map(([head, text]) => `<details class="tech authored"${keepDisclosure(JSON.stringify(['part-detail',id,head]))}><summary>${esc(head)}</summary>${side ? proseCap(text, id) : `<div class="prose">${prose(text)}</div>`}</details>`).join('');
 }
 // Text a part's page holds under a heading ("How it works"), as paragraphs and lists.
 function prose(text){
@@ -179,7 +179,7 @@ function keyFilesList(c){
   const keys = c.keyFiles.filter(([, r]) => r).slice(0, 6), dirs = new Map();
   keys.forEach(([p, r]) => { const folder = p.endsWith('/'), d = folder ? p : p.includes('/') ? p.slice(0, p.lastIndexOf('/') + 1) : '';
     if (!dirs.has(d)) dirs.set(d, {role: null, files: []}); if (folder) dirs.get(d).role = r; else dirs.get(d).files.push([p.slice(d.length), r]); });
-  return keys.length ? `<ul class="kfiles">${[...dirs].map(([d, g]) => `<li>${d ? `<span class="mono kdir">${slashBreaks(d)}</span>${g.role ? `<span class="soft">${rich(g.role)}</span>` : ''}` : ''}${g.files.length ? `<ul class="kfnames">${g.files.map(([f, r]) => `<li><span class="mono">${esc(f)}</span><span class="soft">${rich(r)}</span></li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>` : '';
+  return keys.length ? `<ul class="kfiles">${[...dirs].map(([d, g]) => `<li>${d ? `<span class="mono kdir">${slashBreaks(d)}</span>${g.role ? `<span class="soft">${rich(g.role)}</span>` : ''}` : ''}${g.files.length ? `<ul class="kfnames">${g.files.map(([f, r]) => `<li><span class="mono">${publicSource(d+f,esc(f))}</span><span class="soft">${rich(r)}</span></li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>` : '';
 }
 // An outside service some parts reach only through a part in another area (an order part through Card payment link,
 // in Shared services): the service's details say who reaches it and how, and so do the details of a part reaching
@@ -214,35 +214,32 @@ function levelDetail(scope, G){
 }
 // The note on a part that may be out of date: why, and that the agent reviews it.
 const staleNote = c => c.fresh ? '' : `<p class="proofline"><span class="t-warn">${icon('alert')}</span><span><strong style="font-weight:600">May be out of date.</strong> ${esc(c.staleWhy)} Waiting for agent to review it.</span></p>`;
-// A part's details beside the map (audit: eleven sections ran to 1,450 px): what it is (its title, summary and Open),
-// its connections, then everything else behind one "More", which stays open from part to part once opened. The box
-// on the map already says what kind of part it is, so the details don't. `here`: the details sit beside the part's own
-// page (a part's files), whose main column has its title, summary and what people can do, so they hold the rest.
+// Name each part of the inspector once; code, behavior and decisions no longer hide behind “More”.
+// 'here' means this is beside the part’s own files, which already show its name and what it does.
 function compDetail(id, scope, here){
   const c = D.comps[id], G = scopeGraph(scope), decs = D.decisions.filter(d => d.comp === id), plans = D.plans.filter(p => p.comp === id || (parentOf(id) === 'root' && c.features.includes(p.feature))), flows = D.flows.filter(fl => fl.lanes.includes(id));
   const byPart = new Map();
   G.edges.filter(e => e.from === id || e.to === id).forEach(e => { const o = e.from === id ? e.to : e.from; byPart.set(o, [...byPart.get(o) || [], e]); });
   const conns = [...byPart].map(([o, es]) => ({o, es, n: es.reduce((k, e) => k + e.under.length, 0)})).sort((a, b) => b.n - a.n), all = UI.allConns === id;
   const n = allFiles(id), opens = !here && canOpen(id);
-  // What people can do with it and its files are in view (a usability review: they answer "which file handles
-  // this?"); the rest is behind More.
+  // Primary files and entry points stay directly visible. Other detail is grouped by what it answers.
   const shown = [c.canDo && !here ? entryChips(c, id) : '',
-    here || c.role === 'service' || (!c.paths.length && !children(id).length) ? '' : `<section class="pfiles"><h3>Files</h3>${keyFilesList(c)}<p class="small soft mfilesline">${n ? `${listedOf(c, n)}${iconLink('folder', 'Show its files in Files', `#/map/files/${id}`)}` : 'No files yet'}</p></section>`].join('');
-  const more = [
-    here ? '' : authoredSections(c, id, true),
-    c.features.length ? `<section><h3>Features that use it</h3><ul class="list plinks">${c.features.slice(0, 8).map(s => listRow({href: `#/features/${s}`, title: esc(feat(s).title)})).join('')}</ul>${c.features.length > 8 ? `<p class="small soft">and ${c.features.length - 8} more</p>` : ''}</section>` : '',
-    decs.length ? `<section><h3>Decisions about it</h3><ul class="list plinks">${decs.slice(0, 6).map(d => listRow({href: `#/decisions/${d.id}`, title: esc(d.title)})).join('')}</ul>${decs.length > 6 ? `<p class="small soft">and ${decs.length - 6} more</p>` : ''}</section>` : '',
-    plans.length ? `<section><h3>Plans that touch it</h3><ul class="list plinks">${plans.slice(0, 6).map(p => listRow({href: `#/plans/${p.key}`, title: esc(p.title)})).join('')}</ul>${plans.length > 6 ? `<p class="small soft">and ${plans.length - 6} more</p>` : ''}</section>` : '',
-    flows.length ? `<section><h3>Flows through it</h3><ul class="list plinks">${flows.slice(0, 6).map(fl => listRow({href: `#/map/flows/${fl.id}`, title: esc(fl.title)})).join('')}</ul>${flows.length > 6 ? `<p class="small soft">and ${flows.length - 6} more in Flows</p>` : ''}</section>` : '',
+    here || c.role === 'service' || (!c.paths.length && !children(id).length) ? '' : `<section class="pfiles"><h3>Files</h3>${keyFilesList(c)}<p class="small soft mfilesline">${n ? `<span>${listedOf(c,n)}</span><a class="btn quiet small part-file-link" href="#/map/files/${esc(id)}" aria-label="Show its files in Files">${icon('folder')}View files</a>` : 'No files yet'}</p></section>`].join('');
+  const contextList = (label, key, items, cap, target, title, foot) => items.length ? disclosure(`${label}${countBadge(items.length,{features:'feature',decisions:'decision',plans:'plan',flows:'flow'}[key])}`, `<ul class="list plinks">${items.slice(0,cap).map(x => listRow({href:target(x), title:rich(title(x))})).join('')}</ul>${items.length > cap ? `<p class="small soft">and ${items.length-cap} more${foot || ''}</p>` : ''}`, 'more context-section', JSON.stringify(['part-related',id,key])) : '';
+  const context = [here ? '' : authoredSections(c,id,true),
+    contextList('Features','features',c.features,8,s=>'#/features/'+s,s=>feat(s).title),
+    contextList('Decisions','decisions',decs,6,d=>'#/decisions/'+d.id,d=>d.title),
+    contextList('Plans','plans',plans,6,p=>'#/plans/'+p.key,p=>p.title),
+    contextList('Flows','flows',flows,6,fl=>'#/map/flows/'+fl.id,fl=>fl.title,' in Flows')
   ].join('');
-  // In one column the details sit below the map, and selecting a part scrolls here: this is the way back.
-  return `<p class="narrow-only" style="margin:-6px 0 10px">${iconButton('back', `Back to the ${UI.mapView === 'list' ? 'list' : 'map'}`, 'data-tomap="1"')}</p>
-    ${here ? `<h2 id="ct" class="sr">${rich(c.title)}: connections and more</h2>` : `<h2 id="ct">${rich(c.title)}</h2><p class="soft mdo">${rich(c.summary)}</p>${staleNote(c)}`}
+  const view = UI.mapViewAt?.[scope] ?? UI.mapView;
+  return `<p class="narrow-only return-map"><button type="button" class="btn quiet small" data-tomap="1" aria-label="Back to ${view === 'list' ? 'parts' : 'map'}">${icon('back')}${view === 'list' ? 'Parts' : 'Map'}</button></p>
+    ${here ? `<h2 id="ct" class="sr">${rich(c.title)}: connections and context</h2>` : `<h2 id="ct" tabindex="-1">${rich(c.title)}</h2><p class="soft mdo">${rich(c.summary)}</p>${staleNote(c)}`}
     ${opens ? `<div class="actions" style="margin-top:14px"><a class="btn" href="${mapHref(id)}" data-open="${id}">${openLabel(id)}</a></div>` : ''}
+    ${shown}
     ${conns.length ? `<section class="pconns"><h3>Connections ${countBadge(conns.length, 'connection')}</h3><ul class="conns">${conns.map((r, i) => `<li${i >= CONNS && !all && capConns(conns.length) ? ' hidden' : ''}>${connRow(id, r.o, r.es)}</li>`).join('')}</ul>${capConns(conns.length) ? action(all ? 'Show fewer' : 'Show all', { attrs: `data-allconns="${id}" aria-expanded="${all}"` }) : ''}</section>` : ''}
     ${throughSection(id, G)}
-    ${shown}
-    ${more ? `<details class="more pmore" data-keep="map:more" ${UI.openGroups['map:more'] ? 'open' : ''}><summary>More</summary>${more}</details>` : ''}`;
+    ${context ? `<section class="part-context" aria-label="About this part">${context}</section>` : ''}`;
 }
 // What a part reaches, lane by lane down the whole system (map.md, Shape), on a map sorted into layers: the parts it
 // connects to, and what those reach in the lanes below them ("/orders" → its features → the database and the payment
@@ -321,7 +318,7 @@ function vMap(scope, sel, extra, part){
   // One row on every size: where you are, then what's out of date, Find, the list or the diagram, and the key. On a
   // phone the buttons are icons and the breadcrumb is the level's own name (Up goes back).
   const tool = `<div class="maptool"><span class="scope">${scope === 'root' ? '' : `<a class="btn small upbtn" href="${partHref(scope)}" aria-label="Up one level" title="Up one level">${icon('up')}<span class="bt">Up</span></a>`}${crumbs(scope)}</span>${staleChip}${Object.keys(D.comps).length > 12 ? findTool() : ''}
-    ${UI.fs ? `<button class="btn small" type="button" data-fsdetail="${UI.fsDetail ? 0 : 1}" aria-pressed="${!!UI.fsDetail}">Details</button>` : `<button class="btn small" type="button" data-mapview="${list ? 'canvas' : 'list'}" data-scope="${esc(scope)}" aria-label="${list ? 'Show map' : 'Show list'}">${icon(list ? 'map' : 'list')}<span class="bt">${list ? 'Show map' : 'Show list'}</span></button>`}${list ? '' : key}</div>`;
+    ${UI.fs ? `<button class="btn small" type="button" data-fsdetail="${UI.fsDetail ? 0 : 1}" aria-pressed="${!!UI.fsDetail}">Details</button>` : `<button class="btn small" type="button" data-mapview="${list ? 'canvas' : 'list'}" data-scope="${esc(scope)}" aria-label="${list ? 'Show map' : 'Show list'}">${icon(list ? 'map' : 'list')}<span class="bt">${list ? 'Diagram' : 'List'}</span></button>`}${list ? '' : key}</div>`;
   const mapctl = `<div class="mapctl"><span class="zoomctl" role="group" aria-label="Zoom"><button class="btn icon" type="button" data-zoom="-1" aria-label="Zoom out" title="Zoom out">${icon('minus')}</button><button class="btn small zoom" type="button" data-fit="1" title="Fit the map" aria-label="Fit the map"><span id="zoomlbl">100%</span></button><button class="btn icon" type="button" data-zoom="1" aria-label="Zoom in" title="Zoom in">${icon('plus')}</button></span>${fullButton()}</div>`;
   const box = id => { const c = D.comps[id], band = G.band(id), open = canOpen(id), kind = kindLine(id), used = band === 'shared' && G.usedBy(id) >= 3 ? usedWords(G, id) : '';
     // In lanes an outside service says its name only: its lane is titled "Outside services", and its kind line
@@ -806,6 +803,21 @@ function stepPart([dx, dy]){
 document.addEventListener('keydown', e => {
   if (!UI.fs || !ARROWS[e.key] || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea, select, [contenteditable], .mbox, [data-fstep]') || !document.getElementById('canvas')) return;
   e.preventDefault(); stepPart(ARROWS[e.key]); });
+// On touch the disclosure may sit at the screen’s foot. Opening it should show its first content
+// above the dock, without moving the canvas or toggling the summary on Back.
+document.addEventListener('click', e => {
+  const summary = e.target.closest?.('#compdetail :is(.part-context,.pconns) summary');
+  if (!summary || summary.parentElement.open || !matchMedia(PHONE).matches || UI.fs) return;
+  const detail = summary.parentElement;
+  requestAnimationFrame(() => {
+    if (!detail.open || !detail.isConnected) return;
+    const first = detail.querySelector('.disclosure-body .list li, .prose p, .prose li, ul li, .small.soft');
+    const dock = document.querySelector('.top');
+    const end = getComputedStyle(dock).visibility === 'hidden' ? innerHeight : dock.getBoundingClientRect().top;
+    const enough = (first || summary).getBoundingClientRect().bottom + 8;
+    if (enough > end) window.scrollBy(0, enough - end);
+  });
+});
 let detailScroll;
 function selectNode(id, mouse){
   const cv = document.getElementById('canvas'), scope = cv.dataset.scope;
@@ -815,15 +827,26 @@ function selectNode(id, mouse){
   detail.innerHTML = compDetail(id, scope);
   stickPanel();
   history.replaceState(null, '', mapHref(scope, id));
-  // In one column the details sit below the map. After a mouse click the page waits before scrolling to them, so the
-  // second click of a double-click still lands on the part and opens it.
+  // Show the whole inspector header and its primary action. Never move the map camera
+  // merely to fit selected text next to the viewport chrome.
   clearTimeout(detailScroll);
-  // On a phone the part and its summary share the screen: the page scrolls until the summary's end is at the foot of
-  // the window, and the map brings the part into the room left above it.
-  const show = () => { if (!matchMedia('(max-width: 599px)').matches) return detail.scrollIntoView({block:'start'});
-    const end = (detail.querySelector('.mdo') || detail.querySelector('h2')).getBoundingClientRect().bottom + 16;
-    scrollBy(0, end - innerHeight);
-    const bar = document.querySelector('.top')?.getBoundingClientRect().bottom || 0, c = cv.getBoundingClientRect();
-    cv.reveal?.(id, Math.max(c.top, bar) + 8, Math.min(c.bottom, detail.getBoundingClientRect().top) - 8); };
-  if (single()) { if (mouse) detailScroll = setTimeout(show, 500); else show(); }
+  const show = () => {
+    const phone = matchMedia(PHONE).matches;
+    if (phone) {
+      const t = document.querySelector('.top').getBoundingClientRect().top;
+      const frame = cv.getBoundingClientRect(), box = cv.querySelector('.mbox.sel').getBoundingClientRect();
+      const action = detail.querySelector('[data-open]') || detail.querySelector('.part-file-link') || detail.querySelector('.mdo');
+      const last = action?.getBoundingClientRect().bottom;
+      // Preserve the shared view when there is room for the visible part AND an actionable inspector.
+      // Otherwise show the inspector and offer a return to the exact selected graph position.
+      const bounds = [Math.max(0,(last ?? t) + 10 - t), Math.max(0,box.top - 10)];
+      if (box.top >= frame.top && box.bottom <= frame.bottom && bounds[0] <= bounds[1]) {
+        if (bounds[0]) window.scrollBy(0,bounds[0]);
+        return;
+      }
+    }
+    detail.scrollIntoView({block:'start'});
+    if (phone) detail.querySelector('h2')?.focus({preventScroll:true});
+  };
+  if (single()) { if (mouse) detailScroll = setTimeout(show, 310); else if (UI.pointer === 'touch') show(); }
 }

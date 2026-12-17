@@ -84,7 +84,12 @@ def live_line(engine: Engine) -> str:
 def incident_first_step(engine: Engine) -> str:
     """What an incident on the live version asks first (lae-record, incidents, step 2), said where the agent meets it
     (S14: a run that read only the report went straight to a fix, leaving the live site broken until then)."""
+    from .store import RECORDS_MODE
+
     rel = engine._live.get("live")
+    if engine.store.settings.get("workspace_mode") == RECORDS_MODE:
+        return (f"Last recorded live release: {rel['version']} from {rel['when']:%d %b}." if rel
+                else "No live release is recorded.")
     way = (f"the last release, version {rel['version']} from {rel['when']:%d %b}" if rel else
            "no release is recorded, so the version before the change that broke it: `lae history outside`, `git log`")
     return ("Incident: first tell the owner who is affected and since when, and offer to put the last good version back "
@@ -618,9 +623,60 @@ def to_html(title: str, text: str) -> str:
                         "".join(f"<li>{html.escape(line[2:])}</li>" for line in lines[1:]) + "</ul>")
         else:
             body.append("<p>" + "<br>".join(html.escape(line) for line in lines) + "</p>")
+    return _html_document(title, body)
+
+
+def guide_html(text: str) -> str:
+    """Render the subset produced by guide_markdown. Escape all project text; don't interpret embedded HTML."""
+    def inline(line):
+        def markup(match):
+            tag = "strong" if match[1] else "code"
+            return f"<{tag}>{match[1] or match[2]}</{tag}>"
+
+        return re.sub(r"\*\*([^*]+)\*\*|`([^`]+)`", markup, html.escape(line))
+
+    def cells(line):
+        return [s.strip().replace(r"\|", "|") for s in re.split(r"(?<!\\)\|", line.strip()[1:-1])]
+
+    lines = text.splitlines()
+    title = "Project guide"
+    if lines and lines[0].startswith("# "):
+        title += ": " + lines.pop(0)[2:]
+    body = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith("## "):
+            body.append("<h2>" + inline(line[3:]) + "</h2>")
+        elif line.startswith("- "):
+            body.append("<ul>")
+            while i < len(lines) and lines[i].startswith("- "):
+                body.append("<li>" + inline(lines[i][2:]) + "</li>")
+                i += 1
+            body.append("</ul>")
+            continue
+        elif (i + 1 < len(lines) and line.startswith("|") and line.endswith("|")
+              and re.fullmatch(r"\|(?:\s*:?-{3,}:?\s*\|)+", lines[i + 1])):
+            header = cells(line)
+            body.append('<div style="overflow:auto" tabindex="0"><table><thead><tr>' +
+                        "".join('<th scope="col">' + inline(v) + "</th>" for v in header) + "</tr></thead><tbody>")
+            i += 2
+            while i < len(lines) and lines[i].startswith("|") and lines[i].endswith("|"):
+                body.append("<tr>" + "".join("<td>" + inline(v) + "</td>" for v in cells(lines[i])) + "</tr>")
+                i += 1
+            body.append("</tbody></table></div>")
+            continue
+        elif line.strip():
+            body.append("<p>" + inline(line) + "</p>")
+        i += 1
+    return _html_document(title, body, "body{overflow-wrap:anywhere}table{border-collapse:collapse}"
+                          "th,td{text-align:left;padding:6px 10px;border-bottom:1px solid #8888;min-width:8ch}")
+
+
+def _html_document(title: str, body: list[str], style: str = "") -> str:
     return f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(title)}</title><style>body{{font:16px/1.55 system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;color:#16201c}}
-h1{{font-size:26px}}h2{{font-size:17px;margin-top:24px}}li{{margin:4px 0}}@media (prefers-color-scheme:dark){{body{{background:#101412;color:#e5ebe7}}}}</style>
+h1{{font-size:26px}}h2{{font-size:17px;margin-top:24px}}li{{margin:4px 0}}{style}@media (prefers-color-scheme:dark){{body{{background:#101412;color:#e5ebe7}}}}</style>
 <h1>{html.escape(title)}</h1>{''.join(body)}</html>"""
 
 
@@ -694,8 +750,9 @@ def short_command() -> str:
 
 def digest(store: Store, host: str = "", session: str = "") -> str:
     """What every session starts with (harness.md §3), within the character budget."""
-    from .init import lae_command
+    from .store import RECORDS_MODE
     settings = store.settings
+    records_only = settings.get("workspace_mode") == RECORDS_MODE
     budget = settings["recording"]["digest_max_chars"]
     p = store.project_doc.meta
     mode = settings["recording"]["mode"]
@@ -713,8 +770,9 @@ def digest(store: Store, host: str = "", session: str = "") -> str:
         shown = "; ".join(f"{d.meta.get('title')} ({d.meta['id']}" + (f", screenshot {d.meta['image']}" if d.meta.get("image") else "")
                           + ")" for d in requests[:4])
         more = f"; and {len(requests) - 4} more (lae inbox list)" if len(requests) > 4 else ""
-        lines.append(f"From the owner (waiting for agent): {shown}{more}  → Handle these first, then `lae inbox done <id>`.")
-        if any(d.meta.get("request") == "incident" for d in requests):
+        suffix = "" if records_only else "  → Handle these first, then `lae inbox done <id>`."
+        lines.append(f"From the owner (waiting for agent): {shown}{more}{suffix}")
+        if not records_only and any(d.meta.get("request") == "incident" for d in requests):
             lines.append(incident_first_step(engine))
     results = engine.all()
     building = []
@@ -734,7 +792,7 @@ def digest(store: Store, host: str = "", session: str = "") -> str:
         lines.append("Building: " + "; ".join(building[:3]) + (f"; and {len(building) - 3} more" if len(building) > 3 else ""))
     ideas = [f.title for f in store.features if f.stage == "idea"]
     if ideas:
-        lines.append("Ideas to draft (lae-draft): " + "; ".join(f'"{t}"' for t in ideas[:3]))
+        lines.append(("Saved ideas: " if records_only else "Ideas to draft (lae-draft): ") + "; ".join(f'"{t}"' for t in ideas[:3]))
     sessions = read_jsonl(store.p.local / "sessions.jsonl")
     pending = pending_sessions(sessions, store)
     from . import coverage
@@ -757,11 +815,13 @@ def digest(store: Store, host: str = "", session: str = "") -> str:
                 if unfinished else []) + \
                ([f"unsaved changes to {', '.join(cov['unsaved'][:4])}" + (" …" if len(cov["unsaved"]) > 4 else "")]
                 if cov["unsaved"] else [])
-        lines.append("Unfinished: " + "; ".join(what) + ". Look at it before new work (a session may have been cut off): "
-                     "finish and checkpoint it, or ask the owner.")
+        suffix = "." if records_only else (". Look at it before new work (a session may have been cut off): "
+                                            "finish and checkpoint it, or ask the owner.")
+        lines.append("Unfinished: " + "; ".join(what) + suffix)
     if unrecorded:
-        lines.append("Not written up: " + "; ".join(unrecorded) + ". Write them up at the next natural handoff, "
-                     "after the owner's request (`lae coverage` lists each one).")
+        suffix = " (`lae coverage`)." if records_only else (". Write them up at the next natural handoff, "
+                                                          "after the owner's request (`lae coverage` lists each one).")
+        lines.append("Not written up: " + "; ".join(unrecorded) + suffix)
     problems = [rid for rid, r in results.items() if r.key in ("problem", "failing")]
     if problems:
         lines.append(f"Problems: {', '.join(problems[:5])}" + (f" and {len(problems) - 5} more" if len(problems) > 5 else "")
@@ -791,7 +851,7 @@ def digest(store: Store, host: str = "", session: str = "") -> str:
     if ended:
         last = ids.parse_time(ended[-1]["time"])
         gap = (datetime.now(last.tzinfo) - last).days
-        if gap >= 21:
+        if gap >= 21 and not records_only:
             lines.append(f"It's been {gap} days since the last session: offer the owner a check-up.")
     text = "\n".join(lines)
     if len(text) > budget:

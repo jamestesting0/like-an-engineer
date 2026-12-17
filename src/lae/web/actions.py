@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 import re
 from datetime import datetime
 from pathlib import Path
@@ -40,6 +42,89 @@ def unchanged(path, seen: str | None) -> None:
     if seen and rev(path) != seen:
         raise LaeError("This changed since you opened it, so nothing was saved. The page now shows the latest version; "
                        "check it and try again.")
+
+
+def save_owner_incident(store: Store, data: dict) -> str:
+    """Save or resume the same report. The API holds the project write lock around this call.
+
+    A retry key is not a content match: two explicitly started reports can say the same thing.
+    Keep the key with the receipt so losing an HTTP response or restarting the server cannot
+    turn the same submission into a second incident.
+    """
+    from ..store import INCIDENT_SECTIONS, create_dated
+
+    text = data["text"].strip()
+    if not text:
+        raise LaeError("Say what happened.")
+    place, picture = data.get("on") or "unsure", data.get("image")
+    if place not in ("unsure", "live", "local"):
+        raise LaeError("Choose where it happened.")
+    token = data.get("submission")
+    doc = None
+    submission = {}
+    if token is not None:
+        if not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{32}", token):
+            raise LaeError("The report reference wasn’t valid. Reload the page before starting another report.")
+        saved_hash = hashlib.sha256(json.dumps([text, place, picture], ensure_ascii=True,
+                                               separators=(",", ":")).encode()).hexdigest()
+        submission = {"incident_submission": token, "incident_submission_hash": saved_hash}
+        doc = next((log for log in store.log if log.meta.get("incident_submission") == token), None)
+        if doc and doc.meta.get("incident_submission_hash") != saved_hash:
+            raise LaeError("That reference already belongs to a different report. Check History.")
+    if doc is None:
+        image = save_image(store, "incident", picture)
+        doc = create_dated(store, "LOG", "log", " ".join(text.split())[:80],
+                           {"kind": "log", "type": ["incident"], "outcome": "in-progress",
+                            "origin": "work", "summary": text, "features": [], "delivers": [],
+                            "checked": [], "evidence": [], "reported_by": "owner", "on": place,
+                            "started": ids.now_iso()} | submission | ({"image": image} if image else {}),
+                           INCIDENT_SECTIONS, monthly=True)
+    if not doc.section("What happened"):
+        doc.set_section("What happened", text)
+        doc.save()
+    record = doc.meta["id"]
+    where = {"live":"on the live version", "local":"on your computer",
+             "unsure":"not sure where, maybe the live version"}.get(place, f"on {place}")
+    note = f"Incident {where}: {text}"
+    # A previous attempt can have saved the log but failed before writing the agent's notice.
+    # A completed notice for the same record is never reopened or written twice.
+    notice = next((item for item in store.inbox if item.meta.get("request") == "incident" and item.meta.get("ref") == record), None)
+    if notice is None:
+        st.inbox_add(store, "incident", note, "owner", record, doc.meta.get("image") or "")
+    elif not notice.lines and notice.meta.get("status") == "open":
+        notice.lines = [note]
+        notice.save()
+    return record
+
+
+def save_owner_idea(store: Store, data: dict) -> str:
+    """One feature and one agent notice per UI submission, even if the HTTP reply never arrives."""
+    text = data["text"].strip()
+    if not text:
+        raise LaeError("Write your idea first.")
+    title = text if len(text) <= 60 else text[:58].rsplit(" ", 1)[0] + "…"
+    token = data.get("submission")
+    receipt = feature = None
+    if token is not None:
+        if not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{32}", token):
+            raise LaeError("The idea reference isn’t valid. Check Features.")
+        receipt = (token, hashlib.sha256(text.encode()).hexdigest())
+        feature = next((f for f in store.features if f.doc.meta.get("idea_submission") == token), None)
+        if feature and feature.doc.meta.get("idea_submission_hash") != receipt[1]:
+            raise LaeError("That reference already belongs to a different idea. Check Features.")
+    if feature is None:
+        feature = create_feature(store, title, free_key(store, title), text, stage="idea", source="app owner",
+                                 idea_receipt=receipt)
+    notice = next((d for d in store.inbox if d.meta.get("request") == "idea" and d.meta.get("ref") == feature.key), None)
+    if notice is None:
+        if not feature.doc.section("Why"):
+            feature.doc.set_section("Why", "The owner's idea, saved in the web app.")
+            feature.doc.save()
+        st.inbox_add(store, "idea", title, "owner", feature.key)
+    elif not notice.lines and notice.meta.get("status") == "open":
+        notice.lines = [title]
+        notice.save()
+    return feature.key
 
 
 def run(store: Store, data: dict) -> str | dict[str, str]:
@@ -94,8 +179,11 @@ def run(store: Store, data: dict) -> str | dict[str, str]:
         st.ack(store, data["id"], owner())
     elif a == "ack-wrong":
         shown = next((x for x in st.unacknowledged(store) if x["id"] == data["id"]), None)
-        st.dispute(store, data["id"])
-        msg = workflow_taken_back(store, shown["ref"]) if shown and shown["kind"] == "workflow-approve" else queued
+        disputed = st.dispute(store, data["id"])
+        if shown and shown["kind"] == "workflow-install":
+            msg = str(disputed.block(data["id"]).get("effect") or queued)
+        elif shown and shown["kind"] == "workflow-approve":
+            msg = workflow_taken_back(store, shown["ref"])
     elif a == "agree":
         said = person_said(store, data.get("who", "owner"), data.get("via", ""), "agreed")
         doc = st.freeze(store, data["key"], "spec", said)
@@ -213,31 +301,10 @@ def run(store: Store, data: dict) -> str | dict[str, str]:
     elif a.startswith("workflow-"):
         msg = workflow_action(store, a, data)
     elif a == "idea":
-        text = data["text"].strip()
-        title = text if len(text) <= 60 else text[:58].rsplit(" ", 1)[0] + "…"
-        feature = create_feature(store, title, free_key(store, title), text, stage="idea", source="app owner")
-        feature.doc.set_section("Why", "The owner's idea, saved in the web app.")
-        feature.doc.save()
-        st.inbox_add(store, "idea", title, "owner", feature.key)
+        record = save_owner_idea(store, data)
         msg = queued
     elif a == "incident":
-        from ..store import INCIDENT_SECTIONS, create_dated
-        text = data["text"].strip()
-        if not text:
-            raise LaeError("Say what happened.")
-        image = save_image(store, "incident", data.get("image"))
-        doc = create_dated(store, "LOG", "log", " ".join(text.split())[:80],
-                           {"kind": "log", "type": ["incident"], "outcome": "in-progress", "origin": "work", "summary": text,
-                            "features": [], "delivers": [], "checked": [], "evidence": [], "reported_by": "owner",
-                            "on": data.get("on") or "unsure", "started": ids.now_iso()}
-                           | ({"image": image} if image else {}), INCIDENT_SECTIONS, monthly=True)
-        doc.set_section("What happened", text)
-        doc.save()
-        record = doc.meta["id"]
-        # It reaches the agent as what it is: an incident, and where (S14: as a plain "problem" it was fixed like any bug,
-        # the live site left broken until then).
-        where = {"live": "on the live version", "unsure": "not sure where, maybe the live version"}.get(data.get("on") or "unsure", f"on {data.get('on')}")
-        st.inbox_add(store, "incident", f"Incident {where}: {text}", "owner", record, image or "")
+        record = save_owner_incident(store, data)
         msg = queued
     elif a == "report-sent":
         from ..views import save_sent_report
@@ -250,7 +317,7 @@ def run(store: Store, data: dict) -> str | dict[str, str]:
             write_json(store.p.local / "mode.json", {"mode": value})
         elif name == "checkpoints" and value in ("auto", "ask", "off"):
             settings["workflow"]["checkpoints"] = value
-        elif name == "planFor" and value in ("small", "medium", "large"):
+        elif name == "planFor" and value in ("off", "small", "medium", "large"):
             settings["workflow"]["plan_for"] = value
         elif name == "backup" and value in ("on", "off"):
             settings["workflow"]["push"] = value == "on"
@@ -275,7 +342,7 @@ def run(store: Store, data: dict) -> str | dict[str, str]:
             raise
         pending = store.p.local / "pending-records.json"
         write_json(pending, sorted(set(read_json(pending, [])) | {store.p.rel(path) for path in written}))
-        msg = "Report saved · checkpoint pending"
+        msg = ("Idea" if a == "idea" else "Report") + " saved · checkpoint pending"
     return {"message": msg, "record": record} if record else msg
 
 
@@ -284,8 +351,14 @@ def workflow_action(store: Store, a: str, data: dict) -> str:
     (`binding`), so LAE refuses if the workflow, the branch or the commit changed since, or if the page belongs to
     another checkout."""
     wf = workflows.find(store, data["id"])
+    if a == "workflow-install":
+        version = data.get("version")
+        if type(version) is not int or version < 1:
+            raise LaeError("Select the approved version to install.")
+        result = workflows.install(store, wf.id, version, owner(), workflow_binding(data))
+        return f"Installed version {result['version']}. Nothing ran."
     if a == "workflow-approve":
-        seen = workflows.Seen(**data["binding"])
+        seen = workflow_binding(data)
         try:
             result = workflows.approve(store, wf.id, owner(), seen)
         except LaeError as e:
@@ -295,7 +368,7 @@ def workflow_action(store: Store, a: str, data: dict) -> str:
             raise
         st.inbox_add(store, "workflow-approved", f"You approved version {result['version']} of the workflow “{wf.title}”",
                      "owner", wf.id)
-        return "Installed. From now on your agent uses it; nothing runs now."
+        return f"Version {result['version']} approved."
     if a == "workflow-bring-back":
         # A proposal the owner set aside waits for them again, checked as when the agent first proposed it.
         try:
@@ -313,7 +386,7 @@ def workflow_action(store: Store, a: str, data: dict) -> str:
         st.inbox_add(store, "workflow-changes", text, "owner", wf.id)
         return "Saved · waiting for agent"
     if a == "workflow-decline":
-        seen = workflows.Seen(**data["binding"]) if data.get("binding") else None
+        seen = workflow_binding(data) if data.get("binding") else None
         declined = workflows.decline(store, wf.id, owner(), seen)
         st.inbox_add(store, "workflow-declined", f"You declined the workflow “{wf.title}”", "owner", wf.id)
         if workflows.changed_copies(store, declined):
@@ -338,6 +411,14 @@ def workflow_action(store: Store, a: str, data: dict) -> str:
     raise LaeError(f"Unknown action `{a}`.")
 
 
+def workflow_binding(data: dict) -> workflows.Seen:
+    fields = data.get("binding")
+    if not isinstance(fields, dict) or set(fields) != {"root", "branch", "head", "workflow", "skill"} or \
+            not all(isinstance(value, str) for value in fields.values()) or not fields["root"]:
+        raise LaeError("This page doesn't identify the version. Reload it, then try again.")
+    return workflows.Seen(**fields)
+
+
 EDITED_COPY = ("Its instructions were changed outside LAE (see What your agent reads), so LAE left everything as it was. "
                "Ask your agent to keep the change as a new version or to undo it, then try again.")
 
@@ -355,19 +436,19 @@ def approve_refused(store: Store, wf_id: str, seen: workflows.Seen) -> LaeError 
     wf = workflows.find(store, wf_id)
     proposed, fp = wf.meta.get("proposed"), workflows.fingerprints(wf)
     if not proposed:
-        return LaeError("This workflow isn't waiting for your yes any more, so nothing was installed. The page now shows "
+        return LaeError("This workflow isn't waiting for your yes any more, so approval was not saved. The page now shows "
                         "where it stands.")
     if (seen.workflow, seen.skill) != (fp["workflow"], fp["skill"]):
-        return LaeError("This workflow changed since you opened it, so nothing was installed. The page now shows the "
+        return LaeError("This workflow changed since you opened it, so approval was not saved. The page now shows the "
                         "latest version: look at it again, then approve.")
     if (seen.branch, seen.head) != (git(root, "branch", "--show-current", check=False).strip(),
                                     git(root, "rev-parse", "HEAD", check=False).strip()):
-        return LaeError("Other work was saved in the project while this page was open, so nothing was installed. This "
-                        "workflow is the same: approve again to install it.")
+        return LaeError("Other work was saved in the project while this page was open, so approval was not saved. This "
+                        "workflow is the same: review it again, then approve.")
     if (proposed.get("workflow"), proposed.get("skill")) != (fp["workflow"], fp["skill"]):
-        return LaeError("Your agent changed this workflow after suggesting it, so nothing was installed. Ask your agent "
+        return LaeError("Your agent changed this workflow after suggesting it, so approval was not saved. Ask your agent "
                         "to suggest it again.")
-    return LaeError(EDITED_COPY) if edited_copy(store, wf_id) else None
+    return None
 
 
 def workflow_taken_back(store: Store, ref: str) -> str:

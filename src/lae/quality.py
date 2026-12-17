@@ -1,4 +1,4 @@
-"""`lae quality`: run the project's own code-quality tools and say plainly what they found (skills.md, lae-engineer).
+"""`lae quality`: run the project's own code-quality tools and say plainly what they found (skills.md).
 
 LAE doesn't reinvent formatters, linters, type checkers or architecture checks: professional projects already use
 them (ruff, eslint, mypy, tsc, import-linter, dependency-cruiser, gofmt, clippy …). This finds the ones the project
@@ -164,7 +164,7 @@ def text(report: dict) -> str:
         return "No code here that LAE knows how to check yet (Python, JavaScript/TypeScript, Go or Rust)."
     if not report["checks"]:
         return ("No checks ran: nothing checks this code automatically yet (no formatter, linter or type checker is set "
-                "up). lae-engineer says what to propose adding.")
+                "up).")
     lines = ["Code health, from the project's own tools:"]
     words = {"ok": "passes", "problems": "found problems", "unavailable": "set up, but the tool isn't installed here",
              "unused": "not used here (the project leaves every file out of it)"}
@@ -176,5 +176,5 @@ def text(report: dict) -> str:
         if k not in {c["kind"] for c in report["checks"]}:
             lines.append(f"  {KINDS[k]:<19} not used here (a house rule says so)")
     if report["not_set_up"]:
-        lines.append("Not set up means nothing checks it automatically; lae-engineer says what to propose adding.")
+        lines.append("Not set up means no configured check of that kind was found.")
     return "\n".join(lines)

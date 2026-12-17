@@ -1,20 +1,21 @@
-# The harness: how LAE gets the agent to work like an engineer
+# How LAE keeps the engineering record
 
-The owner doesn't code, so they can't tell whether the agent is working carefully. LAE stays an **engineering secretary and understanding layer** (`UI-CLARITY-REQUIREMENTS.md` §8.1). It doesn't orchestrate the agent or gate its work. It does three things:
-1. sets out what careful work looks like, as a **working agreement**;
-2. gives the agent the tools to follow it;
-3. records what actually happened.
+LAE is an **engineering secretary and understanding layer** (`UI-CLARITY-REQUIREMENTS.md`
+§8.1). The user, repository and agent choose how work is done. LAE's CLI, hooks and record
+skills make its map, evidence and owner decisions available to any workflow.
 
-The agent keeps implementation, tools, tests, permissions, delegation and completion decisions.
+## New and existing workspaces
 
-The harness has five parts:
-1. **the engineer's loop**, the working agreement;
-2. **an instruction block** that keeps it in front of the agent;
-3. **hooks** that inform each session, pass on the owner's web-app actions, check each reply for words the owner can't act on, and catch sessions that weren't written up;
-4. **six skills** for work that needs judgement;
-5. **the `lae` CLI** for everything that must be exact.
+New workspaces keep a short **project records** block. It points to the map, history, decisions
+and evidence without choosing how the work is done. Setup does not require a plan, test run,
+automatic checkpoint, or particular skill. The session hooks still surface owner updates and
+recording status. The general Git and reply checks start off; the direct record-edit guard
+still protects `.lae/`.
 
-## 1. The engineer's loop (working agreement)
+Existing workspaces keep their settings and the working agreement below. Approved project
+workflows keep their index entries. New approvals do not install or update any skill; the owner chooses Install separately.
+
+## 1. The engineer's loop (existing working agreements)
 
 | Step | What the agent does | What the owner experiences |
 |---|---|---|
@@ -40,7 +41,7 @@ This is a working agreement, not a gate. "Just do it" from the owner is recorded
 
 ## 2. The instruction block
 
-`lae init` writes this between markers in `AGENTS.md`, and also in `CLAUDE.md` when one exists. It preserves everything else, is versioned, and is refreshed on upgrade. It guides the agent but doesn't guarantee every host follows it; the digest, the prompt hook and the session queue are the safety nets.
+For a project with an existing working agreement, `lae init` maintains the block between markers in `AGENTS.md`, and also in `CLAUDE.md` when one exists. It preserves everything else, is versioned, and is refreshed on upgrade. It guides the agent but doesn't guarantee every host follows it; the digest, the prompt hook and the session queue are the safety nets.
 
 ```markdown
 <!-- lae:begin v1 (managed by Like an Engineer; edit outside this block) -->
@@ -71,7 +72,7 @@ current. Plain language; explain any technical word you can't avoid. LAE command
 <!-- lae:end -->
 ```
 
-When the project has workflows in use (`workflows.md`), the block ends with their index, one line each ("Put a new version live: use the project's `release-the-site` workflow."; for one used only when asked, "use it only when the owner asks for it by name"). `lae init` and `lae update` rebuild it from the approved records; with no workflows there are no index lines. `lae init --remove-block` removes the index with the block and leaves the installed workflows alone.
+When the project has workflows in use (`workflows.md`), the block ends with their index, one line each ("Put a new version live: use the project's `release-the-site` workflow."; for one used only when asked, "use it only when the owner asks for it by name"). `lae init` and `lae update` rebuild it from the installed versions; with no workflows there are no index lines. `lae init --remove-block` removes the index with the block and leaves the installed workflows alone.
 
 ## 3. Hooks
 
@@ -108,7 +109,7 @@ Claude Code and Codex run this hook when the agent finishes a reply, the one the
 
 ### PreToolUse: git by hand (Claude Code)
 
-Before each shell command the agent runs, this hook refuses git that discards or rewrites work: `revert`, `reset`, `clean`, `rebase`, `stash`, `restore` (not `--staged`), `checkout -- <files>` or `checkout .`, `show <rev>:<file> > <file>`, `commit --amend` and force pushes. The reason it gives points to `lae undo <LOG-ID>` (and `lae undo` on an "Undid" entry to bring work back), and to staging only one's own files for `lae checkpoint`. It also sends back a shell script that writes into `.lae/` (`sed -i`, a redirect, a Python heredoc), since records change through `lae` commands or, for prose, the editor; and a call that keeps LAE in a shell variable (`LAE=…/lae; $LAE status`), because the coding app's permission rule matches commands as written; the digest names the command as plain `lae` when it is on the PATH. Each refusal is logged to `guarded.jsonl` in the local folder; `workflow: {guard_git: false}` in `lae.yaml` turns these guards off for an owner who works with git and the records themselves. **Why:** the instruction block forbids restoring or resetting files by hand, and agents did it anyway (S12 twice; in S6 a `git revert` by hand took the records and receipts with it).
+Before each shell command the agent runs, this hook refuses git that discards or rewrites work: `revert`, `reset`, `clean`, `rebase`, `stash`, `restore` (not `--staged`), `checkout -- <files>` or `checkout .`, `show <rev>:<file> > <file>`, `commit --amend` and force pushes. The reason it gives points to `lae undo <LOG-ID>` (and `lae undo` on an "Undid" entry to bring work back), and to staging only one's own files for `lae checkpoint`. It also sends back a shell script that writes into `.lae/` (`sed -i`, a redirect, a Python heredoc), since records change through `lae` commands or, for prose, the editor; and a call that keeps LAE in a shell variable (`LAE=…/lae; $LAE status`), because the coding app's permission rule matches commands as written; the digest names the command as plain `lae` when it is on the PATH. Each refusal is logged to `guarded.jsonl` in the local folder; Set `workflow.guard_git: false` to stop intercepting Git. In older settings this also turns off the record guard unless `workflow.guard_records` is set separately. **Why:** the instruction block forbids restoring or resetting files by hand, and agents did it anyway (S12 twice; in S6 a `git revert` by hand took the records and receipts with it).
 
 ### SessionEnd: the queue
 

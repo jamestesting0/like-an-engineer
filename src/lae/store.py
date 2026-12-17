@@ -46,6 +46,18 @@ DEFAULT_SETTINGS = {
     "canonical": [],
 }
 
+# An existing settings file without this marker keeps the setup and hook defaults it was created with.
+RECORDS_MODE = "records"
+
+
+def new_settings() -> dict:
+    settings = copy.deepcopy(DEFAULT_SETTINGS)
+    settings["workspace_mode"] = RECORDS_MODE
+    settings["workflow"].update(checkpoints="ask", plan_for="off", guard_git=False, guard_records=True)
+    settings["chat"]["plain_words"] = False
+    return settings
+
+
 FEATURE_SECTIONS = ["Why", "How people will use it", "What it should do", "Not included", "Open questions", "Change log"]
 PLAN_SECTIONS = ["In short", "What will change for users", "Goals", "Cost", "Approach", "Steps",
                  "Decisions in this plan", "Risks", "Open questions", "Change log"]
@@ -304,7 +316,8 @@ class Store:
 
 # ----- creating records -----
 
-def create_feature(store: Store, name: str, key: str, summary: str = "", stage: str = "defining", source: str = "") -> Feature:
+def create_feature(store: Store, name: str, key: str, summary: str = "", stage: str = "defining", source: str = "",
+                   *, idea_receipt: tuple[str, str] | None = None) -> Feature:
     if not ids.KEY.match(key):
         raise LaeError("A feature key is 2–4 capital letters, such as BK.")
     if any(f.key == key for f in store.features) or any(d.meta.get("key") == key for d in store.system_plans()):
@@ -317,6 +330,9 @@ def create_feature(store: Store, name: str, key: str, summary: str = "", stage: 
             "for": [], "parts": [], "sources": [], "created": ids.now_iso()}
     if source:
         meta["origin"] = source
+    if idea_receipt:
+        # Keep the originating request with the first feature write, never in a later write that can be interrupted.
+        meta["idea_submission"], meta["idea_submission_hash"] = idea_receipt
     doc = new_doc(folder / "feature.md", meta, FEATURE_SECTIONS)
     doc.save()
     store.__dict__.pop("features", None)

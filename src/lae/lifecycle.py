@@ -82,7 +82,9 @@ def update(local: bool) -> list[str]:
                                f"your coding apps weren't refreshed: {reason}")
             raise LaeError("Refreshing your coding apps failed: " + reason)
         done.append(f"refreshed LAE's skills and hooks in {', '.join(NAMES[h] for h in connected())}")
-        done += [line.strip().lstrip("-* ").strip() for line in refresh.stdout.splitlines() if "kept the files you added" in line]
+        done += [line.strip().lstrip("-* ").strip() for line in refresh.stdout.splitlines()
+                 if any(word in line for word in ("kept the files you added", "left retired skill",
+                                                  "removed unchanged retired LAE skill"))]
     else:
         done.append("no coding app is connected yet: run `lae setup`")
     from .paths import project

@@ -4,7 +4,7 @@
 import { launchChrome } from './chrome.mjs';
 import { mkdtempSync, existsSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const [login, root] = process.argv.slice(2);
 // A record's text with \n line endings: LAE writes \r\n on Windows, and the steps below edit records by their text.
@@ -13,9 +13,13 @@ const target = await launchChrome(9800 + Math.floor(Math.random() * 150), ['--wi
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise(r => ws.addEventListener('open', r));
-let seq = 0; const pending = new Map(); const errors = [];
+let seq = 0; const pending = new Map(); const errors = [], reportDownloads = new Map();
 ws.addEventListener('message', ev => {
   const m = JSON.parse(ev.data);
+  if (m.method === 'Browser.downloadWillBegin' && m.params.suggestedFilename === 'progress-report.html')
+    reportDownloads.set(m.params.guid, 'started');
+  if (m.method === 'Browser.downloadProgress' && reportDownloads.has(m.params.guid))
+    reportDownloads.set(m.params.guid, m.params.state);
   if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
   if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
 });
@@ -25,10 +29,12 @@ const run = async expr => {
   if (res.result?.exceptionDetails) throw new Error(res.result.exceptionDetails.exception?.description || 'evaluate failed');
   return res.result?.result?.value;
 };
-const downloads = mkdtempSync(join(tmpdir(), 'lae-downloads-'));
+// Chromium can create a partial download but cancel the final rename if DevTools receives a path containing "..".
+const downloads = mkdtempSync(join(resolve(tmpdir()), 'lae-downloads-'));
 process.on('exit', () => rmSync(downloads, { recursive: true, force: true }));
 await send('Runtime.enable'); await send('Page.enable');
-await send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+const behavior = await send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: downloads, eventsEnabled: true });
+if (behavior.error) throw new Error('Cannot enable browser download verification: ' + JSON.stringify(behavior.error));
 await send('Page.navigate', { url: login });
 for (let i = 0; i < 300; i++) { await sleep(100); if (await run(`typeof D !== 'undefined' && D !== null && !!document.querySelector('#main h1')`)) break; }
 
@@ -308,6 +314,57 @@ await step('the incident journal searches the owner’s report and restores the 
   await waitFor('#q-incidents');
 }, async () => await run(`document.querySelector('#q-incidents').value === 'blank on my phone' && document.activeElement.matches('.entry .t a')`));
 
+// Real browser/server round trip, with the network interruption before the write or after its response.
+for (const phase of ['before write', 'after write']) {
+  const title = 'Incident interrupted ' + phase;
+  let received, editorLocked;
+  await step('an incident retried ' + phase + ' resolves to one report and keeps its draft', async () => {
+    await go('#/problem/incidents'); await waitFor('#pr-text');
+    await fill('#pr-text', title);
+    await run(`(() => {
+      const original = window.fetch;
+      window.fetch = async (input, options) => {
+        if (input !== '/api/act' || JSON.parse(options?.body || '{}').action !== 'incident') return original(input, options);
+        window.fetch = original;
+        window.incidentFirstReceipt = null;
+        if (${JSON.stringify(phase)} === 'after write') {
+          const res = await original(input, options);
+          window.incidentFirstReceipt = (await res.json()).record;
+        }
+        throw new TypeError('Test interrupted the incident response');
+      };
+    })()`);
+    await submit('#problem-form'); await waitFor('#problem-form .incident-save-note');
+    await run('poll()');
+    if (await run("!!document.querySelector('.refreshbar')")) throw new Error('an unconfirmed owner save was attributed to the agent');
+    received = await run('window.incidentFirstReceipt');
+    editorLocked = await run(`document.getElementById('pr-text').matches(':disabled') && document.querySelector('#pr-text').value === ${JSON.stringify(title)}`);
+    if (!editorLocked) throw new Error('an uncertain retry did not retain and lock the draft');
+    await submit('#problem-form');
+  }, async s => {
+    const reports = s.log.filter(l => l.type === 'Incident' && l.summary === title);
+    return reports.length === 1 && (!received || received === reports[0].id) && await run('location.hash') === '#/activity/' + reports[0].id;
+  });
+}
+
+for (const phase of ['before write','after write']) {
+  const title = 'Idea interrupted ' + phase;
+  await step('an uncertain idea ' + phase + ' resolves as one save', async () => {
+    await go('#/features/new'); await waitFor('#idea'); await fill('#idea',title);
+    await run(`(() => { const original = window.fetch; window.fetch = async (input,opts) => {
+      if (input !== '/api/act' || JSON.parse(opts?.body || '{}').action !== 'idea') return original(input,opts);
+      window.fetch = original;
+      if (${JSON.stringify(phase)} === 'after write') await (await original(input,opts)).json();
+      throw new TypeError('Test interrupted the idea response');
+    }; })()`);
+    await submit('#idea-form'); await waitFor('#idea-form [role=status]');
+    await run('poll()');
+    if (await run("!!document.querySelector('.refreshbar')")) throw new Error('checking for other work misattributed the submitted idea');
+    if (!await run(`document.querySelector('#idea').readOnly && document.querySelector('#idea').value === ${JSON.stringify(title)}`)) throw new Error('the retry lost or unlocked its draft');
+    await submit('#idea-form');
+  }, async s => s.features.filter(f => f.title === title).length === 1 && await run('location.hash') === '#/features');
+}
+
 let shots;
 await step('a picture is dropped onto the problem box, removed, then added with “Add a picture”', async () => {
   await go('#/problem'); await waitFor('#problem-form');
@@ -327,23 +384,6 @@ await step('a picture is dropped onto the problem box, removed, then added with 
   await click('[data-shot-remove="id:problem-form"]'); await fill('#pr-text', '');
 }, async () => shots[0] && shots[1] === 'The email had no pickup day' && !shots[2] && shots[3] && !await run('editing()') || console.log(shots));
 
-await step('copy and save the client update, which name every known problem', async () => {
-  await go('#/report');
-  await run(`navigator.clipboard.writeText = t => { window.copied = t; return Promise.resolve(); }`);
-  await click('[data-copy-report]');
-  await click('[data-save-report]');
-  for (let i = 0; i < 50 && !existsSync(join(downloads, 'progress-report.html')); i++) await sleep(100);
-}, async s => { const problem = feature(s).reqs.find(r => r.id === 'ORD-3').text, copied = await run('window.copied');
-  const saved = existsSync(join(downloads, 'progress-report.html')) ? readFileSync(join(downloads, 'progress-report.html'), 'utf8') : '';
-  return copied && copied.split('Known problems, being fixed:')[1]?.includes(problem) && saved === s.report.html; });
-
-await step('add an idea', async () => {
-  await go('#/features/new');
-  await fill('#idea-form textarea', 'Gift cards customers can buy online');
-  await submit('#idea-form');
-}, s => s.features.some(f => f.status === 'idea' && f.title.startsWith('Gift cards')));
-
-// ----- studies, with the real mouse -----
 // The element is scrolled into view only when it's off screen, then pressed where it is, as a person would.
 const press = async sel => {
   await waitFor(sel);
@@ -353,6 +393,42 @@ const press = async sel => {
   for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
   await sleep(200);
 };
+let clientReport, downloadedReport;
+await step('copy and save the client update, which name every known problem', async () => {
+  await go('#/report');
+  await run(`navigator.clipboard.writeText = t => { window.copied = t; return Promise.resolve(); }`);
+  await press('[data-copy-report]');
+  await waitFor('[data-save-report]');
+  // Snapshot at the actual clicked control; a separately fetched report can change independently.
+  await run(`document.addEventListener('click', e => {
+    if (e.target.closest('[data-save-report]')) window.reportAtClick = D.report.html;
+  }, true)`);
+  await press('[data-save-report]');
+  clientReport = await run('window.reportAtClick');
+  for (let i = 0; i < 100; i++) {
+    const done = [...reportDownloads.entries()].find(([id, status]) => status === 'completed' && existsSync(join(downloads,id)));
+    if (done) { downloadedReport = join(downloads, done[0]); break; }
+    await sleep(100);
+  }
+  if (!downloadedReport) throw new Error('Browser did not confirm the report download: ' + JSON.stringify([...reportDownloads]) +
+    ' · files: ' + readdirSync(downloads).join(', '));
+}, async s => {
+  const problem = feature(s).reqs.find(r => r.id === 'ORD-3').text, copied = await run('window.copied');
+  const saved = readFileSync(downloadedReport, 'utf8');
+  if (saved !== clientReport) throw new Error('Downloaded HTML differs from the displayed report.');
+  if (!copied?.split('Known problems, being fixed:')[1]?.includes(problem))
+    throw new Error('Copied text did not name the reported problem.');
+  return true;
+});
+
+await step('add an idea', async () => {
+  await go('#/features/new');
+  await fill('#idea-form textarea', 'Gift cards customers can buy online');
+  await submit('#idea-form');
+}, s => s.features.some(f => f.status === 'idea' && f.title.startsWith('Gift cards')));
+
+// ----- studies, with the real mouse -----
+
 // test_web.more_studies adds LENA (another ready choice) and TABLET (one that waits and recommends nothing yet).
 const ORDERS = 'how-should-the-bakery-get-new-orders', LENA = 'where-should-lena-see-new-orders', TABLET = 'which-tablet-should-the-shop-buy';
 const study = (s, slug) => s.studies.find(x => x.slug === slug);
@@ -518,6 +594,55 @@ await step('change a setting with the keyboard on its segmented control', async 
   await run(`document.querySelector('#settings input[name=recording]:checked').focus()`);
   await key('ArrowRight');
 }, s => s.settings.recording === 'on-request');
+
+await step('Plan and Checkpoint choices fit without splitting words at narrow and intermediate widths in both themes', async () => {
+  const priorTheme = await run("document.documentElement.dataset.theme || 'auto'");
+  try {
+    for (const width of [320, 360, 390, 761, 768, 820, 900, 1440]) for (const theme of ['light', 'dark']) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width < 600 });
+      await run(`setTheme(${q(theme)})`);
+      const result = await run(`(() => {
+        const inside = (a,b) => a.left >= b.left - 1 && a.right <= b.right + 1;
+        const groups = ['planFor', 'checkpoints'].map(name => {
+          const row = document.querySelector('.setting:has(input[name=' + name + '])');
+          const control = row.querySelector('.segc');
+          const labels = [...control.querySelectorAll('label')];
+          const controlBox = control.getBoundingClientRect();
+          const broken = labels.filter(label => {
+            const box = label.getBoundingClientRect();
+            const words = document.createRange();
+            words.selectNodeContents(label);
+            if (!inside(box, controlBox) || (${width} <= 390 && box.height < 44) ||
+                ![...words.getClientRects()].every(r => inside(r, box))) return true;
+            const nodes = document.createTreeWalker(label,NodeFilter.SHOW_TEXT);
+            for (let text = nodes.nextNode(); text; text = nodes.nextNode()) for (const m of text.textContent.matchAll(/\\S+/g)) {
+              words.setStart(text, m.index); words.setEnd(text, m.index + m[0].length);
+              if (new Set([...words.getClientRects()].map(r => r.top)).size !== 1) return true;
+            }
+            return false;
+          }).map(label => label.textContent.trim());
+          return { name, count: labels.length, broken, fits: inside(controlBox, row.getBoundingClientRect()) };
+        });
+        return { theme: document.documentElement.dataset.theme, groups, fits: document.documentElement.scrollWidth <= ${width} + 1 };
+      })()`);
+      if (result.theme !== theme || result.groups[0].count !== 4 || result.groups[1].count !== 3 ||
+          result.groups.some(group => group.broken.length || !group.fits) || !result.fits)
+        throw new Error(`${width} px ${theme}: ${JSON.stringify(result)}`);
+    }
+  } finally {
+    await send('Emulation.clearDeviceMetricsOverride');
+    await run(`setTheme(${q(priorTheme)})`);
+  }
+}, () => true);
+
+await step('turn on plan reviews explicitly', async () => {
+  await click('#settings label:has(input[name=planFor][value=large])');
+}, s => s.settings.planFor === 'large');
+
+await step('turn off the plan requirement without removing plans', async () => {
+  await click('#settings label:has(input[name=planFor][value=off])');
+}, async s => s.settings.planFor === 'off' && s.plans.length > 0 &&
+  (await text('#settings .setting:has(input[name=planFor]) .hint')).includes('Plans are available when you ask.'));
 
 await step('retire a house rule, then adopt it again', async () => {
   await go('#/decisions/preferences');

@@ -165,30 +165,16 @@ Rules LAE checks (`lae workflows check`, and `lae check`):
 
 ## 4. Approval and install
 
-The owner approves on the workflow's page, or in chat (recorded like any approval, `model.md` §16):
+**Approve version** freezes `workflow.md` and `SKILL.md` under `versions/v<n>/`, records who approved it, and saves only the LAE records. Approval neither changes installed files nor runs anything. The owner, or a person named in `project.md` under `approves: [workflows]`, decides. The draft must still match the proposal. In the web app, the checkout, branch, commit and both fingerprints must also match the view the owner approved.
 
-> **Approve version 1.** From now on, your agent uses this workflow when you ask to release, publish or put the latest version live. Nothing runs now.
+**Install as project skill** is a separate decision about an exact approved version. LAE verifies both frozen files and the approval. The browser sends the version's fingerprints, checkout, branch and commit and LAE rejects a stale view. The optional CLI path requires a separate explicit owner authorization. The install:
+- writes identical `SKILL.md` copies in `.agents/skills/<skill>/` and `.claude/skills/<skill>/`; adds Codex's `agents/openai.yaml` for an on-request workflow;
+- updates the index in LAE's managed instruction block, preserving unrelated or staged instructions and a `CLAUDE.md` link;
+- commits only the affected files, refuses links, git-ignored destinations, unowned or edited copies and locked Git, and restores its writes if the install fails. It never runs the workflow.
 
-**Who decides.** Approve, Decline, Not now and Retire are the owner's, or someone `project.md` lists with `approves: [workflows]`. Anyone else's word is refused in plain words, with nothing changed; the agent passes it on to the owner and records the owner's answer.
+**Export skill** downloads the exact approved `SKILL.md` without modifying the project or any coding app. The CLI writes it to standard output. Review how your own tooling will load it before installing elsewhere. Antigravity does not enforce the same on-request switch; for those installations the interface warns that it may load the workflow on its own.
 
-**What the approval binds.** The page sends the branch, the commit it was showing, and the fingerprints of both files as the owner saw them. LAE re-checks all of them under its write lock and refuses with a plain message if anything changed ("This workflow changed since you opened it"), or if the page belongs to another checkout of the project. A chat approval names the version and the person, like `lae freeze`, and binds to what was proposed: if either file changed since `lae workflows propose`, it's refused until the agent proposes it again.
-
-Approval:
-1. freezes both files as `versions/v<n>/`;
-2. writes the agent's instructions where each coding app looks, as two identical committed copies:
-   - `.agents/skills/<skill>/SKILL.md` (Codex, Cursor, Antigravity);
-   - `.claude/skills/<skill>/SKILL.md` (Claude Code);
-   - for an on-request workflow, also `.agents/skills/<skill>/agents/openai.yaml` with `policy: {allow_implicit_invocation: false}` (Codex's switch);
-3. adds the workflow to the project's workflow index in LAE's instruction block (`AGENTS.md`, mirrored into `CLAUDE.md`), so every agent sees "Before putting a new version live, use the project's `release-the-site` workflow";
-4. commits only LAE's own changes with an `LAE-Workflow: <id>@v<n>` trailer: the new skill folders and the index lines, built from the committed versions of those files. Anything else the owner or an agent changed in `AGENTS.md` or `CLAUDE.md` and hasn't saved stays as it was, uncommitted. A `CLAUDE.md` that links to `AGENTS.md` stays a link: the index goes into `AGENTS.md`, which it shows. The page says *Installed* only after the commit and the files on disk agree. Every check and every write that can fail happens before the commit becomes the branch's latest; if a step fails, LAE removes what it wrote, the branch stays where it was, and nothing is installed.
-
-Copies, not links: Git on Windows checks symbolic links out as text files. LAE refuses to write into a skill folder that git ignores, one that holds a skill LAE didn't write, or a place where a file sits instead of the folder. It refuses while another git command holds git's index (`.git/index.lock`).
-
-**Only when you ask** is honoured by Claude Code and Cursor (`disable-model-invocation`) and by Codex (its policy file). Antigravity has no documented switch, so in an Antigravity project the page says "Antigravity may still use it on its own", and the index line for an on-request workflow says "use it only when the owner asks for it by name", never "use it when…".
-
-**If the owner says they didn't approve it** (*I didn't say that* on the recorded approval), LAE puts back the version that was installed before, if nothing newer depends on it, or removes the installed copies; it keeps any hand edits and later approvals, and lists the recorded uses in between.
-
-**Changing an approved workflow** makes a draft of the next version; the installed version stays in use until the owner approves the change. **Retiring** removes both copies and the index line, keeps the record and its versions, and records why.
+**Revisions and removal.** Approving a new version keeps the installed version unchanged. The owner can retire an approved but uninstalled workflow without touching host files, or retire an installed workflow to remove owned copies while retaining versions and history. If the owner disputes an attributed install, its approval stays approved. Taking back a recorded approval invalidates that version; where it was installed, LAE tries to restore a previously installed, still-approved version, or remove unchanged copies. Hand edits and files now owned by another skill are not overwritten. Approval and installation are not proof that anything ran.
 
 ## 5. In use
 
@@ -199,7 +185,7 @@ Copies, not links: Git on Windows checks symbolic links out as text files. LAE r
 ## 6. Keeping it true
 
 `lae workflows status` (and the check-up) reports, for each workflow:
-- **Changed outside LAE:** an installed copy no longer matches the approved one. LAE never overwrites it; `lae workflows take-edit <id>` turns the edit into a draft of the next version for the owner to approve. It refuses while the draft has changes of its own that aren't installed, rather than replace them: the agent puts the draft back to the installed version, takes the edit in, and makes its changes again on top. Once taken in, the edit is part of the draft, so approving the next version may replace that copy.
+- **Changed outside LAE:** an installed copy no longer matches the approved one. LAE never overwrites it; `lae workflows take-edit <id>` turns the edit into a draft of the next version for the owner to approve. It refuses while the draft has changes of its own that aren't installed, rather than replace them: the agent puts the draft back to the installed version, takes the edit in, and makes its changes again on top. Once taken in, the edit is part of the draft, so explicitly installing the next approved version may replace that copy.
 - **Copies differ:** the two installed copies, or Codex's policy file, don't match what was approved.
 - **May be out of date:** a command or path it names no longer exists, or a file it depends on changed a lot since approval.
 - **Not used lately**, and **corrected or undone** runs.
@@ -208,12 +194,12 @@ Copies, not links: Git on Windows checks symbolic links out as text files. LAE r
 ## 7. Skills LAE doesn't own
 
 A project may already have skills: written by hand, made by a coding app's own command (Claude Code's skill generator, Antigravity's `/learn`), or installed by a package manager (for example `npx skills`, with a `skills-lock.json`). LAE keeps an inventory by path, scope (project or personal) and origin, and:
-- lists them as **Your other skills**, and never changes or removes them. LAE's own six skills (`lae-init`, `lae-draft`, `lae-record`, `lae-engineer`, `lae-study`, `lae-workflows`) are never among them, wherever they are installed;
+- lists them as **Your other skills**, and never changes or removes them. LAE’s four active skills are never among them, wherever they are installed;
 - checks every workflow name against them, on this computer at install time and again in `lae doctor` on any other computer, against the person's own skills there (a personal skill with the same name wins in Claude Code);
 - adopts a hand-written or app-made one as a workflow when the owner asks: it becomes a draft with the existing text. A package-managed skill is never edited; adapting it means a separately named workflow, after checking its licence;
 - leaves skills in git-ignored folders out of the map's coverage, and counts its own installed copies (recognised by their exact paths and the `LAE-Workflow` trailer, on a commit holding nothing else) as LAE's work, not unrecorded changes: in `lae coverage`, the map, adoption's survey and `lae history outside`.
 
-**Who owns what.** `lae setup` and `lae uninstall` own LAE's six skills in the coding apps' user folders, never a project's workflows. Workflows belong to the project: `lae update` rebuilds the index lines from the approved records, `lae init --remove-block` removes the index with the block but leaves the installed workflows, and retiring is the only way LAE removes one.
+**Who owns what.** `lae setup` and `lae uninstall` own LAE’s four active skills in the coding apps' user folders, never a project's workflows. Workflows belong to the project: `lae update` rebuilds the index lines from the installed versions, `lae init --remove-block` removes the index with the block but leaves the installed workflows, and lifecycle setup never removes them.
 
 ## 8. What the owner sees
 
@@ -245,7 +231,9 @@ Procedures written as flows before this feature (`type: procedure` in `map/flows
 | `lae workflows new "<title>" --when "<…>" [--skill <name>] [--on-request] [--from <ids>] [--from-flow <id>] [--asked]` | Start a workflow: both files, ready for the agent to write. `--from` takes the log entries of the runs it was learned from and the `job-…` keys of the history report's jobs, so a later decline is remembered against them; a job the owner declined is refused without clearly new evidence, and so is one learned from the same runs as a declined workflow or with a title naming the same job. `--asked`: the owner asked for it |
 | `lae workflows check <id>` | The rules in §3 |
 | `lae workflows propose <id> [--asked]` | Check it and put it in front of the owner; one the owner didn't ask for only with a run that worked here (§2); a declined workflow only when the owner asks again (`--asked`) or there is clearly new evidence |
-| `lae workflows approve <id> --by <person> --via <channel> [--session … --quote …]` | Approve and install (§4) |
+| `lae workflows approve <id> --by <person> --via <channel> [--session … --quote …]` | Approve and freeze without installing (§4) |
+| `lae workflows install <id> <version> --by <person> --via <channel> …` | Explicitly install an exact approved version |
+| `lae workflows export <id> <version>` | Write the exact approved skill to standard output; install nothing |
 | `lae workflows decline <id> --by <person> --via <channel> …` · `not-now <id> [--by <person> --via <channel> …]` | Close a proposal and remember it · set it aside |
 | `lae workflows retire <id> --why "<…>" --by <person> --via <channel> …` | Remove the installed copies; keep the record |
 | `lae workflows status` · `take-edit <id>` | §6 |

@@ -33,8 +33,19 @@ try {
   const theme = value => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
   await send('Runtime.enable'); await send('Page.enable');
   await wide(); await theme('light');
+  // A transient failure on the first read must not leave the main region blank or require a page reload.
+  const interrupted = await send('Page.addScriptToEvaluateOnNewDocument', {source: `{
+    const original = window.fetch;
+    window.fetch = (...args) => String(args[0]).endsWith('/api/state') && !window.allowFirstRead
+      ? Promise.reject(new TypeError('First project read interrupted')) : original(...args);
+  }`});
   await send('Page.navigate', { url: login });
+  for (let i=0; i<100 && !await run("!!document.querySelector('[data-read-retry]')"); i++) await sleep(50);
+  check('a first-read failure shows a recovery action instead of a blank page', await run("!!document.querySelector('[data-read-retry]') && !!document.querySelector('#main h1')"));
+  await run("window.allowFirstRead = true; document.querySelector('[data-read-retry]')?.click()");
   await loaded();
+  await send('Page.removeScriptToEvaluateOnNewDocument', {identifier:interrupted.result.identifier});
+  check('Try again opens the actual project without a page reload', await run("D?.project != null || !!D?.features?.length"));
 
   const go = async hash => { await run(`location.hash = ${q(hash)}`); await sleep(350); };
   const reload = async () => { await send('Page.reload'); await loaded(); await sleep(300); };
@@ -62,6 +73,26 @@ try {
       (await run(`[...document.querySelectorAll('#nav > li')].map(li => li.classList.contains('sep') ? '·' : li.querySelector('span').textContent).join(', ')`))
         === 'Home, Project guide, Needs you, ·, Features, Plans, Studies, ·, History, How it works, Workflows, ·, Settings',
       await run(`[...document.querySelectorAll('#nav > li')].map(li => li.textContent).join(', ')`));
+  });
+  // Decisions are dated by instant, with a retained Calendar date when no time was recorded.
+  await section('Decision dates and filtering', async () => {
+    const order = await run(`(() => {
+      const row = (id, when) => ({id, title:id, when});
+      const a = row('A','2026-12-17T00:15:00+02:00'), b = row('B','2026-12-16T22:15:00Z');
+      const earlier = row('Early','2026-12-16T22:10:00Z'), literal = row('Cal','2026-12-01'), missing = row('No time',null);
+      return [decisionDay(a) === decisionDay(b), decisionDay(literal), decisionDay(missing), [earlier,a,missing].sort((a,b)=>compareDecisions(a,b,-1)).map(x=>x.id)];
+    })()`);
+    check('dates group by viewer time zone, date-only stays literal, chronology precise and undated sorts last', JSON.stringify(order) === JSON.stringify([true,'2026-12-01','',['A','Early','No time']]), JSON.stringify(order));
+    await go('#/history/decisions');
+    const before = await run(`[...document.querySelectorAll('.decision-archive .decision-row')].map(a=>a.href)`);
+    await press('[data-coll-sheet="decisions"]');
+    check('short decision lists still expose the filter affordance and date groups', before.length && await run(`!!document.querySelector('.dec-day h2') && document.querySelector('.collfilters').classList.contains('open')`));
+    const input = (v) => run(`(() => { const q = document.getElementById('q-decisions'); q.value=${JSON.stringify(v)};q.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+    await input('ZYZ no match z09'); await sleep(350);
+    check('zero matches still offers Clear filters', (await text('.noresults'))?.includes('No decisions match') && await run(`!!document.querySelector('[data-coll-clear="decisions"]')`));
+    await press('[data-coll-clear="decisions"]');
+    check('clear restores the original decision links', await run(`[...document.querySelectorAll('.decision-archive .decision-row')].map(a=>a.href).join()`) === before.join());
+    await press('[data-coll-sheet="decisions"]');
   });
   // --- History: work and decisions in one place ---
   await section('History: work and decisions in one place', async () => {
@@ -92,6 +123,22 @@ try {
     check('a piece of work keeps its address; its crumb says History', (await text('#main .crumb'))?.trim() === 'History' && await navCurrent() === 'History');
     check('…and it links to the workflow version it used', await run(`[...document.querySelectorAll('#main a')].some(a => a.getAttribute('href') === '#/workflows/add-a-cake/versions/1' && a.textContent.includes('Add a cake to the order page'))`),
       await text('#main article'));
+    const marks = await run(`(() => {
+      const passing = {exit:0, tests:1, runner:'pytest'}, failure = {exit:1, tests:1, runner:'pytest'};
+      return [[passing], [passing, failure], [failure], [{exit:1, unrun:true}], [{exit:0, tests:0}]].map(runs => {
+        const node = document.createElement('span'); node.innerHTML = proofMark(runs);
+        return node.firstChild.className;
+      });
+    })()`);
+    check('only passing tests get a green mark, not a mixed run, a missing tool or a bare command',
+      marks.join() === 't-ok,t-bad,t-bad,t-warn,t-muted', JSON.stringify(marks));
+    const observed = await run(`D.log.find(l => l.delivers.includes('ORD-1')).id`);
+    await go(`#/activity/${observed}`);
+    const exact = '#main .record-links [href="#/features/order-a-cake/req/ORD-1"]';
+    check('the work links once to the exact requirement even if delivered and checked',
+      await run(`document.querySelectorAll(${q(exact)}).length`) === 1);
+    await press(exact);
+    check('the requirement opens in the right feature', await run('location.hash') === '#/features/order-a-cake/req/ORD-1');
     await go('#/home');
     check('Home\'s latest work leads to History', await run(`document.querySelector('[aria-labelledby="h-latest"] .panel-h a')?.getAttribute('href')`) === '#/history');
     await go('#/search/order');
@@ -582,7 +629,7 @@ try {
     // how each was made (by: found), so a sample built across a minute (or ten) groups the same. Here every
     // decision is made to share one minute, and three found ones lose their reason.
     const grouped = await run(`(() => { const keep = JSON.parse(JSON.stringify(D.decisions)), found = D.decisions.filter(d => d.by === 'found' && d.status !== 'proposed' && d.id !== '${id}').slice(0, 3);
-      D.decisions.forEach(d => { if (d.at) d.at = D.decisions.find(x => x.at).at; }); found.forEach(d => { d.reason = 'unknown'; });
+      D.decisions.forEach(d => { if (d.at) d.when = D.decisions.find(x => x.at).at; }); found.forEach(d => { d.reason = 'unknown'; });
       render(true); const g = document.querySelector('#main [data-kind=decisions]'), own = document.getElementById('${id}');
       const summary = g?.querySelector('summary'), firstLine = el => {
         const range = document.createRange(); range.selectNodeContents(el); return range.getClientRects()[0];
@@ -602,7 +649,7 @@ try {
     check('…and #/history/<id> opens the entry at that decision', grouped.opened, JSON.stringify(grouped));
     // Pages count entries, a group of decisions as one: Show more always adds entries, and "n of m" counts entries.
     const pages = await run(`(() => { const keep = JSON.parse(JSON.stringify(D.decisions)), lim = UI.histLimit;
-      D.decisions.filter(d => d.by === 'found' && d.status !== 'proposed' && d.id !== '${id}').slice(0, 3).forEach(d => { d.reason = 'unknown'; d.at = D.decisions.find(x => x.at).at; });
+      D.decisions.filter(d => d.by === 'found' && d.status !== 'proposed' && d.id !== '${id}').slice(0, 3).forEach(d => { d.reason = 'unknown'; d.when = D.decisions.find(x => x.at).at; });
       location.hash = '#/history'; UI.histLimit = 2; render(true);
       const n = () => document.querySelectorAll('#main .entry').length, said = () => document.querySelector('#main [data-more="hist"]')?.nextElementSibling?.textContent || '';
       const out = { before: n(), said: said(), group: !!document.querySelector('#main [data-kind=decisions]') };
@@ -707,6 +754,34 @@ try {
     const none = await run(`focusReview({ key: 'none', label: 'x', items: [], body: () => '', answers: [] })`);
     check('with nothing left, it says so as an empty state', none.includes('class="panel empty"') && none.includes('Nothing left to check.'), none);
     await go('#/home');
+  });
+  await section('settings fit their own panel at both sides of each sidebar breakpoint', async () => {
+    await go('#/settings');
+    for (const width of [320,599,760,761,768,800,900,1024,1280]) {
+      await send('Emulation.setDeviceMetricsOverride',{width,height:945,deviceScaleFactor:1,mobile:false});
+      const cropped = await run(`[...document.querySelectorAll('#settings .segc label')].filter(e => {
+        const rect=e.getBoundingClientRect(), group=e.parentElement.getBoundingClientRect();
+        const words=document.createTreeWalker(e,NodeFilter.SHOW_TEXT), range=document.createRange();
+        if (rect.left<group.left-1 || rect.right>group.right+1) return true;
+        let n; while ((n=words.nextNode())) { if (!n.textContent.trim()) continue; range.selectNodeContents(n);
+          if ([...range.getClientRects()].some(t=>t.left<rect.left-1 || t.right>rect.right+1)) return true;
+        }
+        return false;
+      }).map(e=>e.textContent)`);
+      check('all choices and their actual words fit on '+width+'px',cropped.length===0,JSON.stringify(cropped));
+    }
+  });
+  await section('phone search stays editable and follows Back', async () => {
+    await phone(); await go('#/search/bread');
+    check('search results include a visible query field', (await rect('#results-q'))?.[2] > 44);
+    await run("const qField=document.querySelector('#results-q');qField.focus();qField.select()");
+    await send('Input.insertText',{text:'order'});
+    check('the input contains the replacement words', await run("document.querySelector('#results-q').value === 'order'"), await run("document.querySelector('#results-q').value"));
+    await press('#search-refine [type=submit]');
+    check('refining the query opens the matching results', await run("location.hash === '#/search/order' && document.querySelector('#results-q').value === 'order'"));
+    await run('history.back()'); await sleep(350);
+    check('Back restores the previous URL and search terms, not an unsaved draft', await run("location.hash === '#/search/bread' && document.querySelector('#results-q').value === 'bread'"));
+    await wide();
   });
   check('no script errors', !errors.length, errors.join(' | '));
   ws.close();

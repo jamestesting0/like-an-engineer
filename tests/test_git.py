@@ -265,10 +265,12 @@ def test_init_says_beforehand_that_it_commits(tmp_path, monkeypatch, capsys):
     assert r.git("log", "-1", "--format=%s").startswith("LAE: set up LAE")
 
 
-def test_the_working_agreement_names_no_path_from_this_computer(repo):
-    import getpass
+def test_the_working_agreement_names_no_path_from_this_computer(repo, monkeypatch):
+    private_command = str(repo.root.parent / "private-home-proof" / "bin" / "lae")
+    monkeypatch.setattr("lae.init.lae_command", lambda: private_command)
+    repo.lae("init")
     text = (repo.root / "AGENTS.md").read_text(encoding="utf-8")
-    assert "`lae`" in text and getpass.getuser() not in text and str(Path.home()) not in text
+    assert "`lae`" in text and "private-home-proof" not in text and str(Path.home()) not in text
 
 
 def test_a_screenshot_is_copied_into_the_records(repo, tmp_path):
@@ -983,16 +985,23 @@ def test_saving_an_incident_says_what_it_still_needs(repo):
     assert incident_open_items(repo.store(), log_id) == []
 
 
-def test_an_incident_waiting_in_the_inbox_asks_first_for_the_way_back(repo):
-    """S14's fourth run read the owner's report and went straight to a fix, never offering to put the last good
-    version back live. Where the agent meets the incident, LAE says that step first, naming the last release."""
+def test_incident_is_visible_without_taking_over_the_response(repo):
     from lae.web.actions import run
+
     repo.lae("release", "1.0.1", "--place", "live")
     run(repo.store(), {"action": "incident", "text": "The order page is blank", "on": "live"})
     for out in (repo.lae("digest"), repo.lae("inbox", "list")):
+        assert "The order page is blank" in out and "1.0.1" in out
+        assert "offer to put" not in out
+
+    # An existing working agreement still offers the recovery procedure it advertised.
+    store = repo.store()
+    settings = store.settings
+    settings.pop("workspace_mode")
+    store.save_settings(settings)
+    for out in (repo.lae("digest"), repo.lae("inbox", "list")):
         assert "offer to put the last good version back live (the last release, version 1.0.1" in out
         assert "Change nothing live until they say yes" in out
-
 
 def test_a_receipt_gone_for_good_can_be_recorded_as_lost_with_what_happened(repo):
     """S10 and S14: a receipt removed outside the agent's work stayed an error nothing could clear; running the check

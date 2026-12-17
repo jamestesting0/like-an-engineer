@@ -203,8 +203,9 @@ await tap(mx, my);
 check('phone: the menu opens', await isOpen());
 check('…with a scrim behind it', await run(`getComputedStyle(document.getElementById('scrim')).display`) === 'block');
 check('…without covering its own button', await run(`!!document.elementFromPoint(${mx}, ${my})?.closest('#menu')`));
-await tap(370, 600);
-check('phone: a tap beside the menu closes it', !await isOpen());
+const yy = (await rect('#side'))[1];
+await tap(195, Math.max(2, yy / 2));
+check('phone: tapping the scrim closes the menu', !await isOpen());
 await tap(mx, my); await tap(mx, my);
 check('phone: the menu\'s own button closes it', !await isOpen());
 

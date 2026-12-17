@@ -480,6 +480,8 @@ def lae_install_dirs(store: Store) -> dict[str, str]:
     out = {}
     for wf in all_workflows(store.lae):
         for a in wf.approvals():
+            if a.get("separate_install") and not a.get("installed_at"):
+                continue
             for rel in install_paths(str(a.get("name") or wf.skill), False).values():
                 out[str(Path(rel).parent.as_posix())] = wf.id
     return out
@@ -658,7 +660,7 @@ def name_collisions(store: Store, wf: Workflow) -> list[str]:
     return found
 
 
-def check(store: Store, ref: str) -> tuple[list[str], list[str]]:
+def check(store: Store, ref: str, *, for_install: bool = True) -> tuple[list[str], list[str]]:
     """Every rule in workflows.md §3, as errors (must be fixed before the owner sees it) and warnings."""
     wf = find(store, ref)
     errors: list[str] = []
@@ -731,7 +733,8 @@ def check(store: Store, ref: str) -> tuple[list[str], list[str]]:
         errors.append("A skill's name can't contain `claude` or `anthropic` (Claude Code reserves them); choose another.")
     if fields and name != wf.skill:
         errors.append(f"SKILL.md's `name` must be `{wf.skill}`, the folder it's installed in (workflow.md's `skill`).")
-    errors += name_collisions(store, wf)
+    if for_install:
+        errors += name_collisions(store, wf)
     unknown = sorted(set(fields) - SKILL_FIELDS)
     if unknown:
         risky = [k for k in unknown if k in ("allowed-tools", "hooks", "context", "model")]
@@ -1049,7 +1052,7 @@ def propose(store: Store, ref: str, asked: bool = False) -> dict:
                        "workflow is learned from this project's own runs. List one under `evidence:` in workflow.md (a "
                        "finished log entry with a passing `lae verify` receipt, saved as a checkpoint that wasn't undone), "
                        "or, if the owner asked for this workflow, propose it with `--asked`.")
-    errors, warnings = check(store, ref)
+    errors, warnings = check(store, ref, for_install=False)
     if errors:
         raise LaeError("Fix these first (`lae workflows check " + wf.id + "`):\n" + "\n".join(f"- {e}" for e in errors))
     others = [w for w in waiting(store) if w.id != wf.id]
@@ -1057,10 +1060,10 @@ def propose(store: Store, ref: str, asked: bool = False) -> dict:
         raise LaeError(f"{len(others)} workflows are already waiting for the owner ({', '.join(w.title for w in others)}); "
                        "propose this one after they've decided.")
     fp = fingerprints(wf)
-    inst = wf.installed()
-    if inst and fp["skill"] == fingerprint(wf.version_skill(int(inst["version"]))) and \
-            fp["workflow"] == content_fingerprint(load(wf.version_dir(int(inst["version"])) / "workflow.md")):
-        raise LaeError(f"This is the version in use (version {inst['version']}); change it before proposing a new one.")
+    n = latest_approved(wf)
+    if n and fp["skill"] == fingerprint(wf.version_skill(n)) and \
+            fp["workflow"] == content_fingerprint(load(wf.version_dir(n) / "workflow.md")):
+        raise LaeError(f"This is already approved (version {n}); change it before proposing a new one.")
     wf.meta["proposed"] = {"version": next_version(wf), **fp, "at": ids.now_iso()}
     wf.meta.pop("aside", None)
     if asked:
@@ -1109,16 +1112,18 @@ def decline(store: Store, ref: str, said: Said, seen: Seen | None = None) -> Wor
     proposed = wf.meta.get("proposed") or {}
     untouched = (proposed.get("workflow"), proposed.get("skill")) == (fp["workflow"], fp["skill"])
     inst = wf.installed()
+    prior = int(inst["version"]) if inst else latest_approved(wf)
     jobs = {}
-    if not inst:
+    if not prior:
         from .candidates import job_evidence
         jobs = job_evidence(store, wf)
     entry = {"at": ids.now_iso(), "by": said.by, "via": said.via, "jobs": jobs, "version": proposed.get("version")}
     wf.meta["declined"] = list(wf.meta.get("declined") or []) + [entry]
     wf.meta.pop("proposed", None)
-    if inst:
+    if prior and wf.status != "retired":
         if untouched:
-            _restore_draft(wf, int(inst["version"]))
+            _restore_draft(wf, prior)
+        wf.meta["status"] = "in-use" if inst else "draft"
     else:
         wf.meta["status"] = "retired" if wf.meta.get("retired") else "declined"
     wf.doc.save()
@@ -1237,7 +1242,11 @@ def _guard_folder(store: Store, wf: Workflow, skill: str, allowed: set[str]) -> 
         folder = root / rel_dir
         if not folder.is_dir():
             continue
-        for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+        for path in sorted(folder.rglob("*")):
+            if _linked(path):
+                raise LaeError(f"`{path.relative_to(root)}` is a link; LAE never writes through it.")
+            if not path.is_file():
+                continue
             rel = path.relative_to(root).as_posix()
             text = read_text(path) if path.suffix in (".md", ".yaml") else None
             if rel.endswith("/agents/openai.yaml") and text == POLICY:
@@ -1249,7 +1258,7 @@ def _guard_folder(store: Store, wf: Workflow, skill: str, allowed: set[str]) -> 
                            "needs another name.")
 
 
-def _commit(store: Store, writes: _Writes, index: list[str], message: str, verify: list[str]) -> str:
+def _commit(store: Store, writes: _Writes, index: list[str] | None, message: str, verify: list[str]) -> str:
     """Commit exactly what this operation wrote, plus the index lines (applied to the committed versions of
     AGENTS.md and CLAUDE.md, never to someone's unsaved edits there). The files on disk must agree with the
     commit, which is checked before HEAD moves. An instruction file that is a link (often CLAUDE.md, linking to
@@ -1261,7 +1270,7 @@ def _commit(store: Store, writes: _Writes, index: list[str], message: str, verif
         path = root / rel
         new = read_text(path) if path.is_file() else None
         changes[rel] = (lambda _old, new=new: new)
-    for name in ("AGENTS.md", "CLAUDE.md"):
+    for name in (("AGENTS.md", "CLAUDE.md") if index is not None else ()):
         path = root / name
         committed_as_link = git(root, "ls-tree", "HEAD", "--", name, check=False).startswith("120000")
         if not path.is_file() or _linked(path) or committed_as_link:
@@ -1326,6 +1335,14 @@ def _previous_install(wf: Workflow) -> dict | None:
     return {"version": n, "name": meta.get("skill") or wf.skill, "on_request": meta.get("run") == "on-request"}
 
 
+def _install_history(wf: Workflow, inst: dict) -> list[int]:
+    if "history" in inst:
+        return list(inst["history"])
+    # Old versions installed immediately when approved. New approval-only records never enter here.
+    return [int(a["version"]) for a in wf.approvals()
+            if not a.get("separate_install") and int(a["version"]) < int(inst["version"])]
+
+
 def _allowed_copies(wf: Workflow) -> set[str]:
     """SKILL.md texts LAE may replace in this workflow's folders: its approved versions, the skill it adopted, and a
     hand edit already taken into the draft (`take-edit` saved it there, so replacing the copy loses nothing)."""
@@ -1337,10 +1354,7 @@ def _allowed_copies(wf: Workflow) -> set[str]:
 
 
 def approve(store: Store, ref: str, said: Said, seen: Seen | None = None) -> dict:
-    """Approve and install the waiting version (workflows.md §4). Rechecked here, under LAE's write lock: the
-    proposal, what the owner's page showed (`seen`), the checks and every folder it writes. Freezes both files,
-    writes the copies and the index line, and commits only that. If any step fails, everything written is put back
-    and nothing is installed."""
+    """Record the owner's approval of the exact proposal, freezing its two records without installing it."""
     said.check(store)
     # A collaborator's or client's word isn't the owner's decision: what's installed steers every agent in the project.
     said.may_decide(store, "workflows", "approves a workflow")
@@ -1361,17 +1375,14 @@ def approve(store: Store, ref: str, said: Said, seen: Seen | None = None) -> dic
     if (proposed.get("workflow"), proposed.get("skill")) != (fp["workflow"], fp["skill"]):
         raise LaeError("This workflow changed since it was proposed. Propose it again (`lae workflows propose "
                        f"{wf.id}`) so the owner sees what they approve.")
-    errors, _warnings = check(store, ref)
+    errors, _warnings = check(store, ref, for_install=False)
     if errors:
-        raise LaeError("It can't be installed yet:\n" + "\n".join(f"- {e}" for e in errors))
+        raise LaeError("It can't be approved yet:\n" + "\n".join(f"- {e}" for e in errors))
     _preflight(store)
-    previous = _previous_install(wf)
-    # A copy that already equals the version being approved (an edit taken in with take-edit) loses nothing.
-    allowed = _allowed_copies(wf) | {fp["skill"]}
-    _guard_folder(store, wf, wf.skill, allowed)
-    if previous and previous["name"] != wf.skill:
-        _guard_folder(store, wf, previous["name"], allowed)
     n = next_version(wf)
+    folder = wf.version_dir(n)
+    if proposed.get("version") != n or _linked(folder) or (folder.exists() and (not folder.is_dir() or any(folder.iterdir()))):
+        raise LaeError("The version number changed. Propose the workflow again.")
     skill_text = wf.skill_text()
     workflow_text = read_text(wf.folder / "workflow.md")
     rel_folder = store.p.rel(wf.folder)
@@ -1380,23 +1391,94 @@ def approve(store: Store, ref: str, said: Said, seen: Seen | None = None) -> dic
     try:
         writes.write(f"{rel_folder}/versions/v{n}/workflow.md", workflow_text)
         writes.write(f"{rel_folder}/versions/v{n}/SKILL.md", skill_text)
-        copies = _install(store, writes, wf, skill_text, wf.skill, wf.on_request, previous)
         entry = {"version": n, "by": said.by, "via": said.via, "at": ids.now_iso(), "branch": branch,
                  "head": git(root, "rev-parse", "HEAD").strip(), "workflow": fp["workflow"], "skill": fp["skill"],
-                 "name": wf.skill, "on_request": wf.on_request}
+                 "name": wf.skill, "on_request": wf.on_request, "separate_install": True}
         if said.via != "app":
             entry.update({"session": said.session, "quote": said.quote})
         writes.keep(f"{rel_folder}/workflow.md")
         writes.keep(f"{rel_folder}/SKILL.md")
         wf.meta.pop("proposed", None)
         wf.meta.pop("aside", None)
-        wf.meta.update({"status": "in-use", "installed": {"version": n, "sha256": fp["skill"], "at": entry["at"]},
+        wf.meta.update({"status": "in-use" if wf.installed() else "draft",
                         "approvals": wf.approvals() + [entry]})
         wf.doc.save()
         writes.keep(f".lae/statements/{ids.now_iso()[:7]}.md")
         register(store, said, "workflow-approve", f"{wf.id}@v{n}", f"approved version {n} of the workflow “{wf.title}”")
-        sha = _commit(store, writes, index_lines(store.lae), f"Workflow: {wf.title} (version {n})\n\nLAE-Workflow: {wf.id}@v{n}",
-                      copies)
+        sha = _commit(store, writes, None, f"Approve workflow: {wf.title} (version {n})\n\nLAE-Workflow: {wf.id}@v{n}",
+                      list(writes.before))
+    except BaseException as e:
+        plain = _rolled_back(writes, e)
+        if plain:
+            raise plain from e
+        raise
+    return {"version": n, "commit": sha}
+
+
+def approved_content(wf: Workflow, n: int) -> tuple[Doc, str, dict]:
+    """The immutable pair as approved, not the current draft or an installed copy."""
+    approval = next((a for a in wf.approvals() if a.get("version") == n and not a.get("withdrawn")), None)
+    if not approval or n not in wf.versions():
+        raise LaeError(f"Version {n} has no standing approval and complete frozen files.")
+    doc, text = load(wf.version_dir(n) / "workflow.md"), wf.version_skill(n)
+    if content_fingerprint(doc) != approval.get("workflow") or fingerprint(text) != approval.get("skill"):
+        raise LaeError(f"Approved version {n} was edited. Restore the frozen files from git and try again.")
+    return doc, text, approval
+
+
+def binding(store: Store, fp: dict) -> dict:
+    root = store.p.root
+    return {"root": str(root), "branch": git(root, "branch", "--show-current", check=False).strip(),
+            "head": git(root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip(),
+            "workflow": fp["workflow"], "skill": fp["skill"]}
+
+
+def install(store: Store, ref: str, n: int, said: Said, seen: Seen | None = None) -> dict:
+    """Explicitly publish the exact approved version, without running it or updating the draft."""
+    said.check(store)
+    said.may_decide(store, "workflows", "installs a workflow")
+    wf = find(store, ref)
+    if wf.status == "retired":
+        raise LaeError("This workflow is retired. Propose a new version before installing it again.")
+    doc, skill_text, approval = approved_content(wf, n)
+    if seen and seen != Seen(**binding(store, approval)):
+        raise LaeError("The project or approved version changed since you opened it. Review it again before installing.")
+    source = Workflow(wf.folder, doc)
+    collisions = name_collisions(store, source)
+    if collisions:
+        raise LaeError("This version couldn't be installed: " + " ".join(collisions))
+    missing = missing_names(store.p.root, "\n".join(parse(wf.skill_file, skill_text).lines))
+    if missing:
+        raise LaeError("This version couldn't be installed: " + " ".join(missing))
+    _preflight(store)
+    previous = _previous_install(wf)
+    allowed = _allowed_copies(wf)
+    _guard_folder(store, wf, source.skill, allowed)
+    if previous and previous["name"] != source.skill:
+        _guard_folder(store, wf, previous["name"], allowed)
+    if previous and previous["version"] == n and all(c["state"] == "same" for c in installed_state(store, wf)):
+        return {"version": n, "commit": binding(store, approval)["head"],
+                "installed": sorted(install_paths(source.skill, source.on_request).values())}
+    root, rel = store.p.root, store.p.rel(wf.doc.path)
+    writes = _Writes(root)
+    try:
+        copies = _install(store, writes, wf, skill_text, source.skill, source.on_request, previous)
+        writes.keep(rel)
+        old = wf.installed() or {}
+        history = _install_history(wf, old) if old else []
+        if old and int(old["version"]) != n:
+            history.append(int(old["version"]))
+        at = ids.now_iso()
+        approval["installed_at"] = at  # receipt used to recognise copies actually written by LAE
+        wf.meta.update({"status": "in-use", "installed": {"version": n, "history": history,
+                        "sha256": approval["skill"], "at": at, "by": said.by, "via": said.via}})
+        writes.keep(f".lae/statements/{at[:7]}.md")
+        approval["install_statement"] = register(store, said, "workflow-install", f"{wf.id}@v{n}",
+                                                  f"installed version {n} of the workflow “{wf.title}”")
+        approval.pop("install_disputed", None)
+        wf.doc.save()
+        sha = _commit(store, writes, index_lines(store.lae),
+                      f"Install workflow: {source.title} (version {n})\n\nLAE-Workflow: {wf.id}@v{n}", copies)
     except BaseException as e:
         plain = _rolled_back(writes, e)
         if plain:
@@ -1413,26 +1495,28 @@ def retire(store: Store, ref: str, why: str, said: Said) -> dict:
         raise LaeError('Say why it is retired: --why "<reason>".')
     wf = find(store, ref)
     previous = _previous_install(wf)
-    if wf.status != "in-use" or not previous:
-        raise LaeError("Only a workflow in use can be retired.")
+    n = previous["version"] if previous else latest_approved(wf)
+    if not n or wf.status == "retired":
+        raise LaeError("Only an approved or installed workflow can be retired.")
     _preflight(store)
-    allowed = _allowed_copies(wf) | {fingerprint(wf.skill_text())}
-    _guard_folder(store, wf, previous["name"], allowed)
+    if previous:
+        allowed = _allowed_copies(wf) | {fingerprint(wf.skill_text())}
+        _guard_folder(store, wf, previous["name"], allowed)
     root = store.p.root
     writes = _Writes(root)
     try:
-        paths = sorted(install_paths(previous["name"], previous["on_request"]).values())
+        paths = sorted(install_paths(previous["name"], previous["on_request"]).values()) if previous else []
         for rel in paths:
             writes.remove(rel)
         writes.keep(store.p.rel(wf.folder / "workflow.md"))
         wf.meta.pop("proposed", None)
         wf.meta.update({"status": "retired", "installed": None,
-                        "retired": {"at": ids.now_iso(), "by": said.by, "why": why, "version": previous["version"]}})
+                        "retired": {"at": ids.now_iso(), "by": said.by, "why": why, "version": n}})
         wf.doc.save()
         writes.keep(f".lae/statements/{ids.now_iso()[:7]}.md")
-        register(store, said, "workflow-retire", f"{wf.id}@v{previous['version']}", f"retired the workflow “{wf.title}”: {why}")
-        sha = _commit(store, writes, index_lines(store.lae),
-                      f"Retire workflow: {wf.title}\n\n{why}\n\nLAE-Workflow: {wf.id}@v{previous['version']}", paths)
+        register(store, said, "workflow-retire", f"{wf.id}@v{n}", f"retired the workflow “{wf.title}”: {why}")
+        sha = _commit(store, writes, index_lines(store.lae) if previous else None,
+                      f"Retire workflow: {wf.title}\n\n{why}\n\nLAE-Workflow: {wf.id}@v{n}", paths)
     except BaseException as e:
         plain = _rolled_back(writes, e)
         if plain:
@@ -1441,7 +1525,13 @@ def retire(store: Store, ref: str, why: str, said: Said) -> dict:
     return {"commit": sha, "removed": paths}
 
 
-def approval_disputed(store: Store, ref: str) -> str:
+def _safe_restore_target(root: Path, rel: str) -> bool:
+    path = root / rel
+    return all(not _linked(p) and (not p.exists() or p.is_dir()) for p in path.parents if p != root and root in p.parents) \
+        and not _linked(path) and (not path.exists() or path.is_file())
+
+
+def approval_disputed(store: Store, ref: str, install_receipt: str | None = None) -> str:
     """The owner says they didn't approve version n (workflows.md §4). That approval is withdrawn. If version n is
     what's installed, the version installed before it goes back, or with none the copies come out; a later approval
     stays as it is, and so does a copy someone edited by hand. Returns what the agent needs to know, including
@@ -1453,35 +1543,59 @@ def approval_disputed(store: Store, ref: str) -> str:
         wf = find(store, wf_id)
         for a in wf.approvals():
             if a.get("version") == n:
-                a["withdrawn"] = ids.now_iso()
+                if install_receipt is None:
+                    a["withdrawn"] = ids.now_iso()
+                elif a.get("install_statement") == install_receipt:
+                    a["install_disputed"] = ids.now_iso()
         return wf
 
+    if install_receipt:
+        current = find(store, wf_id)
+        if not any(a.get("version") == n and a.get("install_statement") == install_receipt for a in current.approvals()):
+            return "A later installation decision stands. Nothing installed was changed."
     wf = withdrawn()
     used = [u["id"] for u in uses(store, wf.id) if u["version"] == n]
     note = f"Recorded uses of that version: {', '.join(used)}." if used else "No recorded uses of that version."
     inst = wf.installed()
     if not inst or int(inst["version"]) != n:
         wf.doc.save()
-        return f"A later approval stands, so the installed workflow stays as it is. {note}"
+        return f"No installed copy was changed. {note}"
     root = store.p.root
     meta = wf.version_meta(n)
     current = install_paths(str(meta.get("skill") or wf.skill), meta.get("run") == "on-request")
-    edited = [rel for key, rel in current.items() if key != "policy" and (root / rel).is_file()
-              and fingerprint(read_text(root / rel)) != fingerprint(wf.version_skill(n))]
-    standing = [a for a in wf.approvals() if not a.get("withdrawn") and int(a.get("version", 0)) < n]
+    current_sha = inst.get("sha256")  # what installation wrote, not the current contents of a frozen file
+    edited = {rel for key, rel in current.items() if not _safe_restore_target(root, rel) or (
+              (root / rel).is_file() and fingerprint(read_text(root / rel)) !=
+              (fingerprint(POLICY) if key == "policy" else current_sha))}
+    approved = {int(a["version"]) for a in wf.approvals() if not a.get("withdrawn") and not a.get("install_disputed")}
+    history = _install_history(wf, inst)
+    back_at = next((i for i in reversed(range(len(history))) if history[i] in approved and history[i] != n), None)
+    back = history[back_at] if back_at is not None else None
+    back_problem = ""
+    back_paths: dict[str, str] = {}
+    if back is not None:
+        try:
+            back_doc, back_text, approval = approved_content(wf, back)
+            back_meta = back_doc.meta
+            back_paths = install_paths(str(back_meta.get("skill") or wf.skill), back_meta.get("run") == "on-request")
+            for rel in set(back_paths.values()) - set(current.values()):
+                if not _safe_restore_target(root, rel) or (root / rel).exists():
+                    raise LaeError(f"`{rel}` is no longer an empty installation path.")
+        except (LaeError, OSError) as exc:
+            # The disputed version can still be removed without restoring over an unrelated or invalid copy.
+            back_problem = f" Version {back} was not restored: {exc}"
+            back = None
+            back_paths = {}
     writes = _Writes(root)
     try:
         _preflight(store)
         writes.keep(store.p.rel(wf.folder / "workflow.md"))
-        back_paths: dict[str, str] = {}
-        if standing:
-            back = int(standing[-1]["version"])
-            back_meta = wf.version_meta(back)
-            back_paths = install_paths(str(back_meta.get("skill") or wf.skill), back_meta.get("run") == "on-request")
+        if back is not None:
             for key, rel in back_paths.items():
                 if rel not in edited:
-                    writes.write(rel, POLICY if key == "policy" else wf.version_skill(back))
-            wf.meta["installed"] = {"version": back, "sha256": fingerprint(wf.version_skill(back)), "at": ids.now_iso()}
+                    writes.write(rel, POLICY if key == "policy" else back_text)
+            prior = history[:back_at]
+            wf.meta["installed"] = {"version": back, "history": prior, "sha256": approval["skill"], "at": ids.now_iso()}
             done = f"Version {back} is installed again."
         else:
             wf.meta.update({"installed": None, "status": "draft"})
@@ -1496,8 +1610,8 @@ def approval_disputed(store: Store, ref: str) -> str:
         problem = _rolled_back(writes, e) or e
         withdrawn().doc.save()
         return f"LAE couldn't put the earlier version back ({problem}); put it right. {note}"
-    kept = f" Kept {', '.join(edited)}, which someone edited by hand." if edited else ""
-    return f"{done}{kept} {note}"
+    kept = f" Kept {', '.join(sorted(edited))}, which someone edited by hand." if edited else ""
+    return f"{done}{kept}{back_problem} {note}"
 
 
 # ----- hand edits and other skills -----
@@ -1632,8 +1746,15 @@ def requested_not_tried(store: Store, wf: Workflow) -> bool:
     return wf.started == "asked" and not tried(store, wf)
 
 
+def latest_approved(wf: Workflow) -> int:
+    return max((int(a["version"]) for a in wf.approvals()
+                if not a.get("withdrawn") and a.get("version") in wf.versions()), default=0)
+
+
 def status_words(wf: Workflow) -> str:
     inst = wf.installed()
+    if not inst and not wf.meta.get("proposed") and wf.status not in ("retired", "declined") and latest_approved(wf):
+        return f"Approved · version {latest_approved(wf)} · not installed"
     if not inst and not wf.meta.get("proposed") and wf.status not in ("retired", "declined") \
             and any(a.get("withdrawn") for a in wf.approvals()):
         return "Approval taken back"  # until the agent proposes a new version, as the page says
@@ -1710,9 +1831,9 @@ def step_changes(old: Doc, new: Doc, old_skill: str, new_skill: str) -> list[dic
 def changes(store: Store, wf: Workflow) -> list[dict]:
     """What the draft changes against the version in use (nothing for a workflow that was never installed)."""
     inst = wf.installed()
-    if not inst:
+    n = int(inst["version"]) if inst else latest_approved(wf)
+    if not n:
         return []
-    n = int(inst["version"])
     return step_changes(load(wf.version_dir(n) / "workflow.md"), wf.doc, wf.version_skill(n), wf.skill_text())
 
 
@@ -1742,6 +1863,7 @@ def page(store: Store, ref: str) -> dict:
                          "changes": step_changes(previous[0], frozen, previous[1], wf.version_skill(n)) if previous else []})
         previous = (frozen, wf.version_skill(n))
     copies = installed_state(store, wf)
+    latest = latest_approved(wf)
     sentence = ("Your agent uses this only when you ask for it by name." if wf.on_request
                 else f"Your agent uses this when: {wf.meta.get('when') or ''}")
     in_use = workflow_steps(load(wf.version_dir(int(inst["version"])) / "workflow.md").section("Steps"))[0] if inst else []
@@ -1749,17 +1871,16 @@ def page(store: Store, ref: str) -> dict:
             "run": wf.meta.get("run"), "status": wf.status, "status_words": status_words(wf),
             "started": wf.started, "not_tried": requested_not_tried(store, wf), "untried": not proven(store, wf),
             "learned_from": wf.meta.get("learned_from") or "", "checked": checked,
-            "installed": ({**inst, **{k: approvals.get(int(inst["version"]), {}).get(k) for k in ("by", "via")}}
-                          if inst else None),
-            "waiting": wf.meta.get("proposed"), "aside": wf.meta.get("aside"),
+            "installed": ({**inst, "approved_at": approvals.get(int(inst["version"]), {}).get("at"),
+                           "approved_by": approvals.get(int(inst["version"]), {}).get("by")} if inst else None),
+            "waiting": wf.meta.get("proposed"), "aside": wf.meta.get("aside"), "latest_approved": latest,
             "leaves_computer": [{"step": s["n"], "does": s["does"], "stop": s["stop"]} for s in steps if s["does"]],
             "steps": steps, "installed_steps": in_use, "people": people_in(wf), "changes": changes(store, wf),
             "versions": versions, "notes": notes, "retired": wf.meta.get("retired"),
             "activity": uses(store, wf.id), "skill_text": wf.version_skill(int(inst["version"])) if inst else wf.skill_text(),
             "copies": copies, "changed_outside": any(c["state"] == "changed" for c in copies),
             "antigravity_note": wf.on_request and _antigravity_here(store),
-            "binding": {"root": str(root), "branch": git(root, "branch", "--show-current", check=False).strip(),
-                        "head": git(root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip(), **fingerprints(wf)}}
+            "binding": binding(store, fingerprints(wf))}
 
 
 def installed_state(store: Store, wf: Workflow) -> list[dict]:

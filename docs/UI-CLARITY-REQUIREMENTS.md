@@ -276,7 +276,7 @@ Reading, answering questions, revising, and reviewing must be distinct but conne
 - Keep source details within the appropriate record disclosure.
 - Historical activity must remain linked to the version used, even after an amendment.
 - Acceptance means documentary review, not proof that the procedure ran or that an agent is authorized to execute it.
-- Approving a project workflow (`workflows.md`) also installs its instructions for the agent: say so on the approval ("From now on, your agent uses this workflow when …; nothing runs now"). It still grants no permission and is not proof that anything ran.
+- Approving a workflow saves its version. **Install as project skill** is a separate action; **Export skill** saves a copy without installing it. Show approval, installation and recorded use separately. None grants permission to run the workflow.
 
 ## 6. Graphs and project structure are first-class
 
@@ -336,16 +336,14 @@ Combine scope and breadcrumbs where possible. Do not stack several navigation ba
 
 LAE is an engineering secretary and understanding layer, not the coding orchestrator. The chosen agent retains implementation, tools, tests, permissions, delegation, and completion decisions.
 
-Keep six public skills (`lae-engineer`, `lae-study` and `lae-workflows` added at the owner's request on 2 December 2026):
+Keep four public skills for workspace integration and record-keeping:
 
 | Skill | Purpose |
 |---|---|
 | `lae-init` | Set up, reconnect, or repair the project integration. |
 | `lae-draft` | Draft or revise requirements, plans and system flows. |
 | `lae-record` | Retain meaningful work, decisions, findings, and selected history. |
-| `lae-engineer` | Write and maintain the code to a professional standard: architecture, reliability, efficiency, upkeep. |
-| `lae-study` | Research a solution the project needs and present it so the owner can follow it and decide. |
-| `lae-workflows` | Turn a recurring job, done the project's way, into a workflow the owner approves and every coding app uses. |
+| `lae-workflows` | Turn a recurring job, done the project's way, into a project workflow. The owner can approve it, install it, or export it. |
 
 Normal conversation is the default interface after setup. Explicit calls and technical commands are optional escape hatches, not a sequence the user must memorize.
 

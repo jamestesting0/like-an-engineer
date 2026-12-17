@@ -37,7 +37,7 @@ LAE works for new projects and for **existing ones**. When it joins a project la
 ## Positioning
 
 LAE works with the coding agent the owner already uses; it doesn't replace it. It adds:
-- a working agreement, three hooks and six skills, so the agent follows professional practice;
+- a working agreement, three hooks and four skills, to manage and understand project records without choosing the engineering method;
 - a repo-owned record of requirements, plans, decisions and proof;
 - a plain-language companion web app over those records.
 

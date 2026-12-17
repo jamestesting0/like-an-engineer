@@ -28,7 +28,7 @@ addEventListener('scroll', () => { const [r, id] = location.hash.replace(/^#\/?/
 // While a version waits, the page shows it (it's what the owner decides on); otherwise the version in use. A draft
 // the agent hasn't proposed yet isn't shown as if it were in use, and a retired workflow shows the version it retired.
 const wfShown = w => w.waiting ? w.steps : w.installed ? w.installedSteps
-  : (w.retired && w.versions.find(v => v.version === w.retired.version)?.steps) || w.steps;
+  : w.versions.find(v => v.version === (w.retired?.version || w.latestApproved))?.steps || w.steps;
 const wfChanged = w => new Set(w.waiting && w.installed ? w.changes.filter(c => c.step).map(c => c.step) : []);
 const branchText = b => 'back_to' in b ? `If ${rich(b.if)} → back to step ${b.back_to}` : `If ${rich(b.if)} → ${b.who ? `${esc(b.who)} ${rich(lc(b.text))}` : rich(b.text)}`;
 const stepWords = t => t.replace(/^\[([^\]]*)\]\s*(.)/, (_, who, c) => who ? `${who} ${c.toLowerCase()}` : c);
@@ -163,19 +163,29 @@ function wfFlow(w, steps, key, sel, top = ''){
     ${leaves ? `<div class="wflegend"><span><svg class="i lv" style="width:15px;height:15px"><use href="#i-leaves"/></svg>Leaves this computer</span></div>` : ''}
     <div class="wfdetail" id="wfdetail" aria-live="polite">${wfStepDetail(w, steps, n)}</div></section>`;
 }
+function wfVersionActions(w, v){
+  const attrs = `type="button" class="btn small" data-wf-id="${esc(w.id)}"`;
+  const native = !document.documentElement.hasAttribute('data-lae-review');
+  return `${native && v.binding && w.installed?.version !== v.version ? `<button ${attrs} data-wf-install="${v.version}">Install as project skill</button>` : ''}
+    ${v.exportText ? `<button ${attrs} data-wf-export="${v.version}">Export skill</button>` : ''}`;
+}
 function wfVersionRows(w){
   const form = (kind, label, button, hint) => { const k = `${kind}:${w.id}`, text = UI.wf.notes[k] || '';
-    return `<form data-wf-form="${k}" class="note" ${text || UI.wf.open[k] ? '' : 'hidden'} style="max-width:640px"><label class="lbl" for="wf-${kind}">${label}</label>${hint ? `<p class="small soft" style="margin:-2px 0 6px">${hint}</p>` : ''}<textarea id="wf-${kind}" rows="3">${rich(text)}</textarea><div class="actions" style="margin-top:10px"><button class="btn small${kind === 'changes' ? ' primary' : ''}" type="submit">${button}</button></div></form>`; };
+    return `<form data-wf-form="${k}" class="note" ${text || UI.wf.open[k] ? '' : 'hidden'} style="max-width:640px"><label class="lbl" for="wf-${kind}">${label}</label>${hint ? `<p class="small soft" style="margin:-2px 0 6px">${hint}</p>` : ''}<textarea id="wf-${kind}" rows="3">${esc(text)}</textarea><div class="actions" style="margin-top:10px"><button class="btn small${kind === 'changes' ? ' primary' : ''}" type="submit">${button}</button></div></form>`; };
   const asked = w.asked.map(t => `<p class="small note">You asked for changes: “${esc(t)}” <span class="soft">· Waiting for agent</span></p>`).join('');
   const refused = row => UI.wfRefused[w.id]?.row === row ? `<p class="note-amber note" role="status" style="display:block">${esc(UI.wfRefused[w.id].text)}</p>` : '';
   // The owner took back an approval: say what that did, until the agent proposes a new version.
   const tb = w.takenBack, rows = [];
   if (w.waiting) rows.push(`<div class="verrow"><span><strong>Version ${w.waiting.version}</strong> <span class="soft">· proposed ${esc(w.waiting.date)} by your agent · not approved yet</span></span>
     <span class="actions"><button class="btn primary" type="button" data-wf-approve="${w.id}" aria-label="Approve version ${w.waiting.version}">Approve</button><button class="btn" type="button" data-wf-changes="${w.id}" aria-expanded="${!!(UI.wf.notes['changes:' + w.id] || UI.wf.open['changes:' + w.id])}">Request changes</button><button class="btn quiet" type="button" data-wf-decline="${w.id}">Decline</button></span>
-    <p class="small soft note">Approving installs it for every coding app you use. Nothing runs now.</p>${refused('waiting')}${asked}${form('changes', 'What should change?', 'Save request')}</div>`);
+    <p class="small soft note">Approval saves this version. It doesn’t install or run it.</p>${refused('waiting')}${asked}${form('changes', 'What should change?', 'Save request')}</div>`);
+  const approved = w.versions.find(v => v.version === w.latestApproved);
+  if (approved && w.status !== 'retired' && w.installed?.version !== approved.version) rows.push(`<div class="verrow"><span><strong>Version ${approved.version}</strong> <span class="soft">· approved · not installed</span></span>
+    <span class="actions">${wfVersionActions(w, approved)}</span>${refused('version-' + approved.version)}
+    ${!w.installed ? `<span class="actions"><button type="button" class="btn small quiet" data-wf-retire="${w.id}" aria-expanded="${!!UI.wf.open['retire:' + w.id]}">Retire</button></span>${refused('inuse')}${form('retire', 'Why retire it?', 'Retire', 'Its record and versions stay.')}` : ''}</div>`);
   if (w.installed) rows.push(`<div class="verrow"><span><strong>In use · version ${w.installed.version}</strong> <span class="soft">· approved ${esc(w.installed.approved)}</span></span>
     <span class="actions"><button class="btn small" type="button" data-wf-retire="${w.id}" aria-expanded="${!!(UI.wf.notes['retire:' + w.id] || UI.wf.open['retire:' + w.id])}">Retire</button></span>
-    ${tb ? `<p class="small note">${tb.version > w.installed.version ? `You took back your approval of version ${tb.version} on ${esc(tb.date)}, so version ${w.installed.version} is in use again.` : `You took back your approval on ${esc(tb.date)}. LAE couldn’t take it out of your coding apps; your agent will put it right.`}</p>` : ''}${refused('inuse')}${w.waiting ? '' : asked}${form('retire', 'Why retire it?', 'Retire', 'It comes out of every coding app; its record and versions stay.')}</div>`);
+    ${tb ? `<p class="small note">${tb.version > w.installed.version ? `You took back your approval of version ${tb.version} on ${esc(tb.date)}. Version ${w.installed.version} is installed.` : `You took back your approval on ${esc(tb.date)}. LAE couldn’t take it out of your coding apps; your agent will put it right.`}</p>` : ''}${refused('inuse')}${w.waiting ? '' : asked}${form('retire', 'Why retire it?', 'Retire', 'It comes out of every coding app; its record and versions stay.')}</div>`);
   if (w.aside) rows.push(`<div class="verrow"><span><strong>Version ${w.aside.version}</strong> <span class="soft">· set aside ${esc(w.aside.date)}</span></span>
     <span class="actions"><button class="btn small" type="button" data-wf-back="${w.id}">Bring back</button></span>${refused('aside')}${w.installed ? '' : asked}</div>`);
   // A copy someone edited by hand stays where the coding apps read it after an approval is taken back.
@@ -222,9 +232,11 @@ function vWorkflow(id, tab, extra){
   const uses = w.activity.length ? `${usesWords(w.activity.length)}, the last on ${fmtShort(w.activity[0].date)}` : usesWords(0);
   const old = tab === 'versions' && extra ? w.versions.find(v => v.version === +extra) : null;
   let body;
-  if (old) body = wfFlow(w, old.steps, `${id}@v${old.version}`, null,
-    `<div class="verrow"><span><strong>Version ${old.version}</strong> <span class="soft">· approved ${esc(old.approved)} · read-only</span></span>${action('See latest', { aria: 'See latest version', href: `#/workflows/${id}` })}</div>`);
-  else if (tab === 'flow') body = wfFlow(w, shown, id, sel);
+  if (old) body = wfFlow(w, old.steps, `${id}@v${old.version}`, UI.wf.sel[`${id}@v${old.version}`],
+    `<div class="verrow"><span><strong>Version ${old.version}</strong> <span class="soft">· approved ${esc(old.approved)}${old.withdrawn ? ' · approval taken back' : ''} · frozen</span></span>
+      <span class="actions">${wfVersionActions(w, old)}${action('See latest', { aria: 'See latest version', href: `#/workflows/${id}` })}</span>
+      ${UI.wfRefused[id]?.row === `version-${old.version}` ? `<p class="note-amber note" role="status">${esc(UI.wfRefused[id].text)}</p>` : ''}</div>`);
+  else if (tab === 'flow') body = wfFlow(w, shown, id, sel, w.waiting ? `<div class="wf-draft small">Draft v${w.waiting.version}</div>` : '');
   else if (tab === 'activity') { const OUT = {done:'Done', partial:'Partly done', abandoned:'Stopped', inconclusive:'Inconclusive', 'in-progress':'In progress', 'no-code-change':'Done, no code change'};
     body = `<section class="panel"><ul class="list">${w.activity.map(u => `<li><a class="t" href="#/activity/${u.id}" style="color:inherit;text-decoration:none">${rich(u.title)}</a><p class="small soft">${[u.date ? fmtShort(u.date) : '', `<a href="#/workflows/${id}/versions/${u.version}">version ${u.version}</a>`,
       u.undone ? 'Undone' : u.corrected ? `<span class="t-warn">${OUT[u.outcome]} · needed a correction</span>` : OUT[u.outcome] || ''].filter(Boolean).join(' · ')}</p></li>`).join('')}</ul>
@@ -236,17 +248,21 @@ function vWorkflow(id, tab, extra){
     (w.learnedFrom || w.checkedRuns) && `<section><h3>Learned from</h3>${w.learnedFrom ? `<p>${rich(cap(w.learnedFrom.replace(/\.$/, '')))}.</p>` : ''}${w.checkedRuns ? `<p class="small soft" style="margin-top:4px">${rich(w.checkedRuns)}</p>` : ''}</section>`,
     changing && `<section class="wide"><h3>What version ${w.waiting.version} would change</h3>${wfChanges(changes, shown, w)}</section>`].filter(Boolean);
   const copies = w.copies.filter(c => c.state !== 'same'), COPY = {changed:'Changed outside LAE', missing:'Missing', unexpected:'Not written by LAE'};
+  // A past run must never present the current proposal's actions, trigger or instructions as its own.
+  // Show the diagram first. Review jumps to the exact effects immediately before the approval controls.
+  const current = tab === 'flow';
+  const review = current && w.waiting ? `<button type="button" class="btn" data-wf-review aria-controls="wf-review" aria-label="Review v${w.waiting.version} draft">Review v${w.waiting.version}</button>` : '';
   return `<div class="page">${wfTop()}
-    <div class="head"><div><h1>${rich(w.title)}</h1><p class="lede">${rich(w.sentence)}</p>
+    <div class="head"><div><h1>${rich(w.title)}</h1>${current ? `${w.waiting && w.installed ? `<p class="small soft" style="margin-top:8px">In use: version ${w.installed.version}</p>` : ''}<p class="lede">${rich(w.sentence)}</p>
       ${w.antigravity ? `<p class="small t-warn" style="margin-top:6px;display:flex;gap:6px;align-items:center">${icon('alert')}Antigravity may still use it on its own.</p>` : ''}
-      <p class="small soft" style="margin-top:6px">${[uses, (w.notTried ? 'Requested by you · not tried here yet' : w.untried && 'Not tried here yet')].filter(Boolean).join(' · ')}</p></div></div>
-    <section class="panel">${wfVersionRows(w)}${facts.length ? `<div class="wfhead">${facts.join('')}</div>` : ''}</section>
+      <p class="small soft" style="margin-top:6px">${[w.activity.length && w.versions.length + (w.waiting ? 1 : 0) > 1 ? `Across versions: ${uses}` : uses, (w.notTried ? 'Requested by you · not tried here yet' : w.untried && 'Not tried here yet')].filter(Boolean).join(' · ')}</p>` : ''}</div>${review}</div>
     <div class="wfbar${tabs.length > 1 ? '' : ' notabs'}">${tabs.length > 1 ? tabBar('Workflow', tabs.map(([k, l]) => [k, `#/workflows/${id}/${k}`, l]), tab) : ''}
-      ${tab === 'flow' && !old && w.waiting && w.installed ? `<span class="small soft">Showing version ${w.waiting.version}, waiting for you</span>` : ''}
       ${tab === 'flow' || old ? `<nav class="seg-switch" aria-label="Workflow view">${['map', 'steps'].map(v => `<a href="${old ? `#/workflows/${id}/versions/${old.version}` : `#/workflows/${id}/flow${sel ? '/' + sel : ''}`}" data-flowview="${v}" ${wfView() === v ? 'aria-current="page"' : ''}>${cap(v)}</a>`).join('')}</nav>` : ''}</div>${body}
-    <details class="tech" data-keep="wfreads:${id}" ${UI.openGroups['wfreads:' + id] ? 'open' : ''}><summary>What your agent reads${w.changedOutside ? ' ' + chip('Changed outside LAE', 'warn') : ''}</summary>
+    ${current ? `<section class="panel wf-review" id="wf-review" tabindex="-1" aria-label="Workflow details">
+      ${facts.length ? `<div class="wfhead">${facts.join('')}</div>` : ''}${wfVersionRows(w)}</section>
+    <details class="tech" data-keep="wfreads:${id}" ${UI.openGroups['wfreads:' + id] ? 'open' : ''}><summary>${w.installed ? "What your agent reads" : "Workflow instructions"}${w.changedOutside ? ' ' + chip('Changed outside LAE', 'warn') : ''}</summary>
       ${copies.length ? `<ul class="wfcopies">${copies.map(c => `<li><span class="mono">${esc(c.path)}</span> · ${COPY[c.state]}</li>`).join('')}</ul><p class="small soft">LAE never overwrites an edited copy. Your agent can turn the edit into the next version for you to approve.</p>` : ''}
-      <div class="wfreads">${richBlock(w.skillText.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''))}</div></details></div>`;
+      <div class="wfreads">${richBlock(w.skillText.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''))}</div></details>` : ''}</div>`;
 }
 /* A decision on a workflow's page. A refusal (stale page, a copy edited by hand, LAE not running) shows once, in
    the version row whose button was pressed; the next try clears it. */
@@ -261,18 +277,26 @@ function wfSelect(n){
   const wrap = document.querySelector('.flowwrap[data-wf]'), list = document.querySelector('.wfsteps[data-wf]'); if (!wrap && !list) return;
   const [id, v] = (wrap || list).dataset.wf.split('@v'), w = wfOf(id), steps = v ? w.versions.find(x => x.version === +v).steps : wfShown(w);
   if (list) list.querySelectorAll('li[data-wsn]').forEach(li => { const on = +li.dataset.wsn === n; li.classList.toggle('sel', on); if (on) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
-  if (!v) { UI.wf.sel[id] = n; wfKeep(); history.replaceState(null, '', `#/workflows/${id}/flow/${n}`); lastHash = location.hash; }
+  UI.wf.sel[(wrap || list).dataset.wf] = n; wfKeep();
+  if (!v) { history.replaceState(null, '', `#/workflows/${id}/flow/${n}`); lastHash = location.hash; }
   if (!wrap) return;
   wrap.querySelectorAll('.wstep').forEach(g => { const on = +g.dataset.wstep === n; g.classList.toggle('sel', on && !g.classList.contains('branch')); if (g.hasAttribute('aria-pressed')) g.setAttribute('aria-pressed', on); });
   const detail = document.getElementById('wfdetail'); detail.innerHTML = wfStepDetail(w, steps, n);
-  const r = detail.getBoundingClientRect(); if (r.bottom > innerHeight || r.top < 0) detail.scrollIntoView({block:'nearest'});
+  const [start, end] = workflowViewport(), r = detail.getBoundingClientRect();
+  if (r.bottom > end || r.top < start) detail.scrollIntoView({block:r.height > end - start ? 'start' : 'nearest'});
 }
-/* A link to a step brings the marked step into view, below the phone's top bar: on a phone the flow starts below the
-   version rows, out of sight. */
+/* Locate a deep-linked step in the usable viewport. An already visible step shouldn't cause a jump;
+   the phone dock is at the bottom, while the workflow's own toolbar can stick at the top. */
+function workflowViewport(){
+  const dock = document.querySelector('.top'), toolbar = document.querySelector('.wfbar');
+  const end = dock?.offsetHeight && getComputedStyle(dock).visibility !== 'hidden' ? dock.getBoundingClientRect().top : innerHeight;
+  const start = toolbar && getComputedStyle(toolbar).position === 'sticky' ? toolbar.offsetHeight : 0;
+  return [start, end];
+}
 function stepInView(){
   const el = document.querySelector('.wfsteps li.sel, .flowwrap[data-wf] .wstep.sel, .fl-step[aria-current="step"]'); if (!el) return;
-  const bar = document.querySelector('.top').offsetHeight, r = el.getBoundingClientRect();
-  if (r.top < bar || r.bottom > innerHeight) window.scrollBy(0, r.top - Math.max(bar + 12, (innerHeight + bar - r.height) / 2));
+  const [start, end] = workflowViewport(), r = el.getBoundingClientRect();
+  if (r.top < start || r.bottom > end) window.scrollBy(0, r.top - Math.max(start + 12, (start + end - r.height) / 2));
 }
 function initWorkflow(){
   const wrap = document.querySelector('.flowwrap[data-wf]'); if (!wrap) return;

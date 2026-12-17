@@ -19,7 +19,7 @@ function toast(msg, undo){ const t = document.getElementById('toast'); t.textCon
 // What the owner says here (an answer, a confirmation, an approval) reaches the main project only when this branch is
 // merged: the first such save on another branch asks first (web-app.md, Another branch), once a visit.
 const SAID_HERE = new Set(['answer', 'self', 'confirm', 'problem', 'agree', 'approve-plan', 'approve-flow', 'ack', 'decision-accept',
-  'workflow-approve', 'study-adopt', 'learn', 'feature-stage', 'takeback', 'withdraw-agree', 'withdraw-plan', 'withdraw-flow',
+  'workflow-approve', 'workflow-install', 'study-adopt', 'learn', 'feature-stage', 'takeback', 'withdraw-agree', 'withdraw-plan', 'withdraw-flow',
   'plan-changes', 'pref', 'playbook']);
 function branchOk(){
   return new Promise(done => {
@@ -40,7 +40,7 @@ async function act(payload, okMsg, btn, quiet, undo){
   // the button that saves it says "Saving…" at once and takes no second click. `quiet`: the caller shows a refusal
   // beside the button instead of in a toast, so it shows once.
   const main = document.getElementById('main'); main.setAttribute('aria-busy', 'true');
-  const isIncident = payload.action === 'incident';
+  const isIncident = payload.action === 'incident', isIdea = payload.action === 'idea';
   const label = btn && btn.innerHTML;
   // The row the button acts on steps back at once, before the save returns; a refusal brings it back.
   const row = (btn && !btn.form && btn.closest('li, tr')) || null;
@@ -49,12 +49,21 @@ async function act(payload, okMsg, btn, quiet, undo){
   try {
     const res = await fetch('/api/act', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
     const out = await res.json().catch(() => null);
-    if (isIncident && (!out || res.status >= 500 || (res.ok && !out.record))) throw new Error('Unconfirmed incident save');
-    if (!out) { row?.classList.remove('saving'); UI.lastError = 'LAE sent something unexpected. Reload the page.'; if (!quiet) toast(UI.lastError); return false; }
+    if (!out || res.status >= 500 || ((isIncident || isIdea) && res.ok && !out.record)) throw new Error('Save not confirmed');
     if (!res.ok || out.error) { row?.classList.remove('saving'); UI.lastError = out.error || 'Couldn’t save. Try again.'; if (res.status === 409 && !isIncident) await reload().catch(() => {}); if (!quiet) toast(UI.lastError); return false; }
-    const form = isIncident ? document.getElementById('problem-form') : btn && btn.form;
-    const k = isIncident ? 'id:problem-form' : form && formKey(form);
-    if (k) { delete UI.drafts[k]; delete UI.shots[k]; if (form) form.dataset.saved = '1'; }
+    const form = isIncident ? document.getElementById('problem-form') : isIdea ? document.getElementById('idea-form') : btn && btn.form;
+    if (isIdea) { UI.ideaAttempt = null; UI.ideaUncertain = false; if (!form) { delete UI.drafts['id:idea-form']; draftWarning(); } }
+    // Approval and requesting a change are alternatives. On a successful approval,
+    // retire only that plan’s draft, even if the owner navigated away during the save.
+    // Mark any old form so the redraw cannot recreate it or leave a stale unload warning.
+    if (payload.action === 'approve-plan') {
+      delete UI.drafts['c:' + payload.key];
+      for (const f of document.querySelectorAll('form[data-changes-form]'))
+        if (f.dataset.changesForm === payload.key) f.dataset.saved = '1';
+      draftWarning();
+    }
+    if (form) clearDraft(form);
+    else if (isIncident) { delete UI.drafts['id:problem-form']; delete UI.shots['id:problem-form']; draftWarning(); }
     toast(okMsg || out.message || 'Saved', undo); if (btn) btn.textContent = 'Saved';
     if (isIncident) {
       UI.incidentUncertain = false;
@@ -72,7 +81,9 @@ async function act(payload, okMsg, btn, quiet, undo){
   } catch {
     row?.classList.remove('saving');
     if (isIncident) { UI.incidentUncertain = true; render(true); return false; }
-    UI.lastError = 'LAE isn’t running, so nothing was saved. Ask your agent to run “lae open”.';
+    if (isIdea) { UI.ideaUncertain = true; render(true); return false; }
+    // A lost response looks just like a request that never reached the server. Never claim the change was rejected.
+    UI.lastError = 'Save not confirmed. Check the latest records before trying again.';
     if (!quiet) toast(UI.lastError); return false;
   }
   finally { main.removeAttribute('aria-busy'); if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; } }
@@ -88,7 +99,7 @@ async function ackAll(ids){
       if (!res.ok || out.error) { await reload(); toast(out.error || 'Couldn’t save. Try again.'); return; }
     }
     await reload(); toast(`Marked ${ids.length} as correct`);
-  } catch { toast('LAE isn’t running. Ask your agent to run “lae open”.'); }
+  } catch { toast('Not all responses were confirmed. Check which statements are still waiting.'); }
   finally { main.removeAttribute('aria-busy'); }
 }
 const download = url => { location.href = url; };
@@ -98,8 +109,21 @@ let copyBtn = null;
 const copied = b => { const u = b?.isConnected && b.querySelector('use'); if (!u || b.classList.contains('done')) return; const was = u.getAttribute('href'); u.setAttribute('href', '#i-check'); b.classList.add('done'); setTimeout(() => { u.setAttribute('href', was); b.classList.remove('done'); }, 1600); };
 async function copy(text, msg, button = copyBtn){ try { await navigator.clipboard.writeText(text); toast(msg); copied(button); return true; } catch { toast('Couldn’t copy. Your browser blocked the clipboard.'); return false; } }
 // A file built from text the page already holds, so what's saved is exactly what's shown.
-function saveFile(text, name){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/html'})); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
+function saveFile(text, name, mime='text/html'){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:mime})); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-read-retry]')) { retryRead(); return; }
+  const fromPart = e.target.closest('#compdetail a[href^="#/"]');
+  if (fromPart && location.hash.startsWith('#/map/') && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0))
+    UI.partBack = {from:location.hash, to:fromPart.getAttribute('href'), y:scrollY, wide:innerWidth};
+  const mapLink = e.target.closest('a[data-open-map]');
+  if (mapLink && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+    UI.mapView = 'canvas'; (UI.mapViewAt ||= {}).root = 'canvas'; setMenu(false);
+  }
+  if (UI.savingIdea && e.target.closest('#idea-form [data-discard]')) { e.preventDefault(); return; }
+  if (e.target.closest('#idea-form [data-discard]') && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { UI.ideaAttempt = null; UI.ideaUncertain = false; }
+  const cancel = e.target.closest('[data-discard], [data-aside-cancel], [data-dec-not-cancel], [data-learn-note-cancel], form [data-fmenu]');
+  if (cancel && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) clearDraft(cancel.closest('form'));
+  if (e.target.closest('[data-check-idea]')) reload(true).catch(() => toast('Couldn’t refresh Features.'));
   if (e.target.closest('[data-check-incident]')) reload(true).catch(() => toast('Couldn’t refresh History.'));
   const t = e.target.closest('button, g.wstep, li[data-wstep], [data-fstep][tabindex], [data-flowview], [data-mapview]'); if (!t) return;
   // A flow's step is selected by a click anywhere on it but its links and its technical detail.
@@ -107,7 +131,17 @@ document.addEventListener('click', e => {
   if (t.dataset.flowview) { e.preventDefault(); setFlowView(t.dataset.flowview); return; }
   // On a phone the guide shows one section at a time: its list picks which.
   if (t.dataset.guideSec && matchMedia('(max-width: 760px)').matches) { UI.guideSec = t.dataset.guideSec; document.getElementById('gsecpop')?.hidePopover?.(); location.hash = '#/guide/' + t.dataset.guideSec; return; }
-  if (t.dataset.jump) { guideJumped = t.dataset.jump; document.getElementById(t.dataset.jump)?.scrollIntoView({block:'start'}); markGuideSection(); return; }
+  if (t.dataset.jump) {
+    // A clicked section is a shareable destination. Passive scrolling is not a new navigation.
+    if (t.dataset.guideSec) {
+      history.replaceState(null, '', '#/guide/' + t.dataset.guideSec);
+      lastHash = location.hash;
+    }
+    guideJumped = t.dataset.jump;
+    document.getElementById(t.dataset.jump)?.scrollIntoView({block:'start'});
+    markGuideSection();
+    return;
+  }
   if (t.dataset.studyStep) { const [sl, n] = t.dataset.studyStep.split(':'); UI.studyStep[sl] = +n; studyKeep(); render(true); document.querySelector(`[data-study-step="${sl}:${n}"]`)?.focus(); return; }
   if (t.dataset.stepsAll) { const sl = t.dataset.stepsAll; UI.studyAll[sl] = !UI.studyAll[sl]; studyKeep(); render(true); document.querySelector(`[data-steps-all="${sl}"]`)?.focus(); return; }
   // Adoption carries the option and the study as the page showed it (its fingerprint): if either changed, it's refused.
@@ -142,7 +176,18 @@ document.addEventListener('click', e => {
   if (t.dataset.fullscreen !== undefined) { e.preventDefault(); setFull(!UI.fs); return; }
   if (t.dataset.fsdetail !== undefined) { e.preventDefault(); UI.fsDetail = t.dataset.fsdetail === '1'; render(true); return; }
   if (t.dataset.wstep) { if (!UI.dragged) wfSelect(+t.dataset.wstep); return; }
+  if (t.hasAttribute('data-wf-review')) {
+    const review = document.getElementById('wf-review');
+    review.focus({preventScroll:true}); review.scrollIntoView({block:'start'}); return;
+  }
   if (t.dataset.wfApprove) { const w = wfOf(t.dataset.wfApprove); wfAct(w.id, 'waiting', {action:'workflow-approve', id:w.id, binding:w.binding}, t); return; }
+  if (t.dataset.wfInstall || t.dataset.wfExport) {
+    const w = wfOf(t.dataset.wfId), v = w?.versions.find(v => v.version === +(t.dataset.wfInstall || t.dataset.wfExport));
+    if (t.dataset.wfInstall && v?.binding) wfAct(w.id, 'version-' + v.version,
+      {action:'workflow-install', id:w.id, version:v.version, binding:v.binding}, t);
+    if (t.dataset.wfExport && v?.exportText) saveFile(v.exportText, `${w.id}-v${v.version}-SKILL.md`, 'text/markdown');
+    return;
+  }
   if (t.dataset.wfChanges || t.dataset.wfRetire) { const k = t.dataset.wfChanges ? 'changes:' + t.dataset.wfChanges : 'retire:' + t.dataset.wfRetire, f = document.querySelector(`[data-wf-form="${k}"]`);
     f.hidden = !f.hidden; UI.wf.open[k] = !f.hidden; wfKeep(); t.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.querySelector('textarea').focus(); return; }
   if (t.dataset.wfDecline) { const w = wfOf(t.dataset.wfDecline); wfAct(w.id, 'waiting', {action:'workflow-decline', id:w.id, binding:w.binding}, t); return; }
@@ -169,12 +214,27 @@ document.addEventListener('click', e => {
   if (t.dataset.takeback) { act({action:'takeback', id:t.dataset.takeback}, 'Taken back', t); return; }
   if (t.dataset.defer) { UI.deferred.add(t.dataset.defer); render(true); toast('Put off until the next release'); return; }
   if (t.dataset.undefer) { UI.deferred.clear(); render(true); return; }
-  if (t.dataset.ackno && ['freeze', 'workflow-approve'].includes((D.acks || []).find(x => x.id === t.dataset.ackno)?.kind)) { const id = t.dataset.ackno; UI.ackConfirm = id; render(true); document.querySelector(`[data-ackno-sure="${CSS.escape(id)}"]`)?.focus(); return; }
+  if (t.dataset.ackno && ['freeze', 'workflow-approve', 'workflow-install'].includes((D.acks || []).find(x => x.id === t.dataset.ackno)?.kind)) { const id = t.dataset.ackno; UI.ackConfirm = id; render(true); document.querySelector(`[data-ackno-sure="${CSS.escape(id)}"]`)?.focus(); return; }
   if (t.dataset.acknoCancel) { const id = UI.ackConfirm; UI.ackConfirm = null; render(true); document.querySelector(`[data-ackno="${CSS.escape(id)}"]`)?.focus(); return; }
   if (t.dataset.ackyes || t.dataset.ackno || t.dataset.acknoSure) { UI.ackConfirm = null; act({action: t.dataset.ackyes ? 'ack' : 'ack-wrong', id: t.dataset.ackyes || t.dataset.ackno || t.dataset.acknoSure}, null, t); return; }
   if (t.dataset.ackall) { t.disabled = true; ackAll(t.dataset.ackall.split(' ')); return; }
   if (t.dataset.ackmore) { UI.acksAll = true; render(true); document.querySelector('[data-ackall]')?.focus(); return; }
-  if (t.dataset.tomap) { document.querySelector('.mappanel').scrollIntoView({block:'start'}); return; }
+  if (t.dataset.tomap) {
+    const panel = document.querySelector('.mappanel');
+    panel.scrollIntoView({block:'start'});
+    const chosen = panel.querySelector('.mbox.sel') || panel.querySelector('[aria-current]'), frame = panel.querySelector('#canvas');
+    const dock = document.querySelector('.top');
+    if (frame && chosen?.matches('.mbox') && dock.offsetHeight && getComputedStyle(dock).visibility !== 'hidden') {
+      const area = frame.getBoundingClientRect(), box = chosen.getBoundingClientRect(), bottom = dock.getBoundingClientRect().top;
+      // Preserve the graph camera: only move the document, and only for the visible part of the node.
+      if (box.left < area.right && box.right > area.left && box.top < area.bottom && box.bottom > area.top) {
+        const shift = Math.min(Math.max(0,Math.min(box.bottom,area.bottom) + 10 - bottom), Math.max(0,box.top - 10));
+        if (shift) window.scrollBy(0,shift);
+      }
+    }
+    (chosen || panel.querySelector('button'))?.focus({preventScroll:true});
+    return;
+  }
   if (t.dataset.pb) { act({action:'playbook', id:t.dataset.pb, to:t.dataset.to, rev:D.playbook.proposals.find(p => p.id === t.dataset.pb)?.rev}, null, t); return; }
   if (t.matches('[data-copy-cmds], [data-copy-client], [data-copy-report], [data-copy-q], #copy-ai')) copyBtn = t;
   if (t.dataset.copyCmds) { copy(t.closest('.cmdwrap').querySelector('pre').innerText.trim(), 'Copied. Paste it into a terminal.'); return; }
@@ -216,7 +276,7 @@ document.addEventListener('click', e => {
   if (t.id === 'menu') { const open = !document.getElementById('side').classList.contains('open'); setMenu(open);
     if (open) (document.querySelector('#nav [aria-current="page"]') || document.querySelector('#nav .nav')).focus(); return; }
 });
-document.getElementById('scrim').addEventListener('click', () => setMenu(false));
+document.getElementById('scrim').addEventListener('click', () => { setMenu(false); document.getElementById('menu')?.focus(); });
 // Skip to content moves the focus to the page without touching the address (#main is no page of the app).
 document.querySelector('.skip').addEventListener('click', e => { e.preventDefault(); document.getElementById('main').focus(); });
 // A requirement's row in the table opens it, wherever it's clicked; its link stays for the keyboard.
@@ -226,13 +286,13 @@ addEventListener('pointerdown', () => { document.documentElement.dataset.pointer
 addEventListener('keydown', e => { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) delete document.documentElement.dataset.pointer; }, true);
 // A link in the menu to the page already shown changes nothing else, so the menu closes on any link.
 document.getElementById('side').addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
-matchMedia('(max-width: 760px)').addEventListener('change', () => setMenu(false));
+matchMedia(PHONE).addEventListener('change', () => setMenu(false));
 document.addEventListener('pointerdown', e => { const cv = document.getElementById('canvas'); if (cv && !cv.contains(e.target)) UI.mapActive = false; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector(':popover-open')) { const open = Object.keys(UI.collSheet).filter(k => UI.collSheet[k]);
   if (open.length || UI.studyAside || UI.learnWrong) { open.forEach(k => { UI.collSheet[k] = false; }); UI.studyAside = null; UI.learnWrong = null; render(true); e.preventDefault(); return; } } });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && document.getElementById('side').classList.contains('open')) { setMenu(false); document.getElementById('menu').focus(); return; }
-  if (e.key === '/' && !e.target.closest?.('input,textarea,select,[contenteditable]')) { e.preventDefault(); document.getElementById('gq')?.focus(); return; }
+  if (e.key === '/' && !e.target.closest?.('input,textarea,select,[contenteditable]')) { e.preventDefault(); if (matchMedia(PHONE).matches) setMenu(true); document.getElementById('gq')?.focus(); return; }
 });
 // A note to the agent being written is kept as it's typed, so leaving the page, Back or a refresh doesn't lose it.
 document.addEventListener('input', e => { const f = e.target.closest?.('form[data-wf-form]'); if (f) { UI.wf.notes[f.dataset.wfForm] = e.target.value; wfKeep(); } });
@@ -284,9 +344,20 @@ document.addEventListener('change', clearInvalid);
 document.addEventListener('submit', async e => {
   if (e.target.dataset.learnNote) { e.preventDefault(); const f = e.target, id = f.dataset.learnNote; if (await act({action:'learn', id, to:'corrected', note:f.querySelector('input').value.trim()}, null, f.querySelector('[type=submit]'), false, {action:'learn', id, to:'open'})) UI.learnWrong = null; return; }
   const f = e.target; e.preventDefault();
-  if (f.id === 'gsearch') { const v = f.querySelector('input').value.trim(); if (v) location.hash = '#/search/' + encodeURIComponent(v); return; }
+  if (f.id === 'gsearch' || f.id === 'search-refine') {
+    clearTimeout(searchTimer);
+    const v = f.querySelector('input').value.trim();
+    if (!v) { f.querySelector('input').focus(); return; }
+    const to = '#/search/' + encodeURIComponent(v);
+    if (document.getElementById('side').classList.contains('open')) {
+      setMenu(false); document.getElementById('main').focus();
+    }
+    location.hash = to; return;
+  }
   const who = how => !how || how === 'you' ? {who:'owner', via:''} : {who:D.project.clientSlug, via:how.split(' · ')[1]};
-  const by = e.submitter || f.querySelector('[type=submit]');  // the button that says "Saving…"
+  // requestSubmit() may have no submitter. Include buttons linked via form="…"
+  // so a successful keyboard save also clears the corresponding draft.
+  const by = e.submitter || [...f.elements].find(el => el.type === 'submit');
   const said = (sel, msg) => { const el = f.querySelector(sel), v = el.value.trim(); if (!v) invalid(el, msg); return v; };
   if (f.dataset.q) { const q = D.features.flatMap(x => x.questions || []).find(x => x.id === f.dataset.q);
     const pick = f.querySelector('input[type=radio]:checked')?.value;
@@ -315,12 +386,23 @@ document.addEventListener('submit', async e => {
   if (f.id === 'problem-form') {
     if (UI.savingIncident) return;
     const text = said('textarea', 'Say what happened.'); if (!text) return;
+    const on = f.querySelector('[name=where]:checked').value;
+    if (inReadOnlyReview()) {
+      // The hosted review has no write route. Export only the explicitly entered text locally.
+      const place = INCIDENT_PLACES.find(([id]) => id === on)?.[1];
+      saveFile(`Problem report (draft, not sent)\n\nWhere: ${place}\n\n${text}\n`, 'problem-draft.txt', 'text/plain;charset=utf-8');
+      toast('Draft downloaded. Nothing was sent.');
+      return;
+    }
+    const draft = UI.incidentAttempt ||= {action:'incident', text, image:UI.shots['id:problem-form'] || null, on,
+      submission:[...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2,'0')).join('')};
     UI.savingIncident = true;
-    try { await act({action:'incident', text, image:UI.shots['id:problem-form'] || null, on:f.querySelector('[name=where]:checked').value}, null, by); }
+    try { await act(draft, null, by); }
     finally {
       UI.savingIncident = false;
+      if (!UI.incidentUncertain) UI.incidentAttempt = null;
       const liveButton = document.querySelector('#problem-form [type=submit]');
-      if (liveButton && liveButton !== by) { liveButton.disabled = false; liveButton.textContent = 'Report problem'; }
+      if (liveButton && liveButton !== by) { liveButton.disabled = false; liveButton.textContent = UI.incidentUncertain ? 'Retry save' : 'Report problem'; }
     }
     return;
   }
@@ -338,7 +420,15 @@ document.addEventListener('submit', async e => {
   if (f.id === 'sent-form') { const sent = UI.sent; UI.sent = null;
     if (!await act({action:'report-sent', via:f.querySelector('[name=via]:checked').value, to:D.project.clientSlug, text:(sent || D.report).text}, null, by)) { UI.sent = sent; render(true); } return; }
   if (f.id === 'idea-form') { const text = said('textarea', 'Write your idea first.'); if (!text) return;
-    if (await act({action:'idea', text}, null, by)) location.hash = '#/features'; }
+    if (UI.savingIdea) return;
+    if (!UI.ideaAttempt || (!UI.ideaUncertain && text !== UI.ideaAttempt.text)) {
+      UI.ideaAttempt = {action:'idea',text,submission:[...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2,'0')).join('')};
+    }
+    UI.savingIdea = true; f.querySelector('textarea').readOnly = true;
+    try {
+      if (await act(UI.ideaAttempt,null,by) && location.hash === '#/features/new') location.hash = '#/features';
+    } finally { UI.savingIdea = false; const field = document.getElementById('idea'); if (field) field.readOnly = !!UI.ideaUncertain; }
+  }
 });
 /* A picture for a problem report: pasted or dropped into the box, or chosen with "Add a picture". The server keeps
    PNG, JPEG, GIF or WebP up to 5 MB, so anything else is refused here, in words. */
@@ -352,6 +442,12 @@ function addShot(k, file){
   r.onerror = () => { if (field) invalid(field, 'Couldn’t read that picture.'); };
   r.readAsDataURL(file);
 }
+// The review downloads a text file; don't let dropping a picture navigate away from an unsaved draft.
+for (const event of ['dragover','drop']) document.addEventListener(event, e => {
+  if (!e.target.closest?.('[data-text-draft]') || ![...(e.dataTransfer?.types || [])].includes('Files')) return;
+  e.preventDefault();
+  if (event === 'drop') toast('Pictures can be added in the local app.');
+});
 const imageIn = dt => [...(dt?.items || [])].find(i => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile() || dt?.files?.[0];
 document.addEventListener('paste', e => { const box = e.target.closest?.('.dropzone'), file = box && imageIn(e.clipboardData);
   if (file) { e.preventDefault(); addShot(box.dataset.shot, file); } });
@@ -375,23 +471,47 @@ window.addEventListener('hashchange', () => {
   if (UI.answeredOn && location.hash !== UI.answeredOn) { UI.answeredHere.clear(); UI.answeredOn = ''; }
   if (FATAL) fatal(FATAL); else if (D) render(false); });
 function hydrate(){ NOW = Date.now(); D.errors = D.errors || {}; D.features.forEach(f => f.reqs.forEach(r => { r.feature = f; })); DC = new Map(); buildColl(); }
-function fatal(s){ document.querySelectorAll('#nav [aria-current]').forEach(a => a.removeAttribute('aria-current')); document.getElementById('main').innerHTML = `<h1>LAE couldn’t read the records</h1><p>${esc(s.fatal)}</p><p class="small soft">Ask your agent: “Run lae check and fix what it reports.” This page updates by itself once it’s fixed.</p>`; }
+function fatal(s){
+  document.querySelectorAll('#nav [aria-current]').forEach(a => a.removeAttribute('aria-current'));
+  document.getElementById('main').innerHTML = `<h1>LAE couldn’t read the records</h1><p>${esc(s.fatal)}</p>${s.transient ? '' : '<p class="small soft">Ask your agent to run <code>lae check</code> if the problem persists.</p>'}<button type="button" class="btn" data-read-retry>Try again</button>`;
+}
+let retryingRead = false;
+async function retryRead(){
+  if (retryingRead) return;
+  retryingRead = true;
+  try { await reload(); } finally { retryingRead = false; }
+}
 let version = null, firstLoad = true;
 async function reload(keepOnError = false){
   // The version this state answers to, read first: the owner's own save then never reads as "Your agent updated the
   // project", and a change that lands while the state loads still shows at the next check.
   const v = await fetch('/api/version', {cache:'no-store'}).then(r => r.json()).then(x => x.v).catch(() => null);
-  const res = await fetch('/api/state', {cache:'no-store'});
-  if (res.status === 401) { location.reload(); return; }
-  const s = res.ok ? await res.json() : {fatal: `LAE couldn’t load the records (the server answered ${res.status}). The details are in the terminal where lae open runs.`};
+  let s;
+  try {
+    const res = await fetch('/api/state', {cache:'no-store'});
+    if (res.status === 401) { location.reload(); return; }
+    s = res.ok ? await res.json() : {fatal: `LAE couldn’t load the records (the server answered ${res.status}). The details are in the terminal where lae open runs.`};
+  } catch {
+    // A lost response says nothing about the health of the project's files.
+    if (D && !FATAL) throw new Error('The project didn’t refresh.');
+    s = {fatal: 'Check the connection and try again.', transient: true};
+  }
   if (keepOnError && s.fatal) throw new Error(s.fatal);
-  FATAL = s.fatal ? s : null;
-  if (FATAL) { fatal(FATAL); return; }
+  if (s.fatal) {
+    // Preserve keyboard focus on Try again if an automatic attempt returns the same problem.
+    if (FATAL?.fatal !== s.fatal) fatal(s);
+    FATAL = s; return;
+  }
+  FATAL = null;
   D = s; if (v) version = v; hydrate(); render(!firstLoad); firstLoad = false;
 }
 async function poll(){
+  if (holdRefreshForOwner()) return;
+  if (FATAL) { await retryRead(); return; }
+  const before = version;
   try {
     const v = (await (await fetch('/api/version', {cache:'no-store'})).json()).v;
+    if (holdRefreshForOwner() || before !== version) return;
     if (!version) version = v;
     if (v === version) return;
     // Never redraw under the owner's hands: while they type or hold unsaved input, only the bar shows.
@@ -399,4 +519,4 @@ async function poll(){
     await reload();
   } catch {}
 }
-reload().then(() => { poll(); setInterval(poll, 4000); });
+reload().then(() => { if (!FATAL) poll(); setInterval(poll, 4000); });

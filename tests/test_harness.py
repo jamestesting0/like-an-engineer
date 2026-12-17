@@ -94,20 +94,29 @@ def transcript(path: Path, owner: str, reply: str) -> Path:
     return path
 
 
-def test_a_reply_with_words_the_owner_cant_act_on_goes_back_once(repo, tmp_path):
+@pytest.fixture
+def legacy_repo(repo):
+    from lae.store import DEFAULT_SETTINGS
+    import yaml
+
+    (repo.root / ".lae" / "lae.yaml").write_text(yaml.safe_dump(DEFAULT_SETTINGS, sort_keys=False), encoding="utf-8")
+    return repo
+
+
+def test_a_reply_with_words_the_owner_cant_act_on_goes_back_once(legacy_repo, tmp_path):
     """Three samples of owner-facing texts stalled at 17 of 20: replies showed record IDs, `lae open`, file names and
     "an API key" with no clicks, though the shared rules forbid each. The Stop hook sends such a reply back once."""
     reply = ("Two things need you. ORD-2 waits on a question: open the app (`lae open`) to answer it. "
              "The email code is in `shop/email.py`, and I need a Resend API key. "
              "The plan is on the Render dashboard; I noted it in the project brief.")
     t = transcript(tmp_path / "t.jsonl", "Can you set up the order email?", reply)
-    out = hook(repo.root, "stop", {"session_id": "s1", "cwd": str(repo.root), "transcript_path": str(t)})
+    out = hook(legacy_repo.root, "stop", {"session_id": "s1", "cwd": str(legacy_repo.root), "transcript_path": str(t)})
     decision = json.loads(out.stdout)
     assert decision["decision"] == "block", out.stdout
     for word in ("ORD-2", "`lae open`", "shop/email.py", "API key", "dashboard", "say: the project guide"):
         assert word in decision["reason"], (word, decision["reason"])
     # Answering the check, the agent stops again: that reply reaches the owner as it is.
-    again = hook(repo.root, "stop", {"session_id": "s1", "cwd": str(repo.root), "transcript_path": str(t), "stop_hook_active": True})
+    again = hook(legacy_repo.root, "stop", {"session_id": "s1", "cwd": str(legacy_repo.root), "transcript_path": str(t), "stop_hook_active": True})
     assert again.stdout == ""
 
 
@@ -132,10 +141,10 @@ def test_the_plain_words_check_can_be_turned_off_for_an_owner_who_reads_code(rep
     ("git stash", True), ("git commit --amend -m 'better'", True), ("git push --force", True),
     ("git status && git diff", False), ("git restore --staged shop/orders.py", False), ("git checkout -b pickup", False),
     ("lae undo LOG-261207-AB12", False)])
-def test_git_by_hand_that_discards_work_is_refused_pointing_to_lae_undo(repo, command, refused):
+def test_git_by_hand_that_discards_work_is_refused_pointing_to_lae_undo(legacy_repo, command, refused):
     """S6 on the research codebase: asked to undo a change, the agent ran `git revert` by hand, which took the records
     and receipts with it; S12's agents restored files with git twice. The instruction block forbids it; now a hook does."""
-    out = hook(repo.root, "pre-tool", {"session_id": "s1", "cwd": str(repo.root), "tool_name": "Bash",
+    out = hook(legacy_repo.root, "pre-tool", {"session_id": "s1", "cwd": str(legacy_repo.root), "tool_name": "Bash",
                                        "tool_input": {"command": command}})
     if refused:
         decision = json.loads(out.stdout)["hookSpecificOutput"]
@@ -162,22 +171,45 @@ def test_lae_through_a_shell_variable_is_sent_back_and_the_digest_says_plain_lae
     ("python3 - <<'EOF'\np='.lae/log/2026-12/LOG-1.md'\ns=open(p).read()\nopen(p,'w').write(s)\nEOF", True),
     ("echo '- works' >> .lae/features/order-a-cake/feature.md", True),
     ("cat .lae/project.md && grep -n ORD .lae/features/*/feature.md", False), ("lae map section orders Summary --file /tmp/s.md", False)])
-def test_a_shell_script_that_writes_records_is_sent_back(repo, command, refused):
+def test_a_shell_script_that_writes_records_is_sent_back(legacy_repo, command, refused):
     """S0 and Gate B: agents rewrote map sections, log fields and statuses with sed and Python heredocs where LAE has a
     command (dozens of times across runs); a script can write a status or a statement nobody made."""
-    out = hook(repo.root, "pre-tool", {"session_id": "s1", "cwd": str(repo.root), "tool_name": "Bash", "tool_input": {"command": command}})
+    out = hook(legacy_repo.root, "pre-tool", {"session_id": "s1", "cwd": str(legacy_repo.root), "tool_name": "Bash", "tool_input": {"command": command}})
     if refused:
         assert "records are changed with `lae` commands" in json.loads(out.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
     else:
         assert out.stdout == ""
 
 
-def test_the_git_guard_can_be_turned_off_for_an_owner_who_works_with_git(repo):
-    settings = repo.root / ".lae" / "lae.yaml"
-    settings.write_text(settings.read_text(encoding="utf-8").replace("workflow:\n", "workflow:\n  guard_git: false\n", 1), encoding="utf-8")
+def test_the_git_guard_can_be_turned_off_for_an_owner_who_works_with_git(legacy_repo):
+    settings = legacy_repo.root / ".lae" / "lae.yaml"
+    settings.write_text(settings.read_text(encoding="utf-8").replace("guard_git: true", "guard_git: false"), encoding="utf-8")
     assert "guard_git: false" in settings.read_text(encoding="utf-8")
-    out = hook(repo.root, "pre-tool", {"session_id": "s1", "cwd": str(repo.root), "tool_name": "Bash", "tool_input": {"command": "git reset --hard"}})
+    out = hook(legacy_repo.root, "pre-tool", {"session_id": "s1", "cwd": str(legacy_repo.root), "tool_name": "Bash", "tool_input": {"command": "git reset --hard"}})
     assert out.stdout == ""
+
+
+@pytest.mark.parametrize(("config", "git_denied", "records_denied"), [
+    ("workflow: {guard_git: false, guard_records: false}", False, False),
+    ("workflow: {guard_git: false, guard_records: true}", False, True),
+    ("workflow: {guard_git: true, guard_records: false}", True, False),
+    ("workflow: {guard_git: false, other: 42}", False, False),  # legacy fallback
+    ("workflow:\n  guard_git: no\n  other: 42", False, False),
+    ("workflow: {guard_git: false, guard_records: null}", False, True),
+    ("workflow: {guard_git: 'false', guard_records: false}", True, False),
+    ("workflow: [false, false]", True, True),
+    ("workflow: {guard_git: false", True, True),
+    ("plugin: {guard_git: false, guard_records: false}", True, True),
+])
+def test_pre_tool_uses_typed_workflow_settings_for_each_guard(repo, config, git_denied, records_denied):
+    (repo.root / ".lae" / "lae.yaml").write_text(config + "\n", encoding="utf-8")
+    for command, expected in (("git stash push -- in-progress.txt", git_denied),
+                              ("printf note > .lae/project.md", records_denied),
+                              ("git status", False)):
+        result = hook(repo.root, "pre-tool", {"tool_input": {"command": command}})
+        assert result.returncode == 0
+        output = json.loads(result.stdout)["hookSpecificOutput"] if result.stdout else {}
+        assert (output.get("permissionDecision") == "deny") is expected, (config, command, result.stdout)
 
 
 def test_a_problem_screenshot_reaches_the_agent(repo):
@@ -375,7 +407,7 @@ def test_skill_files_follow_the_agent_skills_format():
     root = Path(str(resources.files("lae") / "skills"))
     shared = {p.parent.parent.name: p.read_text(encoding="utf-8") for p in root.glob("*/references/shared-rules.md")}
     from lae.setup import SKILLS
-    assert len(shared) == len(SKILLS) == 6 and len(set(shared.values())) == 1, "each skill carries the same shared rules"
+    assert len(shared) == len(SKILLS) == 4 and len(set(shared.values())) == 1, "each skill carries the same shared rules"
     for skill in SKILLS:
         text = (root / skill / "SKILL.md").read_text(encoding="utf-8")
         meta = yaml.safe_load(text.split("---\n")[1])
@@ -446,7 +478,7 @@ def test_the_working_agreement_and_lae_draft_save_a_request_made_in_chat_the_sam
     from lae.init import instruction_block
     capture = (Path(str(resources.files("lae") / "skills" / "lae-draft" / "references" / "requirements.md"))
                .read_text(encoding="utf-8").split("## 1. Capture", 1)[1].split("\n## 2.", 1)[0])
-    request = next(rule for rule in instruction_block().split("\n- ") if "new request" in rule)
+    request = next(rule for rule in instruction_block(records_only=False).split("\n- ") if "new request" in rule)
     assert "outside the chat" not in capture and "--type chat" in capture
     assert "chat" in request and "note" in request, request
 

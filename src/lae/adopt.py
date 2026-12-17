@@ -167,7 +167,7 @@ def survey(proj: Project) -> dict:
                   or f.startswith(("docs/", "adr/", "doc/")))][:20],
         "commits": len(commits), "first_commit": commits[-1].time.isoformat() if commits else None,
         "last_commit": commits[0].time.isoformat() if commits else None, "busiest_folders": dict(top.most_common(6)),
-        # Hotspots for a check-up (lae-engineer upkeep.md): most often changed and largest code files still here.
+        # Hotspots for a check-up: most often changed and largest code files still here.
         "most_changed": dict(Counter(p for c in commits for p in c.files if p in code_files).most_common(8)),
         "largest": dict(sorted(((f, lines) for f in code_files if (lines := line_count(root / f, limit)) is not None),
                                key=lambda x: (-x[1], x[0]))[:5]),

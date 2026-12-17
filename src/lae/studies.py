@@ -1,5 +1,5 @@
 """Studies (studies.md): the agent researches one question and lays out its answer for the owner. A ready choice is
-adopted as a decision; an explain study is marked as read. The record format is the lae-study skill's record.md."""
+adopted as a decision; an explain study is marked as read. The record format is in lae-record's studies reference."""
 
 from __future__ import annotations
 
@@ -345,7 +345,7 @@ def gives_up(study: Study, option: Option) -> str:
 
 def create(store: Store, question: str, size: str | None, shape: str, feature: str | None) -> Doc:
     if size not in SIZES:
-        raise LaeError("Say how much research it needs: --size light, standard or deep (the lae-study skill's method.md).")
+        raise LaeError("Say how much research it needs: --size light, standard or deep (see docs/studies.md).")
     if shape not in SHAPES:
         raise LaeError(f"--shape is one of {', '.join(SHAPES)}.")
     slug = ids.slugify(question, "study")

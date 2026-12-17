@@ -12,7 +12,7 @@ The builder and the client can be the same person. Everything works when "the cl
 
 ## 2. What "like a professional engineer" means here
 
-A non-coder can't supervise engineering practice, so the harness makes the agent supply it. Concretely:
+LAE makes engineering work visible without choosing how the agent does it. These are examples of what the owner can review:
 
 1. **Find out what's really wanted** before building, and write it down as requirements with where each came from.
 2. **Ask the right person the right questions**, once, with recommendations. Never ask a non-coder a technical question.
@@ -82,7 +82,7 @@ A non-coder can't supervise engineering practice, so the harness makes the agent
 The rows for skill harnesses, task trackers and host-native features summarise those tools' public positioning; their current feature sets were not re-verified for this document.
 
 **Verdict.** Build LAE. No existing tool combines four things for someone who doesn't code:
-- the agent they already use, made to work professionally;
+- the tools and agents they already use, with no required engineering skill;
 - requirements with sources, agreement and versions;
 - an honest built-and-checked status;
 - a plain-language view, all in files they own.
@@ -90,6 +90,8 @@ The rows for skill harnesses, task trackers and host-native features summarise t
 The core bet is whether agents follow the loop reliably from instructions and skills alone, without forcing. Phase 2 measures this, and `roadmap.md` lists fallbacks.
 
 ## 6. Key decisions
+
+The table preserves the original design decisions. The current [four-skill setup](skills.md) retires the standalone engineering and research skills in D19/D35/D38. For D37, approving a workflow only freezes its records; installing or exporting that approved version is separate. Older installed copies stay in place until the owner changes them.
 
 Each becomes a decision record in this repo's own `.lae/` during Phase 1.
 

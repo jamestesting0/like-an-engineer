@@ -233,7 +233,7 @@ Four sizes and two weights beyond regular, and nothing else (`app_lint.mjs` chec
 - **Columns:** two-column screens use about 1.5fr / 1fr. The map uses about 2.1fr / 1fr, so the canvas gets the width.
 - **Responsive:**
   - below 1080px everything collapses to one column;
-  - below 760px the sidebar becomes a slide-in menu below a top bar that shows the "n need you" count; the menu's own button stays visible to close it, over a scrim;
+  - below 760px or in short touch landscape, the phone gets a bottom dock with Home, Needs you, Map, History and Menu. Menu keeps the full sidebar, search and pending actions, opening above the dock. Safe-area insets keep the dock clear of screen edges;
   - on phones, buttons are at least 44px tall and inline links at least 24px.
 - **Spacing rhythm:** 4 / 8 / 14 / 22 / 34px, with more space above a heading than below it.
 - **Actions sit beside the record they change:** approve on the version row, "It works" inside the requirement.
@@ -244,7 +244,7 @@ The surface is flat. Hierarchy comes from borders, tint and spacing.
 
 ### Shadow Vocabulary
 - **Toast:** `0 8px 24px rgb(0 0 0 / .18)`.
-- **Mobile menu:** `8px 0 32px rgb(0 0 0 / .18)`.
+- **Mobile menu:** a light upward shadow, behind the dock.
 - **Map controls and popovers:** the map's own controls on its corner (zoom and full screen) `0 1px 3px rgb(16 20 18 / .14)`, as they sit over the canvas; a popover (the map's Key) `0 10px 30px rgb(16 20 18 / .22)`.
 
 Nothing else casts a shadow.

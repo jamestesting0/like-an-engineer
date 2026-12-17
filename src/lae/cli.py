@@ -266,7 +266,7 @@ def cmd_new(args):
         from .studies import create
         doc = create(store, args.title, args.size, args.shape or "choice", args.feature)
         out(args, {"id": doc.meta["id"], "path": str(doc.path)}, f"Created {doc.meta['id']} at {store.p.rel(doc.path)}. "
-            "Fill it in as the lae-study skill's record.md shows, then `lae study ready` it.")
+            "Fill it in as lae-record's studies reference shows, then `lae study ready` it.")
     elif kind in ("learned", "health"):
         from .adopt import set_plan
         doc = store.adoption()
@@ -861,11 +861,11 @@ def cmd_adopt(args):
 
 def cmd_guide(args):
     from pathlib import Path
-    from .views import guide_markdown, to_html
+    from .views import guide_html, guide_markdown
     text = guide_markdown(store_here())
     if args.export:
         path = Path(args.export)
-        path.write_text(to_html("Project guide", text) if path.suffix == ".html" else text, encoding="utf-8")
+        path.write_text(guide_html(text) if path.suffix == ".html" else text, encoding="utf-8")
         print(f"Wrote {path}")
     else:
         print(text)
@@ -1363,8 +1363,16 @@ def cmd_workflows(args):
         out(args, result, "\n".join(lines))
     elif action == "approve":
         result = wfs.approve(store, args.id, said(args))
-        out(args, result, f"Installed version {result['version']} of `{args.id}` ({result['commit'][:7]}): "
-                          + ", ".join(result["installed"]) + ".")
+        out(args, result, f"Approved version {result['version']} of `{args.id}`. Installed copies did not change.")
+    elif action == "install":
+        result = wfs.install(store, args.id, args.version, said(args))
+        out(args, result, f"Installed version {result['version']} of `{args.id}` ({result['commit'][:7]}). Nothing ran.")
+    elif action == "export":
+        _, text, _ = wfs.approved_content(wfs.find(store, args.id), args.version)
+        if args.json:
+            out(args, {"version": args.version, "skill": text}, text)
+        else:
+            sys.stdout.write(text)
     elif action == "decline":
         wf = wfs.decline(store, args.id, said(args))
         committed(store, [store.lae], f"workflow {args.id} declined")
@@ -1839,7 +1847,7 @@ actions:
     sp.add_argument("id", metavar="DEC-ID", help="the proposed decision")
     sp.add_argument("--json", action="store_true", help="structured output")
     add_said(sp)
-    s = p("workflows", cmd_workflows, help="the project's workflows: recurring jobs installed as skills for every coding app")
+    s = p("workflows", cmd_workflows, help="the project's workflow records, approved versions and optional installation")
     w = s.add_subparsers(dest="action", metavar="<action>")
 
     def wp(name, sentence):
@@ -1862,9 +1870,16 @@ actions:
     c = wp("propose", "Check a workflow and put it in front of the owner for their yes.")
     c.add_argument("id")
     c.add_argument("--asked", action="store_true", help="the owner asked for it again after declining it")
-    c = wp("approve", "Record the owner's yes and install the workflow for every coding app.")
+    c = wp("approve", "Record the owner's approval and freeze the version without installing it.")
     c.add_argument("id")
     add_said(c)
+    c = wp("install", "Install one approved version as a project skill without running it.")
+    c.add_argument("id")
+    c.add_argument("version", type=int)
+    add_said(c)
+    c = wp("export", "Write one approved version's SKILL.md to standard output without installing it.")
+    c.add_argument("id")
+    c.add_argument("version", type=int)
     c = wp("decline", "Record the owner's no; the job isn't suggested again without clearly new evidence.")
     c.add_argument("id")
     add_said(c)
@@ -1890,7 +1905,7 @@ READ_ONLY = {"next", "status", "list", "show", "search", "context", "trace", "im
              "diff", "doctor", "survey", "history", "hook", "merge-driver", "verify", "setup", "open", "guide",
              "export", "private", "update", "uninstall", "skills", "version", "help", "coverage", "quality"}
 # Subcommands that never write `.lae/` either (`candidates` writes only its report in local state).
-READ_ONLY_ACTIONS = {"workflows": {None, "list", "candidates", "check", "status"}}
+READ_ONLY_ACTIONS = {"workflows": {None, "list", "candidates", "check", "status", "export"}}
 
 
 def utf8_output() -> None:

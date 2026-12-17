@@ -165,11 +165,17 @@ try {
   check('the map key aligns every explanation to the same column', keyEdges.length > 1 && Math.max(...keyEdges) - Math.min(...keyEdges) <= 1, JSON.stringify(keyEdges));
   await click('#main h1');
   await click('#canvas .mbox[data-part="ordering-online"]');
-  // An audit counted eleven sections in a part's details, 1,450 px of them.
-  check('a part\'s details: its name, summary and Open, its connections, its files, then one "More", closed; no kind line (its box says it)', await run(`(() => { const d = document.getElementById('compdetail');
-    const order = [...d.children].filter(e => getComputedStyle(e).display !== 'none' && !e.matches('.sr, .proofline')).map(e => e.matches('h2') ? 'name' : e.matches('p.mdo') ? 'summary' : e.matches('.actions') ? 'open'
-      : e.matches('section.pconns') ? 'connections' : e.matches('section.pfiles') ? 'files' : e.matches('section.mcan') ? 'commands' : e.matches('details.pmore') ? 'more' : e.tagName + '.' + e.className);
-    return JSON.stringify(order.filter(x => x !== 'files' && x !== 'commands')) === '["name","summary","open","connections","more"]' && order.indexOf('files') === order.length - 2 && !d.querySelector('.meta') && !d.querySelector('details.pmore').open; })()`),
+  // Secondary information is discoverable by name. Files and commands remain available without opening a disclosure.
+  check('a part’s name, action, files, connections and named detail are in the inspector', await run(`(() => {
+    const d = document.getElementById('compdetail'), sections = [...d.children];
+    const index = sel => sections.findIndex(e => e.matches(sel));
+    const groups = [...d.querySelectorAll('.part-context details')], c = D.comps['ordering-online'];
+    const authored = [c.details && 'Inside the code', c.watch && 'Watch out for', ...(c.more || []).map(x => x[0])].filter(Boolean);
+    return index('h2') < index('.mdo') && index('.mdo') < index('.actions') && index('.pfiles') < index('.pconns')
+      && index('.pconns') < index('.part-context') && !d.querySelector('.meta') && groups.length > 0
+      && groups.every(g => !g.open && !!g.querySelector('summary').textContent.trim() && g.querySelector('summary').textContent.trim() !== 'More')
+      && groups.every(g => g.parentElement.matches('.part-context')) && authored.every(title =>
+        groups.some(g => g.querySelector('summary').textContent.trim() === title)); })()`),
     await run(`[...document.getElementById('compdetail').children].map(e => e.tagName + '.' + e.className).join(' ')`));
   check('a line\'s label is a pill on its line, the line running into it, never a gap in the line', await run(`[...document.querySelectorAll('#canvas .mlabel')].filter(l => getComputedStyle(l).visibility !== 'hidden').every(l => { const s = getComputedStyle(l);
     return parseFloat(s.borderTopWidth) >= 1 && s.borderTopStyle === 'solid' && s.borderTopColor !== 'rgba(0, 0, 0, 0)' && s.backgroundColor !== getComputedStyle(document.getElementById('canvas')).backgroundColor; })`));
@@ -387,7 +393,7 @@ try {
   // Each number once in the details (More open here): the heading's count isn't said again on its button, the file count once.
   check('…saying each number once: how many files once, beside the files icon; Open and Show all without a count', await run(`(() => { const d = document.getElementById('compdetail'), n = D.comps['order-server'].fileCount;
     const said = (d.innerText.match(new RegExp('\\\\b' + n + '[\\\\s\\\\u00a0]files?\\\\b', 'g')) || []).length;
-    return said === 1 && !!d.querySelector('.mfilesline a.btn.icon[href^="#/map/files/"]') && ![...d.querySelectorAll('[data-open], .mcan a')].some(a => /\\d/.test(a.textContent)); })()`),
+    return said === 1 && !!d.querySelector('.mfilesline a.part-file-link[href^="#/map/files/"]') && ![...d.querySelectorAll('[data-open], .mcan a')].some(a => /\\d/.test(a.textContent)); })()`),
     await run(`document.getElementById('compdetail').innerText.replace(/\\s+/g, ' ').slice(0, 400)`));
   await size(390, 844, true);
   await go('#/map/part/order-server');
@@ -449,7 +455,7 @@ try {
   check('…and its details say its connections in words, inside each part\'s row', (await run(`document.querySelector('#compdetail .conns:not(.thru)').textContent.replace(/\\u00a0/g, ' ')`)).includes('saves orders in Saved orders'), await run(`document.querySelector('#compdetail .conns:not(.thru)')?.innerText`));
   check('…each connection row a hover card, its chevron at the right, that opens to its links and the way to the part', await run(`(() => { const row = document.querySelector('#compdetail .conns:not(.thru) > li details'), s = row.querySelector('summary');
     const a = getComputedStyle(s, '::after'); if (s.querySelector('a') || a.borderBottomStyle !== 'solid' || !row.matches('.card')) return false;
-    const was = location.hash; s.click(); const go = row.querySelector('a.btn[href^="#/map/"]'); return row.open && location.hash === was && !!go && !!go.offsetParent && go.matches('.btn.icon') && /on the map$/.test(go.getAttribute('aria-label') || '')
+    const was = location.hash; s.click(); const go = row.querySelector('a.btn[href^="#/map/"]'); return row.open && location.hash === was && !!go && !!go.offsetParent && go.matches('.btn.cmap') && go.textContent === 'Show part' && /on the map$/.test(go.getAttribute('aria-label') || '')
       && !document.querySelector('#compdetail .conns > li > .btn.icon'); })()`),
     await run(`document.querySelector('#compdetail .conns:not(.thru) > li')?.innerHTML.slice(0, 200)`));
   check('…marking it and its neighbours, fading the rest', await run(`document.querySelector('#canvas .mbox[data-part="card-payments"]').classList.contains('dim')`) === false
@@ -550,11 +556,19 @@ try {
     if (!b) return null; const r = b.getBoundingClientRect(); return { id: b.dataset.part, x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   if (target) { await touch('touchStart', target.x, target.y); await touch('touchEnd'); await settle(); }
   check('phone: a tap selects a part', !!target && await selected() === target.id, `${JSON.stringify(target)} → ${await selected()}`);
-  // The judges: on a phone the part chosen and what it is should share the screen. The page scrolls to the details'
-  // summary, and the map moves the part into the room above it.
-  check('phone: the part tapped and its summary are on the screen together', await run(`(() => { const bar = document.querySelector('.top').getBoundingClientRect().bottom, b = document.querySelector('#canvas .mbox.sel').getBoundingClientRect(),
-    m = document.querySelector('#compdetail .mdo').getBoundingClientRect(); return b.top >= bar - 1 && b.bottom <= m.top && m.top >= bar && m.bottom <= innerHeight + 1; })()`),
-    await run(`JSON.stringify([document.querySelector('.top').getBoundingClientRect().bottom, document.querySelector('#canvas .mbox.sel')?.getBoundingClientRect(), document.querySelector('#compdetail .mdo')?.getBoundingClientRect(), innerHeight])`));
+  // A tap must expose the summary and first action (not just a title at the foot of the screen).
+  // Returning keeps the selected box and transform; short graphs that fit may share the screen.
+  const selectedCamera = await transform();
+  check('phone: selection shows actionable details above the dock', await run(`(() => {
+    const bar = document.querySelector('.top').getBoundingClientRect().top, p = document.getElementById('compdetail'),
+      t = p.querySelector('#ct').getBoundingClientRect(),
+      m = p.querySelector('.mdo').getBoundingClientRect(),
+      a = (p.querySelector('[data-open]') || p.querySelector('.part-file-link') || p.querySelector('[data-tomap]')).getBoundingClientRect();
+    return t.top >= 0 && m.bottom <= bar && a.bottom <= bar && a.height >= 44;
+  })()`), await run(`document.getElementById('compdetail').innerText.slice(0,100)`));
+  await click('[data-tomap]');
+  check('phone: Map returns to the selected box without moving its camera', await selected() === target?.id && await transform() === selectedCamera
+    && await run(`document.activeElement === document.querySelector('#canvas .mbox.sel')`));
   await send('Emulation.setTouchEmulationEnabled', { enabled: false });
   for (const sel of ['card-payments', 'order-pages']) {
     await run(`UI.cam = {}`); await go(`#/map/part/ordering-online/${sel}`);

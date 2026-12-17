@@ -1,6 +1,6 @@
 # Plans
 
-Plan anything bigger than a small fix (`lae.yaml` → `workflow.plan_for`), before writing code.
+When the owner asks for an LAE plan, use this format. A project may also set a planning threshold in `workflow.plan_for`; `off` means LAE does not require one.
 
 ## 1. Where it lives
 - **Feature plan:** one per change, `lae new plan --feature XX --summary "<what the change does>"`, titled by the change. The feature's earlier plan, once approved, stays in its versions; the new one takes its place. A feature plan has no goals (those are a system plan's).

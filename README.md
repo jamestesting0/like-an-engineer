@@ -1,15 +1,15 @@
 # Like an Engineer (LAE)
 
-Build software with an AI coding agent as if a professional engineer were doing it, even if you don't code.
+Understand your codebase and see how it changes, whichever agent or skills you use.
 
-LAE adds a working agreement, a few skills and a local web app to the agent you already use (Claude Code, Codex, Cursor or Antigravity). The agent keeps proper records in your project:
+LAE adds project records and a local web app to the agent you already use (Claude Code, Codex, Cursor or Antigravity). The agent keeps proper records in your project:
 - what was asked for and where each request came from;
 - the plans you approved;
 - the decisions it made and why;
 - what it built and how it checked it;
 - how the system works.
 
-You see it all in plain language, and you answer questions and approve plans in one place.
+You see it all in plain language, and you answer questions and approve plans in one place. New workspaces let you choose how you work: LAE does not require a plan, test command, checkpoint, or another skill.
 
 ## Get started
 
@@ -37,11 +37,13 @@ Then say **"Set up LAE for this project"** in a new chat.
 | `lae uninstall` | Remove LAE from your coding apps (`--program` removes the program too); your records stay |
 | `lae skills` · `lae version` | The skills each app uses and whether anyone changed them; the installed version |
 
-Your agent uses six skills: `lae-init` (setting up and learning a project), `lae-draft` (requirements, plans), `lae-record` (work, evidence, decisions, history), `lae-engineer` (keeping the code clean, reliable and maintainable, checked with the project's own tools through `lae quality`), `lae-study` (researching a solution and presenting it so you can decide) and `lae-workflows` (turning a job the project keeps needing into a workflow every coding app follows, once you approve it).
+The [four skills](docs/skills.md) support LAE setup and records: `lae-init`, `lae-draft`,
+`lae-record` and `lae-workflows`. Use any agent, skills, or plain Git to do the work.
+Existing projects keep their working agreements. No external skill package is required.
 
 ## Status
 
-**Pre-release (0.1).** The `lae` command, the six skills, the hooks and setup for Claude Code, Codex, Cursor and Antigravity, and the local web app are built and tested on Linux, macOS and Windows in CI (status rules, git safety, hooks, setup and removal for each host, the web server's protections, and every page, owner action and map interaction in a real browser). Real Claude Code and Codex sessions have used it on a sample project and on a complex research codebase (the first real-use trial); an independent review of that trial found what has to happen before people who don't code try it ([roadmap](docs/roadmap.md)).
+**Pre-release (0.1).** The `lae` command, the four skills, the hooks and setup for Claude Code, Codex, Cursor and Antigravity, and the local web app are built and tested on Linux, macOS and Windows in CI (status rules, git safety, hooks, setup and removal for each host, the web server's protections, and every page, owner action and map interaction in a real browser). Real Claude Code and Codex sessions have used it on a sample project and on a complex research codebase (the first real-use trial); an independent review of that trial found what has to happen before people who don't code try it ([roadmap](docs/roadmap.md)).
 
 The specification is in [docs/](docs/README.md). The [design prototype](docs/design/web-app-prototype.html) shows the app with a larger sample project.
 

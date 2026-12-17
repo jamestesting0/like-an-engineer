@@ -185,12 +185,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, b"Not found", "text/plain")
 
     def _download(self, store: Store, url) -> None:
-        from ..views import client_report, export_feature, guide_markdown, to_html
+        from ..views import client_report, export_feature, guide_html, guide_markdown, to_html
         q = parse_qs(url.query)
         if url.path == "/api/report.html":
             body, name = to_html("Progress report", client_report(store)["text"]), "progress-report.html"
         elif url.path == "/api/guide.html":
-            body, name = to_html("Project guide", guide_markdown(store)), "project-guide.html"
+            body, name = guide_html(guide_markdown(store)), "project-guide.html"
         else:
             key = url.path.rsplit("/", 1)[-1]
             version = int((q.get("v") or ["0"])[0]) or None
@@ -240,6 +240,11 @@ def fingerprint(store: Store) -> str:
         if path.is_file():
             st = path.stat()
             h.update(f"{path}:{st.st_mtime_ns}:{st.st_size}\n".encode())
+    try:
+        st = (store.p.local / "measurements.json").lstat()
+        h.update(f"measurements:{st.st_mtime_ns}:{st.st_size}".encode())
+    except OSError:
+        pass
     head = store.p.root / ".git" / "HEAD"
     if head.is_file():
         h.update(head.read_bytes())

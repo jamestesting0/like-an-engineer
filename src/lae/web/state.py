@@ -12,6 +12,7 @@ from ..paths import LaeError, git_snapshot, read_json, read_jsonl
 from ..records import Block, Doc, outside_fences, unquote_all
 from ..status import Engine, parse_confirmation
 from ..store import Store, is_client, listed
+from .measurements import measurements
 
 TYPE_LABELS = {"feature": "New feature", "quality-of-life": "Improvement", "bug-fix": "Bug fix", "performance": "Speed",
                "refactor": "Tidy-up", "migration": "Data change", "research": "Research", "experiment": "Experiment",
@@ -408,6 +409,19 @@ def from_label(source) -> str | None:
     return f"{label} ({where.strip()})" if where.strip() and kind in ("doc", "docs", "code") else label
 
 
+def decision_when(value) -> str | None:
+    """Keep actual offsets for chronological display; a bare date has no invented time."""
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    try:
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+            return datetime.fromisoformat(raw).date().isoformat()
+        return ids.parse_time(raw).isoformat(timespec="seconds")
+    except (ValueError, OverflowError):
+        return None
+
+
 def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str], inbox: list[Doc]) -> dict:
     m = doc.meta
     reason = m.get("reason") if isinstance(m.get("reason"), dict) else {"origin": "given", "text": str(m.get("reason") or "")}
@@ -417,21 +431,25 @@ def decision_state(doc: Doc, people: People, baseline: Baseline, slugs: set[str]
         # A reason written where its origin belongs (as `lae check` reports): show it as the reason given.
         origin, stated = "given", origin
     learned = m.get("learned_from")
-    when = m.get("decided_at") or m.get("created")
+    when = decision_when(m.get("decided_at") or m.get("created"))
     # A proposed decision is nobody's yet (model.md §9): it is the agent's recommendation, waiting for the owner.
     by = "proposed" if m.get("status") == "proposed" else m.get("decided_by") or "agent"
-    if by == "agent" and baseline.before(m.get("created") or m.get("decided_at")):
+    if by == "agent" and baseline.before(decision_when(m.get("created") or m.get("decided_at"))):
         by = "found"
     who = by if by in ("agent", "found", "proposed", "team", "unknown") else people.who(by)
     decided = {"proposed": "Your agent recommends this", "agent": "Agent decided", "found": "Found in the code",
                "team": "The team decided", "unknown": "Who decided wasn't recorded", "you": "You decided"}.get(who) \
         or f"{short_name((people.people.get(by) or {}).get('name', by))} decided"
+    if who == "found" and str(learned).startswith(("doc ", "docs ")):
+        decided = "From project docs"
+    elif who == "found" and str(learned).startswith(("git ", "history ")):
+        decided = "From project history"
     # `withdrawn: <time> <person> "<why>"`, as `studies.withdraw_decision` writes it.
     why, source = reason_source(first(doc.section("Why")) or stated or reason.get("text") or "")
     gone = re.match(r"^(\S+)\s+(\S+)\s*(.*)$", str(m.get("withdrawn") or ""))
     why_gone = unquote_all(gone.group(3)) if gone else []
     return {"id": m["id"], "iso": (local(when) or "")[:10], "at": local(when), "date": short(when) + (", before LAE" if learned and "history" in str(learned) else ""),
-            "learned": learned, "title": m.get("title"), "by": who, "decided": decided,
+            "when": when, "learned": learned, "title": m.get("title"), "by": who, "decided": decided,
             "reason": origin, "reasonBy": people.who(reason.get("by")) if origin == "study" else None,
             "withdrawn": {"date": short(gone.group(1)), "by": people.who(gone.group(2)), "why": why_gone[0] if why_gone else gone.group(3)}
             if gone and m.get("status") == "withdrawn" else None,
@@ -456,7 +474,7 @@ def runs_plain(runs: list[dict]) -> str | None:
     give each run's count (runs can repeat tests, so the counts aren't added up); otherwise each run's result."""
     if len(runs) < 2:
         return runs[0]["plain"] if runs else None
-    if all(r["exit"] == 0 and r["tests"] for r in runs):
+    if all(r["exit"] == 0 and r["tests"] and r.get("runner") and not r.get("unrun") for r in runs):
         counts = [str(r["tests"]) for r in runs]
         return f"{len(runs)} test runs passed: {', '.join(counts[:-1])} and {counts[-1]} automated tests"
     return "; ".join(r["plain"] for r in runs)
@@ -493,7 +511,8 @@ def code_files(commit) -> list[str]:
     return _CODE_FILES[commit.sha]
 
 
-def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str], dates: dict[str, str] | None = None) -> dict:
+def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str], dates: dict[str, str] | None = None,
+              known_decisions: set[str] | None = None) -> dict:
     m = doc.meta
     types = listed(m.get("type")) or ["feature"]
     is_incident = "incident" in types
@@ -507,6 +526,8 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str], dates: di
         shaped = {"id": r["id"], "covers": list(r.get("covers") or {}), "command": r.get("command"), "exit": r.get("exit"),
                   "plain": r.get("summary"), "tests": r.get("tests") or 0, "steps": next(iter((r.get("covers") or {}).values()), {}).get("steps") or [],
                   "out": None if is_incident else (output_of(store, r["id"]) or None), "on": r.get("on"), "runner": r.get("runner")}
+        if r.get("unrun"):
+            shaped["unrun"] = True
         if r.get("recheck"):
             recheck = shaped
         else:
@@ -534,6 +555,12 @@ def log_state(store: Store, engine: Engine, doc: Doc, slugs: set[str], dates: di
            "followUps": doc.section("Problems and follow-ups").strip() or None,
            "checkpoint": commit.sha[:7] if commit else None, "files": code_files(commit),
            "stamped": bool(m.get("stamp")), "flow": m.get("flow"), "image": m.get("image")}
+    if m.get("decisions"):
+        if known_decisions is None:
+            known_decisions = {d.meta["id"] for d in store.decisions}
+        ids = list(dict.fromkeys(d for d in listed(m["decisions"]) if d in known_decisions))
+        if ids:
+            out["decisions"] = ids
     if is_incident:
         out["incident"] = incident_state(store, doc)
     if recheck:
@@ -924,6 +951,14 @@ def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict
                      "steps": workflows.workflow_steps(load(wf.version_dir(v["version"]) / "workflow.md").section("Steps"))[0]}
                     for v in reversed(p["versions"])]
         inst = p["installed"]
+        latest = p["latest_approved"]
+        for v in versions:
+            try:
+                _, text, approval = workflows.approved_content(wf, v["version"])
+            except LaeError:
+                continue  # Keep the historical record visible; an incomplete or edited copy can't be exported.
+            v.update({"exportText": text, "binding": {**p["binding"],
+                       **{k: approval[k] for k in ("workflow", "skill")}} if p["status"] != "retired" else None})
         in_use = int(inst["version"]) if inst else 0
         gone = p["status"] in ("retired", "declined")
         # A proposal the owner set aside with Not now: still a version of its own, so the page keeps showing it (a
@@ -943,7 +978,7 @@ def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict
         words = p["status_words"]
         if aside and inst:
             words += f" · version {aside['version']} set aside"
-        elif taken_back and not inst:
+        elif taken_back and not inst and not latest:
             words = "Approval taken back"
         # Only an installed version is one the agent uses: a proposal would be, and anything else says what it's for.
         # While one is installed, the line under the title, the list and the cards say when that version applies
@@ -969,7 +1004,8 @@ def workflows_state(store: Store, people: People, inbox: list[Doc]) -> list[dict
             "statusWords": words, "notTried": p["not_tried"], "untried": p["untried"], "sentence": sentence,
             "learnedFrom": p["learned_from"], "checkedRuns": p["checked"].rstrip(".") + "." if p["checked"] else "",
             "installed": {"version": int(inst["version"]),
-                          "approved": f"{short(inst['at'])} by {people.who(inst.get('by'))}"} if inst else None,
+                          "approved": f"{short(inst.get('approved_at') or inst['at'])} by {people.who(inst.get('approved_by') or inst.get('by'))}"} if inst else None,
+            "latestApproved": latest or None,
             "waiting": {"version": p["waiting"]["version"], "at": local(p["waiting"].get("at")),
                         "date": short(p["waiting"].get("at"))} if p["waiting"] else None,
             "aside": aside, "takenBack": taken_back, "steps": p["steps"], "installedSteps": p["installed_steps"],
@@ -1190,7 +1226,7 @@ def history_events(store: Store, people: People) -> list[dict]:
 
     def add(kind: str, at, by: str, title: str, ref: str, detail: str = "") -> None:
         if at:
-            events.append({"kind": kind, "at": local(str(at)), "date": short(str(at)), "by": by,
+            events.append({"kind": kind, "at": local(str(at)), "when": exact(str(at)), "date": short(str(at)), "by": by,
                            "who": people.who(by) if by else None, "title": title, "ref": ref, "detail": detail})
     for f in store.features:
         for kind, word in (("spec", "spec-agreed"), ("plan", "plan-approved")):
@@ -1241,7 +1277,9 @@ def _build(store: Store) -> dict:
     # Every history entry's commit dates in one git run (one each took 15 ms, and an adopted project has dozens).
     dates = gitops.commit_dates(store.p.root, [sha for d in store.log if d.meta.get("origin") == "history"
                                                for sha in named_commits(history_text(d))])
-    log = sorted((log_state(store, engine, d, slugs, dates) for d in store.log), key=lambda x: x["date"] or "", reverse=True)
+    known_decisions = {d["id"] for d in decisions}
+    log = sorted((log_state(store, engine, d, slugs, dates, known_decisions) for d in store.log),
+                 key=lambda x: x["date"] or "", reverse=True)
     releases = [entry for entry in log if entry.get("release")]
     live = None
     if releases:
@@ -1271,6 +1309,7 @@ def _build(store: Store) -> dict:
                      "remote": bool(gitops.git(store.p.root, "remote", check=False, steady="config").strip()),
                      "places": settings.get("places") or [], "originals": settings["privacy"].get("raw_sources", "local")},
         "live": live,
+        "measurements": measurements(store.p.local),
         "reports": [{"date": local(d.meta.get("sent")), "to": people.name(d.meta.get("to")).capitalize(), "via": d.meta.get("via"),
                      "version": d.meta.get("version") or "—"} for d in store.reports],
         "report": report_state(store) if any(is_client(p) for p in store.people().values()) else None,

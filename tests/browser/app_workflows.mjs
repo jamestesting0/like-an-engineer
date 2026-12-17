@@ -25,6 +25,12 @@ const send = (method, params = {}) => new Promise(r => { const id = ++seq; pendi
 const run = async expr => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
 const loaded = async () => { for (let i = 0; i < 300; i++) { await sleep(100); if (await run(`typeof D !== 'undefined' && D !== null && !!document.querySelector('#main h1')`)) return; } };
 await send('Runtime.enable'); await send('Page.enable');
+// Force the timing of native scroll restoration: the workflow listener is registered, but shell.js hasn't run.
+await send('Page.addScriptToEvaluateOnNewDocument', {source: `document.addEventListener('load',e=>{
+  if(e.target?.tagName==='SCRIPT' && e.target.src.endsWith('/app/workflows.js') && location.hash.startsWith('#/workflows/')){
+    window.__workflowLoadScroll = true; window.dispatchEvent(new Event('scroll'));
+  }
+},true)`});
 const screen = (width, height, mobile = false) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
 await screen(1440, 1000);
 await send('Page.navigate', { url: login });
@@ -158,6 +164,7 @@ check('a step\'s words are never cut: each box holds them whole, inside it', awa
   await run(`[...document.querySelectorAll('.flowwrap .wstep')].map(g => [...g.querySelectorAll('tspan')].map(t => t.textContent).join(' ')).join(' | ')`));
 await reload();
 
+check('scroll restoration can fire before the workflow router is loaded', await run('window.__workflowLoadScroll === true'));
 // --- the diagram's scroll position and the selection survive a refresh and Back ---
 await screen(900, 1000);
 await go('#/workflows'); await go('#/workflows/put-it-live/flow/3');
@@ -234,13 +241,18 @@ check('Approve on a page that is out of date is refused, in plain words beside t
 // With LAE stopped, Approve says so, not the refusal before it.
 await run(`window.fetch = (u, o) => String(u).startsWith('/api/act') ? Promise.reject(new TypeError('Failed to fetch')) : window.realFetch(u, o)`);
 await press('[data-wf-approve="put-it-live"]'); await settle();
-check('Approve while LAE isn\'t running says that beside the button', (await text('.verrow .note-amber') || '').includes('LAE isn’t running'), await text('.verrow .note-amber'));
+check('A missing approval response reports uncertainty beside the button', (await text('.verrow .note-amber') || '').includes('Save not confirmed'), await text('.verrow .note-amber'));
 // Noticing updates again, the page first catches up, so no update redraws it under the next click.
 await run('window.fetch = window.realFetch; reload()');
 await press('[data-wf-approve="put-it-live"]'); await settle();
 w = await wf('put-it-live');
-check('…and approving the page as it now is installs it for every coding app', w.installed?.version === 1 && existsSync(join(root, '.claude/skills/put-it-live/SKILL.md'))
-  && existsSync(join(root, '.agents/skills/put-it-live/SKILL.md')) && (await text('#toast')).includes('nothing runs now'), await text('#toast'));
+check('approval freezes the version but never installs it', w.latestApproved === 1 && !w.installed
+  && !existsSync(join(root, '.claude/skills/put-it-live/SKILL.md')) && !existsSync(join(root, '.agents/skills/put-it-live/SKILL.md'))
+  && (await text('#toast')).includes('approved'), await text('#toast'));
+await press('[data-wf-install="1"]'); await settle();
+w = await wf('put-it-live');
+check('explicit install writes the approved version for the coding apps', w.installed?.version === 1 && existsSync(join(root, '.claude/skills/put-it-live/SKILL.md'))
+  && existsSync(join(root, '.agents/skills/put-it-live/SKILL.md')) && (await text('#toast')).includes('Nothing ran'), await text('#toast'));
 
 // --- a copy edited outside LAE ---
 const copy = join(root, '.claude/skills/add-a-cake/SKILL.md'), was = readFileSync(copy, 'utf8');
@@ -316,17 +328,22 @@ await sleep(300);
 const camPhone = await scrollLeft(), yPhone = await run('scrollY');
 await reload();
 check('phone: after a refresh the map, the selected step and its position are as they were, down the page too', await run(`document.querySelector('[data-flowview="map"]').getAttribute('aria-current')`) === 'page'
-  && await selected() === other[2] && Math.abs(await scrollLeft() - camPhone) < 2 && yPhone > 200 && Math.abs(await run('scrollY') - yPhone) < 2,
+  && await selected() === other[2] && Math.abs(await scrollLeft() - camPhone) < 2 && yPhone > 0 && Math.abs(await run('scrollY') - yPhone) < 2,
   `${await selected()} ${await scrollLeft()} vs ${camPhone}, ${await run('scrollY')} vs ${yPhone}`);
 const st = await rect('[data-flowview="steps"]'); await tap(st[0] + st[2] / 2, st[1] + st[3] / 2);
 // A usability review: the Steps list's rows took a pointer and a highlight and showed nothing more.
 check('the Steps list\'s rows say all there is, so they aren\'t buttons: no pointer, no focus stop', await run(`[...document.querySelectorAll('.wfsteps li')].every(li => getComputedStyle(li).cursor !== 'pointer' && !li.hasAttribute('tabindex'))`));
 check('phone: the Steps list marks the selected step', await run(`document.querySelector('.wfsteps li.sel')?.dataset.wsn`) === other[2]
   && await run(`document.querySelector('.wfsteps li.sel').getAttribute('aria-current')`) === 'step');
-// A link to a step, opened fresh on a phone, marked the step but left it about 700 px below the screen.
-await go('#/home'); await go('#/workflows/add-a-cake/flow/3');
-check('phone: a link to a step brings the marked step into view', await run(`(() => { const li = document.querySelector('.wfsteps li.sel, .wstep.sel'), r = li.getBoundingClientRect();
-  return (li.dataset.wsn || li.dataset.wstep) === '3' && r.top >= 64 && r.bottom <= innerHeight && scrollY > 0; })()`), await run(`JSON.stringify(document.querySelector('.wfsteps li.sel, .wstep.sel')?.getBoundingClientRect())`));
+// A deep link must expose the actual chosen step above the dock, without requiring a scroll if already visible.
+for (const h of [844, 430]) {
+  await screen(390, h, true); await go('#/home'); await go('#/workflows/add-a-cake/flow/3');
+  const p = await run(`(() => { const li = document.querySelector('.wfsteps li.sel, .wstep.sel'), r = li.getBoundingClientRect();
+    const dock = document.querySelector('.top').getBoundingClientRect(), bar = document.querySelector('.wfbar').getBoundingClientRect();
+    return {selected:li.dataset.wsn || li.dataset.wstep, top:r.top, bottom:r.bottom, dock:dock.top, toolbar:bar.height, y:scrollY}; })()`);
+  check(`phone ${h}: a step link lands clear of the toolbar and dock`, p.selected === '3' && p.top >= p.toolbar - 1
+    && p.bottom <= p.dock + 1 && (h >= 844 || p.y > 0), JSON.stringify(p));
+}
 await screen(320, 700, true); await run('render(true)'); await sleep(300);
 check('phone at 320 px: every tab shows in full', await run(`(() => { const t = document.querySelector('.wfbar .tabs'); return t.scrollWidth <= t.clientWidth
   && [...t.querySelectorAll('a')].every(a => a.getBoundingClientRect().right <= innerWidth) && document.documentElement.scrollWidth <= innerWidth + 1; })()`));

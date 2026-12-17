@@ -41,8 +41,8 @@ function vFeatures(sub){
       .map(([k, title, test, collapsed, compact]) => { const fs = rest.filter(f => !used.has(f) && test(f)); fs.forEach(f => used.add(f)); return fs.length ? groupBox('feat:' + k, title, countBadge(fs.length, 'feature'), `<ul class="list">${fs.map(f => featRow(f, compact)).join('')}</ul>`, collapsed) : ''; }).join('')}</div>`; }
   return `<div class="page">
   <div class="head"><h1>Features</h1>${sub === 'new' ? '' : `<a class="btn" href="#/features/new">Add idea</a>`}</div>
-  ${sub === 'new' ? `<form class="panel" style="padding:18px 20px;margin-bottom:22px" id="idea-form" novalidate><label class="lbl" for="idea">Your idea</label><textarea id="idea" rows="3" placeholder="e.g. Send people a text message an hour before class"></textarea>
-    <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save idea</button><a class="btn quiet" href="#/features">Cancel</a><span class="small muted">Your agent drafts requirements and questions from it.</span></div></form>` : ''}
+  ${sub === 'new' ? `<form class="panel" style="padding:18px 20px;margin-bottom:22px" id="idea-form" novalidate><label class="lbl" for="idea">Your idea</label><textarea id="idea" rows="3"${UI.ideaUncertain || UI.savingIdea ? ' readonly' : ''} placeholder="e.g. Send people a text message an hour before class"></textarea>
+    <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">${UI.ideaUncertain ? 'Retry save' : 'Save idea'}</button>${UI.ideaUncertain ? '<a class="btn quiet" href="#/features" data-check-idea>Check Features</a><span class="small muted" role="status">Save not confirmed. Retrying won’t add a second idea.</span>' : '<a class="btn quiet" href="#/features" data-discard>Cancel</a>'}</div></form>` : ''}
   ${tabBar('Feature views', [['list', '#/features', 'By feature'], ['all', '#/features/all', 'All requirements']], view)}
   ${view === 'all' ? reqTable() : `<div class="stack">${notes}${list}${before.length ? builtBeforeBox(before) : ''}</div>`}
 </div>`;

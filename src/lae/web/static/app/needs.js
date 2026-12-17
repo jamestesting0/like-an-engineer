@@ -15,7 +15,7 @@ function needRow(it, grouped){
     const more = [shown.length > 1 && `<button class="btn small" type="button" data-ackall="${shown.map(x => esc(x.id)).join(' ')}" aria-label="All ${shown.length} correct">All correct</button>`,
       !all && action('Show more', { aria: `Show ${it.list.length - shown.length} more`, attrs: 'data-ackmore="1"' })].filter(Boolean).join('');
     const answer = x => `<span class="actions">${UI.ackConfirm === x.id
-      ? `<span class="small">${rich(withdrawQuestion(x))}</span>${action(x.kind === 'workflow-approve' ? 'Take back' : 'Withdraw', { attrs: `data-ackno-sure="${esc(x.id)}"` })}<button class="btn quiet small" type="button" data-ackno-cancel="1">Cancel</button>`
+      ? `<span class="small">${rich(withdrawQuestion(x))}</span>${action(x.kind.startsWith('workflow-') ? 'Take back' : 'Withdraw', { attrs: `data-ackno-sure="${esc(x.id)}"` })}<button class="btn quiet small" type="button" data-ackno-cancel="1">Cancel</button>`
       : `<span class="pair"><button class="btn small" type="button" data-ackyes="${esc(x.id)}" aria-label="Right: ${esc(bare(x.text))}">Right</button><button class="btn small" type="button" data-ackno="${esc(x.id)}" aria-label="Not right: ${esc(bare(x.text))}">Not right</button></span>`}</span>`;
     // One reply often settles several things at once: its words show once, with what it settled under them.
     const groups = []; shown.forEach(x => { const k = x.quote ? [x.who, x.quote, x.how].join('\n') : x.id, g = groups.find(y => y.k === k); if (g) g.xs.push(x); else groups.push({k, xs:[x]}); });
@@ -60,7 +60,11 @@ const NEED_VERB = {question:'Answer', client:'Open', plan:'Review', agree:'Revie
   read:'Read', retry:'Try it', try:'Try it', trygroup:'Try them', blocked:'Unblock', flows:'Check', procs:'Check', ack:'Check', learned:'Check', playbook:'Review', reasons:'Add reasons'};
 // Saying a recorded agreement or approval wasn't given withdraws that version, so the page asks first.
 function withdrawQuestion(x){
-  if (x.kind === 'workflow-approve') { const [id, v] = x.ref.split('@v'); return `Take back your approval of ${wfOf(id)?.title || id}, version ${v}? Your agent stops using that version.`; }
+  if (x.kind === 'workflow-approve' || x.kind === 'workflow-install') {
+    const [id, v] = x.ref.split('@v'), w = wfOf(id), name = w?.title || id;
+    if (x.kind === 'workflow-install') return `Take back the installation of ${name}, version ${v}? Its approval stays.`;
+    return `Take back your approval of ${name}, version ${v}?${w?.installed?.version === +v ? ' LAE will also try to undo that installation.' : ''}`;
+  }
   const [key, kind, n] = (x.ref || '').split(':'), f = D.features.find(y => y.key === key), p = D.plans.find(y => y.key === key), fl = D.flows.find(y => y.id === key);
   if (kind === 'spec') return `Withdraw the agreement to ${f ? f.title : key}, version ${n}?`;
   return `Withdraw the approval of ${kind === 'plan' ? (p && p.feature ? `the plan for ${feat(p.feature).title}` : p ? p.title : key) : fl ? fl.title : key}, version ${n}?`;
@@ -77,7 +81,7 @@ function qCard({q, f}, need, compact, grouped, inFeature){
   }
   return `<article class="qcard" id="${q.id}" ${need ? `data-need="question" data-card="question:${q.id}"` : ''}>${head}
     ${q.conflictShown ? `<p class="note-amber" style="display:block;margin:10px 0" role="status">This changed since you opened it: ${rich(q.latest)}. Your answer is kept below; save again to use it.</p>` : ''}
-    <form data-q="${q.id}"><fieldset style="border:0;padding:0;margin:0"><legend class="sr">${q.for==='client' ? `${esc(D.project.client)}’s answer` : 'Your answer'}</legend>
+    <form data-q="${q.id}" data-subject="${esc(JSON.stringify([q.forSlug, q.text, q.options]))}"><fieldset style="border:0;padding:0;margin:0"><legend class="sr">${q.for==='client' ? `${esc(D.project.client)}’s answer` : 'Your answer'}</legend>
       <div class="opts">${q.options.map(o => `<label class="opt"><input type="radio" name="a-${q.id}" value="${esc(o.v)}" ${o.rec && q.for !== 'client' ? 'checked' : ''}><span><b>${rich(o.v)}</b>${o.rec ? '<span class="small muted rec">· recommended</span>' : ''}<span class="c">${rich(o.c)}</span></span></label>`).join('')}
         <label class="opt"><input type="radio" name="a-${q.id}" value="__own"><span><b>Something else</b></span></label></div>
       <div class="own"><label class="lbl" for="own-${q.id}">Answer in your own words</label><input type="text" id="own-${q.id}" placeholder="e.g. 90 minutes, but never after 9 pm"></div></fieldset>
@@ -98,6 +102,7 @@ function vNeeds(){
   const reviewsOpen = UI.acksAll || UI.ackConfirm || (UI.openGroups['needs:review'] ?? optionalOnly);
   const reviews = review.length ? `<details class="panel group" data-keep="needs:review" id="h-r-box" ${reviewsOpen ? 'open' : ''}><summary class="panel-h"><h2 id="h-r">Reviews when you have time ${countBadge(review.length, 'review')}</h2>${icon('chev','i chev')}</summary><ul class="list">${review.map(it => needRow(it, true)).join('')}</ul></details>` : '';
   return `<div class="page"><div class="head"><h1>Needs you</h1></div>
+  ${!n.length && !answered.length && !UI.deferred.size ? emptyCard('Nothing needs you right now.') : ''}
   ${UI.deferred.size ? `<p class="small soft" style="margin:-8px 0 16px">${plural(UI.deferred.size, 'thing')} put off until the next release ${action('Show again', { attrs: 'data-undefer="1"' })}</p>` : ''}<div class="stack">
     ${panel('h-b', 'Waiting on you', blocked)}
     ${own.length ? `<section class="panel qgroup" aria-labelledby="h-q">${cardHead('Questions for you', '', 'h-q')}${own.map((x, i) => qCard(x, true, own.length > 3 && i >= 3, true)).join('')}</section>` : ''}

@@ -1,6 +1,6 @@
 ---
 name: lae-init
-description: Set up, reconnect, repair, upgrade or remove Like an Engineer (LAE) in the current project, including the project playbook that teaches every agent the codebase's conventions. For a new project, write the brief with the owner and choose settings. For an existing project, learn it first - survey the code, map how it works, distill git history and past agent sessions into requirements, decisions, history and house rules, check what works, and list risks - all honestly labelled. Use when the user asks to set up, add, adopt, reconnect, repair, update or remove LAE (Like an Engineer), opens an LAE project on a new computer, or wants LAE to understand an existing project.
+description: "Set up, reconnect, repair or remove Like an Engineer (LAE), or populate the project's LAE guide and map. Use only for an LAE setup or adoption request, not to initialize projects in general."
 ---
 
 # LAE setup
@@ -13,7 +13,20 @@ Read `references/shared-rules.md` first. Pick the mode:
 | LAE on a new computer, or records already here | reconnect | step 3 below |
 | "Update LAE", "Remove LAE" | lifecycle | `references/lifecycle.md` |
 
-## Setup
+## New workspaces
+
+Set up LAE itself: run `lae doctor --repo`, then `lae init --dry-run` and explain what will
+change. Run `lae init` in the repository the user chose. The `workspace_mode: records`
+setting adds a brief and references for recording work, not a workflow for doing it.
+Fill in facts already known. Open `lae open` when the user wants the workspace view.
+If they ask to build the map or adopt existing records, use the relevant parts of
+`references/adopt.md`. Don't require a full adoption, plan, test run or checkpoint to
+finish setup. Leave optional backup and host permission settings unchanged unless asked.
+
+## Existing workspaces
+
+If a workspace is already in records mode, reconnect with `lae init` and `lae doctor --repo`.
+The steps below are for projects already using the older LAE working agreement.
 
 1. **Tools.** Run `lae doctor --repo`. If `lae` isn't found, follow the repository's `INSTALL.md` (the one-time bootstrap); if that fails, stop and say so plainly. Before step 4 it notes that LAE isn't set up here yet; that's expected.
 2. **Git.** Checkpoints are git commits.

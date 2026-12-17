@@ -331,7 +331,10 @@ const LINT = String.raw`(() => { ${INSET} ${MARKERS} const BUTTON_WORDS_OK = [${
   const selected = [...app.querySelectorAll('a[aria-current=page], a[aria-current=true], [aria-current=step], [aria-pressed=true], [aria-selected=true], .segc label:has(:checked)')]
     .filter(el => vis(el) && shown(el) && !diagram(el) && !el.closest('.crumbs, .crumb'));
   for (const el of selected) { const s = getComputedStyle(el);
-    if (SEL === 'rgba(0, 0, 0, 0)' || s.backgroundColor !== SEL || s.color !== INK || (+s.fontWeight < 600 && !el.matches('.fl-step, .wfsteps li'))) add('selection', el, 'selected as ' + s.backgroundColor + ' / ' + s.color + ' / ' + s.fontWeight + ', not the selection token (' + SEL + ')'); }
+    const wholeRow = el.matches('.perf-row, .mct') && el.closest('.list') ? el.closest('li') : null;
+    const paint = wholeRow ? getComputedStyle(wholeRow,'::before') : s;
+    if (wholeRow && (!wholeRow.classList.contains('sel') || [paint.left,paint.right,paint.top,paint.bottom].some(side => side !== '0px') || s.boxShadow !== 'none')) add('selection-surface', el, 'highlight must cover the padded row and its chevron without an inner stripe');
+    if (SEL === 'rgba(0, 0, 0, 0)' || paint.backgroundColor !== SEL || s.color !== INK || (+s.fontWeight < 600 && !el.matches('.fl-step, .wfsteps li'))) add('selection', el, 'selected as ' + s.backgroundColor + ' / ' + s.color + ' / ' + s.fontWeight + ', not the selection token (' + SEL + ')'); }
 
   // A selected box on a diagram (a map part of any kind, a workflow's step) has the same fill.
   for (const b of document.querySelectorAll('.mbox.sel')) if (vis(b) && getComputedStyle(b).backgroundColor !== SEL) add('selection', b, 'a selected map box as ' + getComputedStyle(b).backgroundColor + ', not the selection token');
@@ -683,7 +686,7 @@ for (const w of [1440, 390]) {
   // Skip to content focuses the page, leaves the address as it was, and clears the logo when it shows.
   {
     await visit('#/home');
-    const bad = await run(`(() => { const s = document.querySelector('.skip'); s.focus(); const r = s.getBoundingClientRect(), logo = document.querySelector(window.innerWidth < 761 ? '.top strong' : '.brand').getBoundingClientRect();
+    const bad = await run(`(() => { const s = document.querySelector('.skip'); s.focus(); const r = s.getBoundingClientRect(), logo = document.querySelector(matchMedia(PHONE).matches ? '.top' : '.brand').getBoundingClientRect();
       return r.right > logo.left && r.left < logo.right && r.bottom > logo.top && r.top < logo.bottom ? 'it covers the logo' : ''; })()`);
     for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
     await settle();

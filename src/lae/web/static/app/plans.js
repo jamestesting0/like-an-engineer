@@ -4,7 +4,8 @@
 
 // `f`: shown on its feature's page, which names it, so the plan's title ("Order a cake: how we'll build it") isn't repeated.
 function planBody(p, top, f){
-  const decs = (p.decisions||[]).map(id => D.decisions.find(d => d.id === id));
+  const decs = (p.decisions||[]).map(id => D.decisions.find(d => d.id === id)).filter(Boolean);
+  const risks = (D.guide?.health || []).filter(([, , next, detail]) => next === p.key && detail);
   // One version row says each fact once: which version, its state, and the action on it (web-app.md, Plans).
   // A change ready to approve heads its row as the next version, beside full-size buttons; there the button names the
   // version it withdraws.
@@ -15,13 +16,14 @@ function planBody(p, top, f){
     ? `<div class="verrow"><span>${p.changedSince ? `<strong>Version ${p.version}</strong> <span class="soft">· approved ${esc(p.approved)} · changed since; before you can approve the change, your agent still has to add ${esc(p.missing.join(', '))}</span>` : `<strong>Being written</strong> <span class="soft">· your agent still has to add ${esc(p.missing.join(', '))}</span>`}</span><span class="actions">${withdraw}${chip('Waiting for agent')}</span>${asked}</div>`
     : p.status === 'waiting'
     ? `<div class="verrow"><span><strong>Version ${p.next}</strong> <span class="soft">· ${p.changedSince ? `changed since version ${p.changedSince}, approved ${esc(p.approved)}` : `written ${esc(p.drafted)} by your agent`} · not approved yet${p.costShort ? ` · Cost: ${esc(p.costShort)}` : ''}</span></span><span class="actions">${withdraw}<button class="btn" type="button" data-changes="${p.key}">Request changes</button><button class="btn primary" type="button" data-approve="${p.key}" aria-label="Approve version ${p.next}">Approve</button></span>${asked}
-       <form data-changes-form="${p.key}" hidden novalidate style="flex-basis:100%;max-width:640px"><label class="lbl" for="c-${p.key}">What should change?</label><textarea id="c-${p.key}" rows="3"></textarea><div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Save request</button></div></form></div>`
+       <form data-changes-form="${p.key}" hidden novalidate style="flex-basis:100%;max-width:640px"><label class="lbl" for="c-${p.key}">What should change?</label><textarea id="c-${p.key}" rows="3"></textarea><div class="actions" style="margin-top:10px"><button class="btn primary small" type="submit">Save request</button><span class="small soft">Approving instead discards this draft.</span></div></form></div>`
     : `<div class="verrow"><span><strong>Version ${p.version}</strong> <span class="soft">· approved ${esc(p.approved)}</span></span>${withdraw ? `<span class="actions">${withdraw}</span>` : ''}${asked}</div>`;
   // On the feature's own page the feature needs no naming; the Plans page links to it. A kind is muted text, not a pill.
   const kind = !top ? '' : p.system ? `<p class="kind">System plan · ${p.comp ? `<a href="${partHref(p.comp)}">${esc(p.scope)}</a>` : esc(p.scope)}</p>` : `<p class="kind">Feature plan · <a href="#/features/${p.feature}">${rich(feat(p.feature).title)}</a></p>`;
   return `<section class="panel">${ver}<div class="detail">
       ${kind}${top || f ? '' : `<h2 style="margin-top:0">${rich(p.title)}</h2>`}
       <section style="margin-top:8px;max-width:70ch">${richBlock(p.inShort || p.summary)}</section>
+      ${risks.map(([, title, , detail]) => disclosure(rich(title), `<p class="small soft">${fileRefs(detail)}</p>`, 'more', JSON.stringify(['plan-risk', p.key, title]))).join('')}
       ${p.users.length ? `<section><h3>What will change for the people who use it</h3><ul style="margin:0;padding-left:18px">${p.users.map(u => `<li>${rich(u)}</li>`).join('')}</ul></section>` : ''}
       ${p.cost && !(p.status === 'waiting' && p.cost === p.costShort) ? `<section><h3>Cost</h3>${richBlock(p.cost)}</section>` : ''}
       <section><h3>Steps</h3><ol class="steps">${p.steps.map(s => { const [l,t] = stepStatus(s); return `<li><span><strong style="font-weight:600">${rich(s.title)}</strong><br><span class="small soft">${s.covers.length ? 'Covers ' + s.covers.map(reqLink).join(', ') : 'Preparation'}</span></span>${chip(l, t)}</li>`; }).join('')}</ol></section>

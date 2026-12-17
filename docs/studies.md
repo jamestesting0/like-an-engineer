@@ -1,6 +1,6 @@
 # Studies: the agent researches a question and shows its answer
 
-When a project needs a solution (which payment provider, how to keep the data, whether to rewrite something, which model to train), the agent researches it the way a careful engineer would and lays the answer out so a person who doesn't code can follow it, question it and decide. That is a **study**. The `lae-study` skill holds the method; this page holds the record, the page and the rules LAE checks.
+When a project needs a solution (which payment provider, how to keep the data, whether to rewrite something, which model to train), the agent researches it the way a careful engineer would and lays the answer out so a person who doesn't code can follow it, question it and decide. That is a **study**. Use any research method. This page specifies the record, the view and the rules LAE checks.
 
 After reading a study, the owner should be able to:
 1. say the recommendation and one thing it gives up, in their own words;
@@ -21,7 +21,7 @@ No study when:
 - **it's really a what/why question:** it's asked as a question; a study that needs the answer waits on it (`depends_on`);
 - **the records already answer it:** a house rule, an accepted decision, or an agreed requirement;
 - **there's an established, boring answer that's cheap to undo:** the agent decides and records it if it lasts;
-- **it's a diagnosis** ("why is it slow?"): `lae-engineer` measures first; it becomes a study only when the fix is a real choice;
+- **it's a diagnosis** ("why is it slow?"): measure first; it becomes a study only when the fix is a real choice;
 - **it's a rewrite question:** the default is change in small steps; a study only when the owner wants the case made.
 
 A study is warranted for a recurring fee or contract, personal data or money leaving the project, a change to how data is stored or lock-in, trade-offs the owner must weigh against their own priorities, or when the owner or client asked to understand.
@@ -43,7 +43,7 @@ A study is warranted for a recurring fee or contract, personal data or money lea
 | **Standard** | Money, a new dependency or service, or the owner asked | About 10 sources, a search for evidence against the favourite, a health check of any new dependency, at most one small try-out | A study, adopted by the owner |
 | **Deep** | Hard to undo: how data is stored, personal data or money leaving, a contract, lock-in, a rewrite; or very uncertain | All of the method, a measurement of the deciding unknown, a fresh reviewer, volatile facts re-checked at adoption | A study, adopted by the owner |
 
-The agent tells the owner in one line what it's researching and roughly when the answer comes. The method itself is in the `lae-study` skill.
+The agent tells the owner in one line what it's researching and roughly when the answer comes. To save the finished evidence, use the studies reference in `lae-record`.
 
 ## 4. What a study contains
 

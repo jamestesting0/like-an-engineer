@@ -5,6 +5,8 @@
 
 /* ===== State: one document from the local server (D33) ===== */
 let D = null;
+// Browser scroll restoration can fire between the workflow script and the router script on a reload.
+let lastRoute = '', lastHash = '';
 const STATE = null;
 
 /* ===== Derived status ===== */
@@ -173,6 +175,21 @@ function guideBlock(s){
     return `<div class="lrow"><dt>${rich(r.label)}</dt><dd><p class="rb">${rich(first)}</p>${rest ? `${disclosure('Details', richBlock(rest))}` : ''}</dd></div>`; };
   return `${richBlock(lead.join('\n'))}<dl class="lrows rb">${rows.map(row).join('')}</dl>`;
 }
+// Link only an exact file already available in Files. A prose mention must not create a remote URL.
+const fileAddress = file => `#/map/files/open/${encodeURIComponent(file)}`;
+function mappedFile(file) {
+  if (!DC.has('knownFiles')) DC.set('knownFiles', new Set([
+    ...Object.values(D.comps).flatMap(c => c.files), ...(D.mapFiles?.unmapped || [])
+  ]));
+  return DC.get('knownFiles').has(file);
+}
+function fileRefs(s) {
+  return fileCode(s).split(/(`[^`\n]+`)/).map((token, i) => {
+    if (!(i % 2)) return rich(token);
+    const file = token.slice(1, -1);
+    return mappedFile(file) ? `<a href="${fileAddress(file)}">${rich(token)}</a>` : rich(token);
+  }).join('');
+}
 // A file named in an agent's sentence (docs/architecture.md, AGENTS.md) shows as code, as the owner sees paths elsewhere.
 const fileCode = s => String(s ?? '').split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? p : p.replace(/(^|[\s(])((?:[\w.-]+\/)*[\w-]+\.(?:md|py|js|mjs|ts|json|ya?ml|toml|txt|sh|html|css|cfg|ini))(?=$|[\s),;:]|\.(?:\s|$))/g, '$1`$2`')).join('');
 // The agent writes the guide's sections in the project's brief; on this page the brief is the guide.
@@ -194,10 +211,22 @@ const when = iso => ['today','yesterday'].includes(ago(iso)) ? ago(iso) : `${fmt
 const onText = o => o === 'live' ? ' · on the live version' : o === 'local' ? ' · on your computer' : '';
 const waitText = iso => !iso || (NOW - Date.parse(iso)) < 3 * 864e5 ? '' : ` · waiting ${ago(iso).replace(' ago', '')}`;
 const ymdOf = t => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+// Normalize an explicit instant for display and day/month grouping without changing the saved record.
+function readerTime(when) {
+  if (!when) return '';
+  if (/^\d{4}-\d\d-\d\d$/.test(when)) return when;
+  const t = new Date(when);
+  if (!Number.isFinite(t.getTime())) return '';
+  const clock = [t.getHours(),t.getMinutes(),t.getSeconds()].map(x=>String(x).padStart(2,'0')).join(':');
+  return ymdOf(t)+'T'+clock;
+}
+const historyTime = r => readerTime(r.when ?? r.at ?? r.date);
+const monthOfWork = r => historyTime(r).slice(0,7);
 const fmtDay = d => { const y = String(new Date(NOW).getFullYear()), day = new Date(d + 'T12:00'), short = day.toLocaleDateString('en-GB', d.startsWith(y) ? {day:'numeric',month:'long'} : {day:'numeric',month:'long',year:'numeric'});
   return `${d === ymdOf(new Date(NOW)) ? 'Today' : d === ymdOf(new Date(NOW - 864e5)) ? 'Yesterday' : day.toLocaleDateString('en-GB', {weekday:'long'})}, ${short}`; };
 // Below 1080 px a list and its selected record stack in one column (the CSS breakpoint for .ld and .mapgrid).
 const single = () => matchMedia('(max-width: 1080px)').matches;
+const PHONE = '(max-width: 760px), (max-height: 500px) and (pointer:coarse)';
 const feat = slug => D.features.find(f => f.slug === slug);
 const featOfId = id => D.features.find(f => id.startsWith(f.key + '-'));
 const reqLink = id => { const f = featOfId(id); return f ? `<a class="id" href="#/features/${f.slug}/req/${id}">${id}</a>` : esc(id); };
@@ -240,7 +269,8 @@ function needs(){
   const cq = q.filter(x => x.q.for === 'client'); if (cq.length) items.push({kind:'client', qs:cq});
   const open = D.adoption ? D.adoption.learned.filter(l => l.state === 'open').length : 0; if (open) items.push({kind:'learned', n:open});
   // An approval that installed something comes first: the others only record what was said.
-  const ack = (D.acks || []).slice().sort((a, b) => (b.kind === 'workflow-approve') - (a.kind === 'workflow-approve'));
+  const workflowReceipt = kind => kind === 'workflow-approve' || kind === 'workflow-install';
+  const ack = (D.acks || []).slice().sort((a, b) => workflowReceipt(b.kind) - workflowReceipt(a.kind));
   if (ack.length) items.push({kind:'ack', list:ack, since:D.acks.map(a => a.at).sort()[0]});
   const pb = D.playbook ? D.playbook.proposals.filter(p => p.state === 'open') : []; if (pb.length) items.push({kind:'playbook', n:pb.length, since:pb[0].when});
   if (missingReasons().length) items.push({kind:'reasons', n:missingReasons().length});
@@ -257,7 +287,7 @@ const UI = {
     history:{q:'', sort:'date', dir:'desc'},
     incidents:{q:'', sort:'date', dir:'desc', status:'all'},
     flows:{q:'', sort:'title', dir:'asc', group:'all'},
-    decisions:{q:'', sort:'date', dir:'desc', reason:'all', by:'all', feature:'all'},
+    decisions:{q:'', sort:'date', dir:'desc', status:'all', month:'all', reason:'all', by:'all', feature:'all'},
     reqs:{q:'', sort:'id', dir:'asc', status:'all', feature:'all', agreement:'all'}
   },
   flowLimit:FLOWS_PER_PAGE, visit:false, since:null, sent:null, ackConfirm:null, cam:{}, mapSel:{}, mapView:matchMedia('(max-width: 599px)').matches ? 'list' : 'canvas', deferred:new Set(), studyStep:{}, studyAll:{}, studyPick:{}, studyAside:null, decNot:null, openReqs:new Set(), drafts:{}, mapActive:false, undoOpen:null,
@@ -267,11 +297,95 @@ const UI = {
 const STUDYKEEP = 'lae-studies';
 try { const kept = JSON.parse(sessionStorage.getItem(STUDYKEEP) || '{}'); UI.studyStep = kept.step || {}; UI.studyAll = kept.all || {}; } catch {}
 const studyKeep = () => { try { sessionStorage.setItem(STUDYKEEP, JSON.stringify({step:UI.studyStep, all:UI.studyAll})); } catch {} };
-function formKey(f){ return f.dataset.q ? 'q:' + f.dataset.q : f.dataset.problem ? 'p:' + f.dataset.problem : f.dataset.changesForm ? 'c:' + f.dataset.changesForm : f.dataset.worksForm ? 'w:' + f.dataset.worksForm : f.dataset.agree ? 'a:' + f.dataset.agree : f.id ? 'id:' + f.id : null; }
-// A form just saved (`data-saved`) starts fresh: its text is in the records now, and an open one closes.
-function saveDrafts(){ document.querySelectorAll('#main form').forEach(f => { const k = formKey(f); if (!k || f.dataset.saved) return; const v = {}; f.querySelectorAll('input:not([type=file]),textarea,select').forEach((el, i) => { v[i] = el.type === 'radio' || el.type === 'checkbox' ? el.checked : el.value; }); v.hidden = f.hidden; UI.drafts[k] = v; }); }
-function restoreDrafts(){ document.querySelectorAll('#main form').forEach(f => { const v = UI.drafts[formKey(f)]; if (!v) return; f.querySelectorAll('input:not([type=file]),textarea,select').forEach((el, i) => { if (!(i in v)) return; if (el.type === 'radio' || el.type === 'checkbox') el.checked = v[i]; else el.value = v[i]; }); if (f.dataset.problem || f.dataset.changesForm || f.dataset.worksForm) f.hidden = v.hidden;
-  if (f.dataset.worksForm) document.querySelector(`[data-works="${f.dataset.worksForm}"]`)?.setAttribute('aria-expanded', !f.hidden); }); }
+// An edit belongs to one record, not its position in a list or the shared form id used in reviews.
+// Workflow notes have their own store. Nothing here leaves the current tab.
+function formKey(f){
+  if (f.id === 'search-refine') return null;  // A URL owns its query; it isn't a draft to restore on Back.
+  if (f.id === 'settings') return null;  // Settings save on change; a reload must show the live choices.
+  const d = f.dataset;
+  if (d.q) return 'q:' + d.q;
+  if (d.problem) return 'p:' + d.problem;
+  if (d.changesForm) return 'c:' + d.changesForm;
+  if (d.worksForm) return 'w:' + d.worksForm;
+  if (d.agree) return 'a:' + d.agree;
+  if (d.fstage) return 'stage:' + d.fstage;
+  if (d.learnNote) return 'learn:' + d.learnNote;
+  if (d.dec) return 'decision:' + d.dec;
+  if (d.study) return 'aside:' + d.study;
+  if (d.studyAsk) return `ask:${d.studyAsk}:${d.step}`;
+  if (f.id === 'review-form') return 'reason:' + f.querySelector('[data-reason]').dataset.reason;
+  return f.id ? 'id:' + f.id : null;
+}
+function clearDraft(f){
+  const k = formKey(f);
+  if (!k) return;
+  delete UI.drafts[k]; delete UI.shots[k]; f.dataset.saved = '1'; draftWarning();
+}
+function draftControls(f){
+  return [...f.querySelectorAll('input:not([type=file]):not([type=hidden]),textarea,select')];
+}
+function draftField(el){
+  return JSON.stringify([el.type, el.id || el.name, el.type === 'radio' || el.type === 'checkbox' ? el.value : '']);
+}
+function draftDefault(el){
+  return el.type === 'radio' || el.type === 'checkbox' ? el.defaultChecked
+    : el.tagName === 'SELECT' ? ([...el.options].find(o => o.defaultSelected) || el.options[0])?.value
+    : el.defaultValue;
+}
+// Guard an explicit reload/tab close only while something would actually be lost.
+// The browser chooses whether to ask. No private draft text is written to storage.
+function warnLostDraft(e) {
+  e.preventDefault();
+  e.returnValue = true;
+}
+function draftWarning() {
+  const dirty = Object.values(UI.drafts).some(d => d.edits.size) || Object.keys(UI.shots).length;
+  if (dirty) window.addEventListener('beforeunload', warnLostDraft);
+  else window.removeEventListener('beforeunload', warnLostDraft);
+}
+function saveDraft(f) {
+  const k = formKey(f);
+  if (!k || f.dataset.saved) return;
+  const edits = new Map();
+  for (const el of draftControls(f)) {
+    const value = el.type === 'radio' || el.type === 'checkbox' ? el.checked : el.value;
+    if (value !== draftDefault(el)) edits.set(draftField(el), value);
+  }
+  const expandable = f.dataset.problem || f.dataset.changesForm || f.dataset.worksForm;
+  if (edits.size || (expandable && !f.hidden)) UI.drafts[k] = {edits, hidden:f.hidden, subject:f.dataset.subject};
+  else delete UI.drafts[k];
+}
+function saveDrafts(){
+  for (const f of document.querySelectorAll('#main form')) saveDraft(f);
+  draftWarning();
+}
+document.addEventListener('input', e => {
+  const f = e.target.form;
+  if (f?.closest('#main')) { saveDraft(f); draftWarning(); }
+});
+function restoreDrafts(){
+  for (const f of document.querySelectorAll('#main form')) {
+    const draft = UI.drafts[formKey(f)];
+    if (!draft) continue;
+    for (const el of draftControls(f)) {
+      const key = draftField(el);
+      if (!draft.edits.has(key)) continue;
+      const value = draft.edits.get(key);
+      if (el.type === 'radio' || el.type === 'checkbox') el.checked = value;
+      else if (el.tagName !== 'SELECT' || [...el.options].some(o => o.value === value)) el.value = value;
+    }
+    if (f.dataset.q) {
+      // Keep draft text when the agent revises a question, but never silently submit a new default.
+      const picked = f.querySelector('input[type=radio]:checked');
+      if (draft.subject !== f.dataset.subject) {
+        if (picked) picked.checked = false;
+        f.insertAdjacentHTML('afterbegin', '<p class="note-amber" role="status">The question changed. Choose an answer again.</p>');
+      } else if (picked) picked.dispatchEvent(new Event('change', {bubbles:true}));
+    }
+    if (f.dataset.problem || f.dataset.changesForm || f.dataset.worksForm) f.hidden = draft.hidden;
+    if (f.dataset.worksForm) document.querySelector(`[data-works="${f.dataset.worksForm}"]`)?.setAttribute('aria-expanded', !f.hidden);
+  }
+}
 // The owner is in the middle of something: a field has focus, or a form holds input that isn't saved yet.
 function editing(){
   const a = document.activeElement;
@@ -302,21 +416,27 @@ function refocus(f){
 }
 let COLL;
 function buildColl(){ COLL = {
-  activity:{sorts:[['date','Date'],['type','Type'],['title','Title']], filters:[['type','Type',[['all','All types'],...[...new Set(D.log.map(l => l.type))].sort().map(t => [t, t])]],['month','Month',[['all','All months'],...[...new Set(D.log.map(l => l.date.slice(0, 7)))].sort().reverse().map(m => [m, monthName(m)])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'activity', noun:['piece of work','pieces of work']},
-  decisions:{sorts:[['date','Date'],['title','Title']], filters:[['reason','Reason',[['all','All reasons'],['given','Given at the time'],['study','From a study'],['added-later','Added later'],['agent-draft','Agent draft'],['unknown','Original reason unknown']]],['by','Decided by',[['all','Anyone'],['agent','Agent'],['you','You'],['client', D.project.client || 'Client']]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'decisions', noun:['decision']},
+  activity:{sorts:[['date','Date'],['type','Type'],['title','Title']], filters:[['type','Type',[['all','All types'],...[...new Set(D.log.map(l => l.type))].sort().map(t => [t, t])]],['month','Month',[['all','All months'],...[...new Set(D.log.map(monthOfWork).filter(Boolean))].sort().reverse().map(m => [m, monthName(m)])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]]], label:'activity', noun:['piece of work','pieces of work']},
+  decisions:{sorts:[['date','Date'],['title','Title']], filters:[
+    ['status','Status',[['all','All statuses'],['proposed','Proposed'],['accepted','Accepted'],['withdrawn','Withdrawn'],['replaced','Replaced'],['rejected','Rejected']],true],
+    ['month','Month',[['all','All months'],...[...new Set(D.decisions.map(decisionMonth).filter(Boolean))].sort().reverse().map(m => [m, monthName(m)]),...(D.decisions.some(d => !decisionDay(d)) ? [['undated','Undated']] : [])],true],
+    ['reason','Reason',[['all','All reasons'],['given','Given at the time'],['study','From a study'],['added-later','Added later'],['agent-draft','Agent draft'],['unknown','Original reason unknown']],true],
+    ['by','Source',[['all','All sources'],['agent','Agent'],['you','You'],['client',D.project.client || 'Client'],['found','Project records'],['team','Team'],['unknown','Unknown source']],true],
+    ['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])],true]], label:'decisions', noun:['decision'], alwaysFilter:true},
   reqs:{sorts:[['id','ID'],['status','Status'],['feature','Feature']], filters:[['status','Status',[['all','All statuses'],...ORDER.map(k => [k, ST[k].label])]],['feature','Feature',[['all','All features'],...D.features.map(f => [f.slug, f.title])]],['agreement','Agreed or not',[['all','Agreed or not'],['agreed','Agreed'],['draft','Not agreed yet'],['changed','Changed since agreed'],['learned','Built before LAE']]]], label:'requirements', noun:['requirement']},
   history:{sorts:[['date','Date'],['title','Title']], filters:[], label:'history', noun:['item']},
   incidents:{sorts:[['date','Date'],['title','Title']], filters:[['status','Status',[['all','All'],['open','Open'],['closed','Closed']]]], label:'incidents', noun:['incident'], alwaysFilter:true}
 };
   // A filter offers only values the records have, and a filter with one value left offers no choice, so it goes.
-  const has = {activity:[D.log, {type:l => l.type, month:l => l.date.slice(0, 7), feature:l => l.feature}], decisions:[D.decisions, {reason:d => d.reason, by:d => d.by, feature:d => d.feature}],
+  const has = {activity:[D.log, {type:l => l.type, month:monthOfWork, feature:l => l.feature}], decisions:[D.decisions, {status:d => d.status, month:d => decisionMonth(d) || 'undated', reason:d => d.reason, by:d => d.by, feature:d => d.feature}],
     reqs:[allReqs(), {status:delivery, feature:r => r.feature.slug, agreement:r => r.agreement}]};
-  for (const [kind, [items, of]] of Object.entries(has)) COLL[kind].filters = COLL[kind].filters.map(([k, l, opts]) => { const seen = new Set(items.map(of[k]));
-    return [k, l, opts.filter(([v]) => v === 'all' || seen.has(v))]; }).filter(([, , opts]) => opts.length > 2);
+  for (const [kind, [items, of]] of Object.entries(has)) COLL[kind].filters = COLL[kind].filters.map(([k, l, opts, asSelect]) => { const seen = new Set(items.map(of[k]));
+    return [k, l, opts.filter(([v]) => v === 'all' || seen.has(v)), asSelect]; }).filter(([, , opts]) => opts.length > 2);
 }
 function collApply(kind, items, fields){
   const s = UI.coll[kind], q = s.q.trim().toLowerCase();
   let out = items.filter(it => (!q || fields.text(it).toLowerCase().includes(q)) && COLL[kind].filters.every(([k]) => s[k] === 'all' || fields[k](it) === s[k]));
+  if (fields.sort) return out.sort(fields.sort);
   const key = fields.sortKey[s.sort];
   out.sort((a,b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * (s.dir === 'asc' ? 1 : -1); });
   return out;

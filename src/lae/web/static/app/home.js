@@ -4,7 +4,7 @@
 
 /* ===== Views ===== */
 function vHome(){
-  if (!D.features.length) return `<div class="page">
+  if (!D.features.length && !needs().length && !D.log.length && !Object.keys(D.comps).length && !D.studies?.length && !seriesList().length && !D.measurements?.error) return `<div class="page">
   <div class="head"><div><h1>${esc(D.project.name)}</h1><p class="lede">Tell your agent what you want to build. For example:</p></div><a class="btn" href="#/features/new">Add idea</a></div>
   <section class="panel detail"><ul style="margin:0;padding-left:18px"><li>“I want a website where people can book a class and cancel if their plans change.”</li><li style="margin-top:6px">“My client sent this email about what they need. Please turn it into a plan.”</li></ul>
     <p class="small soft" style="margin-top:14px">Your agent writes down what you want, asks a few questions, and shows the plan here before building anything.</p></section>
@@ -34,17 +34,25 @@ function vHome(){
   ${nextCard || `<section class="panel nextstep done" aria-labelledby="h-next"><div class="next-in">${icon('check')}<div class="next-txt"><h2 id="h-next">${chores.length ? 'Nothing urgent' : 'Nothing needs you right now'}</h2><p class="why">${chores.length ? `${plural(chores.length, 'thing')} to review when you have time` : 'Your agent asks here when it does.'}</p></div>${chores.length ? action('See reviews', { href: '#/needs' }) : ''}</div></section>`}
   <div class="grid2">
     <div class="stack">
+      ${homeMap()}
+      ${single() ? homePerformance() : ''}
       ${others.length ? `<section class="panel" aria-labelledby="h-needs">${cardHead('Also needs you', n.length > 1 ? iconLink('go', `See all ${n.length} in Needs you`, '#/needs') : '', 'h-needs')}
         <ul class="list">${others.join('')}</ul></section>` : ''}
-      ${changed}
     </div>
     <div class="stack">
-    <section class="panel" aria-labelledby="h-stand">${cardHead('Where things stand', iconLink('go', 'All features', '#/features'), 'h-stand')}
-      <ul class="list">${shown.map(f => `<li>${badFeature(f) ? errRow(f) : `<a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t">${rich(f.title)}</span>${fchip(f)}${seg(f)}</div></a>`}</li>`).join('')}${before.length ? `<li><a class="rowlink" href="#/features"><div class="feat-row"><span class="t">${plural(before.length, 'feature')} built before LAE</span>${chip('Not checked yet', 'warn')}</div></a></li>` : ''}${rest ? `<li><a class="small quiet" href="#/features">${rest}</a></li>` : ''}</ul></section>
+    ${single() ? '' : homePerformance()}
+    ${D.features.length ? `<section class="panel" aria-labelledby="h-stand">${cardHead('Where things stand', iconLink('go', 'All features', '#/features'), 'h-stand')}
+      <ul class="list">${shown.map(f => `<li>${badFeature(f) ? errRow(f) : `<a class="rowlink" href="#/features/${f.slug}"><div class="feat-row"><span class="t">${rich(f.title)}</span>${fchip(f)}${seg(f)}</div></a>`}</li>`).join('')}${before.length ? `<li><a class="rowlink" href="#/features"><div class="feat-row"><span class="t">${plural(before.length, 'feature')} built before LAE</span>${chip('Not checked yet', 'warn')}</div></a></li>` : ''}${rest ? `<li><a class="small quiet" href="#/features">${rest}</a></li>` : ''}</ul></section>` : D.studies?.length ? `<section class="panel">${cardHead('Studies', iconLink('go','All studies','#/studies'))}
+      <ul class="list">${D.studies.slice(0,3).map(st => studyRow(st)).join('')}</ul></section>` : ''}
+      ${since.length || D.log.length ? changed : ''}
     </div>
   </div>
 </div>`;
 }
+// On a single column keep both visual entry points together before the secondary queue.
+matchMedia('(max-width: 1080px)').addEventListener('change', () => {
+  if (document.getElementById('h-perf')) render(true);
+});
 function liveLine(){
   const L = D.live; if (!L) return '';
   const newer = D.log.filter(l => l.checkpoint && l.status === 'done' && l.date > L.since).length;
@@ -75,7 +83,13 @@ function sinceItems(){
   D.log.filter(l => after(l.at)).forEach(l => {
     // Worded as the status engine judges proof (Gate B, M2): "checked" only for a run a recognised test runner
     // counted; any other run or a hand check is reported; work that changed no code was recorded, not built.
-    const counted = l.evidence.some(r => r.runner && r.tests > 0 && r.exit === 0);
+    const outcomes = [...l.evidence, ...(l.recheck ? [l.recheck] : [])].map(receiptOutcome);
+    if (outcomes.includes('failed') || outcomes.includes('unrun')) {
+      const state = outcomes.includes('failed') ? 'a check failed' : 'a check couldn’t run';
+      out.push({at:l.date, title:l.title, state, href:`#/activity/${l.id}/evidence`, when:fmtShort(l.date)});
+      return;
+    }
+    const counted = l.evidence.some(e => receiptOutcome(e) === 'passed');
     const verb = l.status === 'in-progress' ? 'Started' : l.status === 'no-code-change' ? 'Recorded' : l.type === 'Bug fix' ? 'Fixed' : 'Built';
     const proof = l.status === 'in-progress' || l.status === 'no-code-change' ? '' : counted ? ' and checked'
       : (l.evidence.length || l.how) ? ' (reported working, not checked by a test)' : ' (not checked)';

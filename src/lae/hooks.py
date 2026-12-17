@@ -108,8 +108,7 @@ def stop(root: Path, local: Path, host: str, payload: dict) -> None:
     it off (`chat: {plain_words: false}` in lae.yaml, for an owner who reads code)."""
     if payload.get("stop_hook_active") or mode(local) == "paused":
         return
-    settings = root / ".lae" / "lae.yaml"
-    if settings.is_file() and re.search(r"^\s+plain_words:\s*(false|no|off)\b", settings.read_text(encoding="utf-8"), re.M):
+    if _settings_section(root, "chat").get("plain_words") is False:
         return
     from . import plain
     transcript = Path(payload.get("transcript_path") or "")
@@ -152,6 +151,26 @@ RECORDS_BY_SCRIPT = re.compile("|".join([
     r"\b(?:p|path)\s*=\s*['\"][^'\"\n]*\.lae/[^\n]*[\s\S]*?\bopen\(\s*(?:p|path)\s*,\s*['\"][wa]"]))
 
 
+def _settings_section(root: Path, key: str) -> dict:
+    import yaml
+    from .records import frontmatter
+
+    try:
+        settings = frontmatter((root / ".lae" / "lae.yaml").read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, yaml.YAMLError):
+        return {}
+    section = settings.get(key) if isinstance(settings, dict) else None
+    return section if isinstance(section, dict) else {}
+
+
+def _workflow_guards(root: Path) -> tuple[bool, bool]:
+    """Git and record guards are independent; the missing record flag inherits the old Git flag."""
+    workflow = _settings_section(root, "workflow")
+    git_guard = workflow.get("guard_git") is not False
+    record_guard = workflow.get("guard_records") is not False if "guard_records" in workflow else git_guard
+    return git_guard, record_guard
+
+
 def pre_tool(root: Path, local: Path, host: str, payload: dict) -> None:
     """Refuses git by hand that discards or rewrites work, pointing to `lae undo`; off with
     `workflow: {guard_git: false}` in lae.yaml for an owner who works with git themselves."""
@@ -163,22 +182,20 @@ def pre_tool(root: Path, local: Path, host: str, payload: dict) -> None:
                                                  "the command as written, so a variable makes the owner approve every call."}}))
         return
     script = RECORDS_BY_SCRIPT.search(command)
-    if script:
-        settings = root / ".lae" / "lae.yaml"
-        if not (settings.is_file() and re.search(r"^\s+guard_git:\s*(false|no|off)\b", settings.read_text(encoding="utf-8"), re.M)):
-            append(local / "guarded.jsonl", {"time": now(), "host": host, "command": command[:300]})
-            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                "permissionDecisionReason": "LAE: records are changed with `lae` commands (`lae log set`, `lae map section`, "
-                "`lae answer`, `lae confirm`…), or for a prose section with your editor, never by a shell script: a script "
-                "can write a status or a statement no one made, and nothing checks it."}}))
-            return
-    m = GIT_BY_HAND.search(command)
-    if not m:
+    git_command = GIT_BY_HAND.search(command)
+    if not (script or git_command):
         return
-    settings = root / ".lae" / "lae.yaml"
-    if settings.is_file() and re.search(r"^\s+guard_git:\s*(false|no|off)\b", settings.read_text(encoding="utf-8"), re.M):
+    git_guard, record_guard = _workflow_guards(root)
+    if script and record_guard:
+        append(local / "guarded.jsonl", {"time": now(), "host": host, "command": command[:300]})
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+            "permissionDecisionReason": "LAE: records are changed with `lae` commands (`lae log set`, `lae map section`, "
+            "`lae answer`, `lae confirm`…), or for a prose section with your editor, never by a shell script: a script "
+            "can write a status or a statement no one made, and nothing checks it."}}))
         return
-    reason = (f"LAE: `{m.group(0).strip()}` by hand can discard work and the records and receipts saved with it. To take "
+    if not (git_command and git_guard):
+        return
+    reason = (f"LAE: `{git_command.group(0).strip()}` by hand can discard work and the records and receipts saved with it. To take "
               "work back, `lae undo <LOG-ID>` (it shows what it will change and keeps the records); to bring undone work "
               "back, `lae undo` on its \"Undid\" entry. To leave out files that belong to other work, stage only yours "
               "for `lae checkpoint`. If the owner asked for this exact git command, tell them what it does and that LAE "
@@ -246,8 +263,11 @@ def prompt(root: Path, local: Path, payload: dict, host: str = "claude-code") ->
             new.append((item_id, title + (f", with a screenshot at {image}" if image else "")))
     if not new:
         return
-    emit(host, "prompt", "New from the owner (LAE web app): " + "; ".join(f"{t} ({i})" for i, t in new) +
-          ". Handle these after the owner's current request, then `lae inbox done <id>`.")
+    from .paths import Project
+    from .store import RECORDS_MODE, Store
+    records_only = Store(Project(root)).settings.get("workspace_mode") == RECORDS_MODE
+    suffix = "." if records_only else ". Handle these after the owner's current request, then `lae inbox done <id>`."
+    emit(host, "prompt", "New from the owner (LAE web app): " + "; ".join(f"{t} ({i})" for i, t in new) + suffix)
     seen[sid] = sorted(already | {i for i, _ in new})
     seen_path.write_text(json.dumps(seen), encoding="utf-8")
 

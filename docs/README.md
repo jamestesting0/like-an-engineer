@@ -19,10 +19,10 @@ A local web app shows all of it in plain language, and the owner can answer ques
 | [model.md](model.md) | What LAE stores in `.lae/` and the exact file formats: features, requirements, questions, plans, client notes, decisions, log entries, evidence, map, adoption record; how status is calculated |
 | [adoption.md](adoption.md) | How LAE learns a project that already exists, from its code, git history and past agent sessions, and keeps it understandable for the long term |
 | [studies.md](studies.md) | Studies: the agent explains a technical solution visually (walkthrough, options, something to try, evidence) so a person can review and learn it before deciding |
-| [workflows.md](workflows.md) | Workflows: jobs the project keeps needing, written down from the runs that worked here, approved by the owner and installed as a skill in every coding app |
+| [workflows.md](workflows.md) | Workflows: jobs the project keeps needing, written down from the runs that worked here, approved as records and optionally installed as project skills |
 | [playbook.md](playbook.md) | The project playbook: a custom set of instructions and guides for each project, so any agent works like staff who know the codebase and its conventions |
 | [harness.md](harness.md) | How LAE gets the agent to work like an engineer: the working agreement, hooks, recording modes, checkpoints, setup, session reading, evidence |
-| [skills.md](skills.md) | The six agent skills (`lae-init`, `lae-draft`, `lae-record`, `lae-engineer`, `lae-study`, `lae-workflows`) and their exact descriptions |
+| [skills.md](skills.md) | The four agent skills (`lae-init`, `lae-draft`, `lae-record`, `lae-workflows`) and their exact descriptions |
 | [cli.md](cli.md) | The `lae` command reference (used by the agent; rarely by people) |
 | [web-app.md](web-app.md) | The web app's design: screens, words, states, interaction and data contract |
 | [design/web-app-prototype.html](design/web-app-prototype.html) | A clickable prototype with sample data. Open it in a browser. |

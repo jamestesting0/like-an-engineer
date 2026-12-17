@@ -19,7 +19,8 @@ from .init import lae_command
 from .paths import LaeError, read_json, write_json
 from .sessions import home
 
-SKILLS = ("lae-init", "lae-draft", "lae-record", "lae-engineer", "lae-study", "lae-workflows")
+SKILLS = ("lae-init", "lae-draft", "lae-record", "lae-workflows")
+RETIRED_SKILLS = ("lae-engineer", "lae-study")
 HOSTS = ("claude-code", "codex", "cursor", "antigravity")
 NAMES = {"claude-code": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity"}
 # The optional allow rule (cli.md, Permissions). ALLOWED commands only read or write `.lae/` records with any of
@@ -33,8 +34,8 @@ ALLOWED = ["status", "list", "show", "search", "context", "trace", "impact", "qu
            "freeze", "unfreeze", "recording", "index", "incident", "coverage", "ask", "session current"]
 ALLOWED_EXACT = ["report", "report --for-client", "report --since-last", "report --for-client --since-last", "guide",
                  "doctor", "doctor --repo", "open", "open --no-browser", "open guide", "--help"]
-# Workflows (workflows.md §10): reading them and writing their records are covered; `approve` and `retire`, which
-# change files every coding app reads, never are.
+# Workflows (workflows.md §10): approve is a person’s decision; install and retire can change coding-app instructions.
+# None of those operations is auto-allowed.
 ALLOWED += ["workflows list", "workflows status", "workflows check", "workflows candidates", "workflows new",
             "workflows propose", "workflows decline", "workflows not-now", "workflows take-edit", "workflows adopt"]
 ALLOWED_EXACT += ["workflows", "workflows --json"]
@@ -257,6 +258,32 @@ def skill_changes(target: Path, src: Path, owned: dict) -> tuple[list[Path], lis
     return edited, added
 
 
+def retire_skills(root: Path, previous: dict, dry_run: bool) -> list[str]:
+    """Remove a retired stock folder only when every file is an exact match to this host's receipt.
+    Hand edits, supplementary files and unknown copies remain together, with no future claim on them."""
+    out = []
+    owned = previous.get("files", {})
+    for name in RETIRED_SKILLS:
+        folder = root / name
+        if not (folder.exists() or folder.is_symlink()):
+            continue
+        if root.is_symlink() or folder.is_symlink() or not folder.is_dir():
+            out.append(f"left retired skill {folder} untouched (not an owned folder)")
+            continue
+        paths = sorted(folder.rglob("*"))
+        files = [p for p in paths if p.is_file()]
+        if any(p.is_symlink() for p in paths) or not files or any(
+                p.name not in SYSTEM_FILES and owned.get(str(p)) != sha(p) for p in files) or not any(
+                p.name not in SYSTEM_FILES and str(p) in owned for p in files):
+            out.append(f"left retired skill {folder} untouched (edited, added or not in LAE's receipt); "
+                       "move it out of the host's skills folder yourself if you no longer want it loaded")
+            continue
+        out.append(f"{'remove' if dry_run else 'removed'} unchanged retired LAE skill {folder}")
+        if not dry_run:
+            shutil.rmtree(folder)
+    return out
+
+
 def setup(host: str, allow_rule: bool = False, dry_run: bool = False) -> list[str]:
     """Install or refresh LAE in one coding app. Everything is checked before anything changes, so a skill someone
     edited, or a settings file LAE can't read, stops it with nothing changed; a dry run stops the same way."""
@@ -299,6 +326,7 @@ def setup(host: str, allow_rule: bool = False, dry_run: bool = False) -> list[st
             shutil.copytree(skill_src / name, target, dirs_exist_ok=True)
             for rel in (p.relative_to(skill_src / name) for p in Path(skill_src / name).rglob("*") if p.is_file()):
                 receipt["files"][str(target / rel)] = sha(target / rel)
+    actions += retire_skills(paths["skills"], previous, dry_run)
     new = merged_settings(current, host, command, allow_rule)
     actions.append(f"add LAE's hooks to {settings_path}" + (" and the allow rule" if allow_rule and host == "claude-code" else ""))
     if host == "codex":
